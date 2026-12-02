@@ -61,7 +61,18 @@ export interface EditableSubmission {
   notifyByEmail: boolean;
 }
 
-export function emptySubmission(): EditableSubmission {
+/**
+ * 创建空白的站点提交草稿，默认勾选通过邮件接收审核结果。
+ *
+ * Args:
+ *   options: 可选初始化参数，用于覆盖默认的邮件通知开关状态。
+ *
+ * Returns:
+ *   初始化后的可编辑站点提交草稿。
+ */
+export function emptySubmission(options?: {
+  readonly notifyByEmail?: boolean;
+}): EditableSubmission {
   return {
     siteShortId: '',
     name: '',
@@ -75,7 +86,7 @@ export function emptySubmission(): EditableSubmission {
     reason: '',
     contactName: '',
     contactEmail: '',
-    notifyByEmail: false,
+    notifyByEmail: options?.notifyByEmail ?? true,
   };
 }
 

@@ -131,6 +131,11 @@ test('does not infer auxiliary resources from the homepage', () => {
   assert.deepEqual(payload.site.resources, []);
 });
 
+test('defaults email notifications to enabled while allowing explicit opt-out', () => {
+  assert.equal(emptySubmission().notifyByEmail, true);
+  assert.equal(emptySubmission({ notifyByEmail: false }).notifyByEmail, false);
+});
+
 test('matches CJK and punctuation-insensitive submission options', () => {
   assert.equal(matchesSubmissionOption('中 文', '中文博客'), true);
   assert.equal(matchesSubmissionOption('astro', 'Astro.js'), true);

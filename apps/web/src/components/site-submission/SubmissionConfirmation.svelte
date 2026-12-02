@@ -57,7 +57,7 @@
       <p class="text-xs text-fg-muted" id="contact-requirements">
         称呼和邮箱需要同时填写或同时留空。
       </p>
-      <div class="grid min-w-0 gap-4 sm:grid-cols-2">
+      <div class="grid min-w-0 items-start gap-4 sm:grid-cols-2">
         <label class="grid min-w-0 gap-1.5 text-sm">
           称呼
           <input
@@ -65,7 +65,7 @@
             class:border-danger={contactInvalid}
             bind:value={form.contactName}
             aria-invalid={contactInvalid}
-            aria-describedby="contact-requirements"
+            aria-describedby="contact-requirements submission-contactName-help"
             oninput={onchange}
             name="contactName"
             data-max-bytes="100"
