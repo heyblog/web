@@ -57,7 +57,10 @@
     accountEndpoint ? (accountContact ?? { name: '', email: null }) : undefined,
   );
   let form = $state({
-    ...emptySubmission(),
+    ...emptySubmission({
+      // 已登录账号未绑定邮箱时复选框禁用，默认关闭邮件通知避免阻塞提交。
+      notifyByEmail: untrack(() => (contact ? Boolean(contact.email) : true)),
+    }),
     siteShortId: untrack(() => initialShortId),
   });
   let options = $state.raw<SubmissionOptions>({

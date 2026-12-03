@@ -30,7 +30,7 @@ test('requires one linked first- and second-level classification', () => {
 });
 
 test('requires contact name and email to be supplied together', () => {
-  const form = emptySubmission();
+  const form = emptySubmission({ notifyByEmail: false });
 
   assert.equal(validateSubmissionStep('CREATE', form, 3).valid, true);
 
@@ -45,16 +45,15 @@ test('requires contact name and email to be supplied together', () => {
   assert.equal(validateSubmissionStep('CREATE', form, 3).valid, true);
 });
 
-test('requires paired contact details when email notifications are enabled', () => {
+test('enables email notifications by default and requires paired contact details', () => {
   const form = emptySubmission();
-  form.notifyByEmail = true;
 
+  assert.equal(form.notifyByEmail, true);
   assert.equal(validateSubmissionStep('CREATE', form, 3).valid, false);
 });
 
 test('account notifications use the session email without editable contact fields', () => {
   const form = emptySubmission();
-  form.notifyByEmail = true;
   assert.equal(
     validateSubmissionStep('CREATE', form, 3, { email: 'account@example.test' }).valid,
     true,
@@ -64,6 +63,11 @@ test('account notifications use the session email without editable contact field
     message: '账号尚未绑定邮箱，暂时无法接收审核邮件。',
     field: 'notifyByEmail',
   });
+  assert.equal(
+    validateSubmissionStep('CREATE', emptySubmission({ notifyByEmail: false }), 3, { email: null })
+      .valid,
+    true,
+  );
 });
 
 test('reports malformed feed addresses without throwing', () => {
