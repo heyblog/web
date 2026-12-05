@@ -20,9 +20,9 @@ shell = "bash -o errexit -o pipefail -c"
 [tools]
 go = "1.27.4"
 golangci-lint = "2.15.0"
-node = "26.13.1"
-pnpm = "12.21.0"
-shellcheck = "0.11.0"
+node = "26.14.0"
+pnpm = "12.24.0"
+shellcheck = "0.12.0"
 
 [vars]
 project_version = "0.3.4"
