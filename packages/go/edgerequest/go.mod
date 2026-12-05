@@ -1,8 +1,8 @@
 module heyblog.local/edgerequest
 
-go 1.27.2
+go 1.27.4
 
 require (
 	github.com/stretchr/testify v1.12.1
-	golang.org/x/net v0.61.0
+	golang.org/x/net v0.63.0
 )
