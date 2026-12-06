@@ -31,7 +31,7 @@ func main() {
 	}
 	settings, err := config.Load()
 	if err != nil {
-		logger.Error("worker configuration invalid", "event", "worker_configuration_failed")
+		logger.Error("worker configuration invalid", "event", "worker_configuration_failed", "error", err.Error())
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

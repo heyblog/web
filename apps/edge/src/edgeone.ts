@@ -1,5 +1,6 @@
 import { createApp } from './app.ts';
 import { edgeOneFetch } from './edgeone-fetch.ts';
+import { runtimeServiceToken } from './service-token.ts';
 
 // EdgeOne exposes encrypted function variables on the runtime's env object.
 declare const env: { readonly EDGE_SERVICE_TOKEN?: unknown } | undefined;
@@ -14,7 +15,7 @@ addEventListener('fetch', (event) => {
   event.respondWith(
     createApp({
       platform: 'EO',
-      token: typeof token === 'string' ? token : '',
+      token: runtimeServiceToken('EO', token),
       // Request.eo.geo describes the caller, not the serving node. No documented
       // serving-node identifier is currently available in this runtime contract.
       node: {},

@@ -20,10 +20,9 @@ type fileBackupCOSConfig struct {
 	Prefix  string `yaml:"prefix"`
 }
 
-func resolveBackupCOS(values fileBackupCOSConfig, getenv getenvFunc) (BackupCOSConfig, error) {
-	configuration := BackupCOSConfig{Enabled: values.Enabled, Bucket: values.Bucket, Region: values.Region,
-		Prefix:   values.Prefix,
-		SecretID: strings.TrimSpace(getenv("API_BACKUP_COS_SECRET_ID")), SecretKey: strings.TrimSpace(getenv("API_BACKUP_COS_SECRET_KEY"))}
+func resolveBackupCOS(values fileBackupCOSConfig, env *environment) (BackupCOSConfig, error) {
+	configuration := BackupCOSConfig{Enabled: values.Enabled, Bucket: values.Bucket, Region: values.Region, Prefix: values.Prefix}
+	configuration.SecretID, configuration.SecretKey = env.credentialPair("API_BACKUP_COS_SECRET_ID", "API_BACKUP_COS_SECRET_KEY", values.Enabled)
 	if !configuration.Enabled {
 		return configuration, nil
 	}
@@ -36,9 +35,6 @@ func resolveBackupCOS(values fileBackupCOSConfig, getenv getenvFunc) (BackupCOSC
 	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9/_-]*/$`).MatchString(configuration.Prefix) || strings.Contains(configuration.Prefix, "//") {
 		return BackupCOSConfig{}, fmt.Errorf("backup_cos.prefix must be a dedicated object prefix ending in /")
-	}
-	if configuration.SecretID == "" || configuration.SecretKey == "" {
-		return BackupCOSConfig{}, fmt.Errorf("backup COS credentials are required when enabled")
 	}
 	return configuration, nil
 }

@@ -54,7 +54,7 @@ cp .env.development.example .env.development
 cp apps/api/config/conf.development.example.yaml apps/api/config/conf.yaml
 ```
 
-`.env.development` 同时供 API 和 Web 开发任务使用。默认服务绑定如下：
+`.env.development` 供 API、Web 和 Worker 的开发任务使用。默认服务绑定如下：
 
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
@@ -64,10 +64,13 @@ cp apps/api/config/conf.development.example.yaml apps/api/config/conf.yaml
 | `API_MAIL_SMTP_URL` | `smtp://127.0.0.1:1025` | Mailpit SMTP 捕获服务 |
 | `API_HEALTHCHECK_TOKEN` | `development-healthcheck-token-0123456789` | API 健康检查认证 |
 | `API_WEB_TOKEN` | `development-web-service-token-0123456789` | Web 到 API 的服务认证 |
+| `TASK_WORKER_API_URL` | `http://127.0.0.1:10201` | Worker 访问 API 的地址，不带路径 |
+| `API_TASK_WORKER_TOKEN` | `development-worker-service-token-0123456789` | Worker 与 API 共用的独立令牌 |
 | `WEB_API_BASE_URL` | `http://127.0.0.1:10201` | Web SSR 使用的 API 地址 |
 
-默认密码和令牌仅适用于本机开发。开发邮件默认由 Mailpit 捕获，无需 AWS 凭据；GitHub OAuth
-仍需在未跟踪的环境文件中填写 GitHub 变量。
+已有开发环境只需将缺少的 `TASK_WORKER_API_URL` 和 `API_TASK_WORKER_TOKEN` 从模板补入本地文件。
+默认密码和令牌仅适用于本机开发。开发邮件默认由 Mailpit 捕获，无需 AWS 凭据。要启用 GitHub
+或 BlogsClub 登录，请同时填写对应的客户端 ID 和密钥。每个 Edge 平台也需要成对填写地址和令牌。
 
 启动开发依赖：
 
@@ -75,11 +78,10 @@ cp apps/api/config/conf.development.example.yaml apps/api/config/conf.yaml
 docker compose -f infra/docker/docker-compose.env.yaml up -d --wait
 ```
 
-分别启动 API 和 Web：
+一起启动 API、Web 和 Worker：
 
 ```bash
-mise run //apps/api:dev
-mise run //apps/web:dev
+mise run //:app:dev
 ```
 
 Web 默认地址为 `http://127.0.0.1:10101`，API 默认地址为 `http://127.0.0.1:10201`。浏览器数据请求通过 Web 同源端点转发到 API。OAuth 公开回调使用 `/auth/{provider}/callback`，本地应用后台配置见 [README](./README.md)。

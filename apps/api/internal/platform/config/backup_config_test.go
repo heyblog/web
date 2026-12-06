@@ -8,9 +8,11 @@ import (
 
 func TestBackupCOSDisabledNeedsNoCredentials(t *testing.T) {
 	// Given / When
-	configuration, err := resolveBackupCOS(fileBackupCOSConfig{}, func(string) string { return "" })
+	env := environment{getenv: func(string) string { return "" }}
+	configuration, err := resolveBackupCOS(fileBackupCOSConfig{}, &env)
 	// Then
 	require.NoError(t, err)
+	require.NoError(t, env.err())
 	require.False(t, configuration.Enabled)
 }
 
@@ -25,7 +27,8 @@ func TestBackupCOSRequiresDedicatedValidatedStorage(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			// Given / When
-			_, err := resolveBackupCOS(test.values, func(string) string { return "synthetic" })
+			env := environment{getenv: func(string) string { return "synthetic" }}
+			_, err := resolveBackupCOS(test.values, &env)
 			// Then
 			require.Error(t, err)
 		})
@@ -34,8 +37,10 @@ func TestBackupCOSRequiresDedicatedValidatedStorage(t *testing.T) {
 
 func TestBackupCOSDefaultsUseDedicatedPrefix(t *testing.T) {
 	// Given / When
-	configuration, err := resolveBackupCOS(fileBackupCOSConfig{Enabled: true, Bucket: "backup-123", Region: "ap-singapore"}, func(string) string { return "synthetic" })
+	env := environment{getenv: func(string) string { return "synthetic" }}
+	configuration, err := resolveBackupCOS(fileBackupCOSConfig{Enabled: true, Bucket: "backup-123", Region: "ap-singapore"}, &env)
 	// Then
 	require.NoError(t, err)
+	require.NoError(t, env.err())
 	require.Equal(t, "heyblog-database-uploads/", configuration.Prefix)
 }

@@ -36,22 +36,21 @@ type fileGithubConfig struct {
 	Scope string `yaml:"scope"`
 }
 
-func resolveAuthConfig(mode Mode, values fileAuthConfig, getenv getenvFunc) AuthConfig {
-	return AuthConfig{
-		AccessSecret:          resolveAuthSecret(getenv, "API_AUTH_ACCESS_SECRET", mode),
-		RefreshSecret:         resolveAuthSecret(getenv, "API_AUTH_REFRESH_SECRET", mode),
-		AccessTTL:             time.Duration(values.AccessTTL),
-		RefreshTTL:            time.Duration(values.RefreshTTL),
-		VerificationTTL:       time.Duration(values.VerificationTTL),
-		PasswordResetTTL:      time.Duration(values.PasswordResetTTL),
-		WebBaseURL:            strings.TrimRight(strings.TrimSpace(values.WebBaseURL), "/"),
-		CookieDomain:          strings.TrimSpace(values.CookieDomain),
-		GithubClientID:        strings.TrimSpace(getenv("API_GITHUB_CLIENT_ID")),
-		GithubClientSecret:    strings.TrimSpace(getenv("API_GITHUB_CLIENT_SECRET")),
-		GithubScope:           strings.TrimSpace(values.Github.Scope),
-		BlogsClubClientID:     strings.TrimSpace(getenv("API_BLOGSCLUB_CLIENT_ID")),
-		BlogsClubClientSecret: strings.TrimSpace(getenv("API_BLOGSCLUB_CLIENT_SECRET")),
+func (env *environment) authConfig(mode Mode, values fileAuthConfig) AuthConfig {
+	auth := AuthConfig{
+		AccessSecret:     env.authSecret("API_AUTH_ACCESS_SECRET", mode),
+		RefreshSecret:    env.authSecret("API_AUTH_REFRESH_SECRET", mode),
+		AccessTTL:        time.Duration(values.AccessTTL),
+		RefreshTTL:       time.Duration(values.RefreshTTL),
+		VerificationTTL:  time.Duration(values.VerificationTTL),
+		PasswordResetTTL: time.Duration(values.PasswordResetTTL),
+		WebBaseURL:       strings.TrimRight(strings.TrimSpace(values.WebBaseURL), "/"),
+		CookieDomain:     strings.TrimSpace(values.CookieDomain),
+		GithubScope:      strings.TrimSpace(values.Github.Scope),
 	}
+	auth.GithubClientID, auth.GithubClientSecret = env.credentialPair("API_GITHUB_CLIENT_ID", "API_GITHUB_CLIENT_SECRET", false)
+	auth.BlogsClubClientID, auth.BlogsClubClientSecret = env.credentialPair("API_BLOGSCLUB_CLIENT_ID", "API_BLOGSCLUB_CLIENT_SECRET", false)
+	return auth
 }
 
 func validateAuthConfig(mode Mode, configuration AuthConfig) error {
@@ -62,13 +61,7 @@ func validateAuthConfig(mode Mode, configuration AuthConfig) error {
 	if configuration.GithubScope == "" {
 		return fmt.Errorf("auth.github.scope is required")
 	}
-	if err := validateWebBaseURL(mode, configuration.WebBaseURL); err != nil {
-		return err
-	}
-	if len(configuration.AccessSecret) < 32 || len(configuration.RefreshSecret) < 32 {
-		return fmt.Errorf("auth secrets must contain at least 32 characters")
-	}
-	return nil
+	return validateWebBaseURL(mode, configuration.WebBaseURL)
 }
 
 func validateWebBaseURL(mode Mode, value string) error {
@@ -83,13 +76,15 @@ func validateWebBaseURL(mode Mode, value string) error {
 	return nil
 }
 
-func resolveAuthSecret(getenv getenvFunc, key string, mode Mode) string {
-	value := strings.TrimSpace(getenv(key))
-	if value != "" {
-		return value
-	}
-	if mode == ModeDevelopment {
+func (env *environment) authSecret(key string, mode Mode) string {
+	value := strings.TrimSpace(env.getenv(key))
+	switch {
+	case value == "" && mode == ModeDevelopment:
 		return key + "-development-secret-012345678901234567890"
+	case value == "":
+		env.issue(key, "is required in production")
+	case len(value) < 32:
+		env.issue(key, "must contain at least 32 bytes")
 	}
-	return ""
+	return value
 }

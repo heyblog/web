@@ -1,18 +1,16 @@
 // @ts-check
 import mdx from '@astrojs/mdx';
-import node from '@astrojs/node';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 
 import { buildMetadataIntegration } from './src/integrations/build/build-metadata';
+import { webNodeAdapter } from './src/integrations/build/node-adapter';
 import { siteConfig } from './src/site.config';
 
 // https://astro.build/config
 export default defineConfig({
-  adapter: node({
-    mode: 'standalone',
-  }),
+  adapter: webNodeAdapter(),
   server: {
     host: true,
     port: 10101,

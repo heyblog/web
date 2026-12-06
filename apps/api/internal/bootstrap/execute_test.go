@@ -1,6 +1,29 @@
 package bootstrap
 
-import "testing"
+import (
+	"bytes"
+	"io"
+	"os"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestExecuteReportsInvalidEnvironmentWithoutValues(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.Mkdir("config", 0o700))
+	const base = "version: 1\nserver: {host: auto}\nmail: {transport: auto}\nlogging: {console_format: auto, file: {mode: auto}}\n"
+	require.NoError(t, os.WriteFile("config/default.yaml", []byte(base), 0o600))
+	const marker = "private-fixture"
+	t.Setenv("API_DATABASE_URL", "postgres://user:"+marker+"%zz@localhost/db")
+	t.Setenv("API_WEB_TOKEN", marker)
+	var stderr bytes.Buffer
+	require.Equal(t, 1, Execute(nil, io.Discard, &stderr))
+	require.Contains(t, stderr.String(), "configuration_failed")
+	require.Contains(t, stderr.String(), "API_DATABASE_URL")
+	require.Contains(t, stderr.String(), "API_WEB_TOKEN")
+	require.NotContains(t, stderr.String(), marker)
+}
 
 func TestParseInvocationAcceptsOnlyServiceOrHealthcheck(t *testing.T) {
 	t.Parallel()

@@ -2,19 +2,20 @@ import { readFile } from 'node:fs/promises';
 
 import { z } from 'zod';
 
-const config = z
-  .object({
-    CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-zA-Z0-9]+$/u),
-    CLOUDFLARE_API_TOKEN: z.string().min(1),
-    CLOUDFLARE_WORKER_NAME: z.string().regex(/^[a-z0-9-]+$/u),
-    EDGE_SERVICE_TOKEN: z.string().min(32),
-  })
-  .safeParse(process.env);
-if (!config.success)
-  throw new Error(
-    'Set CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_WORKER_NAME and EDGE_SERVICE_TOKEN.',
-  );
-const env = config.data;
+import { serviceTokenSchema } from '../src/service-token.ts';
+
+import { deploymentEnvironment, requiredSetting } from './deployment-env.mjs';
+
+const env = deploymentEnvironment({
+  CLOUDFLARE_ACCOUNT_ID: requiredSetting.pipe(
+    z.string().regex(/^[a-zA-Z0-9]+$/u, 'must contain only letters and digits'),
+  ),
+  CLOUDFLARE_API_TOKEN: requiredSetting,
+  CLOUDFLARE_WORKER_NAME: requiredSetting.pipe(
+    z.string().regex(/^[a-z0-9-]+$/u, 'must contain only lowercase letters, digits and hyphens'),
+  ),
+  EDGE_SERVICE_TOKEN: serviceTokenSchema,
+});
 const metadata = z
   .object({
     main_module: z.string(),

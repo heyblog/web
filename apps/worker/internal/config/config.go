@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -21,12 +22,15 @@ type Config struct {
 func Load() (Config, error) { return Parse(os.Getenv) }
 
 func Parse(getenv func(string) string) (Config, error) {
-	c := Config{APIURL: strings.TrimRight(getenv("TASK_WORKER_API_URL"), "/"), Token: getenv("API_TASK_WORKER_TOKEN"),
-		Health: "127.0.0.1:10202", Endpoints: map[edgerequest.Provider]edgerequest.Endpoint{}}
-	u, err := url.Parse(c.APIURL)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" ||
-		(u.Scheme != "http" && u.Scheme != "https") || len(c.Token) < 32 || strings.ContainsAny(c.Token, " \r\n\t") {
-		return c, ErrConfiguration
+	c := Config{
+		APIURL:    getenv("TASK_WORKER_API_URL"),
+		Token:     getenv("API_TASK_WORKER_TOKEN"),
+		Health:    "127.0.0.1:10202",
+		Endpoints: make(map[edgerequest.Provider]edgerequest.Endpoint),
+	}
+	issues := []error{
+		validateURL("TASK_WORKER_API_URL", c.APIURL, true),
+		validateToken("API_TASK_WORKER_TOKEN", c.Token),
 	}
 	for _, platform := range []edgerequest.Provider{edgerequest.Cloudflare, edgerequest.EdgeOne} {
 		prefix := "API_EDGE_" + string(platform)
@@ -34,12 +38,44 @@ func Parse(getenv func(string) string) (Config, error) {
 		if endpoint.URL == "" && endpoint.Token == "" {
 			continue
 		}
-		u, err := url.Parse(endpoint.URL)
-		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
-			len(endpoint.Token) < 32 || strings.ContainsAny(endpoint.Token, " \r\n\t") {
-			return c, ErrConfiguration
-		}
+		issues = append(issues, validateURL(prefix+"_URL", endpoint.URL, false), validateToken(prefix+"_TOKEN", endpoint.Token))
 		c.Endpoints[platform] = endpoint
 	}
+	if err := errors.Join(issues...); err != nil {
+		return Config{}, fmt.Errorf("%w: %w", ErrConfiguration, err)
+	}
+	c.APIURL = strings.TrimRight(c.APIURL, "/")
 	return c, nil
+}
+
+func validateURL(name, raw string, origin bool) error {
+	if raw == "" {
+		return fmt.Errorf("%s is required", name)
+	}
+	u, err := url.Parse(raw)
+	if err == nil && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(raw, "?#") {
+		if origin && (u.Scheme == "http" || u.Scheme == "https") && strings.TrimRight(u.EscapedPath(), "/") == "" {
+			return nil
+		}
+		if !origin && u.Scheme == "https" {
+			return nil
+		}
+	}
+	if origin {
+		return fmt.Errorf("%s must be an HTTP(S) origin without credentials, path, query or fragment", name)
+	}
+	return fmt.Errorf("%s must be an HTTPS endpoint without credentials, query or fragment", name)
+}
+
+func validateToken(name, value string) error {
+	switch {
+	case value == "":
+		return fmt.Errorf("%s is required", name)
+	case len(value) < 32:
+		return fmt.Errorf("%s must be at least 32 bytes long", name)
+	case strings.ContainsAny(value, " \r\n\t"):
+		return fmt.Errorf("%s must not contain whitespace", name)
+	default:
+		return nil
+	}
 }

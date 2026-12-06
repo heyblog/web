@@ -6,68 +6,50 @@ export interface WebServerConfig {
 
 export type WebServerEnvironment = Readonly<Record<string, string | undefined>>;
 
+export class WebEnvironmentError extends Error {}
+
 const minimumTokenLength = 32;
 const bearerToken = /^[A-Za-z0-9\-._~+/]+={0,}$/;
 
 export function loadWebServerConfig(
   environment: WebServerEnvironment = process.env,
 ): WebServerConfig {
-  return {
-    apiBaseUrl: resolveApiBaseUrl(environment.WEB_API_BASE_URL),
-    apiWebToken: resolveApiWebToken(environment.API_WEB_TOKEN),
-    githubToken: resolveGithubToken(environment.GITHUB_TOKEN),
-  };
-}
-
-function resolveApiBaseUrl(value: string | undefined): string {
-  const rawValue = value?.trim();
-  if (!rawValue) {
-    throw new Error('WEB_API_BASE_URL is required');
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(rawValue);
-  } catch {
-    throw new Error('WEB_API_BASE_URL must be a valid HTTP service URL');
-  }
-
-  if (
-    (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
-    !parsed.host ||
-    parsed.username ||
-    parsed.password ||
-    parsed.pathname !== '/' ||
-    parsed.search ||
-    parsed.hash
+  const issues: string[] = [];
+  const rawUrl = environment.WEB_API_BASE_URL?.trim();
+  const url = rawUrl ? URL.parse(rawUrl) : null;
+  if (!rawUrl) {
+    issues.push('WEB_API_BASE_URL is required');
+  } else if (
+    !url ||
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    !url.host ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
   ) {
-    throw new Error(
-      'WEB_API_BASE_URL must be an origin without credentials, path, query, or fragment',
+    issues.push(
+      'WEB_API_BASE_URL must be an HTTP(S) origin without credentials, path, query, or fragment',
     );
   }
 
-  return parsed.origin;
-}
-
-function resolveApiWebToken(value: string | undefined): string {
-  if (!value || value.length < minimumTokenLength || !bearerToken.test(value)) {
-    throw new Error(
+  const apiWebToken = environment.API_WEB_TOKEN;
+  if (!apiWebToken) {
+    issues.push('API_WEB_TOKEN is required');
+  } else if (apiWebToken.length < minimumTokenLength || !bearerToken.test(apiWebToken)) {
+    issues.push(
       `API_WEB_TOKEN must contain at least ${minimumTokenLength} valid Bearer token characters`,
     );
   }
-  return value;
-}
 
-function resolveGithubToken(value: string | undefined): string | undefined {
-  const token = value?.trim();
-
-  if (!token) {
-    return undefined;
+  const githubToken = environment.GITHUB_TOKEN?.trim() || undefined;
+  if (githubToken && /\s/u.test(githubToken)) {
+    issues.push('GITHUB_TOKEN must not contain whitespace');
   }
 
-  if (/\s/u.test(token)) {
-    throw new Error('GITHUB_TOKEN must not contain whitespace');
+  if (!url || !apiWebToken || issues.length > 0) {
+    throw new WebEnvironmentError(`Invalid Web environment:\n${issues.join('\n')}`);
   }
-
-  return token;
+  return { apiBaseUrl: url.origin, apiWebToken, githubToken };
 }

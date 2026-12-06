@@ -12,6 +12,9 @@ the signing master key belongs exclusively to the API. Every process gets a
 fresh instance UUID. Protocol mismatch, failed authorization and unconfirmed
 leases stop sending. An uncertain send is never blindly replayed.
 
+Report all invalid environment settings together in the startup log. Name
+each variable and its requirement without including supplied values.
+
 `mise.toml` owns install, dev, check, test, build and verify. Tests use isolated
 HTTP servers and the race detector. `--healthcheck` probes local readiness;
 `/health/live` checks the process and `/health/ready` checks confirmed API

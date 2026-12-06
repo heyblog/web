@@ -76,6 +76,7 @@ test('EdgeOne rejects ingress-host targets before native fetch', async () => {
 });
 
 test('EdgeOne fetch events authenticate with the runtime secret', async (t) => {
+  const diagnostic = t.mock.method(console, 'error', () => {});
   type FetchEvent = {
     request: Request;
     respondWith(response: Response | Promise<Response>): void;
@@ -117,7 +118,10 @@ test('EdgeOne fetch events authenticate with the runtime secret', async (t) => {
     });
   }
 
-  assert.equal((await dispatch()).status, 401);
+  const unconfigured = await dispatch();
+  assert.equal(unconfigured.status, 401);
+  assert.deepEqual(await unconfigured.json(), { error: 'unauthorized' });
+  assert.match(String(diagnostic.mock.calls[0]?.arguments[0]), /EDGE_SERVICE_TOKEN.*required/u);
   assert.equal(calls, 0);
 
   runtime.EDGE_SERVICE_TOKEN = token;
@@ -125,6 +129,18 @@ test('EdgeOne fetch events authenticate with the runtime secret', async (t) => {
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: 204, headers: {}, body: '', node: {} });
   assert.equal(calls, 1);
+});
+
+test('Cloudflare reports a malformed binding to operators without exposing it to callers', async (t) => {
+  const messages: string[] = [];
+  t.mock.method(console, 'error', (message: string) => messages.push(message));
+  const response = await cloudflare.fetch(new Request('https://edge.example.test/'), {
+    EDGE_SERVICE_TOKEN: 'invalid-private-value',
+  });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: 'unauthorized' });
+  assert.match(messages.join('\n'), /CF.*EDGE_SERVICE_TOKEN.*32/u);
+  assert.doesNotMatch(messages.join('\n'), /invalid-private-value/u);
 });
 
 function adapter(fetch: Adapter['fetch']): Adapter {

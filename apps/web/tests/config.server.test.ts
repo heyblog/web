@@ -19,23 +19,26 @@ test('loads and normalizes the Web API configuration', () => {
   );
 });
 
-test('rejects unsafe or incomplete Web API configuration without leaking values', () => {
-  const unsafeURL = 'https://user:private-value@api.example.test/path';
+test('reports all invalid environment variables in order without leaking their values', () => {
   assert.throws(
     () =>
       loadWebServerConfig({
-        WEB_API_BASE_URL: unsafeURL,
-        API_WEB_TOKEN: validToken,
+        WEB_API_BASE_URL: 'https://user:private-url@api.example.test/path',
+        API_WEB_TOKEN: 'private-short-token',
+        GITHUB_TOKEN: 'private github token',
       }),
-    (error: Error) => !error.message.includes('private-value'),
+    (error: Error) => {
+      assert.deepEqual(
+        error.message.match(/\b(?:WEB_API_BASE_URL|API_WEB_TOKEN|GITHUB_TOKEN)\b/gu),
+        ['WEB_API_BASE_URL', 'API_WEB_TOKEN', 'GITHUB_TOKEN'],
+      );
+      assert.doesNotMatch(error.message, /private/u);
+      return true;
+    },
   );
   assert.throws(
-    () =>
-      loadWebServerConfig({
-        WEB_API_BASE_URL: 'https://api.example.test',
-        API_WEB_TOKEN: 'short',
-      }),
-    /API_WEB_TOKEN/,
+    () => loadWebServerConfig({}),
+    /WEB_API_BASE_URL is required[\s\S]+API_WEB_TOKEN is required/u,
   );
 });
 

@@ -5,9 +5,9 @@
     "node": ">=26.13.1"
   },
   "scripts": {
-    "dev": "astro dev",
+    "dev": "node src/check-environment.server.ts && astro dev",
     "build": "astro build",
-    "preview": "astro preview",
+    "preview": "node src/check-environment.server.ts && astro preview",
     "astro": "astro",
     "test": "node --experimental-strip-types --test --test-concurrency=1 tests/*.test.ts",
     "format": "prettier --config ./prettier.config.ts --write \"package.json\" \"*.{ts,mjs}\" \"public/**/*.js\" \"src/**/*.{ts,js,astro,svelte,css}\" \"tests/**/*.ts\"",

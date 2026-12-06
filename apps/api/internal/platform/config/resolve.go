@@ -14,31 +14,12 @@ func resolve(values fileConfig, getenv getenvFunc) (Config, error) {
 		return Config{}, fmt.Errorf("database connection bounds exceed int32")
 	}
 
-	migrationURL, err := externalURL(getenv, "API_MIGRATION_DATABASE_URL", "postgres", "postgresql")
-	if err != nil {
-		return Config{}, err
-	}
-	databaseURL, err := externalURL(getenv, "API_DATABASE_URL", "postgres", "postgresql")
-	if err != nil {
-		return Config{}, err
-	}
-	redisURL, err := externalURL(getenv, "API_REDIS_URL", "redis", "rediss", "unix")
-	if err != nil {
-		return Config{}, err
-	}
-	healthcheckToken, err := resolveHealthcheckToken(getenv)
-	if err != nil {
-		return Config{}, err
-	}
-	webToken, err := resolveBearerToken(getenv, "API_WEB_TOKEN")
-	if err != nil {
-		return Config{}, err
-	}
+	env := environment{getenv: getenv}
 	host, err := resolveHost(values.Mode, values.Server.Host)
 	if err != nil {
 		return Config{}, err
 	}
-	mailConfiguration, err := resolveMailConfig(values.Mode, values.Mail, getenv)
+	mailConfiguration, err := resolveMailConfig(values.Mode, values.Mail, &env)
 	if err != nil {
 		return Config{}, err
 	}
@@ -50,24 +31,20 @@ func resolve(values fileConfig, getenv getenvFunc) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	backupCOS, err := resolveBackupCOS(values.BackupCOS, getenv)
+	backupCOS, err := resolveBackupCOS(values.BackupCOS, &env)
 	if err != nil {
 		return Config{}, err
 	}
 
-	edge, err := resolveEdge(getenv)
-	if err != nil {
-		return Config{}, err
-	}
 	configuration := Config{
-		Edge:                 edge,
+		Edge:                 env.edgeConfig(),
 		Mode:                 values.Mode,
-		MigrationDatabaseURL: migrationURL,
-		HealthcheckToken:     healthcheckToken,
-		WebToken:             webToken,
+		MigrationDatabaseURL: env.externalURL("API_MIGRATION_DATABASE_URL", "postgres", "postgresql"),
+		HealthcheckToken:     env.bearerToken("API_HEALTHCHECK_TOKEN"),
+		WebToken:             env.bearerToken("API_WEB_TOKEN"),
 		Server:               ServerConfig{Host: host, Port: values.Server.Port},
 		Database: DatabaseConfig{
-			URL:                   databaseURL,
+			URL:                   env.externalURL("API_DATABASE_URL", "postgres", "postgresql"),
 			MaxConnections:        int32(values.Database.MaxConnections),
 			MinConnections:        int32(values.Database.MinConnections),
 			MaxConnectionLifetime: time.Duration(values.Database.MaxConnectionLifetime),
@@ -75,7 +52,7 @@ func resolve(values fileConfig, getenv getenvFunc) (Config, error) {
 			HealthCheckPeriod:     time.Duration(values.Database.HealthCheckPeriod),
 		},
 		Redis: RedisConfig{
-			URL:          redisURL,
+			URL:          env.externalURL("API_REDIS_URL", "redis", "rediss", "unix"),
 			DialTimeout:  time.Duration(values.Redis.DialTimeout),
 			ReadTimeout:  time.Duration(values.Redis.ReadTimeout),
 			WriteTimeout: time.Duration(values.Redis.WriteTimeout),
@@ -111,8 +88,11 @@ func resolve(values fileConfig, getenv getenvFunc) (Config, error) {
 			ReadinessTimeout: time.Duration(values.Health.ReadinessTimeout),
 			DrainDelay:       time.Duration(values.Health.DrainDelay),
 		},
-		Auth:      resolveAuthConfig(values.Mode, values.Auth, getenv),
+		Auth:      env.authConfig(values.Mode, values.Auth),
 		BackupCOS: backupCOS,
+	}
+	if err := env.err(); err != nil {
+		return Config{}, err
 	}
 	if err := configuration.validate(); err != nil {
 		return Config{}, err

@@ -18,34 +18,46 @@ type EdgeConfig struct {
 	EdgeOneToken    string
 }
 
-func resolveEdge(getenv getenvFunc) (EdgeConfig, error) {
-	c := EdgeConfig{WorkerToken: getenv("API_TASK_WORKER_TOKEN"), CloudflareURL: getenv("API_EDGE_CF_URL"), CloudflareToken: getenv("API_EDGE_CF_TOKEN"), EdgeOneURL: getenv("API_EDGE_EO_URL"), EdgeOneToken: getenv("API_EDGE_EO_TOKEN")}
-	raw := getenv("API_REQUEST_SIGNING_MASTER_KEY")
+func (env *environment) edgeConfig() EdgeConfig {
+	c := EdgeConfig{WorkerToken: env.getenv("API_TASK_WORKER_TOKEN")}
+	env.checkServiceToken(environmentField{"API_TASK_WORKER_TOKEN", c.WorkerToken})
+	c.CloudflareURL, c.CloudflareToken = env.edgeEndpoint("API_EDGE_CF")
+	c.EdgeOneURL, c.EdgeOneToken = env.edgeEndpoint("API_EDGE_EO")
+	raw := env.getenv("API_REQUEST_SIGNING_MASTER_KEY")
 	if raw != "" {
 		key, err := base64.StdEncoding.DecodeString(raw)
 		if err != nil || len(key) != 32 {
-			return c, fmt.Errorf("API_REQUEST_SIGNING_MASTER_KEY must encode exactly 32 bytes in base64")
-		}
-		c.MasterKey = key
-	}
-	for name, value := range map[string]string{"API_TASK_WORKER_TOKEN": c.WorkerToken, "API_EDGE_CF_TOKEN": c.CloudflareToken, "API_EDGE_EO_TOKEN": c.EdgeOneToken} {
-		if value != "" && (len(value) < 32 || strings.ContainsAny(value, " \r\n\t")) {
-			return c, fmt.Errorf("%s must be at least 32 non-whitespace characters", name)
+			env.issue("API_REQUEST_SIGNING_MASTER_KEY", "must encode exactly 32 bytes in base64")
+		} else {
+			c.MasterKey = key
 		}
 	}
-	for name, value := range map[string]string{"API_EDGE_CF_URL": c.CloudflareURL, "API_EDGE_EO_URL": c.EdgeOneURL} {
-		if value == "" {
-			continue
-		}
-		parsed, err := url.Parse(value)
-		if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-			return c, fmt.Errorf("%s must be an HTTPS endpoint without credentials, query or fragment", name)
+	return c
+}
+
+func (env *environment) checkServiceToken(field environmentField) {
+	switch {
+	case field.value == "":
+	case strings.ContainsAny(field.value, " \r\n\t"):
+		env.issue(field.key, "must not contain whitespace")
+	case len(field.value) < 32:
+		env.issue(field.key, "must contain at least 32 bytes")
+	}
+}
+
+func (env *environment) edgeEndpoint(prefix string) (string, string) {
+	endpoint := environmentField{prefix + "_URL", env.getenv(prefix + "_URL")}
+	token := environmentField{prefix + "_TOKEN", env.getenv(prefix + "_TOKEN")}
+	env.requirePair(endpoint, token, false)
+	env.checkServiceToken(token)
+	if endpoint.value != "" {
+		parsed, err := url.Parse(endpoint.value)
+		if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil ||
+			parsed.ForceQuery || parsed.RawQuery != "" || strings.Contains(endpoint.value, "#") {
+			env.issue(endpoint.key, "must be an HTTPS endpoint without credentials, query, or fragment")
 		}
 	}
-	if (c.CloudflareURL == "") != (c.CloudflareToken == "") || (c.EdgeOneURL == "") != (c.EdgeOneToken == "") {
-		return c, fmt.Errorf("each Edge endpoint requires its service token")
-	}
-	return c, nil
+	return endpoint.value, token.value
 }
 
 type WorkerConfig struct {

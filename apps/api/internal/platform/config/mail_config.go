@@ -66,18 +66,20 @@ type fileMailSenderConfig struct {
 	Address string `yaml:"address"`
 }
 
-func resolveMailConfig(mode Mode, values fileMailConfig, getenv getenvFunc) (MailConfig, error) {
+func resolveMailConfig(mode Mode, values fileMailConfig, env *environment) (MailConfig, error) {
 	transport, err := resolveMailTransport(mode, values.Transport)
 	if err != nil {
 		return MailConfig{}, err
 	}
 
 	smtpAddress := ""
-	if transport == MailTransportSMTP {
-		smtpAddress, err = resolveSMTPAddress(getenv("API_MAIL_SMTP_URL"))
-		if err != nil {
-			return MailConfig{}, err
-		}
+	switch transport {
+	case MailTransportSMTP:
+		smtpAddress = env.smtpAddress()
+	case MailTransportSES:
+		// The SDK can use role or profile credentials when static keys are absent.
+		env.requirePair(environmentField{"AWS_ACCESS_KEY_ID", env.getenv("AWS_ACCESS_KEY_ID")},
+			environmentField{"AWS_SECRET_ACCESS_KEY", env.getenv("AWS_SECRET_ACCESS_KEY")}, env.getenv("AWS_SESSION_TOKEN") != "")
 	}
 
 	return MailConfig{
@@ -113,18 +115,26 @@ func resolveMailTransport(mode Mode, value string) (MailTransport, error) {
 	}
 }
 
-func resolveSMTPAddress(value string) (string, error) {
-	parsed, err := url.Parse(strings.TrimSpace(value))
+func (env *environment) smtpAddress() string {
+	const key = "API_MAIL_SMTP_URL"
+	value := strings.TrimSpace(env.getenv(key))
+	if value == "" {
+		env.issue(key, "is required for SMTP")
+		return ""
+	}
+	parsed, err := url.Parse(value)
 	if err != nil || parsed.Scheme != "smtp" || parsed.Host == "" || parsed.User != nil ||
-		parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Opaque != "" {
-		return "", fmt.Errorf("API_MAIL_SMTP_URL must be a valid SMTP service URL")
+		parsed.Path != "" || parsed.ForceQuery || parsed.RawQuery != "" || strings.Contains(value, "#") || parsed.Opaque != "" {
+		env.issue(key, "must be an smtp://host:port URL without credentials, path, query, or fragment")
+		return ""
 	}
 	host, portValue := parsed.Hostname(), parsed.Port()
 	port, portErr := strconv.Atoi(portValue)
 	if host == "" || portErr != nil || port < 1 || port > 65535 {
-		return "", fmt.Errorf("API_MAIL_SMTP_URL must be a valid SMTP service URL")
+		env.issue(key, "must specify a host and a port from 1 to 65535")
+		return ""
 	}
-	return net.JoinHostPort(host, portValue), nil
+	return net.JoinHostPort(host, portValue)
 }
 
 func validateMailConfig(mode Mode, configuration MailConfig) error {
@@ -136,9 +146,6 @@ func validateMailConfig(mode Mode, configuration MailConfig) error {
 	}
 	if configuration.SMTP.Timeout <= 0 {
 		return fmt.Errorf("mail.smtp.timeout must be positive")
-	}
-	if configuration.Transport == MailTransportSMTP && configuration.SMTP.Address == "" {
-		return fmt.Errorf("API_MAIL_SMTP_URL is required")
 	}
 	if err := validateAWSRegion(configuration.SES.Region); err != nil {
 		return err

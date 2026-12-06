@@ -23,7 +23,9 @@ All file references are repository-root-relative. This file refines `AGENTS.md` 
   rules, authoritative authorization, database schemas, and connection pools belong to `apps/api`.
   Communicate with that application only over HTTP, using DTOs rather than persistence models.
 - Runtime environment reads belong to `apps/web/src/config.server.ts`, including private upstream
-  origin, shared Web token, and optional GitHub token. Browser code must not import this module.
+  origin, shared Web token, and optional GitHub token. Dev, preview and the standalone entry
+  validate these together before listening. Report variable names and requirements without their
+  values. Build and sync run without runtime credentials. Browser code must not import this module.
 - Build provenance belongs to `apps/web/src/integrations/build/build-metadata.ts` and
   `apps/web/Dockerfile`. Build-time inputs are not runtime environment configuration. Preserve
   repository-root discovery and the dist-only Node standalone deployment.

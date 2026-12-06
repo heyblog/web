@@ -162,6 +162,11 @@ and focused tests referenced below, not additional package-level AGENTS files.
   strict decoding, mode/default handling and production validation in
   `apps/api/internal/platform/config/loader.go` and `apps/api/internal/platform/config/validation_test.go`.
   Loading must not create or rewrite configuration files; OAuth callbacks use the Web origin.
+- Startup reports all invalid environment bindings together, sorted by variable name. Errors identify
+  the failing variable and rule without logging its value or raw parser errors. OAuth client IDs
+  and secrets must be paired, as must each Edge endpoint and its token. COS credentials must
+  always be paired and are required when `backup_cos.enabled` is true. SES accepts the AWS SDK
+  default credential chain. Explicit session credentials require both static key fields.
 - Mail delivery uses the typed Sender/Message boundary and purpose-specific templates. Preserve
   address/subject/body validation, cancellation, timeouts and delivery-unavailable errors in
   `apps/api/internal/infrastructure/mail/message.go`. SMTP/SES selection belongs to

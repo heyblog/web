@@ -96,35 +96,32 @@ func resolveFilePath(mode Mode, value string) string {
 	return "./var/log/heyblog-api.log"
 }
 
-func externalURL(getenv getenvFunc, key string, schemes ...string) (string, error) {
-	value := strings.TrimSpace(getenv(key))
+func (env *environment) externalURL(key string, schemes ...string) string {
+	value := strings.TrimSpace(env.getenv(key))
 	if value == "" {
-		return "", fmt.Errorf("%s is required", key)
+		env.issue(key, "is required")
+		return ""
 	}
 	parsed, err := url.Parse(value)
-	if err != nil || !slices.Contains(schemes, strings.ToLower(parsed.Scheme)) {
-		return "", fmt.Errorf("%s must be a valid service URL", key)
+	if err != nil || !slices.Contains(schemes, parsed.Scheme) ||
+		(parsed.Scheme == "unix" && parsed.Path == "") || (parsed.Scheme != "unix" && parsed.Hostname() == "") {
+		env.issue(key, "must be a valid service URL ("+strings.Join(schemes, ", ")+")")
+		return ""
 	}
-	if parsed.Scheme == "unix" {
-		if parsed.Path == "" {
-			return "", fmt.Errorf("%s must be a valid service URL", key)
-		}
-	} else if parsed.Host == "" {
-		return "", fmt.Errorf("%s must be a valid service URL", key)
-	}
-	return value, nil
+	return value
 }
 
-func resolveHealthcheckToken(getenv getenvFunc) (string, error) {
-	return resolveBearerToken(getenv, "API_HEALTHCHECK_TOKEN")
-}
-
-func resolveBearerToken(getenv getenvFunc, key string) (string, error) {
+func (env *environment) bearerToken(key string) string {
 	const minimumLength = 32
 
-	value := getenv(key)
+	value := env.getenv(key)
+	if value == "" {
+		env.issue(key, "is required")
+		return ""
+	}
 	if len(value) < minimumLength {
-		return "", fmt.Errorf("%s must contain at least %d valid Bearer token characters", key, minimumLength)
+		env.issue(key, "must contain at least 32 Bearer token characters")
+		return ""
 	}
 	padding := false
 	hasTokenCharacter := false
@@ -135,14 +132,16 @@ func resolveBearerToken(getenv getenvFunc, key string) (string, error) {
 			continue
 		}
 		if padding || !isBearerTokenCharacter(character) {
-			return "", fmt.Errorf("%s must contain only valid Bearer token characters", key)
+			env.issue(key, "must contain only valid Bearer token characters with padding only at the end")
+			return ""
 		}
 		hasTokenCharacter = true
 	}
 	if !hasTokenCharacter {
-		return "", fmt.Errorf("%s must contain a non-padding Bearer token character", key)
+		env.issue(key, "must contain a non-padding Bearer token character")
+		return ""
 	}
-	return value, nil
+	return value
 }
 
 func isBearerTokenCharacter(character byte) bool {

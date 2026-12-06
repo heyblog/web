@@ -87,6 +87,9 @@ another module. Inherit the repository-root `AGENTS.md`.
   adapter values and must not read Node's environment. Private signing/encryption keys
   remain in the API. Never write service secrets into committed files, local bundles,
   logs, target headers or public responses.
+- Report all invalid deployment variables before contacting a provider. At request
+  time, report invalid service bindings in operator logs and keep the public
+  authentication response generic.
 - Preserve Cloudflare's module bundle and EdgeOne's IIFE bundle. Do not introduce Node
   runtime APIs into either executor. Deployment tasks update remote state and require
   explicit deployment authorization; build and verify remain local operations.

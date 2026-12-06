@@ -3,19 +3,14 @@ import { readFile } from 'node:fs/promises';
 
 import { z } from 'zod';
 
-const config = z
-  .object({
-    TENCENT_SECRET_ID: z.string().min(1),
-    TENCENT_SECRET_KEY: z.string().min(1),
-    EDGEONE_ZONE_ID: z.string().min(1),
-    EDGEONE_FUNCTION_ID: z.string().min(1),
-  })
-  .safeParse(process.env);
-if (!config.success)
-  throw new Error(
-    'Set TENCENT_SECRET_ID, TENCENT_SECRET_KEY, EDGEONE_ZONE_ID and EDGEONE_FUNCTION_ID.',
-  );
-const env = config.data;
+import { deploymentEnvironment, requiredSetting } from './deployment-env.mjs';
+
+const env = deploymentEnvironment({
+  TENCENT_SECRET_ID: requiredSetting,
+  TENCENT_SECRET_KEY: requiredSetting,
+  EDGEONE_ZONE_ID: requiredSetting,
+  EDGEONE_FUNCTION_ID: requiredSetting,
+});
 const body = JSON.stringify({
   ZoneId: env.EDGEONE_ZONE_ID,
   FunctionId: env.EDGEONE_FUNCTION_ID,
