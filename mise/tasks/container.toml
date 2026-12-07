@@ -84,6 +84,23 @@ ${docker_command} run --rm \
 ''',
 ]
 
+["container:smoke"]
+description = "Smoke test API runtime files as the configured non-root user"
+run = [
+  { task = "container:command:check" },
+  '''
+docker_command=${DOCKER_COMMAND:-docker}
+${docker_command} run --rm \
+  --entrypoint /bin/sh \
+  api:local \
+  -ec '
+    test "$(id -u)" = 10001
+    test -x /app/heyblog-api
+    test -r /app/config/default.yaml
+  '
+''',
+]
+
 ["container:publish"]
 description = "Tag and publish previously verified local images"
 run = [
@@ -178,5 +195,6 @@ description = "Validate Compose, build images, and scan them"
 run = [
   { task = "container:check" },
   { task = "container:build" },
+  { task = "container:smoke" },
   { task = "container:scan" },
 ]

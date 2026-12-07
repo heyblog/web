@@ -99,6 +99,8 @@ jobs:
           api-go-dependencies: 'false'
       - name: Build container images
         run: mise run container:build
+      - name: Smoke test container images
+        run: mise run container:smoke
       - name: Scan container images
         run: mise run container:scan
       - name: Log in to Tencent CCR
