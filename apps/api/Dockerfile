@@ -19,10 +19,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+RUN install -d -m 0755 -o 10001 -g 10001 /app/config \
+    && install -d -m 0750 -o 10001 -g 10001 /var/log/heyblog/api
+
 COPY --from=builder --chown=10001:10001 /workspace/apps/api/dist/heyblog-api /app/heyblog-api
 COPY --from=builder --chown=10001:10001 --chmod=0444 /workspace/apps/api/config/default.yaml /app/config/default.yaml
-
-RUN install -d -m 0750 -o 10001 -g 10001 /var/log/heyblog/api
 
 LABEL org.opencontainers.image.title="HeyBlog API"
 
