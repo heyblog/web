@@ -106,20 +106,20 @@
   onchange={() => ondirty(true)}
 >
   <fieldset class="grid gap-5 p-6" disabled={busy}>
-    <label class="grid gap-2 text-sm font-medium"
-      >名称<input
+    <label class="grid gap-2 text-sm font-medium">
+      名称<input
         class={inputClass}
         name="name"
         required
         bind:value={name}
         data-max-bytes="128"
         aria-describedby="field-name-help"
-      /><span id="field-name-help" class="text-xs/normal font-normal text-fg-muted"
-        >最多 128 字节，中文和表情占多个字节。</span
-      ></label
-    >
-    <label class="grid gap-2 text-sm font-medium"
-      >调用类型
+      /><span id="field-name-help" class="text-xs/normal font-normal text-fg-muted">
+        最多 128 字节，中文和表情占多个字节。
+      </span>
+    </label>
+    <label class="grid gap-2 text-sm font-medium">
+      调用类型
       <select
         class={inputClass}
         name="audience"
@@ -129,20 +129,23 @@
       >
         <option value="INTERNAL">内部服务</option><option value="EXTERNAL">外部服务</option>
       </select>
-      {#if client}<span class="text-xs font-normal text-fg-muted">调用类型在创建后不可更改。</span
-        >{/if}
+      {#if client}<span class="text-xs font-normal text-fg-muted">
+          调用类型在创建后不可更改。
+        </span>{/if}
     </label>
-    <label class="grid gap-2 text-sm font-medium"
-      >用途说明<textarea
+    <label class="grid gap-2 text-sm font-medium">
+      用途说明<textarea
         class={`${inputClass} min-h-24 py-3`}
         name="description"
         bind:value={description}
         data-max-bytes="512"
         aria-describedby="field-description-help"></textarea><span
         id="field-description-help"
-        class="text-xs/normal font-normal text-fg-muted">选填，最多 512 字节。</span
-      ></label
-    >
+        class="text-xs/normal font-normal text-fg-muted"
+      >
+        选填，最多 512 字节。
+      </span>
+    </label>
     <fieldset class="grid gap-2" data-field-group="scopes">
       <legend class="mb-2 text-sm font-medium">调用权限</legend>
       {#each apiClientScopesByAudience[audience] as scope (scope)}
@@ -156,11 +159,11 @@
             value={scope}
             bind:group={scopes}
           />
-          <span class="grid gap-1"
-            ><span>{apiClientScopeLabels[scope]}</span><span class="font-mono text-xs text-fg-muted"
-              >{scope}</span
-            ></span
-          >
+          <span class="grid gap-1">
+            <span>{apiClientScopeLabels[scope]}</span><span class="font-mono text-xs text-fg-muted">
+              {scope}
+            </span>
+          </span>
         </label>
       {/each}
     </fieldset>
@@ -173,8 +176,8 @@
     class="sticky bottom-0 mt-auto flex shrink-0 justify-end gap-3 border-t border-line bg-surface px-6 py-4"
   >
     <button class={buttonClass} type="button" disabled={busy} onclick={oncancel}>取消</button>
-    <button class={primaryClass} type="submit" disabled={busy} aria-busy={busy}
-      >{busy ? '正在保存' : client ? '保存设置' : '创建并生成密钥'}</button
-    >
+    <button class={primaryClass} type="submit" disabled={busy} aria-busy={busy}>
+      {busy ? '正在保存' : client ? '保存设置' : '创建并生成密钥'}
+    </button>
   </footer>
 </form>

@@ -140,8 +140,8 @@
     }}
   >
     <fieldset class="grid gap-4 sm:grid-cols-2" disabled={locked}>
-      <label class="grid gap-2 text-sm font-medium"
-        >显示名称<input
+      <label class="grid gap-2 text-sm font-medium">
+        显示名称<input
           class={inputClass}
           bind:value={displayName}
           required
@@ -149,12 +149,12 @@
           name="display_name"
           data-validation="display-name"
           aria-describedby="field-display_name-help"
-        /><span id="field-display_name-help" class="text-xs/normal font-normal text-fg-muted"
-          >1–128 个字符，不能只填写空格。</span
-        ></label
-      >
-      <label class="grid gap-2 text-sm font-medium"
-        >邮箱<input
+        /><span id="field-display_name-help" class="text-xs/normal font-normal text-fg-muted">
+          1–128 个字符，不能只填写空格。
+        </span>
+      </label>
+      <label class="grid gap-2 text-sm font-medium">
+        邮箱<input
           class={inputClass}
           bind:value={email}
           type="email"
@@ -162,14 +162,14 @@
           maxlength="320"
           autocomplete="off"
           name="email"
-        /></label
-      >
+        />
+      </label>
     </fieldset>
     <p class="text-xs text-fg-muted">更换邮箱后，用户需要验证新邮箱并重新登录。</p>
     <div class="flex flex-wrap gap-3">
-      <button class={dirty ? primaryClass : buttonClass} type="submit" disabled={locked || !dirty}
-        >保存资料</button
-      >{#if dirty}<button
+      <button class={dirty ? primaryClass : buttonClass} type="submit" disabled={locked || !dirty}>
+        保存资料
+      </button>{#if dirty}<button
           class={buttonClass}
           type="button"
           disabled={busy}
@@ -177,8 +177,10 @@
             displayName = user.display_name;
             email = user.email ?? '';
             confirmation = null;
-          }}>撤销修改</button
-        >{/if}
+          }}
+        >
+          撤销修改
+        </button>{/if}
     </div>
   </form>
   {#if confirmation}<div class="mt-5 grid gap-3 rounded-md bg-warning-bg p-4 text-sm" role="alert">
@@ -196,13 +198,17 @@
           class={buttonClass}
           type="button"
           disabled={busy}
-          onclick={() => (confirmation = null)}>取消</button
-        ><button
+          onclick={() => (confirmation = null)}
+        >
+          取消
+        </button><button
           class={primaryClass}
           type="button"
           disabled={busy}
-          onclick={() => confirmation && save(confirmation, true)}>确认操作</button
+          onclick={() => confirmation && save(confirmation, true)}
         >
+          确认操作
+        </button>
       </div>
     </div>{/if}
   <div class="mt-6 flex flex-wrap gap-3 border-t border-line pt-5">
@@ -211,21 +217,25 @@
       type="button"
       disabled={locked || dirty}
       onclick={() => save('status')}
-      >{user.access_status === 'ACTIVE' ? '停用账号' : '恢复账号'}</button
     >
+      {user.access_status === 'ACTIVE' ? '停用账号' : '恢复账号'}
+    </button>
     <button
       class={buttonClass}
       type="button"
       disabled={locked || dirty}
-      onclick={() => save('sessions/revoke')}>撤销登录会话</button
+      onclick={() => save('sessions/revoke')}
     >
+      撤销登录会话
+    </button>
     <button
       class={buttonClass}
       type="button"
       disabled={locked || dirty || !user.email || user.access_status !== 'ACTIVE'}
       onclick={() => save('password-reset')}
-      >{user.has_password ? '发送密码重置邮件' : '发送密码设置邮件'}</button
     >
+      {user.has_password ? '发送密码重置邮件' : '发送密码设置邮件'}
+    </button>
     <button
       class={buttonClass}
       type="button"
@@ -234,8 +244,10 @@
         !user.email ||
         user.email_verified ||
         user.access_status !== 'ACTIVE'}
-      onclick={() => save('verification')}>发送验证邮件</button
+      onclick={() => save('verification')}
     >
+      发送验证邮件
+    </button>
   </div>
   {#if disabled}<p class="mt-3 text-xs text-fg-muted">请先完成当前授权修改。</p>{/if}
   {#if error}<p class="mt-4 rounded-md bg-danger-bg p-3 text-sm text-danger-fg" role="alert">
@@ -243,7 +255,9 @@
     </p>{/if}
   {#if reloadRequired}<a
       class="mt-3 inline-flex min-h-11 items-center text-sm text-tint-fg underline"
-      href={`/management/users/${user.id}`}>重新加载用户资料</a
-    >{/if}
+      href={`/management/users/${user.id}`}
+    >
+      重新加载用户资料
+    </a>{/if}
   {#if notice}<p class="mt-4 text-sm text-success-fg" role="status">{notice}</p>{/if}
 </section>

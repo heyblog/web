@@ -160,8 +160,8 @@
 </script>
 
 <section class="grid gap-5" aria-label="分类路径" aria-busy={busy}>
-  <label class="grid gap-1.5 text-sm"
-    >使用范围<select
+  <label class="grid gap-1.5 text-sm">
+    使用范围<select
       class={inputClass}
       bind:value={scope}
       disabled={busy || closing}
@@ -169,38 +169,46 @@
         mode = 'create';
         source = '';
         resetPreview();
-      }}><option value="SITE">站点</option><option value="ARTICLE">文章</option></select
-    ></label
-  >
+      }}
+    >
+      <option value="SITE">站点</option><option value="ARTICLE">文章</option>
+    </select>
+  </label>
   <button
     class={primaryClass}
     type="button"
     disabled={busy || opened}
-    onclick={(event) => open('', event)}>新建路径</button
+    onclick={(event) => open('', event)}
   >
+    新建路径
+  </button>
   <div class="overflow-x-auto rounded-md border border-line">
     <table class="w-full text-left text-sm">
-      <caption class="sr-only">分类路径与状态</caption><thead
-        ><tr
-          ><th class="p-3" scope="col">分类路径</th><th class="p-3" scope="col">状态</th><th
+      <caption class="sr-only">分类路径与状态</caption><thead>
+        <tr>
+          <th class="p-3" scope="col">分类路径</th><th class="p-3" scope="col">状态</th><th
             class="p-3"
-            scope="col">操作</th
-          ></tr
-        ></thead
-      ><tbody>
-        {#each paths as path (path.id)}<tr class="border-t border-line"
-            ><th class="p-3 font-medium" scope="row"
-              >{label(path.level1_tag_id)} → {label(path.level2_tag_id)}</th
-            ><td class="p-3">{path.is_enabled ? '已启用' : '已停用'}</td><td class="p-3"
-              ><button
+            scope="col"
+          >
+            操作
+          </th>
+        </tr>
+      </thead><tbody>
+        {#each paths as path (path.id)}<tr class="border-t border-line">
+            <th class="p-3 font-medium" scope="row">
+              {label(path.level1_tag_id)} → {label(path.level2_tag_id)}
+            </th><td class="p-3">{path.is_enabled ? '已启用' : '已停用'}</td><td class="p-3">
+              <button
                 class={outlineClass}
                 type="button"
                 disabled={busy || opened}
                 id={`path-${path.id}`}
-                onclick={(event) => open(path.id, event)}>编辑路径</button
-              ></td
-            ></tr
-          >{/each}
+                onclick={(event) => open(path.id, event)}
+              >
+                编辑路径
+              </button>
+            </td>
+          </tr>{/each}
       </tbody>
     </table>
   </div>
@@ -244,18 +252,20 @@
           class={outlineClass}
           type="button"
           disabled={busy || closing}
-          onclick={() => close()}>关闭</button
+          onclick={() => close()}
         >
+          关闭
+        </button>
       </header>
       <div class="min-h-0 overflow-y-auto p-6">
         {#if discard}<div class="grid gap-4">
             <p class="text-sm text-fg-muted">当前填写内容尚未保存。</p>
             <div class="flex gap-3">
-              <button class={outlineClass} type="button" onclick={() => (discard = false)}
-                >继续编辑</button
-              ><button class={primaryClass} type="button" onclick={() => close(true)}
-                >放弃内容</button
-              >
+              <button class={outlineClass} type="button" onclick={() => (discard = false)}>
+                继续编辑
+              </button><button class={primaryClass} type="button" onclick={() => close(true)}>
+                放弃内容
+              </button>
             </div>
           </div>{/if}
         <div hidden={discard}>
@@ -273,8 +283,10 @@
                 onclick={() => {
                   mode = 'path_update';
                   resetPreview();
-                }}>编辑分类与状态</button
-              ><button
+                }}
+              >
+                编辑分类与状态
+              </button><button
                 class={outlineClass}
                 type="button"
                 disabled={busy || closing}
@@ -282,8 +294,10 @@
                 onclick={() => {
                   mode = 'path_merge';
                   resetPreview();
-                }}>合并路径</button
+                }}
               >
+                合并路径
+              </button>
             </div>{/if}
           <form
             use:formFeedback
@@ -299,48 +313,59 @@
             }}
           >
             {#if mode === 'path_merge'}
-              <label class="grid gap-1.5 text-sm"
-                >保留的路径<select
+              <label class="grid gap-1.5 text-sm">
+                保留的路径<select
                   class={inputClass}
                   bind:value={target}
                   required
                   disabled={busy || closing}
-                  ><option value="">请选择</option
-                  >{#each paths.filter((path) => path.id !== source && path.is_enabled) as path (path.id)}<option
+                >
+                  <option value="">
+                    请选择
+                  </option>{#each paths.filter((path) => path.id !== source && path.is_enabled) as path (path.id)}<option
                       value={path.id}
-                      >{label(path.level1_tag_id)} → {label(path.level2_tag_id)}</option
-                    >{/each}</select
-                ></label
-              >
+                    >
+                      {label(path.level1_tag_id)} → {label(path.level2_tag_id)}
+                    </option>{/each}
+                </select>
+              </label>
             {:else}
               <div class="grid gap-4 sm:grid-cols-2">
-                <label class="grid gap-1.5 text-sm"
-                  >一级分类<select
+                <label class="grid gap-1.5 text-sm">
+                  一级分类<select
                     class={inputClass}
                     bind:value={primary}
                     required
                     disabled={busy || closing}
-                    ><option value="">请选择</option
-                    >{#each data.tags.filter((tag) => tag.is_enabled || tag.id === primary) as tag (tag.id)}<option
-                        value={tag.id}>{tag.name}</option
-                      >{/each}</select
-                  ></label
-                >
-                <label class="grid gap-1.5 text-sm"
-                  >二级分类<select
+                  >
+                    <option value="">
+                      请选择
+                    </option>{#each data.tags.filter((tag) => tag.is_enabled || tag.id === primary) as tag (tag.id)}<option
+                        value={tag.id}
+                      >
+                        {tag.name}
+                      </option>{/each}
+                  </select>
+                </label>
+                <label class="grid gap-1.5 text-sm">
+                  二级分类<select
                     class={inputClass}
                     bind:value={secondary}
                     required
                     disabled={busy || closing}
-                    ><option value="">请选择</option
-                    >{#each data.tags.filter((tag) => tag.is_enabled || tag.id === secondary) as tag (tag.id)}<option
-                        value={tag.id}>{tag.name}</option
-                      >{/each}</select
-                  ></label
-                >
+                  >
+                    <option value="">
+                      请选择
+                    </option>{#each data.tags.filter((tag) => tag.is_enabled || tag.id === secondary) as tag (tag.id)}<option
+                        value={tag.id}
+                      >
+                        {tag.name}
+                      </option>{/each}
+                  </select>
+                </label>
               </div>
-              {#if mode === 'create'}<label class="grid gap-1.5 text-sm"
-                  >路径标识<input
+              {#if mode === 'create'}<label class="grid gap-1.5 text-sm">
+                  路径标识<input
                     class={inputClass}
                     bind:value={key}
                     maxlength="160"
@@ -349,21 +374,21 @@
                     name="taxonomy_key"
                     data-validation="taxonomy-key"
                     aria-describedby="taxonomy-key-help"
-                  /><span id="taxonomy-key-help" class="text-xs/normal font-normal text-fg-muted"
-                    >两段小写字母或数字标识，用 / 分隔，段内可用连字符。例如
-                    technology/programming，最多 160 位。</span
-                  ></label
-                >{:else}<label class="flex min-h-11 items-center gap-3 text-sm"
-                  ><input
+                  /><span id="taxonomy-key-help" class="text-xs/normal font-normal text-fg-muted">
+                    两段小写字母或数字标识，用 / 分隔，段内可用连字符。例如
+                    technology/programming，最多 160 位。
+                  </span>
+                </label>{:else}<label class="flex min-h-11 items-center gap-3 text-sm">
+                  <input
                     type="checkbox"
                     bind:checked={enabled}
                     disabled={busy || closing}
-                  />启用路径</label
-                >{/if}
+                  />启用路径
+                </label>{/if}
             {/if}
-            <button class={primaryClass} type="submit" disabled={busy || closing}
-              >{busy ? '正在处理…' : mode === 'create' ? '创建路径' : '预览影响'}</button
-            >
+            <button class={primaryClass} type="submit" disabled={busy || closing}>
+              {busy ? '正在处理…' : mode === 'create' ? '创建路径' : '预览影响'}
+            </button>
           </form>
           {#if preview}<section
               class="grid gap-3 rounded-md bg-subtle p-4"
@@ -379,8 +404,10 @@
                 class={primaryClass}
                 type="button"
                 disabled={busy || preview.blockers.length > 0}
-                onclick={apply}>确认应用</button
+                onclick={apply}
               >
+                确认应用
+              </button>
             </section>{/if}
           {#if error}<p class="text-sm text-danger-fg" role="alert">{error}</p>{/if}
         </div>

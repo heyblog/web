@@ -89,31 +89,37 @@
         class={outlineClass}
         type="button"
         disabled={pending}
-        onclick={() => confirmation(false)}>返回预览</button
+        onclick={() => confirmation(false)}
       >
-      <button class={primaryClass} type="button" disabled={pending} onclick={apply}
-        >{pending ? '正在合并…' : '确认合并'}</button
-      >
+        返回预览
+      </button>
+      <button class={primaryClass} type="button" disabled={pending} onclick={apply}>
+        {pending ? '正在合并…' : '确认合并'}
+      </button>
     </div>
   {:else}
-    <label class="grid gap-1.5 text-sm font-medium"
-      >保留的标签<select
+    <label class="grid gap-1.5 text-sm font-medium">
+      保留的标签<select
         class={inputClass}
         bind:value={targetID}
         disabled={pending}
         onchange={() => invalidate()}
       >
         <option value="">请选择</option>{#each mergeTargets as item (item.id)}<option
-            value={item.id}>{item.name}</option
-          >{/each}
-      </select></label
-    >
+            value={item.id}
+          >
+            {item.name}
+          </option>{/each}
+      </select>
+    </label>
     <button
       class={preview && !preview.blockers.length ? outlineClass : primaryClass}
       type="button"
       disabled={pending || !targetID}
-      onclick={inspect}>{pending ? '正在预览…' : '预览合并影响'}</button
+      onclick={inspect}
     >
+      {pending ? '正在预览…' : '预览合并影响'}
+    </button>
     {#if preview}
       <div class="grid gap-3 rounded-md border border-line bg-subtle p-4" role="status">
         <h3 class="text-sm font-semibold">合并影响</h3>
@@ -136,8 +142,10 @@
             class={primaryClass}
             type="button"
             disabled={pending}
-            onclick={() => confirmation(true)}>应用合并</button
+            onclick={() => confirmation(true)}
           >
+            应用合并
+          </button>
         {/if}
       </div>
     {/if}

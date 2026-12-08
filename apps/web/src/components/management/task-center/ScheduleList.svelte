@@ -19,9 +19,9 @@
 </script>
 
 <div class="grid gap-4">
-  <label class="flex min-h-11 items-center gap-3 text-sm"
-    ><input type="checkbox" bind:checked={archived} />显示已归档调度</label
-  >
+  <label class="flex min-h-11 items-center gap-3 text-sm">
+    <input type="checkbox" bind:checked={archived} />显示已归档调度
+  </label>
   {#each controller.schedules.filter((s) => archived || !s.archived) as schedule (schedule.id)}
     {@const config = controller.configs.find(
       (c) => c.id === schedule.configuration.request_config_id,
@@ -44,33 +44,42 @@
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted}
-            onclick={() => onedit(schedule)}><IconEdit size={16} />编辑</button
+            onclick={() => onedit(schedule)}
           >
+            <IconEdit size={16} />编辑
+          </button>
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted}
             title="复制调度"
             aria-label={`复制 ${schedule.name}`}
-            onclick={() => onedit(schedule, true)}><IconCopy size={16} /></button
+            onclick={() => onedit(schedule, true)}
           >
+            <IconCopy size={16} />
+          </button>
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted || schedule.archived}
-            onclick={() => controller.toggle(schedule)}>{schedule.enabled ? '停用' : '启用'}</button
+            onclick={() => controller.toggle(schedule)}
           >
+            {schedule.enabled ? '停用' : '启用'}
+          </button>
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted || schedule.archived}
             onclick={() => {
               if (window.confirm(`立即运行「${schedule.name}」？`)) void controller.run(schedule);
-            }}><IconPlayerPlay size={16} />立即运行</button
+            }}
           >
+            <IconPlayerPlay size={16} />立即运行
+          </button>
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted}
             onclick={() => controller.archiveSchedule(schedule)}
-            >{schedule.archived ? '取消归档' : '归档'}</button
           >
+            {schedule.archived ? '取消归档' : '归档'}
+          </button>
         </div>
       </div>
       <p class="text-sm text-fg-muted">

@@ -94,8 +94,10 @@
     <AnnouncementField label="链接动作">
       {#snippet children(id)}<select {id} class={inputClass()} bind:value={draft.actionType}>
           <option value="NONE">无</option><option value="INTERNAL">站内链接</option><option
-            value="EXTERNAL">外部链接</option
+            value="EXTERNAL"
           >
+            外部链接
+          </option>
         </select>{/snippet}
     </AnnouncementField>
     {#if draft.actionType !== 'NONE'}

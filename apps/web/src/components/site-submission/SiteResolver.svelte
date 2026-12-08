@@ -47,15 +47,19 @@
       onclick={() => {
         search.clear();
         return onresolve(query.trim());
-      }}>{resolving ? '读取中…' : '读取'}</button
+      }}
     >
+      {resolving ? '读取中…' : '读取'}
+    </button>
   </div>
   {#if search.error}<p class="text-sm text-danger-fg" role="alert">{search.error}</p>
     <button
       type="button"
       class="min-h-11 w-fit text-sm text-tint-fg underline"
-      onclick={() => void search.search(query)}>重新搜索</button
-    >{:else if search.searched && search.results.length === 0}<p
+      onclick={() => void search.search(query)}
+    >
+      重新搜索
+    </button>{:else if search.searched && search.results.length === 0}<p
       class="text-sm text-fg-muted"
       role="status"
     >
@@ -73,10 +77,13 @@
               query = result.short_id;
               return onresolve(result.short_id);
             }}
-            ><span class="text-sm font-medium">{result.name}</span><span
-              class="text-xs text-fg-muted">{result.url}</span
-            ><code class="text-xs text-fg-muted">{result.short_id}</code></button
           >
+            <span class="text-sm font-medium">{result.name}</span><span
+              class="text-xs text-fg-muted"
+            >
+              {result.url}
+            </span><code class="text-xs text-fg-muted">{result.short_id}</code>
+          </button>
         </li>{/each}
     </ul>{/if}
 </section>

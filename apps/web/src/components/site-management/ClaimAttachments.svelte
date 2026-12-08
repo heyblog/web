@@ -54,18 +54,21 @@
         <li
           class="flex min-h-11 items-center justify-between gap-3 rounded-md border border-line p-3 text-sm"
         >
-          <span class="min-w-0"
-            ><span class="block truncate font-medium">{attachment.filename}</span><span
+          <span class="min-w-0">
+            <span class="block truncate font-medium">{attachment.filename}</span><span
               class="block text-xs text-fg-muted"
-              >{attachment.content_type} · {size(attachment.size)}</span
-            ></span
-          >
+            >
+              {attachment.content_type} · {size(attachment.size)}
+            </span>
+          </span>
           <button
             class={buttonClass}
             type="button"
             disabled={busy}
-            onclick={() => onremove(attachment.id)}>移除</button
+            onclick={() => onremove(attachment.id)}
           >
+            移除
+          </button>
         </li>
       {/each}
     </ul>

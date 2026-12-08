@@ -194,8 +194,10 @@
                   <button
                     class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-line-strong bg-surface px-2.5 text-xs font-medium text-tint-fg hover:bg-subtle sm:min-h-10"
                     type="button"
-                    onclick={() => onPreview(href)}>右窗</button
+                    onclick={() => onPreview(href)}
                   >
+                    右窗
+                  </button>
                 {/if}
                 {#if href}
                   <a
@@ -203,8 +205,10 @@
                     {href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label="新标签页打开友链">↗</a
+                    aria-label="新标签页打开友链"
                   >
+                    ↗
+                  </a>
                 {/if}
                 {#if link.key < 0}
                   <button
@@ -213,8 +217,10 @@
                     aria-label="移除友链"
                     onclick={() => {
                       draft.outgoing = draft.outgoing.filter((entry) => entry.key !== link.key);
-                    }}>×</button
+                    }}
                   >
+                    ×
+                  </button>
                 {/if}
               </div>
             </div>
@@ -241,14 +247,15 @@
               <a
                 class={`${linkClass} wrap-anywhere`}
                 href={annotationDetailPath(link.source_short_id)}
-                >{link.source_name || link.source_short_id}</a
               >
+                {link.source_name || link.source_short_id}
+              </a>
             {:else}
               <span class="font-medium wrap-anywhere">{link.source_name || link.source_url}</span>
             {/if}
-            <span class="wrap-anywhere text-fg-muted"
-              >{link.source_url} · {linkStatusLabels[link.link_status]}</span
-            >
+            <span class="wrap-anywhere text-fg-muted">
+              {link.source_url} · {linkStatusLabels[link.link_status]}
+            </span>
           </li>
         {/each}
       </ul>

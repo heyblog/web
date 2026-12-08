@@ -74,9 +74,9 @@
           </h2>
           <p class="mt-2 text-sm break-all text-fg-muted">{claim.address}</p>
         </div>
-        <span class="shrink-0 rounded-full px-3 py-1 text-sm {statusClass(claim.status)}"
-          >{claimLabel(claim, now)}</span
-        >
+        <span class="shrink-0 rounded-full px-3 py-1 text-sm {statusClass(claim.status)}">
+          {claimLabel(claim, now)}
+        </span>
       </div>
       <dl
         class="grid grid-cols-2 gap-3 rounded-lg border border-line bg-subtle p-4 text-sm sm:grid-cols-3"
@@ -138,12 +138,13 @@
     {#if destination}<a
         class="{claim.status === 'VERIFIED' ? primaryClass : buttonClass} w-fit"
         href={destination}
-        >{claim.status === 'VERIFIED' &&
+      >
+        {claim.status === 'VERIFIED' &&
         claim.address !== claim.current_address &&
         !claim.consumed_at
           ? '继续修改主页地址'
-          : '管理站点'}</a
-      >{:else if claim.status === 'VERIFIED' && !claim.email_change_id}<p
+          : '管理站点'}
+      </a>{:else if claim.status === 'VERIFIED' && !claim.email_change_id}<p
         class="text-sm text-fg-muted"
       >
         验证记录已完成，当前账号暂无此站点的管理权限。
@@ -167,26 +168,34 @@
             type="button"
             class={primaryClass}
             disabled={controller.busy !== null || controller.checking || claimExpired(claim, now)}
-            onclick={() => void controller.run('check')}>检查验证</button
-          >{/if}
+            onclick={() => void controller.run('check')}
+          >
+            检查验证
+          </button>{/if}
         {#if claim.can_regenerate}<button
             type="button"
             class={buttonClass}
             disabled={controller.busy !== null}
-            onclick={() => confirm('regenerate')}>重新生成配置</button
-          >{/if}
+            onclick={() => confirm('regenerate')}
+          >
+            重新生成配置
+          </button>{/if}
         <button
           type="button"
           class={buttonClass}
           disabled={controller.busy !== null}
-          onclick={() => void controller.run('refresh')}>刷新状态</button
+          onclick={() => void controller.run('refresh')}
         >
+          刷新状态
+        </button>
         {#if claim.can_cancel}<button
             type="button"
             class={dangerClass}
             disabled={controller.busy !== null}
-            onclick={() => confirm('cancel')}>取消申请</button
-          >{/if}
+            onclick={() => confirm('cancel')}
+          >
+            取消申请
+          </button>{/if}
       </div>
     </div>
     {#if controller.busy}<p class="text-sm text-fg-muted" role="status">
@@ -194,13 +203,16 @@
       </p>{/if}
     {#if !claim.email_change_id && (claim.status === 'REJECTED' || claim.status === 'CANCELLED')}<a
         class="{buttonClass} w-fit"
-        href={`/dashboard/claims?short_id=${claim.short_id}`}>重新发起申请</a
-      >{/if}
+        href={`/dashboard/claims?short_id=${claim.short_id}`}
+      >
+        重新发起申请
+      </a>{/if}
     <a
       class="inline-flex min-h-11 w-fit items-center text-sm text-tint-fg underline"
       href={claim.email_change_id ? '/dashboard/profile' : '/dashboard/claims'}
-      >{claim.email_change_id ? '返回邮箱换绑' : '返回认领记录'}</a
     >
+      {claim.email_change_id ? '返回邮箱换绑' : '返回认领记录'}
+    </a>
   </section>
 {/if}
 <dialog
@@ -218,15 +230,17 @@
       : '取消后将结束这次申请，已发布的配置也会失效。'}
   </p>
   <div class="mt-6 flex flex-wrap justify-end gap-3">
-    <button bind:this={dismiss} type="button" class={buttonClass} onclick={() => dialog?.close()}
-      >返回</button
-    ><button
+    <button bind:this={dismiss} type="button" class={buttonClass} onclick={() => dialog?.close()}>
+      返回
+    </button><button
       type="button"
       class={dangerClass}
       onclick={() => {
         dialog?.close();
         void controller.run(action);
-      }}>确认{action === 'regenerate' ? '重新生成' : '取消申请'}</button
+      }}
     >
+      确认{action === 'regenerate' ? '重新生成' : '取消申请'}
+    </button>
   </div>
 </dialog>

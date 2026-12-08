@@ -74,13 +74,13 @@
       <p class="text-sm text-fg-muted">
         生成新密钥，并让最近一把有效密钥在所选重叠时间后失效。请及时更新调用服务。
       </p>
-      <label class="grid gap-2 text-sm font-medium"
-        >旧密钥重叠时间<select class={inputClass} bind:value={overlap}
-          ><option value={0}>立即失效</option><option value={1}>1 小时</option><option value={6}
-            >6 小时</option
-          ><option value={24}>24 小时</option></select
-        ></label
-      >
+      <label class="grid gap-2 text-sm font-medium">
+        旧密钥重叠时间<select class={inputClass} bind:value={overlap}>
+          <option value={0}>立即失效</option><option value={1}>1 小时</option><option value={6}>
+            6 小时
+          </option><option value={24}>24 小时</option>
+        </select>
+      </label>
     {:else if kind === 'issue'}
       <ApiKeyExpiryFields audience={client.audience} bind:expiresAt bind:neverExpires />
     {:else if kind === 'revoke'}
@@ -100,9 +100,14 @@
   <footer
     class="sticky bottom-0 mt-auto flex justify-end gap-3 border-t border-line bg-surface px-6 py-4"
   >
-    <button class={buttonClass} type="button" disabled={busy} onclick={oncancel}>取消</button
-    ><button class={destructive ? dangerClass : primaryClass} disabled={busy} aria-busy={busy}
-      >{busy ? '正在处理' : label}</button
+    <button class={buttonClass} type="button" disabled={busy} onclick={oncancel}>
+      取消
+    </button><button
+      class={destructive ? dangerClass : primaryClass}
+      disabled={busy}
+      aria-busy={busy}
     >
+      {busy ? '正在处理' : label}
+    </button>
   </footer>
 </form>

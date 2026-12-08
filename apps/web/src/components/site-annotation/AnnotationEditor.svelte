@@ -297,9 +297,9 @@
     <div class={warningClass}>
       <p>此站点有待审核的申请。</p>
       {#if canReview}
-        <a class={linkClass} href={`/management/site-submissions/${detail.pending_audit_id}`}
-          >查看待审核申请</a
-        >
+        <a class={linkClass} href={`/management/site-submissions/${detail.pending_audit_id}`}>
+          查看待审核申请
+        </a>
       {/if}
     </div>
   {/if}
@@ -326,9 +326,9 @@
               >
                 {previewLinked ? '右窗联动中 · 打开站点' : '右侧预览窗 ↗'}
               </button>
-              <a class={linkClass} href={siteHref} target="_blank" rel="noopener noreferrer"
-                >新标签页 ↗</a
-              >
+              <a class={linkClass} href={siteHref} target="_blank" rel="noopener noreferrer">
+                新标签页 ↗
+              </a>
             {/if}
             <button
               class={buttonClass}
@@ -380,14 +380,17 @@
                   type="button"
                   disabled={!ready}
                   onclick={() => openInPreview(linkPageHref, { focus: true, enableLink: true })}
-                  >右窗打开</button
                 >
+                  右窗打开
+                </button>
                 <a
                   class="text-xs font-medium text-tint-fg hover:underline"
                   href={linkPageHref}
                   target="_blank"
-                  rel="noopener noreferrer">新标签页打开 ↗</a
+                  rel="noopener noreferrer"
                 >
+                  新标签页打开 ↗
+                </a>
               </div>
             {/if}
           </div>
@@ -414,9 +417,9 @@
 
       <section class={sectionClass} aria-labelledby="annotation-save">
         <h2 id="annotation-save" class="text-lg font-semibold">保存标注</h2>
-        <label class={fieldClass}
-          >变更原因（选填）<input class={inputClass} bind:value={reason} maxlength="2000" /></label
-        >
+        <label class={fieldClass}>
+          变更原因（选填）<input class={inputClass} bind:value={reason} maxlength="2000" />
+        </label>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-sm text-fg-muted">
             修订号 {detail.revision}{patch ? ' · 有未保存的改动' : ''}{prefetchStatus === 'ready'
@@ -455,31 +458,26 @@
           <section class={sectionClass} aria-labelledby="annotation-basics">
             <h2 id="annotation-basics" class="text-lg font-semibold">基本信息</h2>
             <div class="grid gap-4 sm:grid-cols-2">
-              <label class={fieldClass}
-                >名称<input
-                  class={inputClass}
-                  bind:value={draft.name}
-                  maxlength="160"
-                  required
-                /></label
-              >
-              <label class={fieldClass}
-                >网址<input
+              <label class={fieldClass}>
+                名称<input class={inputClass} bind:value={draft.name} maxlength="160" required />
+              </label>
+              <label class={fieldClass}>
+                网址<input
                   class={inputClass}
                   type="url"
                   bind:value={draft.url}
                   maxlength="2048"
                   required
-                /></label
-              >
+                />
+              </label>
             </div>
-            <label class={fieldClass}
-              >简介<textarea
+            <label class={fieldClass}>
+              简介<textarea
                 class={`${inputClass} min-h-28 py-3`}
                 rows="4"
                 maxlength="2000"
-                bind:value={draft.summary}></textarea></label
-            >
+                bind:value={draft.summary}></textarea>
+            </label>
             <div class={fieldClass}>
               <span>检测访问范围</span>
               <p>
@@ -547,8 +545,10 @@
           type="button"
           onclick={() => {
             latest = null;
-          }}>关闭已保存值</button
+          }}
         >
+          关闭已保存值
+        </button>
       </div>
     </section>
   {/if}

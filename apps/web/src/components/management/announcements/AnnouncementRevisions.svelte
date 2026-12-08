@@ -12,15 +12,16 @@
   {:else}
     {#each revisions as revision (revision.revision)}
       <details class="border-b border-line py-4">
-        <summary class="cursor-pointer text-sm font-medium"
-          >版本 {revision.revision}<time
+        <summary class="cursor-pointer text-sm font-medium">
+          版本 {revision.revision}<time
             class="ml-3 font-normal text-fg-muted"
             datetime={revision.changedAt}
-            >{new Date(revision.changedAt).toLocaleString('zh-CN', {
+          >
+            {new Date(revision.changedAt).toLocaleString('zh-CN', {
               timeZone: 'Asia/Shanghai',
-            })}</time
-          ></summary
-        >
+            })}
+          </time>
+        </summary>
         <div class="mt-4 grid gap-3 text-sm">
           <h3 class="font-semibold wrap-anywhere">{revision.title}</h3>
           {#if revision.bodyMarkdown}<p class="leading-6">

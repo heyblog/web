@@ -84,16 +84,16 @@
             class="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-xs text-fg-muted"
           >
             <p class="font-medium">站点公告</p>
-            <time datetime={announcement.startsAt}
-              >{new Date(announcement.startsAt).toLocaleDateString('zh-CN', {
+            <time datetime={announcement.startsAt}>
+              {new Date(announcement.startsAt).toLocaleDateString('zh-CN', {
                 timeZone: 'Asia/Shanghai',
-              })}</time
-            >
+              })}
+            </time>
           </div>
           <h2 class="mt-2 text-lg/7 font-semibold wrap-anywhere">
-            <a class="hover:text-tint-fg" href={`/announcements/${announcement.id}`}
-              ><span class="line-clamp-2">{announcement.title}</span></a
-            >
+            <a class="hover:text-tint-fg" href={`/announcements/${announcement.id}`}>
+              <span class="line-clamp-2">{announcement.title}</span>
+            </a>
           </h2>
           {#if announcement.bodyMarkdown}
             <div class="mt-3 text-sm/6 text-fg-muted">
@@ -108,36 +108,39 @@
     <div class="mt-4 grid items-center gap-x-4 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)]">
       {#if announcements.length > 1 && ready}
         <div class="flex shrink-0 items-center gap-1" role="group" aria-label="公告播放">
-          <span class="mr-2 min-w-10 text-center font-mono text-xs text-fg-muted" aria-live="off"
-            >{current + 1} / {announcements.length}</span
-          >
+          <span class="mr-2 min-w-10 text-center font-mono text-xs text-fg-muted" aria-live="off">
+            {current + 1} / {announcements.length}
+          </span>
           <button
             type="button"
             class={controlClass}
             aria-label="上一条公告"
             title="上一条公告"
             onclick={() => playback?.move(-1)}
-            ><IconArrowLeft size={16} aria-hidden="true" /></button
           >
+            <IconArrowLeft size={16} aria-hidden="true" />
+          </button>
           <button
             type="button"
             class={controlClass}
             aria-label={userPaused ? '播放公告' : '暂停播放'}
             title={userPaused ? '播放公告' : '暂停播放'}
             onclick={togglePlayback}
-            >{#if userPaused}<IconPlayerPlay size={16} aria-hidden="true" />{:else}<IconPlayerPause
+          >
+            {#if userPaused}<IconPlayerPlay size={16} aria-hidden="true" />{:else}<IconPlayerPause
                 size={16}
                 aria-hidden="true"
-              />{/if}</button
-          >
+              />{/if}
+          </button>
           <button
             type="button"
             class={controlClass}
             aria-label="下一条公告"
             title="下一条公告"
             onclick={() => playback?.move(1)}
-            ><IconArrowRight size={16} aria-hidden="true" /></button
           >
+            <IconArrowRight size={16} aria-hidden="true" />
+          </button>
         </div>
       {/if}
       {#if activeAnnouncement}
@@ -148,19 +151,22 @@
               href={activeAnnouncement.action.href}
               target={activeAnnouncement.action.external ? '_blank' : undefined}
               rel={activeAnnouncement.action.external ? 'noopener noreferrer' : undefined}
-              ><span class="line-clamp-1 wrap-anywhere">{activeAnnouncement.action.label}</span
-              >{#if activeAnnouncement.action.external}<IconExternalLink
+            >
+              <span class="line-clamp-1 wrap-anywhere">
+                {activeAnnouncement.action.label}
+              </span>{#if activeAnnouncement.action.external}<IconExternalLink
                   size={16}
                   class="shrink-0"
                   aria-hidden="true"
-                />{/if}</a
-            >
+                />{/if}
+            </a>
           {/if}
           <a
             class="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-tint-fg hover:underline sm:min-h-10"
             href={`/announcements/${activeAnnouncement.id}`}
-            >查看公告<IconArrowRight size={16} aria-hidden="true" /></a
           >
+            查看公告<IconArrowRight size={16} aria-hidden="true" />
+          </a>
         </div>
       {/if}
     </div>

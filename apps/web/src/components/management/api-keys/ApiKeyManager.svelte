@@ -78,38 +78,44 @@
         disabled={locked}
         aria-busy={controller.refreshing}
         onclick={() => controller.refresh()}
-        ><IconRefresh size={17} aria-hidden="true" />刷新</button
-      ><button
+      >
+        <IconRefresh size={17} aria-hidden="true" />刷新
+      </button><button
         class={primaryClass}
         disabled={locked}
         onclick={() => controller.open({ kind: 'create' })}
-        ><IconPlus size={17} aria-hidden="true" />创建调用方</button
       >
+        <IconPlus size={17} aria-hidden="true" />创建调用方
+      </button>
     </div>
   </div>
   <div class="mb-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]">
-    <label class="grid gap-2 text-sm font-medium"
-      >搜索调用方<input
+    <label class="grid gap-2 text-sm font-medium">
+      搜索调用方<input
         class={inputClass}
         type="search"
         placeholder="名称或用途"
         bind:value={query}
-      /></label
-    >
-    <label class="grid gap-2 text-sm font-medium"
-      >调用类型<select class={inputClass} bind:value={audience}
-        ><option value="ALL">全部类型</option><option value="INTERNAL">内部服务</option><option
-          value="EXTERNAL">外部服务</option
-        ></select
-      ></label
-    >
-    <label class="grid gap-2 text-sm font-medium"
-      >调用方状态<select class={inputClass} bind:value={status}
-        ><option value="ALL">全部状态</option><option value="enabled">已启用</option><option
-          value="disabled">已停用</option
-        ></select
-      ></label
-    >
+      />
+    </label>
+    <label class="grid gap-2 text-sm font-medium">
+      调用类型<select class={inputClass} bind:value={audience}>
+        <option value="ALL">全部类型</option><option value="INTERNAL">内部服务</option><option
+          value="EXTERNAL"
+        >
+          外部服务
+        </option>
+      </select>
+    </label>
+    <label class="grid gap-2 text-sm font-medium">
+      调用方状态<select class={inputClass} bind:value={status}>
+        <option value="ALL">全部状态</option><option value="enabled">已启用</option><option
+          value="disabled"
+        >
+          已停用
+        </option>
+      </select>
+    </label>
   </div>
   {#if controller.refreshError}<p class={`${errorClass} mb-4`} role="alert">
       列表未能刷新。{controller.refreshError}
@@ -118,15 +124,18 @@
       {controller.notice}
     </p>{/if}
   <div class="mb-3 flex items-center justify-between gap-3 text-xs text-fg-muted">
-    <span role="status">{clients.length} 个调用方</span
-    >{#if query || audience !== 'ALL' || status !== 'ALL'}<button
+    <span role="status">
+      {clients.length} 个调用方
+    </span>{#if query || audience !== 'ALL' || status !== 'ALL'}<button
         class="min-h-11 text-tint-fg underline-offset-4 hover:underline sm:min-h-10"
         onclick={() => {
           query = '';
           audience = 'ALL';
           status = 'ALL';
-        }}>清除筛选</button
-      >{/if}
+        }}
+      >
+        清除筛选
+      </button>{/if}
   </div>
   <ApiClientList
     {clients}
@@ -151,8 +160,10 @@
             class={buttonClass}
             onclick={() => {
               controller.discard = false;
-            }}>继续编辑</button
-          ><button class={dangerClass} onclick={() => controller.close()}>放弃修改</button>
+            }}
+          >
+            继续编辑
+          </button><button class={dangerClass} onclick={() => controller.close()}>放弃修改</button>
         </div>
       </div>
     {/if}
@@ -168,8 +179,10 @@
           <button
             class={`${buttonClass} w-fit`}
             disabled={locked}
-            onclick={() => controller.refresh()}>重新加载列表</button
+            onclick={() => controller.refresh()}
           >
+            重新加载列表
+          </button>
         </div>{/if}
       {#if panel.kind === 'create'}
         <ApiClientForm

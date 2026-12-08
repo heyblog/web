@@ -134,14 +134,18 @@
         class={outlineClass}
         type="button"
         disabled={loading || opened || pathLocked}
-        onclick={refresh}>{loading ? '正在加载…' : '刷新'}</button
+        onclick={refresh}
       >
+        {loading ? '正在加载…' : '刷新'}
+      </button>
       {#if view === 'tags'}<button
           class={primaryClass}
           type="button"
           disabled={!data || loading || opened || pathLocked}
-          onclick={(event) => open(null, event)}>新建标签</button
-        >{/if}
+          onclick={(event) => open(null, event)}
+        >
+          新建标签
+        </button>{/if}
     </div>
   </header>
   {#if error}<p
@@ -158,15 +162,19 @@
         type="button"
         aria-pressed={view === 'tags'}
         disabled={loading || opened || pathLocked}
-        onclick={() => (view = 'tags')}>标签字典</button
+        onclick={() => (view = 'tags')}
       >
+        标签字典
+      </button>
       <button
         class={outlineClass}
         type="button"
         aria-pressed={view === 'paths'}
         disabled={loading || opened || pathLocked}
-        onclick={() => (view = 'paths')}>分类路径</button
+        onclick={() => (view = 'paths')}
       >
+        分类路径
+      </button>
     </nav>
     {#if view === 'paths'}
       <CascadeManager
@@ -178,53 +186,61 @@
       <div class="grid min-w-0 gap-6">
         <section class="grid min-w-0 content-start gap-4" aria-label="标签列表" aria-busy={loading}>
           <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem]">
-            <label class="grid gap-1.5 text-sm"
-              >搜索<input
+            <label class="grid gap-1.5 text-sm">
+              搜索<input
                 class={inputClass}
                 bind:value={search}
                 type="search"
                 placeholder="标签名称"
-              /></label
-            >
-            <label class="grid gap-1.5 text-sm"
-              >使用角色<select class={inputClass} bind:value={roleFilter}
-                ><option value="">全部角色</option><option value="PRIMARY">一级分类</option><option
-                  value="SECONDARY">二级分类</option
-                ><option value="TERTIARY">三级标签</option><option value="WARNING">警告标签</option
-                ></select
-              ></label
-            >
-            <label class="grid gap-1.5 text-sm"
-              >状态<select class={inputClass} bind:value={statusFilter}
-                ><option value="active">已启用</option><option value="disabled">已停用</option
-                ><option value="all">全部状态</option></select
-              ></label
-            >
+              />
+            </label>
+            <label class="grid gap-1.5 text-sm">
+              使用角色<select class={inputClass} bind:value={roleFilter}>
+                <option value="">全部角色</option><option value="PRIMARY">一级分类</option><option
+                  value="SECONDARY"
+                >
+                  二级分类
+                </option><option value="TERTIARY">三级标签</option><option value="WARNING">
+                  警告标签
+                </option>
+              </select>
+            </label>
+            <label class="grid gap-1.5 text-sm">
+              状态<select class={inputClass} bind:value={statusFilter}>
+                <option value="active">已启用</option><option value="disabled">
+                  已停用
+                </option><option value="all">全部状态</option>
+              </select>
+            </label>
           </div>
           <p class="text-xs text-fg-muted" role="status">显示 {visible.length} 个标签</p>
           <div class="overflow-x-auto rounded-md border border-line bg-surface">
             <table class="w-full text-left text-sm">
               <caption class="sr-only">标签名称、角色、状态和引用数量</caption>
-              <thead class="border-b border-line text-xs text-fg-muted"
-                ><tr
-                  ><th class="px-4 py-3 font-medium" scope="col">标签</th><th
+              <thead class="border-b border-line text-xs text-fg-muted">
+                <tr>
+                  <th class="px-4 py-3 font-medium" scope="col">标签</th><th
                     class="px-4 py-3 font-medium whitespace-nowrap"
-                    scope="col">分类</th
-                  ><th class="px-4 py-3 font-medium" scope="col">状态</th><th
+                    scope="col"
+                  >
+                    分类
+                  </th><th class="px-4 py-3 font-medium" scope="col">状态</th><th
                     class="px-4 py-3 font-medium whitespace-nowrap"
-                    scope="col">站点 / 文章</th
-                  ><th class="px-4 py-3 font-medium" scope="col">操作</th></tr
-                ></thead
-              >
-              <tbody
-                >{#each visible as tag (tag.id)}<tr
+                    scope="col"
+                  >
+                    站点 / 文章
+                  </th><th class="px-4 py-3 font-medium" scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each visible as tag (tag.id)}<tr
                     class="h-12 border-b border-line last:border-0 hover:bg-subtle"
                   >
-                    <th class="min-w-40 px-4 py-3 font-medium" scope="row"
-                      ><span class="block wrap-anywhere">{tag.name}</span></th
-                    >
-                    <td class="px-4 py-3 whitespace-nowrap"
-                      >{tag.roles
+                    <th class="min-w-40 px-4 py-3 font-medium" scope="row">
+                      <span class="block wrap-anywhere">{tag.name}</span>
+                    </th>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                      {tag.roles
                         .map(
                           (role) =>
                             ({
@@ -234,32 +250,35 @@
                               WARNING: '警告',
                             })[role] ?? role,
                         )
-                        .join(' / ') || '未使用'}</td
-                    >
-                    <td class="px-4 py-3 whitespace-nowrap"
-                      ><span
+                        .join(' / ') || '未使用'}
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                      <span
                         class="rounded-full px-2 py-1 text-xs"
                         class:bg-success-bg={tag.is_enabled}
                         class:text-success-fg={tag.is_enabled}
                         class:bg-subtle={!tag.is_enabled}
-                        >{tag.is_enabled ? '已启用' : '已停用'}</span
-                      ></td
-                    >
-                    <td class="px-4 py-3 whitespace-nowrap tabular-nums"
-                      >{tag.site_count} / {tag.article_count}</td
-                    >
-                    <td class="px-4 py-3"
-                      ><button
+                      >
+                        {tag.is_enabled ? '已启用' : '已停用'}
+                      </span>
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap tabular-nums">
+                      {tag.site_count} / {tag.article_count}
+                    </td>
+                    <td class="px-4 py-3">
+                      <button
                         class="min-h-11 rounded-md px-3 text-sm text-tint-fg hover:bg-subtle"
                         type="button"
                         aria-label={`管理标签 ${tag.name}`}
                         id={`tag-${tag.id}`}
                         disabled={loading || opened || pathLocked}
-                        onclick={(event) => open(tag, event)}>管理</button
-                      ></td
-                    >
-                  </tr>{/each}</tbody
-              >
+                        onclick={(event) => open(tag, event)}
+                      >
+                        管理
+                      </button>
+                    </td>
+                  </tr>{/each}
+              </tbody>
             </table>
             {#if !visible.length}<p class="p-8 text-center text-sm text-fg-muted">
                 没有符合条件的标签，请调整筛选。
@@ -317,8 +336,10 @@
           class={outlineClass}
           type="button"
           disabled={busy || closing}
-          onclick={() => navigate('close')}>关闭</button
+          onclick={() => navigate('close')}
         >
+          关闭
+        </button>
       </header>
       <div class="min-h-0 overflow-y-auto p-6">
         {#if nextPanel}
@@ -329,12 +350,16 @@
               onclick={async () => {
                 nextPanel = null;
                 await focusStep();
-              }}>继续编辑</button
-            ><button
+              }}
+            >
+              继续编辑
+            </button><button
               class={primaryClass}
               type="button"
-              onclick={() => nextPanel && completeNavigation(nextPanel)}>放弃内容</button
+              onclick={() => nextPanel && completeNavigation(nextPanel)}
             >
+              放弃内容
+            </button>
           </div>
         {/if}
         <div hidden={nextPanel !== null}>
@@ -344,14 +369,18 @@
                 type="button"
                 aria-pressed={panel === 'edit'}
                 disabled={busy || panel === 'edit'}
-                onclick={() => navigate('edit')}>编辑信息</button
-              ><button
+                onclick={() => navigate('edit')}
+              >
+                编辑信息
+              </button><button
                 class={outlineClass}
                 type="button"
                 aria-pressed={panel === 'change'}
                 disabled={busy || panel === 'change'}
-                onclick={() => navigate('change')}>合并标签</button
+                onclick={() => navigate('change')}
               >
+                合并标签
+              </button>
             </div>{/if}
           {#key `${selected?.id ?? 'new'}-${panel}`}
             {#if panel === 'change' && selected}<TaxonomyChange

@@ -26,10 +26,12 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <a
       class="min-h-11 py-3 text-sm text-tint-fg underline-offset-4 hover:underline"
-      href="/request-signing">公开验签页</a
-    ><button class={buttonClass} disabled={controller.busy} onclick={() => controller.refresh()}
-      >刷新</button
+      href="/request-signing"
     >
+      公开验签页
+    </a><button class={buttonClass} disabled={controller.busy} onclick={() => controller.refresh()}>
+      刷新
+    </button>
   </div>
   {#if controller.error}<p class="rounded-md bg-danger-bg p-4 text-sm text-danger-fg" role="alert">
       {controller.error}
@@ -46,16 +48,17 @@
   <section class="grid gap-5">
     <h2 class="text-xl font-semibold">签名密钥</h2>
     <div class="flex flex-wrap items-end gap-3">
-      <label class="grid gap-2 text-sm font-medium"
-        >平台<select class={inputClass} bind:value={platform}
-          ><option value="CF">Cloudflare · 境外</option><option value="EO">EdgeOne · 大陆</option
-          ></select
-        ></label
-      ><button
+      <label class="grid gap-2 text-sm font-medium">
+        平台<select class={inputClass} bind:value={platform}>
+          <option value="CF">Cloudflare · 境外</option><option value="EO">EdgeOne · 大陆</option>
+        </select>
+      </label><button
         class={primaryClass}
         disabled={controller.busy}
-        onclick={() => controller.generate(platform)}>生成新密钥</button
+        onclick={() => controller.generate(platform)}
       >
+        生成新密钥
+      </button>
     </div>
     <p class="text-sm text-fg-muted">
       轮换时先生成并发布新公钥，再启用新密钥。旧公钥保留用于历史验签。
@@ -74,13 +77,17 @@
             onclick={async () => {
               if (pending) await controller.transition(pending.key, pending.action);
               pending = null;
-            }}>确认{pending.action === 'revoke' ? '撤销' : '启用'}</button
-          ><button
+            }}
+          >
+            确认{pending.action === 'revoke' ? '撤销' : '启用'}
+          </button><button
             class={buttonClass}
             onclick={() => {
               pending = null;
-            }}>取消</button
+            }}
           >
+            取消
+          </button>
         </div>
       </div>{/if}
     {#if controller.policy && !controller.keys.length}<p class="text-sm text-fg-muted">
@@ -97,20 +104,26 @@
             {#if key.state === 'generated'}<button
                 class={buttonClass}
                 disabled={controller.busy}
-                onclick={() => controller.transition(key, 'publish')}>发布公钥</button
-              >{/if}{#if key.state === 'published'}<button
+                onclick={() => controller.transition(key, 'publish')}
+              >
+                发布公钥
+              </button>{/if}{#if key.state === 'published'}<button
                 class={buttonClass}
                 disabled={controller.busy}
                 onclick={() => {
                   pending = { key, action: 'activate' };
-                }}>启用</button
-              >{/if}{#if key.state !== 'revoked'}<button
+                }}
+              >
+                启用
+              </button>{/if}{#if key.state !== 'revoked'}<button
                 class={buttonClass}
                 disabled={controller.busy}
                 onclick={() => {
                   pending = { key, action: 'revoke' };
-                }}>撤销</button
-              >{/if}
+                }}
+              >
+                撤销
+              </button>{/if}
           </div>
         </div>
         <details>

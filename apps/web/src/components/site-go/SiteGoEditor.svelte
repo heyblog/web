@@ -115,8 +115,8 @@
       onfocus={(event) => event.currentTarget.select()}
     />
     <div class="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
-      <label class="grid gap-1.5 text-sm font-medium" for="site-go-level1"
-        >一级分类
+      <label class="grid gap-1.5 text-sm font-medium" for="site-go-level1">
+        一级分类
         <select
           id="site-go-level1"
           class="min-h-11 min-w-0 rounded-md border border-line-strong bg-canvas px-3 text-base disabled:text-fg-muted sm:min-h-10 sm:text-sm"
@@ -129,13 +129,13 @@
           }}
         >
           <option value="">全部分类</option>
-          {#each classifications as option (option.value)}<option value={option.label}
-              >{option.label}</option
-            >{/each}
+          {#each classifications as option (option.value)}<option value={option.label}>
+              {option.label}
+            </option>{/each}
         </select>
       </label>
-      <label class="grid gap-1.5 text-sm font-medium" for="site-go-level2"
-        >二级分类
+      <label class="grid gap-1.5 text-sm font-medium" for="site-go-level2">
+        二级分类
         <select
           id="site-go-level2"
           class="min-h-11 min-w-0 rounded-md border border-line-strong bg-canvas px-3 text-base disabled:bg-subtle disabled:text-fg-muted sm:min-h-10 sm:text-sm"
@@ -147,9 +147,9 @@
           }}
         >
           <option value="">全部分类</option>
-          {#each children as option (option.value)}<option value={option.label}
-              >{option.label}</option
-            >{/each}
+          {#each children as option (option.value)}<option value={option.label}>
+              {option.label}
+            </option>{/each}
         </select>
       </label>
     </div>
@@ -158,20 +158,24 @@
         class="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-fg transition-colors duration-(--motion-fast) hover:bg-primary-hover disabled:opacity-50 sm:min-h-10"
         type="button"
         disabled={!ready || copying}
-        onclick={copy}>{copying ? '正在复制…' : '复制链接'}</button
+        onclick={copy}
       >
+        {copying ? '正在复制…' : '复制链接'}
+      </button>
       <button
         class="inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong px-4 text-sm font-medium transition-colors duration-(--motion-fast) hover:bg-subtle disabled:opacity-50 sm:min-h-10"
         type="button"
         disabled={!ready || pending}
-        onclick={preview}>{pending ? '正在预览…' : '预览博客'}</button
+        onclick={preview}
       >
+        {pending ? '正在预览…' : '预览博客'}
+      </button>
     </div>
     <p class="mt-3 text-sm/6 text-fg-muted" role="status">{copyMessage}</p>
-    <noscript
-      ><p class="mt-3 text-sm/6 text-fg-muted">
+    <noscript>
+      <p class="mt-3 text-sm/6 text-fg-muted">
         启用 JavaScript 后可编辑分类和预览博客；当前链接可直接选中复制。
-      </p></noscript
-    >
+      </p>
+    </noscript>
   </section>
 </div>

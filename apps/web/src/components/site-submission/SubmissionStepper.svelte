@@ -26,8 +26,9 @@
         >
           <span
             class="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-current text-xs"
-            >{index + 1}</span
           >
+            {index + 1}
+          </span>
           <span class="min-w-0">{label}</span>
         </button>
       </li>

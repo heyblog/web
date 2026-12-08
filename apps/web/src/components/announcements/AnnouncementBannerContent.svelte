@@ -52,8 +52,10 @@
         onclick={() => {
           dismissAnnouncement(announcement.id);
           visible = false;
-        }}><IconX size={18} aria-hidden="true" /></button
+        }}
       >
+        <IconX size={18} aria-hidden="true" />
+      </button>
     </div>
   </aside>
 {/if}

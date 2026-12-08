@@ -51,11 +51,13 @@
           ]}
           aria-hidden="true"
         ></span>
-        <span class="min-w-0 flex-1"
-          ><span class="block truncate text-sm font-medium text-fg">{node.name}</span><span
-            class="block truncate text-xs text-fg-muted">{node.host}</span
-          ></span
-        >
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-medium text-fg">{node.name}</span><span
+            class="block truncate text-xs text-fg-muted"
+          >
+            {node.host}
+          </span>
+        </span>
         {#if !node.shortId}<span class="shrink-0 text-xs text-fg-muted">未收录</span>{/if}
       </button>
     </li>
@@ -64,5 +66,7 @@
 {#if paginated && nodes.length > count}<button
     type="button"
     class="min-h-11 w-full text-sm font-medium text-tint-fg hover:bg-tint"
-    onclick={() => (count += 40)}>加载更多</button
-  >{/if}
+    onclick={() => (count += 40)}
+  >
+    加载更多
+  </button>{/if}

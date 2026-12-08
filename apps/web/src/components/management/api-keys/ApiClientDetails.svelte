@@ -28,14 +28,16 @@
 <div class="grid gap-8 p-6">
   <section class="grid gap-4" aria-label="基本设置">
     <div class="flex items-center justify-between gap-3">
-      <span class="text-sm text-fg-muted"
-        >{client.audience === 'INTERNAL' ? '内部服务' : '外部服务'}</span
-      ><span
+      <span class="text-sm text-fg-muted">
+        {client.audience === 'INTERNAL' ? '内部服务' : '外部服务'}
+      </span><span
         class={[
           'rounded-sm px-2 py-1 text-xs',
           client.disabled_at ? 'bg-subtle text-fg-muted' : 'bg-success-bg text-success-fg',
-        ]}>{client.disabled_at ? '已停用' : '已启用'}</span
+        ]}
       >
+        {client.disabled_at ? '已停用' : '已启用'}
+      </span>
     </div>
     <h3 class="text-lg font-semibold wrap-break-word">{client.name}</h3>
     {#if client.description}<p class="text-sm wrap-break-word text-fg-muted">
@@ -47,8 +49,9 @@
         <dd class="flex flex-wrap gap-2">
           {#each client.scopes as scope (scope)}<span
               class="rounded-sm bg-tint px-2 py-1 text-xs text-tint-fg"
-              >{apiClientScopeLabels[scope]}</span
-            >{/each}
+            >
+              {apiClientScopeLabels[scope]}
+            </span>{/each}
         </dd>
       </div>
       <div class="flex flex-wrap justify-between gap-2">
@@ -60,13 +63,16 @@
       <button
         class={buttonClass}
         disabled={busy}
-        onclick={() => onaction({ kind: 'edit', clientId: client.id })}>编辑设置</button
-      ><button
+        onclick={() => onaction({ kind: 'edit', clientId: client.id })}
+      >
+        编辑设置
+      </button><button
         class={client.disabled_at ? buttonClass : dangerClass}
         disabled={busy}
         onclick={() => onaction({ kind: 'toggle', clientId: client.id })}
-        >{client.disabled_at ? '启用调用方' : '停用调用方'}</button
       >
+        {client.disabled_at ? '启用调用方' : '停用调用方'}
+      </button>
     </div>
   </section>
   <section class="grid gap-4 border-t border-line pt-6" aria-labelledby="client-keys-heading">
@@ -79,8 +85,9 @@
         disabled={busy || client.disabled_at !== null}
         onclick={() =>
           onaction({ kind: activeCount > 0 ? 'rotate' : 'issue', clientId: client.id })}
-        >{activeCount > 0 ? '轮换密钥' : '签发新密钥'}</button
       >
+        {activeCount > 0 ? '轮换密钥' : '签发新密钥'}
+      </button>
     </header>
     {#if client.disabled_at}<p class="text-sm text-fg-muted">
         启用调用方后才能轮换或签发密钥。
@@ -99,8 +106,10 @@
                 : status === 'expired'
                   ? 'bg-warning-bg text-warning-fg'
                   : 'bg-subtle text-fg-muted',
-            ]}>{labels[status]}</span
+            ]}
           >
+            {labels[status]}
+          </span>
         </div>
         <dl class="grid gap-2 text-xs">
           <div class="flex flex-wrap justify-between gap-2">
@@ -119,8 +128,10 @@
         {#if status === 'active' || status === 'disabled'}<button
             class={`${dangerClass} w-fit`}
             disabled={busy}
-            onclick={() => onaction({ kind: 'revoke', clientId: client.id, key })}>撤销密钥</button
-          >{/if}
+            onclick={() => onaction({ kind: 'revoke', clientId: client.id, key })}
+          >
+            撤销密钥
+          </button>{/if}
       </article>
     {/each}
   </section>

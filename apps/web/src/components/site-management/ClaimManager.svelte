@@ -108,9 +108,9 @@
           <li
             class="grid gap-2 border-t-2 pt-3 {index + 1 <= step ? 'border-tint' : 'border-line'}"
           >
-            <span class="text-xs font-semibold {current ? 'text-tint-fg' : 'text-fg-muted'}"
-              >0{index + 1}</span
-            >
+            <span class="text-xs font-semibold {current ? 'text-tint-fg' : 'text-fg-muted'}">
+              0{index + 1}
+            </span>
             <span class="text-sm {current ? 'font-medium text-fg' : 'text-fg-muted'}">{label}</span>
           </li>
         {/each}
@@ -158,8 +158,10 @@
                 </p>
               {:else if context.can_manage}<a
                   class="text-tint-fg underline"
-                  href={`/dashboard/sites/${context.site.short_id}`}>管理我的站点</a
+                  href={`/dashboard/sites/${context.site.short_id}`}
                 >
+                  管理我的站点
+                </a>
               {:else if context.ownership_state === 'stale'}<p class="text-warning-fg">
                   请重新验证当前主页地址以恢复管理权限。
                 </p>{/if}
@@ -178,9 +180,9 @@
                   class="grid min-h-11 gap-1 rounded-md border border-line p-3 text-sm transition-colors hover:border-line-strong hover:bg-subtle"
                   href={`/dashboard/claims/${claim.id}`}
                 >
-                  <span class="font-medium text-tint-fg"
-                    >{claimMethodLabels[claim.method]} · {claimLabel(claim)}</span
-                  >
+                  <span class="font-medium text-tint-fg">
+                    {claimMethodLabels[claim.method]} · {claimLabel(claim)}
+                  </span>
                   <span class="break-all text-fg-muted">{claim.address}</span>
                 </a>
               {/each}
@@ -218,9 +220,9 @@
           {/if}
 
           <fieldset class="grid gap-3" disabled={controller.busy}>
-            <legend id="claim-method-heading" class="text-base font-semibold"
-              >{emailChangeId ? '选择认证方式' : '2. 选择认证方式'}</legend
-            >
+            <legend id="claim-method-heading" class="text-base font-semibold">
+              {emailChangeId ? '选择认证方式' : '2. 选择认证方式'}
+            </legend>
             <div class="grid gap-3 sm:grid-cols-2">
               {#each claimMethods as value (value)}
                 <label
@@ -259,8 +261,9 @@
                   aria-describedby="evidence-requirements"></textarea><span
                   id="evidence-requirements"
                   class="text-xs/normal text-fg-muted"
-                  >至少 20 个字符，最多 4000 个字符。说明你与站点的关系及可核对的线索。</span
                 >
+                  至少 20 个字符，最多 4000 个字符。说明你与站点的关系及可核对的线索。
+                </span>
               </label>
               <label class="grid gap-2 text-sm">
                 <span class="font-medium">公开证据链接（可选）</span>
@@ -275,9 +278,9 @@
                   data-max-bytes="2048"
                   data-field-label="证据链接"
                   aria-describedby="evidence_url-requirements"
-                /><span id="evidence_url-requirements" class="text-xs/normal text-fg-muted"
-                  >选填，最多 2048 字节；使用公开 HTTP 或 HTTPS 地址，不能包含登录信息。</span
-                >
+                /><span id="evidence_url-requirements" class="text-xs/normal text-fg-muted">
+                  选填，最多 2048 字节；使用公开 HTTP 或 HTTPS 地址，不能包含登录信息。
+                </span>
               </label>
               <ClaimAttachments
                 attachments={controller.attachments}
@@ -326,8 +329,8 @@
       </section>
     {/if}
 
-    {#if !emailChangeId}<a class="{buttonClass} w-fit" href="/dashboard/sites/new"
-        >站点未收录，提交新增申请</a
-      >{/if}
+    {#if !emailChangeId}<a class="{buttonClass} w-fit" href="/dashboard/sites/new">
+        站点未收录，提交新增申请
+      </a>{/if}
   </form>
 {/if}

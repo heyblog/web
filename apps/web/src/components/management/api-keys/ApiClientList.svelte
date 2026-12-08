@@ -22,8 +22,10 @@
 {#snippet identity(client: ApiClientSummary)}
   <button
     class="min-h-11 text-left font-medium text-tint-fg underline-offset-4 hover:underline sm:min-h-10"
-    onclick={() => onselect(client)}>{client.name}</button
+    onclick={() => onselect(client)}
   >
+    {client.name}
+  </button>
   {#if client.description}<p class="max-w-80 text-sm wrap-break-word text-fg-muted">
       {client.description}
     </p>{/if}
@@ -33,15 +35,18 @@
     class={[
       'inline-flex rounded-sm px-2 py-1 text-xs font-medium',
       client.disabled_at ? 'bg-subtle text-fg-muted' : 'bg-success-bg text-success-fg',
-    ]}>{client.disabled_at ? '已停用' : '已启用'}</span
+    ]}
   >
+    {client.disabled_at ? '已停用' : '已启用'}
+  </span>
 {/snippet}
 {#snippet scopes(client: ApiClientSummary)}
   <div class="flex flex-wrap gap-2">
     {#each client.scopes as scope (scope)}<span
         class="rounded-sm bg-tint px-2 py-1 text-xs text-tint-fg"
-        >{apiClientScopeLabels[scope]}</span
-      >{/each}
+      >
+        {apiClientScopeLabels[scope]}
+      </span>{/each}
   </div>
 {/snippet}
 
@@ -60,29 +65,31 @@
 {:else}
   <div class="hidden overflow-x-auto rounded-md border border-line bg-surface md:block">
     <table class="w-full text-left text-sm">
-      <thead class="border-b border-line bg-subtle text-xs text-fg-muted"
-        ><tr
-          >{#each ['调用方', '类型', '调用权限', '状态', '有效密钥', '最近使用'] as heading (heading)}<th
-              class="px-4 py-3 font-medium whitespace-nowrap">{heading}</th
-            >{/each}</tr
-        ></thead
-      >
-      <tbody class="divide-y divide-line"
-        >{#each clients as client (client.id)}
+      <thead class="border-b border-line bg-subtle text-xs text-fg-muted">
+        <tr>
+          {#each ['调用方', '类型', '调用权限', '状态', '有效密钥', '最近使用'] as heading (heading)}<th
+              class="px-4 py-3 font-medium whitespace-nowrap"
+            >
+              {heading}
+            </th>{/each}
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line">
+        {#each clients as client (client.id)}
           <tr class="transition-colors duration-(--motion-color) hover:bg-subtle/50">
             <td class="max-w-80 px-4 py-3 wrap-break-word">{@render identity(client)}</td>
-            <td class="px-4 py-3 whitespace-nowrap"
-              >{client.audience === 'INTERNAL' ? '内部服务' : '外部服务'}</td
-            >
+            <td class="px-4 py-3 whitespace-nowrap">
+              {client.audience === 'INTERNAL' ? '内部服务' : '外部服务'}
+            </td>
             <td class="px-4 py-3">{@render scopes(client)}</td>
             <td class="px-4 py-3 whitespace-nowrap">{@render status(client)}</td>
             <td class="px-4 py-3 font-mono tabular-nums">{activeKeyCount(client, now)}</td>
-            <td class="px-4 py-3 text-xs whitespace-nowrap text-fg-muted"
-              >{formatCredentialDate(lastClientUse(client))}</td
-            >
+            <td class="px-4 py-3 text-xs whitespace-nowrap text-fg-muted">
+              {formatCredentialDate(lastClientUse(client))}
+            </td>
           </tr>
-        {/each}</tbody
-      >
+        {/each}
+      </tbody>
     </table>
   </div>
   <div class="divide-y divide-line rounded-md border border-line bg-surface md:hidden">
@@ -93,9 +100,9 @@
           {@render status(client)}
         </header>
         <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm text-fg-muted">
-          <span>{client.audience === 'INTERNAL' ? '内部服务' : '外部服务'}</span><span
-            >有效密钥 {activeKeyCount(client, now)}</span
-          >
+          <span>{client.audience === 'INTERNAL' ? '内部服务' : '外部服务'}</span><span>
+            有效密钥 {activeKeyCount(client, now)}
+          </span>
         </div>
         {@render scopes(client)}
         <div class="flex items-center justify-between gap-3">
@@ -106,8 +113,9 @@
             class={buttonClass}
             onclick={() => onselect(client)}
             aria-label={`管理 ${client.name}`}
-            ><IconArrowRight size={18} aria-hidden="true" /></button
           >
+            <IconArrowRight size={18} aria-hidden="true" />
+          </button>
         </div>
       </article>
     {/each}

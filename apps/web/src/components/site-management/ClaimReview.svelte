@@ -44,9 +44,9 @@
         <h2 class="mt-1 text-xl font-semibold">{claim.site_name}</h2>
         <p class="mt-1 text-sm break-all text-fg-muted">{claim.address}</p>
       </div>
-      <span class="shrink-0 rounded-full px-3 py-1 text-sm {statusClass(claim.status)}"
-        >{claimLabel(claim)}</span
-      >
+      <span class="shrink-0 rounded-full px-3 py-1 text-sm {statusClass(claim.status)}">
+        {claimLabel(claim)}
+      </span>
     </header>
     <div
       class="grid grid-cols-2 gap-3 rounded-lg border border-line bg-subtle p-4 text-sm sm:grid-cols-3"
@@ -77,8 +77,10 @@
               href={claim.evidence_url}
               target="_blank"
               rel="noopener noreferrer"
-              class="text-tint-fg underline">{claim.evidence_url}</a
+              class="text-tint-fg underline"
             >
+              {claim.evidence_url}
+            </a>
           </dd>
         </div>{/if}{#if claim.review_reason}<div>
           <dt class="text-xs text-fg-muted">审核意见</dt>
@@ -115,8 +117,8 @@
               void controller.review(approve, reason);
             }}
           >
-            <label class="grid gap-2 text-sm"
-              >审核意见<textarea
+            <label class="grid gap-2 text-sm">
+              审核意见<textarea
                 class="{inputClass} min-h-28 py-3"
                 bind:value={reason}
                 required
@@ -126,22 +128,26 @@
                 disabled={controller.busy}></textarea><span
                 id="claim-review-reason-help"
                 class="text-xs text-fg-muted"
-                >批准或驳回均须填写审核意见，最多 2000 字节，中文和表情占多个字节。</span
-              ></label
-            >
+              >
+                批准或驳回均须填写审核意见，最多 2000 字节，中文和表情占多个字节。
+              </span>
+            </label>
             <div class="flex flex-wrap gap-3">
               <button
                 type="submit"
                 class={primaryClass}
                 disabled={controller.busy}
                 onclick={() => (approve = true)}
-                >{claim.email_change_id ? '批准复验' : '批准认领'}</button
-              ><button
+              >
+                {claim.email_change_id ? '批准复验' : '批准认领'}
+              </button><button
                 type="submit"
                 class={dangerClass}
                 disabled={controller.busy}
-                onclick={() => (approve = false)}>驳回申请</button
+                onclick={() => (approve = false)}
               >
+                驳回申请
+              </button>
             </div>
           </form>{/if}
       </section>
@@ -152,19 +158,20 @@
         class={buttonClass}
         disabled={controller.busy}
         onclick={() => void controller.refresh()}
-        >{controller.busy ? '正在处理…' : '刷新最新状态'}</button
       >
-      {#if controller.busy}<span class="text-sm text-fg-muted" role="status"
-          >正在更新申请和归属信息…</span
-        >{/if}
+        {controller.busy ? '正在处理…' : '刷新最新状态'}
+      </button>
+      {#if controller.busy}<span class="text-sm text-fg-muted" role="status">
+          正在更新申请和归属信息…
+        </span>{/if}
     </div>
     {#if controller.ownership}<OwnershipPanel
         ownership={controller.ownership}
         busy={controller.busy}
         onrevoke={(input) => controller.revoke(input)}
       />{:else}<p class="text-sm text-fg-muted">当前归属暂时无法加载，请刷新状态。</p>{/if}
-    <a class="min-h-11 text-sm text-tint-fg underline" href="/management/site-claims"
-      >返回认领审核</a
-    >
+    <a class="min-h-11 text-sm text-tint-fg underline" href="/management/site-claims">
+      返回认领审核
+    </a>
   </section>
 {/if}

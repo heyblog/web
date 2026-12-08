@@ -100,13 +100,17 @@
       class="min-h-11 text-sm text-tint-fg underline"
       href={fallback}
       onclick={() => popup.dispose()}
-      data-astro-prefetch="false">在当前页面继续授权</a
-    >{/if}
-  {#if !prepare}<noscript
-      ><a
+      data-astro-prefetch="false"
+    >
+      在当前页面继续授权
+    </a>{/if}
+  {#if !prepare}<noscript>
+      <a
         class="min-h-11 text-sm text-tint-fg underline"
         href={oauthStartPath(request, 'redirect')}
-        data-astro-prefetch="false">使用 {name} 授权</a
-      ></noscript
-    >{/if}
+        data-astro-prefetch="false"
+      >
+        使用 {name} 授权
+      </a>
+    </noscript>{/if}
 </div>

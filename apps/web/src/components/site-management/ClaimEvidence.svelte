@@ -39,17 +39,19 @@
       {#each attachments as attachment (attachment.id)}
         <li class="grid gap-2 rounded-md border border-line bg-subtle p-3 text-sm">
           <span class="font-medium break-all">{attachment.filename}</span>
-          <span class="text-xs text-fg-muted"
-            >{(attachment.size / (1024 * 1024)).toFixed(2)} MiB</span
-          >
+          <span class="text-xs text-fg-muted">
+            {(attachment.size / (1024 * 1024)).toFixed(2)} MiB
+          </span>
           {#if attachment.status === 'BOUND' || attachment.status === 'ARCHIVED'}
             <button
               class={buttonClass}
               type="button"
               disabled={busy}
               onclick={() => void download(attachment.id)}
-              aria-label={`下载 ${attachment.filename}`}>下载附件</button
+              aria-label={`下载 ${attachment.filename}`}
             >
+              下载附件
+            </button>
           {:else}<span class="text-xs text-fg-muted">附件已不可用</span>{/if}
         </li>
       {/each}

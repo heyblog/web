@@ -52,8 +52,10 @@
         <button
           class={buttonClass}
           disabled={controller.busy}
-          onclick={() => controller.select(run)}>查看详情</button
+          onclick={() => controller.select(run)}
         >
+          查看详情
+        </button>
       </div>
     {:else}<p class="text-sm text-fg-muted">暂无近期异常。</p>{/each}
   {:else if view === 'workers'}
@@ -72,8 +74,9 @@
               disabled={controller.busy || !worker.online}
               onclick={() =>
                 controller.worker(worker.instance_id, worker.draining ? 'resume' : 'drain')}
-              >{worker.draining ? '恢复领取' : '停止领取'}</button
-            >{/if}
+            >
+              {worker.draining ? '恢复领取' : '停止领取'}
+            </button>{/if}
         </div>
         <p class="text-fg-muted">
           版本 {worker.version} · 注册 {date(worker.registered_at)} · 心跳 {date(
@@ -94,57 +97,63 @@
         });
       }}
     >
-      <label class={fieldClass}
-        >平台<select class={inputClass} bind:value={platform}>
-          <option value="">全部平台</option><option value="CF">Cloudflare</option><option value="EO"
-            >EdgeOne</option
+      <label class={fieldClass}>
+        平台<select class={inputClass} bind:value={platform}>
+          <option value="">全部平台</option><option value="CF">Cloudflare</option><option
+            value="EO"
           >
-        </select></label
-      >
-      <label class={fieldClass}
-        >类型<select class={inputClass} bind:value={kind}>
+            EdgeOne
+          </option>
+        </select>
+      </label>
+      <label class={fieldClass}>
+        类型<select class={inputClass} bind:value={kind}>
           <option value="">全部类型</option>
-          {#each Object.entries(kindLabels) as [value, label] (value)}<option {value}
-              >{label}</option
-            >{/each}
-        </select></label
-      >
-      <label class={fieldClass}
-        >开始时间<input
+          {#each Object.entries(kindLabels) as [value, label] (value)}<option {value}>
+              {label}
+            </option>{/each}
+        </select>
+      </label>
+      <label class={fieldClass}>
+        开始时间<input
           class={inputClass}
           type="datetime-local"
           bind:value={from}
           max={to || undefined}
-        /></label
-      >
-      <label class={fieldClass}
-        >结束时间<input
+        />
+      </label>
+      <label class={fieldClass}>
+        结束时间<input
           class={inputClass}
           type="datetime-local"
           bind:value={to}
           min={from || undefined}
-        /></label
-      >
+        />
+      </label>
       <button class={`${buttonClass} w-fit`} disabled={controller.busy}>筛选统计</button>
     </form>
     <div class="overflow-x-auto">
       <table class="w-full text-left text-sm">
-        <thead class="border-b border-line text-xs text-fg-muted"
-          ><tr
-            >{#each ['平台 / 类型', '授权', '报告发送', '收到结果', '成功', '失败', '未知', '耗时(ms)', '逻辑重试次数', '重定向跳数', '备用目标数'] as label (label)}<th
-                class="px-4 py-3 font-medium whitespace-nowrap">{label}</th
-              >{/each}</tr
-          ></thead
-        >
+        <thead class="border-b border-line text-xs text-fg-muted">
+          <tr>
+            {#each ['平台 / 类型', '授权', '报告发送', '收到结果', '成功', '失败', '未知', '耗时(ms)', '逻辑重试次数', '重定向跳数', '备用目标数'] as label (label)}<th
+                class="px-4 py-3 font-medium whitespace-nowrap"
+              >
+                {label}
+              </th>{/each}
+          </tr>
+        </thead>
         <tbody>
           {#each stats as stat (`${stat.platform}-${stat.kind}`)}
             <tr class="border-b border-line even:bg-subtle/50">
-              <th class="px-4 py-3 font-medium whitespace-nowrap"
-                >{stat.platform} / {kindLabels[stat.kind] ?? '历史请求'}</th
-              >
+              <th class="px-4 py-3 font-medium whitespace-nowrap">
+                {stat.platform} / {kindLabels[stat.kind] ?? '历史请求'}
+              </th>
               {#each [stat.authorized, stat.sent, stat.received, stat.succeeded, stat.failed, stat.unknown, stat.duration_ms, stat.retries, stat.redirects, stat.fallbacks] as count, i (i)}<td
-                  class="px-4 py-3 tabular-nums">{count}</td
-                >{/each}
+                  class="px-4 py-3 tabular-nums"
+                >
+                  {count}
+                </td>{/each}
             </tr>
           {:else}<tr><td colspan="11" class="py-8 text-fg-muted">暂无请求统计。</td></tr>{/each}
         </tbody>

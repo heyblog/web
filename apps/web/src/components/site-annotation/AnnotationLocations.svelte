@@ -69,31 +69,25 @@
 <section class={sectionClass} aria-labelledby="annotation-feeds">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 id="annotation-feeds" class="text-lg font-semibold">订阅源</h2>
-    <button class={buttonClass} type="button" onclick={addFeed} disabled={draft.feeds.length >= 8}
-      >添加订阅源</button
-    >
+    <button class={buttonClass} type="button" onclick={addFeed} disabled={draft.feeds.length >= 8}>
+      添加订阅源
+    </button>
   </div>
   {#if draft.feeds.length === 0}<p class="text-sm text-fg-muted">暂无订阅源。</p>{/if}
   {#each draft.feeds as feed (feed.key)}
     <div class={rowClass}>
-      <label class={fieldClass}
-        >名称<input class={inputClass} bind:value={feed.name} maxlength="100" required /></label
-      >
-      <label class={fieldClass}
-        >网址<input
-          class={inputClass}
-          type="url"
-          bind:value={feed.url}
-          maxlength="2048"
-          required
-        /></label
-      >
-      <label class={fieldClass}
-        >格式
+      <label class={fieldClass}>
+        名称<input class={inputClass} bind:value={feed.name} maxlength="100" required />
+      </label>
+      <label class={fieldClass}>
+        网址<input class={inputClass} type="url" bind:value={feed.url} maxlength="2048" required />
+      </label>
+      <label class={fieldClass}>
+        格式
         <select class={inputClass} bind:value={feed.format}>
-          {#each feedFormats as format (format)}<option value={format}
-              >{feedFormatLabels[format]}</option
-            >{/each}
+          {#each feedFormats as format (format)}<option value={format}>
+              {feedFormatLabels[format]}
+            </option>{/each}
         </select>
       </label>
       <div class="flex flex-wrap items-center gap-x-4">
@@ -117,8 +111,10 @@
       <button
         class={`${buttonClass} justify-self-start`}
         type="button"
-        onclick={() => removeFeed(feed.key)}>移除订阅源</button
+        onclick={() => removeFeed(feed.key)}
       >
+        移除订阅源
+      </button>
     </div>
   {/each}
 </section>
@@ -130,41 +126,47 @@
       class={buttonClass}
       type="button"
       onclick={addResource}
-      disabled={visibleResources.length >= availableResourceKinds.length}>添加资源</button
+      disabled={visibleResources.length >= availableResourceKinds.length}
     >
+      添加资源
+    </button>
   </div>
   {#if visibleResources.length === 0}<p class="text-sm text-fg-muted">暂无资源。</p>{/if}
   {#each visibleResources as resource (resource.key)}
     <div class={rowClass}>
-      <label class={fieldClass}
-        >类型
+      <label class={fieldClass}>
+        类型
         <select class={inputClass} bind:value={resource.kind}>
           {#each availableResourceKinds as kind (kind)}
             <option
               value={kind}
               disabled={draft.resources.some(
                 (entry) => entry.key !== resource.key && entry.kind === kind,
-              )}>{resourceLabels[kind]}</option
+              )}
             >
+              {resourceLabels[kind]}
+            </option>
           {/each}
         </select>
       </label>
-      <label class={fieldClass}
-        >网址<input
+      <label class={fieldClass}>
+        网址<input
           class={inputClass}
           type="url"
           bind:value={resource.url}
           maxlength="2048"
           required
-        /></label
-      >
+        />
+      </label>
       <button
         class={`${buttonClass} justify-self-start`}
         type="button"
         onclick={() => {
           draft.resources = draft.resources.filter((entry) => entry.key !== resource.key);
-        }}>移除资源</button
+        }}
       >
+        移除资源
+      </button>
     </div>
   {/each}
 </section>

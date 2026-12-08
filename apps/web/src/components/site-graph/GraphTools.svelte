@@ -38,46 +38,56 @@
         aria-label="旋转模式"
         title="旋转"
         aria-pressed={mode === 'rotate'}
-        onclick={() => onmode('rotate')}><IconRotate3d size={18} /></button
+        onclick={() => onmode('rotate')}
       >
+        <IconRotate3d size={18} />
+      </button>
       <button
         type="button"
         class={[buttonClasses, mode === 'pan' && 'bg-tint text-tint-fg']}
         aria-label="平移模式"
         title="平移"
         aria-pressed={mode === 'pan'}
-        onclick={() => onmode('pan')}><IconArrowsMove size={18} /></button
+        onclick={() => onmode('pan')}
       >
+        <IconArrowsMove size={18} />
+      </button>
     </div>{:else}<span></span>{/if}
   <div
     class="pointer-events-auto flex items-center rounded-md border border-line-strong bg-surface p-1"
     data-graph-label-obstacle
   >
-    <output class="min-w-14 text-center font-mono text-xs text-fg-muted" aria-label="缩放倍数"
-      >{Number(zoom.toFixed(2))}×</output
-    >
+    <output class="min-w-14 text-center font-mono text-xs text-fg-muted" aria-label="缩放倍数">
+      {Number(zoom.toFixed(2))}×
+    </output>
     <button
       type="button"
       class={buttonClasses}
       disabled={zoom >= graphZoom.max}
       aria-label="放大"
       title="放大"
-      onclick={() => onzoom(0.8)}><IconPlus size={18} /></button
+      onclick={() => onzoom(0.8)}
     >
+      <IconPlus size={18} />
+    </button>
     <button
       type="button"
       class={buttonClasses}
       disabled={zoom <= graphZoom.min}
       aria-label="缩小"
       title="缩小"
-      onclick={() => onzoom(1.25)}><IconMinus size={18} /></button
+      onclick={() => onzoom(1.25)}
     >
+      <IconMinus size={18} />
+    </button>
     <button
       type="button"
       class={buttonClasses}
       aria-label="适配视图"
       title="适配视图"
-      onclick={onreset}><IconFocus2 size={18} /></button
+      onclick={onreset}
     >
+      <IconFocus2 size={18} />
+    </button>
   </div>
 </div>

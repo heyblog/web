@@ -234,8 +234,10 @@
       {#if signIn}
         <a
           class="inline-flex min-h-11 items-center underline sm:min-h-10"
-          href="/login?next=%2Fdashboard%2Fprofile">重新登录</a
+          href="/login?next=%2Fdashboard%2Fprofile"
         >
+          重新登录
+        </a>
       {/if}
     </div>
   {/if}
@@ -292,9 +294,9 @@
   {:else if request}
     {#key request.id}
       <p class="text-sm text-fg-muted">
-        申请有效期至 <time datetime={request.expires_at}
-          >{dateFormatter.format(new Date(request.expires_at))}（北京时间）</time
-        >
+        申请有效期至 <time datetime={request.expires_at}>
+          {dateFormatter.format(new Date(request.expires_at))}（北京时间）
+        </time>
       </p>
       <EmailChangeVerification
         side="old"
@@ -306,9 +308,9 @@
       />
       {#if !request.old_verified}
         <details class="grid rounded-md border border-line px-3">
-          <summary class="min-h-11 cursor-pointer py-3 text-sm font-medium sm:min-h-10"
-            >无法使用原邮箱</summary
-          >
+          <summary class="min-h-11 cursor-pointer py-3 text-sm font-medium sm:min-h-10">
+            无法使用原邮箱
+          </summary>
           <div class="grid gap-4 pb-3">
             {#if user.has_password}
               <form method="post" onsubmit={verifyPassword}>
@@ -358,22 +360,26 @@
           type="button"
           class={`${submitClass} w-fit`}
           {disabled}
-          onclick={() => void complete()}>确认更换邮箱</button
+          onclick={() => void complete()}
         >
+          确认更换邮箱
+        </button>
       {/if}
       {#if cancelConfirmation}
         <div class="grid gap-2 rounded-md bg-subtle p-3">
           <p class="text-sm">取消后，这次申请的邮箱验证和站点复验进度会失效。</p>
           <div class="flex flex-wrap gap-2">
-            <button type="button" class={buttonClass} {disabled} onclick={() => void cancel()}
-              >确认取消申请</button
-            >
+            <button type="button" class={buttonClass} {disabled} onclick={() => void cancel()}>
+              确认取消申请
+            </button>
             <button
               type="button"
               class={buttonClass}
               {disabled}
-              onclick={() => (cancelConfirmation = false)}>继续换绑</button
+              onclick={() => (cancelConfirmation = false)}
             >
+              继续换绑
+            </button>
           </div>
         </div>
       {:else}
@@ -381,8 +387,10 @@
           type="button"
           class={`${buttonClass} w-fit`}
           {disabled}
-          onclick={() => (cancelConfirmation = true)}>取消换绑</button
+          onclick={() => (cancelConfirmation = true)}
         >
+          取消换绑
+        </button>
       {/if}
     {/key}
   {/if}

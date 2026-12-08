@@ -38,66 +38,71 @@
 
 <div class="grid min-w-0 gap-6">
   <form class="grid gap-4 sm:grid-cols-3" onsubmit={filter}>
-    <label class={fieldClass}
-      >类型<select class={inputClass} bind:value={kind}
-        ><option value="">全部类型</option
-        >{#each Object.entries(kindLabels) as [value, label] (value)}<option {value}>{label}</option
-          >{/each}</select
-      ></label
-    >
-    <label class={fieldClass}
-      >状态<select class={inputClass} bind:value={status}
-        ><option value="">全部状态</option>{#each runStates as value (value)}<option {value}
-            >{stateLabel(value)}</option
-          >{/each}</select
-      ></label
-    >
-    <label class={fieldClass}
-      >来源<select class={inputClass} bind:value={source}
-        ><option value="">全部来源</option
-        >{#each Object.entries(sourceLabels) as [value, label] (value)}<option {value}
-            >{label}</option
-          >{/each}</select
-      ></label
-    >
-    <label class={fieldClass}
-      >计划<select class={inputClass} bind:value={schedule}
-        ><option value="">全部计划</option>{#each controller.schedules as item (item.id)}<option
-            value={item.id}>{item.name}</option
-          >{/each}</select
-      ></label
-    >
-    <label class={fieldClass}
-      >开始时间<input class={inputClass} type="datetime-local" bind:value={from} /></label
-    >
-    <label class={fieldClass}
-      >结束时间<input class={inputClass} type="datetime-local" bind:value={to} /></label
-    >
-    <label class={fieldClass}
-      >归档状态<select class={inputClass} bind:value={archived}
-        ><option value="false">未归档</option><option value="true">已归档</option><option value=""
-          >全部</option
-        ></select
-      ></label
-    >
+    <label class={fieldClass}>
+      类型<select class={inputClass} bind:value={kind}>
+        <option value="">
+          全部类型
+        </option>{#each Object.entries(kindLabels) as [value, label] (value)}<option {value}>
+            {label}
+          </option>{/each}
+      </select>
+    </label>
+    <label class={fieldClass}>
+      状态<select class={inputClass} bind:value={status}>
+        <option value="">全部状态</option>{#each runStates as value (value)}<option {value}>
+            {stateLabel(value)}
+          </option>{/each}
+      </select>
+    </label>
+    <label class={fieldClass}>
+      来源<select class={inputClass} bind:value={source}>
+        <option value="">
+          全部来源
+        </option>{#each Object.entries(sourceLabels) as [value, label] (value)}<option {value}>
+            {label}
+          </option>{/each}
+      </select>
+    </label>
+    <label class={fieldClass}>
+      计划<select class={inputClass} bind:value={schedule}>
+        <option value="">全部计划</option>{#each controller.schedules as item (item.id)}<option
+            value={item.id}
+          >
+            {item.name}
+          </option>{/each}
+      </select>
+    </label>
+    <label class={fieldClass}>
+      开始时间<input class={inputClass} type="datetime-local" bind:value={from} />
+    </label>
+    <label class={fieldClass}>
+      结束时间<input class={inputClass} type="datetime-local" bind:value={to} />
+    </label>
+    <label class={fieldClass}>
+      归档状态<select class={inputClass} bind:value={archived}>
+        <option value="false">未归档</option><option value="true">已归档</option><option value="">
+          全部
+        </option>
+      </select>
+    </label>
     <button class={`${buttonClass} self-end`} disabled={controller.busy}>筛选</button>
   </form>
   <div class="flex flex-wrap items-center gap-3">
-    <label class="flex min-h-11 items-center gap-2 text-sm"
-      ><input
+    <label class="flex min-h-11 items-center gap-2 text-sm">
+      <input
         type="checkbox"
         checked={controller.runs.length > 0 &&
           controller.runs.every((r) => controller.checked.includes(r.id))}
         onchange={(e) => {
           controller.checked = e.currentTarget.checked ? controller.runs.map((r) => r.id) : [];
         }}
-      />本页全选</label
-    >
+      />本页全选
+    </label>
     <label class="sr-only" for="task-batch-action">批量操作</label>
     <select id="task-batch-action" class={`${inputClass} w-auto`} bind:value={batch}>
-      {#each ['pause', 'resume', 'cancel', 'archive', 'unarchive'] as value (value)}<option {value}
-          >{actionLabels[value]}</option
-        >{/each}
+      {#each ['pause', 'resume', 'cancel', 'archive', 'unarchive'] as value (value)}<option {value}>
+          {actionLabels[value]}
+        </option>{/each}
     </select>
     <button
       class={buttonClass}
@@ -109,8 +114,10 @@
           )
         )
           void controller.batch(batch);
-      }}>应用（{controller.checked.length}）</button
+      }}
     >
+      应用（{controller.checked.length}）
+    </button>
   </div>
   {#if controller.batchResults.length}<details class="text-sm" open>
       <summary>批量结果</summary>
@@ -128,13 +135,13 @@
         class="flex min-w-0 flex-wrap items-start justify-between gap-4 border-b border-line py-4"
       >
         <div class="flex min-w-0 gap-3">
-          <label class="flex min-h-11 shrink-0 items-start pt-1"
-            ><span class="sr-only">选择运行 {run.id}</span><input
+          <label class="flex min-h-11 shrink-0 items-start pt-1">
+            <span class="sr-only">选择运行 {run.id}</span><input
               type="checkbox"
               value={run.id}
               bind:group={controller.checked}
-            /></label
-          >
+            />
+          </label>
           <div class="grid min-w-0 gap-2">
             <h2 class="font-semibold">
               {kindLabels[run.kind]} · {stateLabel(run.state)}{run.archived ? ' · 已归档' : ''}
@@ -150,8 +157,10 @@
         <button
           class={buttonClass}
           disabled={controller.busy}
-          onclick={() => controller.select(run)}>查看详情</button
+          onclick={() => controller.select(run)}
         >
+          查看详情
+        </button>
       </article>
     {:else}<p class="py-8 text-sm text-fg-muted">暂无符合筛选条件的运行。</p>{/each}
   </div>

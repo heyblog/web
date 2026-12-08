@@ -22,17 +22,22 @@
   <p class="text-sm text-fg-muted">凭证只显示这一次。遗失后无法找回，也不能仅凭审核编号查询。</p>
   <code
     class="block rounded-sm border border-line bg-surface p-3 font-mono text-sm break-all whitespace-pre-wrap"
-    >{result.lookup_token}</code
   >
+    {result.lookup_token}
+  </code>
   <div class="flex flex-wrap gap-3">
     <button
       class="min-h-11 rounded-sm bg-primary px-4 font-medium text-primary-fg"
       type="button"
-      onclick={copyCredential}>{copied ? '已复制' : '复制凭证'}</button
+      onclick={copyCredential}
     >
+      {copied ? '已复制' : '复制凭证'}
+    </button>
     <a
       class="inline-flex min-h-11 items-center rounded-sm border border-line-strong px-4 font-medium"
-      href="/site/submissions/query">查询提交进度</a
+      href="/site/submissions/query"
     >
+      查询提交进度
+    </a>
   </div>
 </section>

@@ -63,8 +63,10 @@
         <option value="">请选择一级分类</option>
         {#if selectedLevel1 && !level1Options.some((option) => tagOptionKey(option) === tagOptionKey(selectedLevel1))}<option
             value={tagOptionKey(selectedLevel1)}
-            disabled>{selectedLevel1.name}（已停用）</option
-          >{/if}
+            disabled
+          >
+            {selectedLevel1.name}（已停用）
+          </option>{/if}
         {#each level1Options as option (tagOptionKey(option))}
           <option value={tagOptionKey(option)}>{option.name}</option>
         {/each}
@@ -83,8 +85,10 @@
         <option value="">{selectedLevel1 ? '请选择二级分类' : '请先选择一级分类'}</option>
         {#if selectedLevel2 && !level2Options.some((option) => tagOptionKey(option) === tagOptionKey(selectedLevel2))}<option
             value={tagOptionKey(selectedLevel2)}
-            disabled>{selectedLevel2.name}（已停用）</option
-          >{/if}
+            disabled
+          >
+            {selectedLevel2.name}（已停用）
+          </option>{/if}
         {#each level2Options as option (tagOptionKey(option))}
           <option value={tagOptionKey(option)}>{option.name}</option>
         {/each}
