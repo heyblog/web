@@ -27,6 +27,11 @@ const labels: Readonly<Record<DeploymentState, string>> = {
   degraded: '需关注',
   unavailable: '不可用',
 };
+const databaseProbeLabels: Readonly<Record<DeploymentState, string>> = {
+  healthy: '查询正常',
+  degraded: '查询需关注',
+  unavailable: '查询不可用',
+};
 const badgeClasses: Readonly<Record<DeploymentState, string>> = {
   healthy: 'bg-success-bg text-success-fg',
   degraded: 'bg-warning-bg text-warning-fg',
@@ -119,17 +124,19 @@ const overallState: DeploymentState = [apiState, workerState, databaseState, red
 
     <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
       <div class="flex items-center justify-between gap-3">
-        <h3 class="text-sm font-semibold">数据库 migration</h3>
+        <h3 class="text-sm font-semibold">PostgreSQL</h3>
         <span
           class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[databaseState]]}
         >
           {labels[databaseState]}
         </span>
       </div>
-      <p class="font-mono text-sm">
-        {status?.database.migration_version ? `v${status.database.migration_version}` : '暂不可用'}
+      <p class="text-sm">{databaseProbeLabels[databaseState]}</p>
+      <p class="text-xs text-fg-muted">
+        {databaseState === 'healthy' && status
+          ? `Goose migration v${status.database.migration_version}`
+          : 'Migration 版本暂不可用'}
       </p>
-      <p class="text-xs text-fg-muted">Goose 已应用版本</p>
     </article>
 
     <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
@@ -156,6 +163,9 @@ const overallState: DeploymentState = [apiState, workerState, databaseState, red
         </span>
         <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[workerState]]}>
           Worker {labels[workerState]}
+        </span>
+        <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[databaseState]]}>
+          PostgreSQL {labels[databaseState]}
         </span>
         <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[redisState]]}>
           Redis {labels[redisState]}
