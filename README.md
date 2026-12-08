@@ -54,8 +54,8 @@ OAuth 公开回调统一使用 `/auth/{provider}/callback`。本地应用后台�
 与收录状态检索全部站点，并从现有申请审核流程发起更新、移除或恢复，保留完整的审核记录。
 生命周期操作不会直接改写数据库；“移除”采用可恢复的归档语义，不会物理删除站点。
 
-系统管理员还可在管理首页查看部署状态，包括 Web/API/Worker commit、Worker 心跳、数据库
-migration 版本、API 启动时间及应用级健康状态。该状态来自服务探针、Redis 检查和 Worker
+系统管理员还可在管理首页查看部署状态，包括 Web/API/Worker commit、Worker 心跳、PostgreSQL
+查询状态与 migration 版本、API 启动时间及应用级健康状态。该状态来自服务探针、Redis 检查和 Worker
 心跳，不向 Web/API 暴露 Docker socket。
 
 开发环境准备、数据库变更和提交要求参见 [贡献指南](./CONTRIBUTING.md)。
