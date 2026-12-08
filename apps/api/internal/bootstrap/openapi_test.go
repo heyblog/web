@@ -96,6 +96,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/web/management/site-annotations/stats", "/api/web/management/site-annotations/next",
 		"/api/web/management/site-annotations/{shortId}", "/api/web/management/site-annotations/{shortId}/history",
 		"/api/web/management/sites",
+		"/api/web/management/deployment-status",
 		"/api/web/management/site-audits", "/api/web/management/site-audits/{auditId}",
 		"/api/web/management/site-audits/{auditId}/review-draft",
 		"/api/web/management/site-audits/{auditId}/review", "/api/internal/v1/data-import",
@@ -174,6 +175,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		{method: "get", path: "/api/web/management/site-annotations", schemes: []string{"webToken", "accessCookie"}},
 		{method: "patch", path: "/api/web/management/site-annotations/{shortId}", schemes: []string{"webToken", "accessCookie"}},
 		{method: "get", path: "/api/web/management/sites", schemes: []string{"webToken", "accessCookie"}},
+		{method: "get", path: "/api/web/management/deployment-status", schemes: []string{"webToken", "accessCookie"}},
 		{method: "get", path: "/api/web/management/site-audits", schemes: []string{"webToken", "accessCookie"}},
 		{method: "get", path: "/api/web/management/site-audits/{auditId}", schemes: []string{"webToken", "accessCookie"}},
 		{method: "put", path: "/api/web/management/site-audits/{auditId}/review-draft", schemes: []string{"webToken", "accessCookie"}},
@@ -246,8 +248,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			operationIDs[operation.OperationID] = method + " " + path
 		}
 	}
-	if operationCount != 189 {
-		t.Fatalf("documented operation count = %d, want 189", operationCount)
+	if operationCount != 190 {
+		t.Fatalf("documented operation count = %d, want 190", operationCount)
 	}
 	importOperation := raw.Paths["/api/internal/v1/data-import"]["post"]
 	if !strings.Contains(string(importOperation), `"multipart/form-data"`) ||

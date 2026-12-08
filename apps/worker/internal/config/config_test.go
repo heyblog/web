@@ -31,9 +31,17 @@ func TestParseReportsAllInvalidSettingsWithoutValues(t *testing.T) {
 }
 
 func TestParseAcceptsAPIOriginWithoutEdgeProviders(t *testing.T) {
-	env := map[string]string{"TASK_WORKER_API_URL": "http://localhost:10201/", "API_TASK_WORKER_TOKEN": strings.Repeat("a", 32)}
+	env := map[string]string{"TASK_WORKER_API_URL": "http://localhost:10201/", "API_TASK_WORKER_TOKEN": strings.Repeat("a", 32), "HEYBLOG_BUILD_COMMIT": "622bc62df9e3b1e7d10205d8b52550e67f56933b"}
 	settings, err := Parse(func(key string) string { return env[key] })
-	if err != nil || settings.APIURL != "http://localhost:10201" || len(settings.Endpoints) != 0 {
+	if err != nil || settings.APIURL != "http://localhost:10201" || settings.Version != env["HEYBLOG_BUILD_COMMIT"] || len(settings.Endpoints) != 0 {
 		t.Fatalf("unexpected origin %q, endpoints %d, error %v", settings.APIURL, len(settings.Endpoints), err)
+	}
+}
+
+func TestParseUsesSafeUnknownBuildFallback(t *testing.T) {
+	env := map[string]string{"TASK_WORKER_API_URL": "http://localhost:10201", "API_TASK_WORKER_TOKEN": strings.Repeat("a", 32)}
+	settings, err := Parse(func(key string) string { return env[key] })
+	if err != nil || settings.Version != "unknown" {
+		t.Fatalf("version=%q error=%v", settings.Version, err)
 	}
 }

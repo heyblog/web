@@ -7,13 +7,19 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     mise run //apps/worker:build
 
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+ARG BUILD_COMMIT=unknown
+ARG BUILD_TIME
 WORKDIR /app
+ENV HEYBLOG_BUILD_COMMIT=${BUILD_COMMIT} \
+    HEYBLOG_BUILD_TIME=${BUILD_TIME}
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=builder --chown=10001:10001 /workspace/apps/worker/dist/heyblog-worker /app/heyblog-worker
-LABEL org.opencontainers.image.title="HeyBlog Worker"
+LABEL org.opencontainers.image.title="HeyBlog Worker" \
+      org.opencontainers.image.revision=${BUILD_COMMIT} \
+      org.opencontainers.image.created=${BUILD_TIME}
 USER 10001:10001
 HEALTHCHECK --interval=15s --timeout=5s --retries=6 \
     CMD ["/app/heyblog-worker", "--healthcheck"]

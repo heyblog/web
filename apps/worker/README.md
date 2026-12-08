@@ -19,6 +19,9 @@ from database backups. Configuration examples belong to the root scenario templa
 The process polls every five seconds and executes at most 16 targets concurrently.
 Leases last 120 seconds and renew every 20 seconds. Each process registers a fresh
 identity. API loss prevents new sends; unconfirmed delivery remains unknown.
+Container builds set the non-secret `HEYBLOG_BUILD_COMMIT` metadata so the
+registration version identifies the exact Worker commit in deployment status;
+direct local runs use `unknown`.
 SIGINT/SIGTERM stops scheduling and acquisition, drains for up to 25 seconds,
 then cancels remaining work for lease recovery. `/health/live` checks the process;
 `/health/ready` requires recent API contact. The `--healthcheck` flag probes readiness.

@@ -26,7 +26,7 @@ type Worker struct {
 
 func New(c config.Config, logger *slog.Logger) *Worker {
 	return &Worker{config: c, logger: logger,
-		instance: taskprotocol.Instance{InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion, Version: "task-protocol-2"},
+		instance: taskprotocol.Instance{InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion, Version: c.Version},
 		client: &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{MaxIdleConns: 32, MaxIdleConnsPerHost: 20,
 			IdleConnTimeout: time.Minute, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 8 * time.Second},
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}

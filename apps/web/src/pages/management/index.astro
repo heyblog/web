@@ -1,6 +1,8 @@
 ---
-import { managementNavigation } from '@/application/management/navigation';
+import { readDeploymentStatus } from '@/api/deployment-status/deployment-status.server';
+import { canViewDeploymentStatus, managementNavigation } from '@/application/management/navigation';
 import { roleLabels } from '@/application/management/users.model';
+import DeploymentStatus from '@/components/management/DeploymentStatus.astro';
 import ManagementLayout from '@/layouts/ManagementLayout.astro';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
@@ -8,6 +10,14 @@ const user = Astro.locals.sessionUser;
 if (!user) return Astro.redirect('/login?next=%2Fmanagement');
 const navigation = [...managementNavigation(user)];
 if (!navigation.length) return Astro.redirect('/forbidden');
+const showDeploymentStatus = canViewDeploymentStatus(user);
+let deploymentStatus = null;
+if (showDeploymentStatus) {
+  const deployment = await readDeploymentStatus(Astro.request);
+  for (const cookie of deployment.headers.getSetCookie())
+    Astro.response.headers.append('Set-Cookie', cookie);
+  if (deployment.ok) deploymentStatus = deployment.value;
+}
 const groups = [
   {
     title: '站点管理',
@@ -39,6 +49,9 @@ const groups = [
   }}
 >
   <div class="grid gap-12">
+    {showDeploymentStatus && (
+      <DeploymentStatus status={deploymentStatus} webBuild={__HEYBLOG_BUILD_METADATA__} />
+    )}
     {groups.map((group) => {
       const items = navigation.filter((item) => group.paths.includes(item.href));
       return (

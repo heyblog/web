@@ -29,6 +29,7 @@ type Config struct {
 	MigrationDatabaseURL string
 	HealthcheckToken     string
 	WebToken             string
+	Build                BuildConfig
 	Server               ServerConfig
 	Database             DatabaseConfig
 	Redis                RedisConfig
