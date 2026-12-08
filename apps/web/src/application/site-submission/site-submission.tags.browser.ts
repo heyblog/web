@@ -37,7 +37,10 @@ export function matchingTagOptions(query: string, options: readonly Option[]): O
   return options.filter((option) => matchesSubmissionOption(term, option.name));
 }
 
-export function selectClassificationTag(form: EditableSubmission, option: Option): void {
+export function selectClassificationTag(
+  form: Pick<EditableSubmission, 'tags'>,
+  option: Option,
+): void {
   if (option.level !== 1 && option.level !== 2) return;
   const level = option.level;
   form.tags = form.tags.filter(
@@ -59,7 +62,7 @@ export function selectClassificationTag(form: EditableSubmission, option: Option
   form.tags.push(selected);
 }
 
-export function selectTertiaryTag(form: EditableSubmission, option: Option): void {
+export function selectTertiaryTag(form: Pick<EditableSubmission, 'tags'>, option: Option): void {
   const normalizedName = option.name.trim().toLowerCase();
   if (
     form.tags.some(
@@ -83,7 +86,11 @@ export function selectTertiaryTag(form: EditableSubmission, option: Option): voi
   form.tags.push(selected);
 }
 
-export function removeTag(form: EditableSubmission, id: string, role?: SelectedTag['role']): void {
+export function removeTag(
+  form: Pick<EditableSubmission, 'tags'>,
+  id: string,
+  role?: SelectedTag['role'],
+): void {
   const removedTag = form.tags.find(
     (tag) => tag.id === id && (role === undefined || tag.role === role),
   );

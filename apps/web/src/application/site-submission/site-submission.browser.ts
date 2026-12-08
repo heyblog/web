@@ -3,6 +3,7 @@ import type {
   ComponentInput,
   DependencyRole,
   FeedFormat,
+  ProgramDependencyOption,
   SiteInput,
   SubmissionPayload,
 } from '../../api/site-submission/site-submission.types.ts';
@@ -15,6 +16,8 @@ export interface FeedDraft {
   url: string;
   format: FeedFormat;
   isDefault: boolean;
+  isEnabled?: boolean;
+  readonly storedID?: string;
 }
 export interface SelectedTag {
   id: string;
@@ -36,7 +39,12 @@ export interface DependencyDraft {
 export type ProgramDraft =
   | { kind: 'none' }
   | { kind: 'other'; id: string; name: string }
-  | { kind: 'existing'; id: string; name: string; dependencies: DependencyDraft[] }
+  | {
+      kind: 'existing';
+      id: string;
+      name: string;
+      dependencies: readonly { id: string; name: string; role: ProgramDependencyOption['role'] }[];
+    }
   | {
       kind: 'custom';
       name: string;
@@ -45,14 +53,19 @@ export type ProgramDraft =
       repositoryURL: string;
       dependencies: DependencyDraft[];
     };
-export interface EditableSubmission {
-  siteShortId: string;
+export interface SiteDetailsDraft {
   name: string;
   url: string;
   summary: string;
+}
+export interface SiteLocationsDraft {
+  url: string;
   feeds: FeedDraft[];
   sitemap: string;
   linkPage: string;
+}
+export interface EditableSubmission extends SiteDetailsDraft, SiteLocationsDraft {
+  siteShortId: string;
   tags: SelectedTag[];
   program: ProgramDraft;
   reason: string;
@@ -90,23 +103,29 @@ export function emptySubmission(options?: {
   };
 }
 
-export function addFeed(form: EditableSubmission): void {
+export function addFeed(form: Pick<SiteLocationsDraft, 'feeds'>): void {
   if (form.feeds.length >= 8) return;
   form.feeds.push({
     id: nextDraftID('feed'),
     name: form.feeds.length === 0 ? '默认订阅' : '',
     url: '',
     format: 'UNKNOWN',
-    isDefault: form.feeds.length === 0,
+    isDefault: !form.feeds.some((feed) => feed.isEnabled !== false),
   });
 }
-export function setDefaultFeed(form: EditableSubmission, id: string): void {
-  for (const feed of form.feeds) feed.isDefault = feed.id === id;
+export function setDefaultFeed(form: Pick<SiteLocationsDraft, 'feeds'>, id: string): void {
+  for (const feed of form.feeds) feed.isDefault = feed.id === id && feed.isEnabled !== false;
 }
-export function removeFeed(form: EditableSubmission, id: string): void {
+export function removeFeed(form: Pick<SiteLocationsDraft, 'feeds'>, id: string): void {
   const removedDefault = form.feeds.find((feed) => feed.id === id)?.isDefault === true;
   form.feeds = form.feeds.filter((feed) => feed.id !== id);
-  if (removedDefault && form.feeds[0]) setDefaultFeed(form, form.feeds[0].id);
+  if (removedDefault) ensureDefaultFeed(form.feeds);
+}
+
+export function ensureDefaultFeed(feeds: FeedDraft[]): void {
+  if (feeds.some((feed) => feed.isDefault && feed.isEnabled !== false)) return;
+  const firstEnabled = feeds.find((feed) => feed.isEnabled !== false);
+  if (firstEnabled) firstEnabled.isDefault = true;
 }
 function component(
   id: string,
@@ -125,7 +144,7 @@ function component(
     is_open_source: isOpenSource,
   };
 }
-function architecture(program: ProgramDraft): {
+export function buildProgramInput(program: ProgramDraft): {
   components: ComponentInput[];
   dependencies: ComponentInput[];
 } {
@@ -168,7 +187,7 @@ export function buildSubmissionPayload(
   form: EditableSubmission,
   action: AuditAction = 'UPDATE',
 ): SubmissionPayload {
-  const { components, dependencies } = architecture(form.program);
+  const { components, dependencies } = buildProgramInput(form.program);
   const site: SiteInput = {
     name: form.name.trim(),
     url: form.url.trim(),

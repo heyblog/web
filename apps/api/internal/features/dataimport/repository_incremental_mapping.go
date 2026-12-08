@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"heyblog-api/internal/domain/site"
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 )
 
@@ -22,10 +23,15 @@ func resolveIncremental(plan Plan, stored []dbgen.ListIncrementalSitesRow, pairs
 	byHost := make(map[string]dbgen.ListIncrementalSitesRow, len(stored)+len(plan.Sites))
 	usedIDs := make(map[string]string, len(stored))
 	usedShortIDs := make(map[string]struct{}, len(stored)+len(plan.Sites))
+	excluded := make(map[string]bool)
 	for _, row := range stored {
 		byHost[row.NormalizedHost] = row
-		usedIDs[importUUIDString(row.ID)] = row.NormalizedHost
+		id := importUUIDString(row.ID)
+		usedIDs[id] = row.NormalizedHost
 		usedShortIDs[row.ShortID] = struct{}{}
+		if row.BlogStatus == string(site.BlogExcluded) {
+			excluded[id] = true
+		}
 	}
 	resolved := Plan{Sources: plan.Sources}
 	counts := Counts{}
@@ -73,11 +79,14 @@ func resolveIncremental(plan Plan, stored []dbgen.ListIncrementalSitesRow, pairs
 	}
 	for _, link := range plan.FriendLinks {
 		link.SourceSiteID = idMapping[link.SourceSiteID]
+		target := byHost[link.TargetHost]
+		if excluded[link.SourceSiteID] || target.BlogStatus == string(site.BlogExcluded) {
+			continue
+		}
 		if _, exists := existingPairs[incrementalPair{SourceID: link.SourceSiteID, TargetHost: link.TargetHost}]; exists {
 			counts.ExistingFriendLinks++
 			continue
 		}
-		target := byHost[link.TargetHost]
 		link.TargetURL = target.Scheme + "://" + target.NormalizedHost + target.BasePath
 		resolved.FriendLinks = append(resolved.FriendLinks, link)
 		counts.FriendLinks++

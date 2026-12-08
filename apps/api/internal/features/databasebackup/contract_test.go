@@ -46,7 +46,7 @@ func fixtureDocumentForSchema(t *testing.T, schema int, budgets ...json.RawMessa
 
 func TestDocumentRejectsIntermediateFormats(t *testing.T) {
 	quota := json.RawMessage(`{"platform":"CF","limit_requests":"100","used_requests":"2","period_seconds":3600,"period_start":"2026-01-01T00:00:00Z"}`)
-	for _, data := range [][]byte{fixtureDocumentForSchema(t, schemaVersion, quota), bytes.Replace(fixtureDocumentForSchema(t, schemaVersion), []byte(`"schema_version":9`), []byte(`"schema_version":7`), 1), fixtureDocumentForSchema(t, 10)} {
+	for _, data := range [][]byte{fixtureDocumentForSchema(t, schemaVersion, quota), bytes.Replace(fixtureDocumentForSchema(t, schemaVersion), []byte(`"schema_version":10`), []byte(`"schema_version":7`), 1), fixtureDocumentForSchema(t, 11)} {
 		if _, err := readDocument(bytes.NewReader(data), nil); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("intermediate format accepted: %v", err)
 		}

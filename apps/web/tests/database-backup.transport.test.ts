@@ -39,7 +39,7 @@ test('inspection parsing validates the dataset inventory and restoration readine
     { ...inspectionFixture, schema_version: 1 },
     { ...inspectionFixture, schema_version: 2 },
     { ...inspectionFixture, schema_version: 6 },
-    { ...inspectionFixture, schema_version: 10 },
+    { ...inspectionFixture, schema_version: 11 },
   ];
   assert.equal(inspectionFixture.datasets.length, 53);
   // When / Then
@@ -71,13 +71,16 @@ test('inspection parsing validates the dataset inventory and restoration readine
   assert.equal(parseBackupRestoration({ ...restorationFixture, admin_mapping: {} }), null);
 });
 
-test('schema nine rejects intermediate versions and quota datasets', () => {
+test('schema nine and ten reject earlier inventories and quota datasets', () => {
   // Given the final inventory.
   const datasets = backupDatasetNames.map((name) => ({ name, count: 0 }));
-  const inspection = { ...inspectionFixture, schema_version: 9, datasets };
+  const inspection = { ...inspectionFixture, datasets };
   const restoration = { ...restorationFixture, datasets };
   // When both response forms are parsed.
-  assert.deepEqual(parseBackupInspection(inspection), inspection);
+  for (const schema_version of [9, 10]) {
+    const response = { ...inspection, schema_version };
+    assert.deepEqual(parseBackupInspection(response), response);
+  }
   assert.deepEqual(parseBackupRestoration(restoration), restoration);
   // Then intermediate formats and incomplete inventories are rejected.
   assert.equal(parseBackupInspection({ ...inspection, schema_version: 8 }), null);

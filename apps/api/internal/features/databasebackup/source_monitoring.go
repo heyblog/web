@@ -26,11 +26,11 @@ func validateMonitoringSource(name string, raw json.RawMessage, version int) err
 	switch name {
 	case "directory.sites":
 		values := []string{"CN", "GL", "ALL"}
-		if version < schemaVersion {
+		if version < monitoringSchemaVersion {
 			values = []string{"CN_ONLY", "GLOBAL_ONLY", "ALL"}
 		}
-		fields = append(fields, sourceField{"access_scope", "enum", version >= schemaVersion, values})
-		if version >= schemaVersion {
+		fields = append(fields, sourceField{"access_scope", "enum", version >= monitoringSchemaVersion, values})
+		if version >= monitoringSchemaVersion {
 			fields = append(fields, sourceField{"status", "enum", true, []string{"OK", "WARN", "DOWN"}}, sourceField{"last_checked_at", "time", true, nil})
 		}
 	case "operations.schedules":

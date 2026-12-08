@@ -1,10 +1,12 @@
 ---
 import { readAnnotation } from '@/api/site-annotation/annotation.server';
+import { annotationModes } from '@/api/site-annotation/annotation.types';
 import { parseAnnotationStats } from '@/api/site-annotation/annotation-responses';
 import { canAnnotateSites } from '@/application/site-annotation/annotation-access';
 import {
   annotationFailure,
   annotationListPath,
+  annotationModeLabels,
   statusLabels,
 } from '@/application/site-annotation/annotation-view';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
@@ -34,10 +36,6 @@ function formatPercent(part: number, total: number): string {
   if (raw > 99.9 && part < total) return '>99.9%';
   return `${Number(raw.toFixed(1))}%`;
 }
-
-const completionWidth =
-  stats && stats.total > 0 ? Math.min(100, (stats.annotated / stats.total) * 100) : 0;
-const completionLabel = stats ? formatPercent(stats.annotated, stats.total) : '0%';
 
 const statusBreakdown = stats
   ? [
@@ -69,38 +67,37 @@ const statusBreakdown = stats
   {stats ? (
     <div class="grid min-w-0 gap-6">
       <section class={sectionClass} aria-labelledby="annotation-start">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div class="grid gap-1">
-            <h2 id="annotation-start" class="text-lg font-semibold">
-              {stats.unreviewed > 0 ? '随机抽取待标注博客' : '所有站点均已完成标注'}
-            </h2>
-            <p class="text-sm text-fg-muted">
-              点击开始标注将随机进入一个未标注的站点，标完可直接切到下一个。
-            </p>
-          </div>
-          <AnnotationStartButton unreviewed={stats.unreviewed} client:load />
-        </div>
-        <div class="grid gap-2 border-t border-line pt-4">
-          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
-            <span class="text-fg-muted">
-              总体标注进度：<strong class="font-medium text-fg">{stats.annotated}</strong> /{' '}
-              {stats.total}（{completionLabel}）
-            </span>
-            <span class="text-fg-muted">
-              当前账号已标注：<strong class="font-medium text-fg">{stats.actor_annotated}</strong>
-              （今日 {stats.actor_today_annotated}）
-            </span>
-          </div>
-          <div class="h-2.5 w-full overflow-hidden rounded-full bg-subtle">
-            <div class="h-full rounded-full bg-primary" style={`width: ${completionWidth}%`} />
-          </div>
-        </div>
+        <h2 id="annotation-start" class="text-lg font-semibold">
+          开始标注
+        </h2>
+        <AnnotationStartButton stages={stats.stages} client:load />
+        <ul class="grid gap-3 sm:grid-cols-3" aria-label="各阶段进度">
+          {annotationModes.map((mode) => {
+            const { pending, completed } = stats.stages[mode];
+            return (
+              <li class="grid gap-2 rounded-md border border-line p-4">
+                <p class="font-medium">{annotationModeLabels[mode]}</p>
+                <p class="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                  <a class={linkClass} href={`${annotationListPath}?mode=${mode}&progress=pending`}>
+                    待标注 {pending}
+                  </a>
+                  <a class={linkClass} href={`${annotationListPath}?mode=${mode}&progress=done`}>
+                    已完成 {completed}
+                  </a>
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+        <p class="text-sm text-fg-muted">
+          当前账号已标注 {stats.actor_annotated} 个站点（今日 {stats.actor_today_annotated}）
+        </p>
       </section>
 
       <section class={sectionClass} aria-labelledby="annotation-status-distribution">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 id="annotation-status-distribution" class="text-lg font-semibold">
-            各标注状态分布
+            站点分类分布
           </h2>
           <a class={linkClass} href={annotationListPath}>
             进入站点目录
@@ -111,7 +108,7 @@ const statusBreakdown = stats
             <li class="rounded-md border border-line p-4">
               <a
                 class="grid gap-2 hover:opacity-85"
-                href={`${annotationListPath}?status=${item.status}`}
+                href={`${annotationListPath}?status=${item.status}&mode=quick&progress=all`}
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class={`rounded-sm px-2 py-0.5 text-xs font-medium ${item.badgeClass}`}>

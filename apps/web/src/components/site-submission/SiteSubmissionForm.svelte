@@ -261,12 +261,17 @@
               oncheck={() => confirmAvailability(true)}
             />
           {/if}
-        {:else if currentStep === 1 && detailAction}<FeedEditor bind:form />
+        {:else if currentStep === 1 && detailAction}<FeedEditor
+            url={form.url}
+            bind:feeds={form.feeds}
+            bind:sitemap={form.sitemap}
+            bind:linkPage={form.linkPage}
+          />
         {:else if currentStep === 2 && detailAction}
           <TagPicker bind:form options={options.tags} />
           <div class="border-t border-line pt-6">
             <ProgramPicker
-              bind:form
+              bind:program={form.program}
               options={options.components}
               dependencyRelations={options.program_dependencies}
               privateProgramID={options.private_program_id}

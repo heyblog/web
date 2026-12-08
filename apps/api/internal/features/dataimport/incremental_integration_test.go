@@ -97,6 +97,19 @@ func TestIncrementalImportPreservesExistingRecordsAndInactiveEdges(t *testing.T)
 	if beforeSites != afterSites || beforeEdges != afterEdges {
 		t.Fatal("existing sites or inactive edges changed")
 	}
+
+	if _, err := pool.Exec(ctx, "UPDATE directory.sites SET blog_status = 'NON_BLOG' WHERE id = $1::uuid", testSiteIDTwo); err != nil {
+		t.Fatal(err)
+	}
+	counts, err = NewService(repository, site.NewShortID).Import(ctx, bundles)
+	if err != nil || counts.MatchedSites != 2 || counts.FriendLinks != 0 || counts.ExistingFriendLinks != 0 {
+		t.Fatalf("reimport with an excluded endpoint: counts=%#v err=%v", counts, err)
+	}
+	var edgeCount int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM directory_graph."FRIEND_LINK"`).Scan(&edgeCount); err != nil || edgeCount != 0 {
+		t.Fatalf("reimport restored an excluded edge: count=%d err=%v", edgeCount, err)
+	}
+
 }
 
 func TestIncrementalImportIsRepeatableAndRollsBackLateFailure(t *testing.T) {

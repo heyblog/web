@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -14,9 +15,12 @@ import (
 )
 
 type annotationFilter struct {
-	Status string
-	Query  string
-	Page   int32
+	Status    string
+	Query     string
+	Page      int32
+	Mode      string
+	Progress  string
+	URLFilter string
 }
 
 func (repo *Repository) annotationSites(ctx context.Context, filter annotationFilter) (annotationPage[AnnotationSite], error) {
@@ -29,11 +33,15 @@ func (repo *Repository) annotationSites(ctx context.Context, filter annotationFi
 	queries := repo.queries.WithTx(tx)
 	rows, err := queries.ListAnnotationSites(ctx, dbgen.ListAnnotationSitesParams{
 		BlogStatus: filter.Status, QueryText: filter.Query, PageSize: page.PageSize, PageOffset: (page.Page - 1) * page.PageSize,
+		Mode: filter.Mode, Progress: filter.Progress, UrlFilter: filter.URLFilter,
 	})
 	if err != nil {
 		return page, err
 	}
-	page.Total, err = queries.CountAnnotationSites(ctx, dbgen.CountAnnotationSitesParams{BlogStatus: filter.Status, QueryText: filter.Query})
+	page.Total, err = queries.CountAnnotationSites(ctx, dbgen.CountAnnotationSitesParams{
+		BlogStatus: filter.Status, QueryText: filter.Query,
+		Mode: filter.Mode, Progress: filter.Progress, UrlFilter: filter.URLFilter,
+	})
 	if err != nil {
 		return page, err
 	}
@@ -48,6 +56,8 @@ func annotationSite(row dbgen.DirectorySite, pending string) AnnotationSite {
 	return AnnotationSite{
 		ShortID: row.ShortID, Name: row.Name, URL: annotationURL(row),
 		BlogStatus: site.BlogStatus(row.BlogStatus), Revision: row.Revision, UpdatedAt: row.UpdatedAt.Time, PendingAuditID: pending,
+		URLInvalid: row.UrlInvalid, QuickAnnotated: row.UrlInvalid || row.BlogStatus != string(site.BlogUnreviewed),
+		FriendsAnnotated: row.FriendsAnnotated, BasicAnnotated: row.BasicAnnotated,
 	}
 }
 
@@ -159,14 +169,23 @@ func mapAnnotation(
 		AnnotationSite: annotationSite(row, pending), Summary: row.Summary, AccessScope: row.AccessScope, Visibility: row.Visibility,
 		TagCascadeID: snapshot.TagCascadeID, Resources: snapshot.Resources,
 		Tags: make([]AnnotationTag, 0, len(snapshot.Tags)), Components: make([]AnnotationComponent, 0, len(snapshot.Components)),
+		Program: make([]ComponentSnapshot, 0, 1), ProgramDependencies: snapshot.ProgramDependencies,
 		Feeds: make([]AnnotationFeed, 0, len(snapshot.Feeds)), Outgoing: make([]AnnotationOutgoing, 0, len(outgoing)),
 		Incoming: make([]AnnotationIncoming, 0, len(incoming)),
 	}
+	if len(row.NonBlogReference) != 0 {
+		if err := json.Unmarshal(row.NonBlogReference, &detail.NonBlogReference); err != nil {
+			return AnnotationDetail{}, fmt.Errorf("decode non-blog annotation reference: %w", err)
+		}
+	}
 	for _, tag := range snapshot.Tags {
-		detail.Tags = append(detail.Tags, AnnotationTag{AnnotationSelection: AnnotationSelection{ID: tag.ID, Role: tag.Role}, Name: tag.Name, Level: tag.Level})
+		detail.Tags = append(detail.Tags, AnnotationTag{AnnotationSelection: AnnotationSelection{ID: tag.ID, Role: tag.Role}, Name: tag.Name, Description: tag.Description, Level: tag.Level})
 	}
 	for _, component := range snapshot.Components {
 		detail.Components = append(detail.Components, AnnotationComponent{AnnotationSelection: AnnotationSelection{ID: component.ID, Role: component.Role}, Name: component.Name})
+		if component.Role == "SITE_PROGRAM" {
+			detail.Program = append(detail.Program, component)
+		}
 	}
 	for index, feed := range snapshot.Feeds {
 		detail.Feeds = append(detail.Feeds, AnnotationFeed{
@@ -174,23 +193,51 @@ func mapAnnotation(
 			ID:        feed.ID, IsEnabled: feeds[index].IsEnabled,
 		})
 	}
+	outgoingVersion := make([]annotationOutgoingVersion, 0, len(outgoing))
 	for _, link := range outgoing {
+		var target *AnnotationFriendSite
+		if len(link.TargetSite) > 0 {
+			if err := json.Unmarshal(link.TargetSite, &target); err != nil {
+				return AnnotationDetail{}, fmt.Errorf("decode recorded friend site: %w", err)
+			}
+		}
+		input := AnnotationFriendInput{TargetURL: link.TargetUrl, LinkStatus: link.LinkStatus}
 		detail.Outgoing = append(detail.Outgoing, AnnotationOutgoing{
-			AnnotationFriendInput: AnnotationFriendInput{TargetURL: link.TargetUrl, LinkStatus: link.LinkStatus}, TargetHost: link.TargetHost,
+			AnnotationFriendInput: input, TargetHost: link.TargetHost, TargetSite: target,
 		})
+		outgoingVersion = append(outgoingVersion, annotationOutgoingVersion{input, link.TargetHost, link.UpdatedAtMs})
 	}
+	incomingVersion := make([]annotationIncomingVersion, 0, len(incoming))
 	for _, link := range incoming {
 		detail.Incoming = append(detail.Incoming, AnnotationIncoming{
 			SourceShortID: link.SourceShortID, SourceName: link.SourceName, SourceURL: link.SourceUrl, LinkStatus: link.LinkStatus,
+			SourceSummary: link.SourceSummary, SourceBlogStatus: site.BlogStatus(link.SourceBlogStatus),
 		})
+		incomingVersion = append(incomingVersion, annotationIncomingVersion{link.SourceShortID, link.LinkStatus})
 	}
-	encoded, err := json.Marshal(outgoing)
+	encoded, err := json.Marshal(annotationFriendVersion{outgoingVersion, incomingVersion})
 	if err != nil {
 		return AnnotationDetail{}, err
 	}
 	version := sha256.Sum256(encoded)
 	detail.FriendVersion = hex.EncodeToString(version[:])
 	return detail, nil
+}
+
+type annotationFriendVersion struct {
+	Outgoing []annotationOutgoingVersion
+	Incoming []annotationIncomingVersion
+}
+
+type annotationOutgoingVersion struct {
+	AnnotationFriendInput
+	TargetHost  string
+	UpdatedAtMS int64
+}
+
+type annotationIncomingVersion struct {
+	SourceShortID string
+	LinkStatus    string
 }
 
 func (repo *Repository) annotationStats(ctx context.Context, actorIDText string) (AnnotationStats, error) {
@@ -221,11 +268,16 @@ func (repo *Repository) annotationStats(ctx context.Context, actorIDText string)
 		NonBlog:             statusCounts.NonBlog,
 		ActorAnnotated:      actorCounts.AnnotatedSites,
 		ActorTodayAnnotated: actorCounts.TodayAnnotatedSites,
+		Stages: AnnotationStages{
+			Quick:   AnnotationStageCount{Pending: statusCounts.Total - statusCounts.QuickCompleted, Completed: statusCounts.QuickCompleted},
+			Friends: AnnotationStageCount{Pending: statusCounts.Blog + statusCounts.Hybrid - statusCounts.FriendsCompleted, Completed: statusCounts.FriendsCompleted},
+			Basic:   AnnotationStageCount{Pending: statusCounts.Blog - statusCounts.BasicCompleted, Completed: statusCounts.BasicCompleted},
+		},
 	}, tx.Commit(ctx)
 }
 
-func (repo *Repository) nextUnreviewedAnnotation(ctx context.Context, excludeShortID string) (AnnotationNext, error) {
-	shortID, err := repo.queries.PickNextUnreviewedAnnotationSite(ctx, excludeShortID)
+func (repo *Repository) nextAnnotation(ctx context.Context, mode, excludeShortID string) (AnnotationNext, error) {
+	shortID, err := repo.queries.PickNextAnnotationSite(ctx, dbgen.PickNextAnnotationSiteParams{Mode: mode, ExcludeShortID: excludeShortID})
 	if isNotFound(err) {
 		return AnnotationNext{}, nil
 	}

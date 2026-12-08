@@ -2,6 +2,7 @@ import type {
   AnnotationComponent,
   AnnotationDetail,
   AnnotationItem,
+  AnnotationMode,
   AnnotationTag,
   OutgoingLink,
 } from '../../api/site-annotation/annotation.types.ts';
@@ -9,12 +10,34 @@ import type {
 export const annotationOverviewPath = '/annotation';
 export const annotationListPath = '/annotation/sites';
 
-export function annotationDetailPath(shortId: string): string {
-  return `${annotationOverviewPath}/${encodeURIComponent(shortId)}`;
+export function annotationDetailPath(shortId: string, mode?: AnnotationMode): string {
+  const path = `${annotationOverviewPath}/${encodeURIComponent(shortId)}`;
+  return mode ? `${path}?mode=${mode}` : path;
+}
+
+export const annotationModeLabels = {
+  quick: '快速标注',
+  friends: '友链标注',
+  basic: '基础信息',
+} satisfies Record<AnnotationMode, string>;
+
+export const annotationProgressLabels = { pending: '待标注', done: '已完成', all: '全部进度' };
+
+export function canAnnotateMode(mode: AnnotationMode, status: AnnotationItem['blog_status']) {
+  return mode === 'quick' || status === 'BLOG' || (mode === 'friends' && status === 'HYBRID');
+}
+
+export function annotationCompleted(site: AnnotationItem, mode: AnnotationMode): boolean {
+  return site[`${mode}_annotated`];
+}
+
+export function annotationProgressLabel(site: AnnotationItem, mode: AnnotationMode) {
+  if (!canAnnotateMode(mode, site.blog_status)) return '不适用';
+  return annotationCompleted(site, mode) ? '已完成' : '待标注';
 }
 
 export const statusLabels = {
-  UNREVIEWED: '待标注',
+  UNREVIEWED: '未分类',
   BLOG: '博客',
   HYBRID: '混合',
   NON_BLOG: '非博客',

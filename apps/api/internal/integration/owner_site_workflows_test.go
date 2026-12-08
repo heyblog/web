@@ -93,13 +93,15 @@ func verifyOwnerSiteWorkflows(ctx context.Context, t *testing.T, pool *pgxpool.P
 		require.NoError(t, err)
 	})
 	t.Run("friend removal and target address updates share a lock order", func(t *testing.T) {
-		// Given an active edge and a target address transaction holding its graph reference.
+		// Given an active edge and a target address transaction entering graph writes in move order.
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		require.NoError(t, fixture.accounts.SetFriend(ctx, fixture.user, "Owner0001", "Friend001", true))
 		tx, err := pool.Begin(ctx)
 		require.NoError(t, err)
 		defer func() { _ = tx.Rollback(ctx) }()
+		_, err = tx.Exec(ctx, `SELECT directory.lock_friend_graph_write()`)
+		require.NoError(t, err)
 		_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('site-ref:owner-friend.example.test',0))`)
 		require.NoError(t, err)
 		finished := make(chan error, 1)

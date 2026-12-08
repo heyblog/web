@@ -1,20 +1,24 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
 
   import {
     requestAnnotation,
+    requestAnnotationOptions,
     requestNextAnnotation,
   } from '@/api/site-annotation/annotation.browser';
   import {
     type AnnotationDetail,
+    type AnnotationMode,
+    annotationModes,
     type AnnotationOptions,
-    blogStatuses,
   } from '@/api/site-annotation/annotation.types';
+  import { annotationMode } from '@/api/site-annotation/annotation-contract';
+  import { showFieldIssue } from '@/application/forms/field-feedback.browser';
   import { protectFormDraft } from '@/application/navigation/form-navigation.browser';
   import {
+    annotationChanges,
     type AnnotationDraft,
     annotationDraft,
-    annotationPatch,
   } from '@/application/site-annotation/annotation-draft';
   import {
     closePreviewWindow,
@@ -24,12 +28,18 @@
     writePreviewLinkedPreference,
   } from '@/application/site-annotation/annotation-preview.browser';
   import {
+    basicAnnotationIssue,
+    validateBasicAnnotation,
+  } from '@/application/site-annotation/annotation-validation';
+  import {
+    annotationCompleted,
     annotationDetailPath,
     annotationFailure,
+    annotationModeLabels,
     annotationTime,
-    scopeLabels,
-    statusLabels,
+    canAnnotateMode,
   } from '@/application/site-annotation/annotation-view';
+  import { utf8Length } from '@/shared/text-length';
 
   import {
     buttonClass,
@@ -40,23 +50,31 @@
     sectionClass,
     warningClass,
   } from './annotation.styles';
-  import AnnotationLinks from './AnnotationLinks.svelte';
-  import AnnotationLocations from './AnnotationLocations.svelte';
-  import AnnotationTaxonomy from './AnnotationTaxonomy.svelte';
+  import AnnotationBasic from './AnnotationBasic.svelte';
+  import AnnotationFriends from './AnnotationFriends.svelte';
+  import AnnotationModes from './AnnotationModes.svelte';
+  import AnnotationQuick from './AnnotationQuick.svelte';
   import AnnotationValues from './AnnotationValues.svelte';
 
   let {
     initial,
-    options,
+    options: initialOptions,
     canReview,
+    initialMode,
   }: {
     initial: AnnotationDetail;
     options: AnnotationOptions | null;
     canReview: boolean;
+    initialMode: AnnotationMode;
   } = $props();
 
   let detail = $state.raw(untrack(() => initial));
-  let draft = $state<AnnotationDraft>(annotationDraft(untrack(() => initial)));
+  let options = $state.raw(untrack(() => initialOptions));
+  let draft = $state<AnnotationDraft>(untrack(() => annotationDraft(initial, options)));
+  let formElement: HTMLFormElement;
+  let fieldError = '';
+  let optionsRequest = 0;
+  let mode = $state(untrack(() => initialMode));
   let reason = $state('');
   let message = $state('');
   let error = $state('');
@@ -69,36 +87,31 @@
   let previewLinked = $state(false);
   let previewNotice = $state('');
   let prefetched = $state.raw<AnnotationDetail | null>(null);
-  let prefetchStatus = $state<'idle' | 'loading' | 'ready' | 'empty' | 'error'>('idle');
   let prefetchToken = 0;
   let nextKey = -1;
 
-  const patch = $derived(annotationPatch(draft, detail, reason));
-  const linkPageUrl = $derived(
-    draft.resources.find((resource) => resource.kind === 'LINK_PAGE')?.url ?? '',
+  const { patch, hasIneligibleChanges, unsavedClassification } = $derived(
+    annotationChanges(draft, detail, reason, options),
   );
+  const dirty = $derived(Boolean(patch || hasIneligibleChanges || unsavedClassification));
   const siteHref = $derived(externalHref(draft.url));
-  const linkPageHref = $derived(externalHref(linkPageUrl));
 
   function externalHref(value: string): string | null {
     const trimmed = value.trim();
     return /^https?:\/\//i.test(trimmed) ? trimmed : null;
   }
 
-  function updateLinkPage(value: string) {
-    const trimmed = value.trim();
-    const existing = draft.resources.find((resource) => resource.kind === 'LINK_PAGE');
-    if (!trimmed) {
-      if (existing) {
-        draft.resources = draft.resources.filter((resource) => resource.kind !== 'LINK_PAGE');
-      }
-      return;
+  function setMode(nextMode: AnnotationMode, updateURL = true) {
+    if (mode === nextMode) return;
+    mode = nextMode;
+    if (updateURL) {
+      window.history.replaceState(
+        { shortId: detail.short_id },
+        '',
+        annotationDetailPath(detail.short_id, mode),
+      );
     }
-    if (existing) {
-      existing.url = value;
-    } else {
-      draft.resources.push({ key: allocateKey(), kind: 'LINK_PAGE', url: value });
-    }
+    void prefetchNext(detail.short_id);
   }
 
   function syncHistoryLink(shortId: string) {
@@ -123,25 +136,19 @@
   async function prefetchNext(excludeShortId: string) {
     const token = ++prefetchToken;
     prefetched = null;
-    prefetchStatus = 'loading';
-    const nextResult = await requestNextAnnotation(excludeShortId);
+    const queue = mode;
+    const nextResult = await requestNextAnnotation(queue, excludeShortId);
     if (token !== prefetchToken) return;
-    if (nextResult.kind === 'empty') {
-      prefetchStatus = 'empty';
-      return;
-    }
-    if (nextResult.kind !== 'ready') {
-      prefetchStatus = 'error';
-      return;
-    }
+    if (nextResult.kind !== 'ready') return;
     const detailResult = await requestAnnotation(nextResult.shortId);
     if (token !== prefetchToken) return;
-    if (detailResult.kind === 'ready') {
+    if (detailResult.kind === 'ready' && eligiblePending(detailResult.detail, queue)) {
       prefetched = detailResult.detail;
-      prefetchStatus = 'ready';
-    } else {
-      prefetchStatus = 'error';
     }
+  }
+
+  function eligiblePending(value: AnnotationDetail, queue: AnnotationMode) {
+    return canAnnotateMode(queue, value.blog_status) && !annotationCompleted(value, queue);
   }
 
   /**
@@ -163,7 +170,7 @@
       window.history.pushState(
         { shortId: nextDetail.short_id },
         '',
-        annotationDetailPath(nextDetail.short_id),
+        annotationDetailPath(nextDetail.short_id, mode),
       );
     }
     if (shouldRelinkPreview) {
@@ -184,7 +191,9 @@
     const onPopState = () => {
       const match = /^\/annotation\/([^/]+)\/?$/u.exec(window.location.pathname);
       const targetId = match?.[1] ? decodeURIComponent(match[1]) : '';
-      if (!targetId || targetId === detail.short_id) return;
+      if (!targetId) return;
+      setMode(annotationMode(new URLSearchParams(window.location.search).get('mode')), false);
+      if (targetId === detail.short_id) return;
       loading = true;
       void requestAnnotation(targetId).then((result) => {
         loading = false;
@@ -202,7 +211,7 @@
     window.addEventListener('popstate', onPopState);
     window.addEventListener('pagehide', onPageHide);
     const cleanupGuard = protectFormDraft(() => ({
-      dirty: patch !== null || Boolean(reason.trim()),
+      dirty: dirty || Boolean(reason.trim()),
       busy: saving,
     }));
     return () => {
@@ -219,24 +228,24 @@
 
   function replaceDraft(value: AnnotationDetail) {
     detail = value;
-    draft = annotationDraft(value);
+    clearFieldError();
+    draft = annotationDraft(value, options);
     reason = '';
     conflict = false;
     latest = null;
     error = '';
   }
 
-  async function goNext(options?: { skipDirtyCheck?: boolean }) {
+  async function goNext(skipDirtyCheck = false) {
     if (navigatingNext || saving || loading) return;
-    if (!options?.skipDirtyCheck && (patch !== null || Boolean(reason.trim()))) {
-      if (!window.confirm('当前页面有未保存的改动，确定跳过并切换到下一个博客吗？')) return;
+    if (!skipDirtyCheck && (dirty || Boolean(reason.trim()))) {
+      if (!window.confirm('有未保存的改动。要放弃改动并切换站点吗？')) return;
     }
 
     // 预加载已就绪时同步瞬切，并在同一点击手势内联动右侧预览窗
     if (prefetched && prefetched.short_id !== detail.short_id) {
       const nextDetail = prefetched;
       prefetched = null;
-      prefetchStatus = 'idle';
       switchToDetail(nextDetail);
       return;
     }
@@ -245,18 +254,20 @@
     message = '';
     error = '';
     try {
-      const result = await requestNextAnnotation(detail.short_id);
+      const queue = mode;
+      const result = await requestNextAnnotation(queue, detail.short_id);
       if (result.kind === 'ready') {
         const detailResult = await requestAnnotation(result.shortId);
-        if (detailResult.kind === 'ready') {
+        if (detailResult.kind === 'ready' && eligiblePending(detailResult.detail, queue)) {
           switchToDetail(detailResult.detail);
+        } else if (detailResult.kind === 'ready') {
+          message = '该站点已退出当前队列，请重新抽取。';
+          void prefetchNext(detail.short_id);
         } else {
-          closePreviewWindow({ preserveLinked: true });
-          window.location.assign(annotationDetailPath(result.shortId));
+          error = annotationFailure(detailResult.status, 'load');
         }
       } else if (result.kind === 'empty') {
-        prefetchStatus = 'empty';
-        message = '没有更多待标注的博客了。';
+        message = `没有更多待完成${annotationModeLabels[mode]}的站点。`;
       } else {
         error = annotationFailure(result.status, 'load');
       }
@@ -265,24 +276,132 @@
     }
   }
 
+  function clearFieldError() {
+    if (fieldError) showFieldIssue(formElement, fieldError, '', false);
+    fieldError = '';
+  }
+
+  async function revealIssue(
+    issue: { readonly field: string; readonly message: string },
+    to?: AnnotationMode,
+  ) {
+    clearFieldError();
+    if (to) setMode(to);
+    await tick();
+    const target = to ? document.getElementById(`annotation-panel-${to}`) : formElement;
+    if (target && showFieldIssue(target, issue.field, issue.message)) fieldError = issue.field;
+    else error = issue.message;
+  }
+
+  async function refreshOptions() {
+    const request = ++optionsRequest;
+    const result = await requestAnnotationOptions();
+    if (result && request === optionsRequest) options = result;
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault();
     const submitter = event.submitter;
     const andNext = submitter instanceof HTMLButtonElement && submitter.value === 'save-and-next';
     if (!ready || !patch || saving || loading || navigatingNext || conflict) return;
+    clearFieldError();
+    message = '';
+    error = '';
+    const basicIssue = validateBasicAnnotation(draft, detail, options, patch);
+    if (basicIssue) {
+      await revealIssue(basicIssue, 'basic');
+      return;
+    }
+    if (patch.outgoing && canAnnotateMode('friends', draft.blog_status)) {
+      const invalid = draft.outgoing.findIndex((link) => {
+        const url = URL.parse(link.target_url.trim());
+        return !url || !['http:', 'https:'].includes(url.protocol);
+      });
+      if (invalid >= 0) {
+        await revealIssue(
+          { field: `outgoing-${draft.outgoing[invalid]?.key}`, message: '请填写有效的友链地址。' },
+          'friends',
+        );
+        return;
+      }
+    }
+    const nextLinkPage = patch.resources?.find((item) => item.kind === 'LINK_PAGE')?.url;
+    const oldLinkPage = detail.resources.find((item) => item.kind === 'LINK_PAGE')?.url;
+    if (nextLinkPage && nextLinkPage !== oldLinkPage) {
+      const url = URL.parse(nextLinkPage);
+      if (!url || !['http:', 'https:'].includes(url.protocol)) {
+        await revealIssue(
+          { field: 'annotation-link-page', message: '请填写有效的友链页地址。' },
+          'friends',
+        );
+        return;
+      }
+    }
+    if (utf8Length(reason.trim()) > 2000) {
+      await revealIssue({ field: 'reason', message: '变更原因最多 2000 字节。' });
+      return;
+    }
+    if (andNext && unsavedClassification) {
+      await revealIssue(
+        { field: 'classification', message: '请选择二级分类，或恢复原分类。' },
+        'basic',
+      );
+      return;
+    }
+    if (
+      patch.blog_status === 'NON_BLOG' &&
+      !window.confirm(
+        '标记为非博客会移除所有指向本站和从本站出发的友链，并保存一份供复核的快照。确定继续吗？',
+      )
+    )
+      return;
+    if (
+      hasIneligibleChanges &&
+      !window.confirm('新分类下有些阶段不适用。要放弃这些阶段的改动并保存其余内容吗？')
+    )
+      return;
     saving = true;
     latest = null;
     message = '';
     error = '';
     let saved = false;
+    let saveIssue: ReturnType<typeof basicAnnotationIssue> = null;
+    const pendingClassification = unsavedClassification
+      ? draft.tags.filter((tag) => tag.role === 'PRIMARY' || tag.role === 'SECONDARY')
+      : null;
+    const addsCatalogEntries =
+      patch.tags?.some((tag) => 'name' in tag) ||
+      patch.program?.some((program) => Boolean(program.suggested_name));
     try {
       const result = await requestAnnotation(detail.short_id, patch);
       if (result.kind === 'ready') {
         replaceDraft(result.detail);
-        message = '标注已保存。';
+        if (pendingClassification) {
+          draft.tags = [
+            ...draft.tags.filter((tag) => tag.role === 'TERTIARY'),
+            ...pendingClassification,
+          ];
+        }
+        if (addsCatalogEntries) void refreshOptions();
+        message = pendingClassification ? '已保存。尚未选完的分类仍在表单中。' : '标注已保存。';
         saved = true;
-      } else if (result.code === 'site_address_conflict') {
-        error = '该网址已被其他站点使用。';
+      } else if ((saveIssue = basicAnnotationIssue(result.code))) {
+        // Field errors are displayed after the fieldset is re-enabled.
+      } else if (result.code === 'site_url_purpose_conflict') {
+        const field =
+          patch.url !== undefined
+            ? 'url'
+            : patch.feeds
+              ? 'feeds'
+              : draft.sitemap.trim() !==
+                  (detail.resources.find((item) => item.kind === 'SITEMAP')?.url ?? '')
+                ? 'sitemap'
+                : null;
+        const issue = '主页、Feed、Sitemap 和友链页需要使用不同的地址。';
+        if (field) saveIssue = { field, message: issue };
+        else error = issue;
+      } else if (result.code === 'friend_endpoint_excluded') {
+        error = '友链包含已标为非博客的站点，请移除该友链后重试。';
       } else if (result.status === 409) {
         conflict = true;
       } else {
@@ -291,8 +410,9 @@
     } finally {
       saving = false;
     }
+    if (saveIssue) await revealIssue(saveIssue, 'basic');
     if (saved && andNext) {
-      await goNext({ skipDirtyCheck: true });
+      await goNext(true);
     }
   }
 
@@ -323,7 +443,16 @@
     </div>
   {/if}
 
-  <form class="grid min-w-0 gap-6" method="post" autocomplete="off" onsubmit={save}>
+  <form
+    bind:this={formElement}
+    class="grid min-w-0 gap-6"
+    method="post"
+    autocomplete="off"
+    novalidate
+    oninput={clearFieldError}
+    onchange={clearFieldError}
+    onsubmit={save}
+  >
     <fieldset class="grid min-w-0 gap-6" disabled={saving}>
       <section class={sectionClass} aria-labelledby="annotation-core">
         <div
@@ -355,99 +484,69 @@
               disabled={!ready || saving || loading || navigatingNext}
               onclick={() => goNext()}
             >
-              {navigatingNext ? '正在抽取…' : '下一个博客 →'}
+              {navigatingNext ? '正在抽取…' : '下一个站点 →'}
             </button>
           </div>
         </div>
         {#if previewNotice}
           <p class="text-sm text-warning-fg" role="status">{previewNotice}</p>
         {/if}
-
-        <fieldset class="grid min-w-0 gap-2">
-          <legend class="text-sm font-medium">是否为博客</legend>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {#each blogStatuses as status (status)}
-              {@const selected = draft.blog_status === status}
-              <label
-                class:border-primary={selected}
-                class:bg-subtle={selected}
-                class:text-tint-fg={selected}
-                class:border-line-strong={!selected}
-                class:bg-surface={!selected}
-                class="flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-3 text-sm font-medium hover:bg-subtle sm:min-h-10"
-              >
-                <input
-                  class="sr-only"
-                  type="radio"
-                  name="annotation-blog-status"
-                  value={status}
-                  bind:group={draft.blog_status}
-                />
-                {statusLabels[status]}
-              </label>
-            {/each}
-          </div>
-        </fieldset>
-
-        <div class={fieldClass}>
-          <div class="flex items-center justify-between gap-2">
-            <label for="annotation-link-page">友链页面</label>
-            {#if linkPageHref}
-              <div class="flex items-center gap-3">
-                <button
-                  class="cursor-pointer text-xs font-medium text-tint-fg hover:underline"
-                  type="button"
-                  disabled={!ready}
-                  onclick={() => openInPreview(linkPageHref, { focus: true, enableLink: true })}
-                >
-                  右窗打开
-                </button>
-                <a
-                  class="text-xs font-medium text-tint-fg hover:underline"
-                  href={linkPageHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  新标签页打开 ↗
-                </a>
-              </div>
-            {/if}
-          </div>
-          <input
-            id="annotation-link-page"
-            class={inputClass}
-            type="url"
-            value={linkPageUrl}
-            maxlength="2048"
-            placeholder="https://example.com/links"
-            oninput={(event) => updateLinkPage(event.currentTarget.value)}
-          />
-        </div>
       </section>
 
-      <AnnotationLinks
-        bind:draft
-        incoming={detail.incoming}
-        {allocateKey}
-        section="outgoing"
-        siteUrl={draft.url}
-        onPreview={(url) => openInPreview(url, { focus: true, enableLink: true })}
+      <AnnotationModes
+        {mode}
+        {detail}
+        complete={draft.complete}
+        onSelect={setMode}
+        disabled={!ready || loading || navigatingNext}
       />
+
+      {#each annotationModes as stage (stage)}
+        <div
+          id={`annotation-panel-${stage}`}
+          role="tabpanel"
+          aria-labelledby={`annotation-mode-${stage}`}
+          tabindex="0"
+          hidden={mode !== stage}
+        >
+          {#if mode === stage}
+            {#if !canAnnotateMode(stage, draft.blog_status)}
+              <p class={warningClass}>
+                {stage === 'basic' ? '基础信息仅适用于博客。' : '友链标注适用于博客和混合站点。'}
+              </p>
+            {:else if stage === 'quick'}
+              <AnnotationQuick bind:draft />
+            {:else if stage === 'friends'}
+              <AnnotationFriends
+                bind:draft
+                {detail}
+                {allocateKey}
+                onPreview={(url) => openInPreview(url, { focus: true, enableLink: true })}
+              />
+            {:else}
+              <AnnotationBasic bind:draft {detail} {options} {unsavedClassification} />
+            {/if}
+          {/if}
+        </div>
+      {/each}
 
       <section class={sectionClass} aria-labelledby="annotation-save">
         <h2 id="annotation-save" class="text-lg font-semibold">保存标注</h2>
         <label class={fieldClass}>
-          变更原因（选填）<input class={inputClass} bind:value={reason} maxlength="2000" />
+          变更原因（选填）<input
+            class={inputClass}
+            bind:value={reason}
+            name="reason"
+            data-max-bytes="2000"
+          />
         </label>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-sm text-fg-muted">
-            修订号 {detail.revision}{patch ? ' · 有未保存的改动' : ''}{prefetchStatus === 'ready'
-              ? ' · 已预加载下一个'
-              : ''}
+            修订号 {detail.revision}{dirty ? ' · 有未保存的改动' : ''}
           </p>
           <div class="flex flex-wrap items-center gap-3">
             <button
-              class={buttonClass}
+              class={primaryClass}
               type="submit"
               value="save"
               disabled={!ready || !patch || loading || navigatingNext || conflict}
@@ -455,7 +554,7 @@
               {saving ? '保存中…' : '保存标注'}
             </button>
             <button
-              class={primaryClass}
+              class={buttonClass}
               type="submit"
               value="save-and-next"
               disabled={!ready || !patch || loading || navigatingNext || conflict}
@@ -465,51 +564,6 @@
           </div>
         </div>
       </section>
-
-      <details class="grid min-w-0 gap-4 rounded-md border border-line bg-surface p-4 sm:p-6">
-        <summary class="min-h-11 cursor-pointer py-2 text-base font-semibold sm:min-h-10">
-          更多信息
-          <span class="ml-2 text-sm font-normal text-fg-muted">
-            基本信息、分类与标签、站点组件、订阅源、站点地图、指向本站的友链
-          </span>
-        </summary>
-        <div class="grid min-w-0 gap-6 pt-2">
-          <section class={sectionClass} aria-labelledby="annotation-basics">
-            <h2 id="annotation-basics" class="text-lg font-semibold">基本信息</h2>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <label class={fieldClass}>
-                名称<input class={inputClass} bind:value={draft.name} maxlength="160" required />
-              </label>
-              <label class={fieldClass}>
-                网址<input
-                  class={inputClass}
-                  type="url"
-                  bind:value={draft.url}
-                  maxlength="2048"
-                  required
-                />
-              </label>
-            </div>
-            <label class={fieldClass}>
-              简介<textarea
-                class={`${inputClass} min-h-28 py-3`}
-                rows="4"
-                maxlength="2000"
-                bind:value={draft.summary}></textarea>
-            </label>
-            <div class={fieldClass}>
-              <span>检测访问范围</span>
-              <p>
-                {detail.access_scope === null ? '暂无检测结论' : scopeLabels[detail.access_scope]}
-              </p>
-            </div>
-          </section>
-
-          <AnnotationTaxonomy bind:draft {options} {allocateKey} />
-          <AnnotationLocations bind:draft {allocateKey} includeLinkPage={false} />
-          <AnnotationLinks bind:draft incoming={detail.incoming} {allocateKey} section="incoming" />
-        </div>
-      </details>
     </fieldset>
   </form>
 

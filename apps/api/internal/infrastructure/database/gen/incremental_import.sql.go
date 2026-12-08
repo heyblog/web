@@ -107,7 +107,7 @@ func (q *Queries) ListIncrementalFriendPairs(ctx context.Context) ([]ListIncreme
 }
 
 const listIncrementalSites = `-- name: ListIncrementalSites :many
-SELECT id, short_id, normalized_host, scheme, base_path
+SELECT id, short_id, normalized_host, scheme, base_path, blog_status
   FROM directory.sites ORDER BY normalized_host
 `
 
@@ -117,6 +117,7 @@ type ListIncrementalSitesRow struct {
 	NormalizedHost string
 	Scheme         string
 	BasePath       string
+	BlogStatus     string
 }
 
 func (q *Queries) ListIncrementalSites(ctx context.Context) ([]ListIncrementalSitesRow, error) {
@@ -134,6 +135,7 @@ func (q *Queries) ListIncrementalSites(ctx context.Context) ([]ListIncrementalSi
 			&i.NormalizedHost,
 			&i.Scheme,
 			&i.BasePath,
+			&i.BlogStatus,
 		); err != nil {
 			return nil, err
 		}

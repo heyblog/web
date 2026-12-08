@@ -221,9 +221,11 @@ and focused tests referenced below, not additional package-level AGENTS files.
   COS lifecycle: delete current/noncurrent versions and delete markers after one day and abort
   incomplete multipart uploads after one day. Never log backup content, signed URLs, credentials,
   temporary paths or raw upstream errors; lifecycle workers receive the structured bootstrap logger.
-- Backup protocol version 1 exports schema version 9 with 53 datasets and the complete AGE graph.
-  It accepts main schema versions 3–8 using frozen source inventories. Transient email change requests
-  stay out of backups, and their unfinished site claims are cancelled on restore.
+- Backup protocol version 1 exports schema version 10 with 53 datasets and the complete AGE graph.
+  It accepts main schema versions 3–9 using frozen source inventories. Legacy restores backfill
+  annotation stages and archive excluded sites' friend links before removing them from the graph.
+  Transient email change requests stay out of backups, and their unfinished site claims are
+  cancelled on restore.
   Restore clears monitoring conclusions and runtime state, cancels unfinished tasks, disables
   schedules and request configurations, forces signing on, and revokes restored signing keys.
   Binary columns use Base64 and bigint columns use decimal strings.
@@ -275,6 +277,11 @@ and focused tests referenced below, not additional package-level AGENTS files.
   SiteRef. Do not add relational mirrors, Go dual writes or deleted legacy schemas. Graph sources:
   `apps/api/internal/infrastructure/database/migrations/sql/00005_directory_graph.sql` and
   `apps/api/internal/infrastructure/database/migrations/sql/00014_initialization.sql`.
+- The annotation desk tracks quick classification and URL validity independently of basic and
+  friend review. Blog and hybrid sites qualify for friend review, and only blogs qualify for basic
+  review. Transitioning to NON_BLOG captures one reference snapshot and deletes both directions of
+  AGE edges in the classification transaction. Graph writers lock and check endpoint eligibility
+  before writing. Use the snapshot for manual review on reclassification.
 - Document every migration-owned schema, table, column, function and trigger with matching
   PostgreSQL comments. Document AGE properties at their typed wrapper functions.
 - Preserve account deletion scheduling/cancellation, terminal anonymization, OAuth removal and

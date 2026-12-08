@@ -72,7 +72,12 @@ function renderIssue(field: HTMLElement, message: string): void {
   }
 }
 
-export function showFieldIssue(form: HTMLElement, name: string, message: string): boolean {
+export function showFieldIssue(
+  form: HTMLElement,
+  name: string,
+  message: string,
+  focus = true,
+): boolean {
   const field =
     Array.from(form.querySelectorAll<HTMLElement>('[data-field-group]')).find(
       (group) => group.dataset.fieldGroup === name,
@@ -83,6 +88,9 @@ export function showFieldIssue(form: HTMLElement, name: string, message: string)
   if (!field) return false;
   renderIssue(field, message);
   field.dispatchEvent(new CustomEvent('field-feedback-error', { bubbles: true, detail: message }));
+  if (!focus) return true;
+  const details = field.closest('details');
+  if (details) details.open = true;
   const target = field.matches('input,select,textarea,button')
     ? field
     : field.querySelector<HTMLElement>(

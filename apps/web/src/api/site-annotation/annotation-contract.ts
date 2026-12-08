@@ -1,4 +1,10 @@
-import { annotationFilters } from './annotation.types.ts';
+import {
+  annotationFilters,
+  type AnnotationMode,
+  annotationModes,
+  type AnnotationProgress,
+  annotationProgressFilters,
+} from './annotation.types.ts';
 
 export const annotationAPIPath = '/api/web/management/site-annotations';
 export const annotationSearchLimit = 160;
@@ -14,8 +20,23 @@ export function isReservedAnnotationID(value: string | undefined): boolean {
   return Boolean(value && reservedAnnotationIDs.has(value));
 }
 
-export function annotationStatus(value: string | null): (typeof annotationFilters)[number] {
-  return annotationFilters.find((status) => status === value) ?? 'UNREVIEWED';
+export function annotationMode(value: string | null): AnnotationMode {
+  return annotationModes.find((mode) => mode === value) ?? 'quick';
+}
+
+export function annotationProgress(value: string | null): AnnotationProgress {
+  return annotationProgressFilters.find((progress) => progress === value) ?? 'pending';
+}
+
+export function annotationStatus(
+  value: string | null,
+  fallback: 'ALL' | 'UNREVIEWED' = 'UNREVIEWED',
+): (typeof annotationFilters)[number] {
+  return annotationFilters.find((status) => status === value) ?? fallback;
+}
+
+function hasAnnotationProgressQuery(query: URLSearchParams): boolean {
+  return query.has('mode') || query.has('progress') || !query.has('status');
 }
 
 export function annotationQuery(
@@ -24,7 +45,15 @@ export function annotationQuery(
 ): URLSearchParams {
   const query = new URLSearchParams();
   if (scope === 'list') {
-    query.set('status', annotationStatus(source.get('status')));
+    if (hasAnnotationProgressQuery(source)) {
+      query.set('mode', annotationMode(source.get('mode')));
+      query.set('progress', annotationProgress(source.get('progress')));
+      query.set('status', annotationStatus(source.get('status'), 'ALL'));
+    } else {
+      query.set('status', annotationStatus(source.get('status')));
+    }
+    const invalid = source.get('url_invalid');
+    if (invalid === 'true' || invalid === 'false') query.set('url_invalid', invalid);
     const q = source.get('q')?.trim().slice(0, annotationSearchLimit);
     if (q) query.set('q', q);
   }
@@ -45,11 +74,13 @@ export function annotationTarget(
     if (path === 'options') return '/options';
     if (path === 'stats') return '/stats';
     if (path === 'next') {
+      const parameters = new URLSearchParams();
+      if (query.has('mode')) parameters.set('mode', annotationMode(query.get('mode')));
       const exclude = query.get('exclude')?.trim();
       if (isAnnotationID(exclude) && !isReservedAnnotationID(exclude)) {
-        return `/next?exclude=${encodeURIComponent(exclude)}`;
+        parameters.set('exclude', exclude);
       }
-      return '/next';
+      return `/next${parameters.size ? `?${parameters}` : ''}`;
     }
     if (isAnnotationID(id) && !isReservedAnnotationID(id)) {
       if (child === undefined) return `/${id}`;

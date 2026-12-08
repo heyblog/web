@@ -186,12 +186,17 @@ func resolveComponent(ctx context.Context, queries componentQueries, reviewer au
 	if !canManageTaxonomy(reviewer) {
 		return ComponentSnapshot{}, newServiceError("taxonomy_permission_required", http.StatusForbidden, "taxonomy management permission is required to approve new software components")
 	}
+	return createCatalogComponent(ctx, queries, component)
+}
+
+func createCatalogComponent(ctx context.Context, queries componentQueries, component ComponentSnapshot) (ComponentSnapshot, error) {
 	if component.HomepageURL == "" && component.RepositoryURL == "" || component.IsOpenSource == nil {
 		return ComponentSnapshot{}, newServiceError("taxonomy_metadata_required", http.StatusUnprocessableEntity, "new software components require a homepage or repository URL")
 	}
-	created, err := queries.CreateSoftwareComponent(ctx, dbgen.CreateSoftwareComponentParams{Name: name, NormalizedName: normalized, Description: "", HomepageUrl: stringPointer(component.HomepageURL), RepositoryUrl: stringPointer(component.RepositoryURL), IsOpenSource: *component.IsOpenSource})
+	name := strings.TrimSpace(component.SuggestedName)
+	created, err := queries.CreateSoftwareComponent(ctx, dbgen.CreateSoftwareComponentParams{Name: name, NormalizedName: strings.ToLower(name), Description: "", HomepageUrl: stringPointer(component.HomepageURL), RepositoryUrl: stringPointer(component.RepositoryURL), IsOpenSource: *component.IsOpenSource})
 	if err != nil {
-		return ComponentSnapshot{}, fmt.Errorf("create reviewed software component: %w", err)
+		return ComponentSnapshot{}, fmt.Errorf("create catalog software component: %w", err)
 	}
 	return canonicalComponentSnapshot(component, created), nil
 }

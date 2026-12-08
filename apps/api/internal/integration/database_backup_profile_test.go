@@ -68,7 +68,7 @@ func TestDatabaseBackupRestoresLegacySiteClassification(t *testing.T) {
 	exported, err := databasebackup.New(source.pool).Export(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = exported.Close(); _ = os.Remove(exported.Name()) })
-	for version := 3; version <= 8; version++ {
+	for version := 3; version <= 9; version++ {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			file := legacyBackupFile(t, exported, version)
 			target := newAuditMigrationFixture(t)
@@ -104,16 +104,24 @@ func legacyBackupFile(t *testing.T, exported *os.File, version int) *os.File {
 	var archive backupArchive
 	require.NoError(t, decoder.Decode(&archive))
 	archive.Metadata.SchemaVersion = version
-	for name := range archive.Tables {
-		if strings.HasPrefix(name, "operations.") || name == "directory.site_monitoring_rounds" {
-			delete(archive.Tables, name)
+	if version < 9 {
+		for name := range archive.Tables {
+			if strings.HasPrefix(name, "operations.") || name == "directory.site_monitoring_rounds" {
+				delete(archive.Tables, name)
+			}
 		}
 	}
 	for _, row := range archive.Tables["directory.sites"] {
-		delete(row, "status")
-		delete(row, "monitoring_generation")
-		delete(row, "last_checked_at")
-		row["access_scope"] = "ALL"
+		delete(row, "url_invalid")
+		delete(row, "basic_annotated")
+		delete(row, "friends_annotated")
+		delete(row, "non_blog_reference")
+		if version < 9 {
+			delete(row, "status")
+			delete(row, "monitoring_generation")
+			delete(row, "last_checked_at")
+			row["access_scope"] = "ALL"
+		}
 	}
 	if version < 7 {
 		delete(archive.Tables, "directory.site_annotation_history")

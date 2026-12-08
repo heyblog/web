@@ -1,11 +1,20 @@
 import type {
   ComponentInput,
+  ComponentSnapshot,
   FeedInput,
   Option,
   ResourceInput,
+  SubmissionOptions,
 } from '../site-submission/site-submission.types.ts';
 
 export const blogStatuses = ['UNREVIEWED', 'BLOG', 'HYBRID', 'NON_BLOG'] as const;
+export const annotationModes = ['quick', 'friends', 'basic'] as const;
+export const annotationProgressFilters = ['pending', 'done', 'all'] as const;
+export const annotationCompletionStages = ['friends', 'basic'] as const;
+export type AnnotationMode = (typeof annotationModes)[number];
+export type AnnotationProgress = (typeof annotationProgressFilters)[number];
+export type AnnotationCompletionStage = (typeof annotationCompletionStages)[number];
+
 export const annotationFilters = [...blogStatuses, 'ALL'] as const;
 export const accessScopes = ['ALL', 'CN', 'GL'] as const;
 export const tagRoles = ['TERTIARY', 'WARNING'] as const;
@@ -25,6 +34,10 @@ export interface AnnotationItem {
   readonly name: string;
   readonly url: string;
   readonly blog_status: (typeof blogStatuses)[number];
+  readonly url_invalid: boolean;
+  readonly quick_annotated: boolean;
+  readonly friends_annotated: boolean;
+  readonly basic_annotated: boolean;
   readonly revision: number;
   readonly updated_at: string;
   readonly pending_audit_id?: string;
@@ -42,12 +55,25 @@ export interface AnnotationComponent {
   readonly name: string;
   readonly role: ComponentInput['role'];
 }
+export type AdditionalComponentRole = Exclude<ComponentInput['role'], 'SITE_PROGRAM'>;
+export const additionalComponentRoles = ['FRAMEWORK', 'LANGUAGE', 'RUNTIME', 'OTHER'] as const;
+export type AdditionalComponent = Omit<AnnotationComponent, 'role'> & {
+  readonly role: AdditionalComponentRole;
+};
 export interface AnnotationFeed extends FeedInput {
   readonly id: string;
   readonly is_enabled: boolean;
 }
+export interface AnnotationFriendSite {
+  readonly short_id: string;
+  readonly name: string;
+  readonly summary: string;
+  readonly url: string;
+  readonly blog_status: AnnotationItem['blog_status'];
+}
 export interface OutgoingLink {
   readonly target_host: string;
+  readonly target_site: AnnotationFriendSite | null;
   readonly target_url: string;
   readonly link_status: (typeof linkStatuses)[number];
 }
@@ -55,7 +81,15 @@ export interface IncomingLink {
   readonly source_short_id: string;
   readonly source_name: string;
   readonly source_url: string;
+  readonly source_summary: string;
+  readonly source_blog_status: AnnotationItem['blog_status'];
   readonly link_status: OutgoingLink['link_status'];
+}
+export interface AnnotationReference {
+  readonly captured_at: string;
+  readonly site: Readonly<Record<string, unknown>>;
+  readonly outgoing: readonly OutgoingLink[];
+  readonly incoming: readonly IncomingLink[];
 }
 export interface AnnotationDetail extends AnnotationItem {
   readonly summary: string;
@@ -63,11 +97,14 @@ export interface AnnotationDetail extends AnnotationItem {
   readonly tag_cascade_id: string;
   readonly tags: readonly AnnotationTag[];
   readonly components: readonly AnnotationComponent[];
+  readonly program: readonly ComponentSnapshot[];
+  readonly program_dependencies: readonly ComponentSnapshot[];
   readonly feeds: readonly AnnotationFeed[];
   readonly resources: readonly ResourceInput[];
   readonly outgoing: readonly OutgoingLink[];
   readonly incoming: readonly IncomingLink[];
   readonly friend_version: string;
+  readonly non_blog_reference: AnnotationReference | null;
 }
 
 export interface AnnotationPage<T> {
@@ -87,9 +124,7 @@ export interface AnnotationHistoryItem {
   readonly after: Readonly<Record<string, unknown>>;
 }
 
-export interface AnnotationOptions {
-  readonly tags: readonly Option[];
-  readonly components: readonly Pick<AnnotationComponent, 'id' | 'name'>[];
+export interface AnnotationOptions extends SubmissionOptions {
   readonly cascades: readonly {
     readonly id: string;
     readonly level1: Pick<Option, 'id' | 'name'>;
@@ -97,26 +132,38 @@ export interface AnnotationOptions {
   }[];
 }
 
+export type AnnotationTagInput =
+  | { readonly id: string; readonly role: (typeof tagRoles)[number] }
+  | { readonly name: string; readonly description?: string; readonly role: 'TERTIARY' };
+
 export type FeedPatch = Omit<AnnotationFeed, 'id'> & { readonly id?: string };
 export interface AnnotationFields {
   readonly name: string;
   readonly url: string;
   readonly summary: string;
   readonly blog_status: AnnotationItem['blog_status'];
+  readonly url_invalid: boolean;
   readonly tag_cascade_id: string;
-  readonly tags: readonly (Pick<AnnotationTag, 'id'> & {
-    readonly role: (typeof tagRoles)[number];
-  })[];
-  readonly components: readonly Pick<AnnotationComponent, 'id' | 'role'>[];
+  readonly tags: readonly AnnotationTagInput[];
+  readonly additional_components: readonly Pick<AdditionalComponent, 'id' | 'role'>[];
+  readonly program: readonly ComponentInput[];
+  readonly program_dependencies: readonly ComponentInput[];
   readonly feeds: readonly FeedPatch[];
   readonly resources: readonly ResourceInput[];
   readonly outgoing: readonly Pick<OutgoingLink, 'target_url' | 'link_status'>[];
 }
 
 export interface AnnotationPatch extends Partial<AnnotationFields> {
+  readonly components?: readonly Pick<AnnotationComponent, 'id' | 'role'>[];
   readonly expected_revision: number;
   readonly friend_version: AnnotationDetail['friend_version'];
   readonly reason?: string;
+  readonly complete_stages?: readonly AnnotationCompletionStage[];
+}
+
+interface AnnotationStageCounts {
+  readonly pending: number;
+  readonly completed: number;
 }
 
 export interface AnnotationStats {
@@ -128,6 +175,7 @@ export interface AnnotationStats {
   readonly non_blog: number;
   readonly actor_annotated: number;
   readonly actor_today_annotated: number;
+  readonly stages: Readonly<Record<AnnotationMode, AnnotationStageCounts>>;
 }
 
 export interface AnnotationNext {

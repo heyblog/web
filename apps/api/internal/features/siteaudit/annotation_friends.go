@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -65,9 +66,13 @@ func (write annotationWrite) saveFriends(ctx context.Context, source site.Addres
 			PSourceSiteID: write.row.ID, PTargetUrl: link.TargetURL, PTargetHost: host, PStatus: link.LinkStatus,
 		}); err != nil {
 			var dbError *pgconn.PgError
-			if errors.As(err, &dbError) && (dbError.Code == "40P01" ||
-				dbError.Code == "P0001" && strings.HasPrefix(dbError.Message, "registered friend-link target URL")) {
-				return annotationConflict()
+			if errors.As(err, &dbError) {
+				if dbError.ConstraintName == "friend_endpoint_excluded" {
+					return newServiceError("friend_endpoint_excluded", http.StatusUnprocessableEntity, "a non-blog site cannot have friend links")
+				}
+				if dbError.Code == "40P01" || dbError.Code == "P0001" && strings.HasPrefix(dbError.Message, "registered friend-link target URL") {
+					return annotationConflict()
+				}
 			}
 			return err
 		}

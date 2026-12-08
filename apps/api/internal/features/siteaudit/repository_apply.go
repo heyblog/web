@@ -64,10 +64,10 @@ func (transaction *auditTransaction) applySnapshot(
 			return pgtype.UUID{}, 0, err
 		}
 	}
-	if (action == ActionCreate || action == ActionUpdate) && current.BlogStatus != site.BlogConfirmed {
-		if err := recordAuditBlogClassification(ctx, queries, blogClassificationChange{
+	if (action == ActionCreate || action == ActionUpdate) && (current.BlogStatus != site.BlogConfirmed || !current.basicAnnotated) {
+		if err := recordAuditAnnotation(ctx, queries, auditAnnotationChange{
 			SiteID: siteID, ReviewerID: reviewerID, AuditID: transaction.locked.ID,
-			Revision: row.Revision, Previous: current.BlogStatus,
+			Revision: row.Revision, Previous: current.BlogStatus, PreviousBasic: current.basicAnnotated,
 		}); err != nil {
 			return pgtype.UUID{}, 0, err
 		}

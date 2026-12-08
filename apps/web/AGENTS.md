@@ -86,7 +86,7 @@ layer and browser-module boundaries.
   validated COS origin to its CSP via Astro's runtime CSP API in COS mode. A transport or origin
   change requires page reload before uploading. No COS configuration or signing
   secret belongs to Web. Preparation, inspection and restoration reuse the API's staged file.
-  Backup protocol version 1 accepts main schemas 3–8 and exports schema 9.
+  Backup protocol version 1 accepts main schemas 3–9 and exports schema 10.
   Preserve version-specific dataset inventories when decoding inspection and restore results.
   Inspection stays synchronous. Restore remains an API-owned task; never retry automatically.
   Resolve uncertain acceptance through a task associated with the same upload ID. Navigation
@@ -214,7 +214,10 @@ OG image generation reads `/api/web/public/sites/id/{identifier}/metadata` so im
 Protected dashboard, management and annotation pages reuse the session resolved by middleware.
 `/annotation` owns the annotation list, editor and history, with independent workspace access
 through `site_annotation.manage` for administrators or the system administrator role. The editor
-displays the latest monitoring access scope as read-only.
+keeps one draft across quick, friends, and basic modes and displays the latest monitoring access
+scope as read-only. The overview, directory, and random picker use per-mode progress. Non-blog
+reference data is read-only; adding an archived outgoing link requires an explicit draft edit
+and save.
 OAuth accounts with pending confirmation enter `/complete-profile` before business operations.
 Confirmation and subsequent one-time username changes use the dedicated `api/account-profile`
 boundary; display names remain editable. Management user lists use server pagination and

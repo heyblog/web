@@ -3,13 +3,18 @@ import test from 'node:test';
 
 import type { SessionUser } from '../src/api/auth/auth.types.ts';
 import { forwardAnnotation } from '../src/api/site-annotation/annotation.server.ts';
-import { parseAnnotationDetail } from '../src/api/site-annotation/annotation-responses.ts';
+import { parseAnnotationPatch } from '../src/api/site-annotation/annotation-patch.ts';
+import {
+  parseAnnotationDetail,
+  parseAnnotationOptions,
+} from '../src/api/site-annotation/annotation-responses.ts';
 import { managementNavigation } from '../src/application/management/navigation.ts';
 import { canAnnotateSites } from '../src/application/site-annotation/annotation-access.ts';
 import {
+  annotationChanges,
   annotationDraft,
-  annotationPatch,
 } from '../src/application/site-annotation/annotation-draft.ts';
+import { validateBasicAnnotation } from '../src/application/site-annotation/annotation-validation.ts';
 
 test('an administrator can have annotation access without management workspace access', () => {
   const user: Pick<SessionUser, 'role' | 'permissions'> = {
@@ -26,7 +31,12 @@ const detail = parseAnnotationDetail({
   name: 'Example',
   url: 'https://example.test',
   summary: 'About',
-  blog_status: 'UNREVIEWED',
+  blog_status: 'BLOG',
+  quick_annotated: true,
+  basic_annotated: false,
+  friends_annotated: false,
+  url_invalid: false,
+  non_blog_reference: null,
   access_scope: 'ALL',
   revision: 7,
   updated_at: '2026-11-18T12:00:00Z',
@@ -34,6 +44,7 @@ const detail = parseAnnotationDetail({
   tags: [
     { id: 'primary', name: '一级分类', role: 'PRIMARY', level: 1 },
     { id: 'topic', name: '主题标签', role: 'TERTIARY', level: 3 },
+    { id: 'warning', name: '待核实', role: 'WARNING', level: 3 },
   ],
   feeds: [
     {
@@ -48,13 +59,26 @@ const detail = parseAnnotationDetail({
   components: [],
   resources: [],
   outgoing: [
-    { target_host: 'other.test', target_url: 'https://other.test', link_status: 'ACTIVE' },
+    {
+      target_host: 'other.test',
+      target_url: 'https://other.test',
+      link_status: 'ACTIVE',
+      target_site: {
+        short_id: 'other123',
+        name: 'Other site',
+        summary: 'About other site',
+        url: 'https://other.test',
+        blog_status: 'HYBRID',
+      },
+    },
   ],
   incoming: [
     {
       source_short_id: 'source123',
       source_name: 'Other',
       source_url: 'https://source.test',
+      source_summary: 'About the source',
+      source_blog_status: 'BLOG',
       link_status: 'ACTIVE',
     },
   ],
@@ -62,19 +86,19 @@ const detail = parseAnnotationDetail({
 
 test('partial annotation requests preserve saved versions and send explicit removals', () => {
   const draft = annotationDraft(detail);
-  assert.equal(annotationPatch(draft, detail, 'reason alone'), null);
+  assert.equal(annotationChanges(draft, detail, 'reason alone').patch, null);
 
-  const [tag] = draft.tags;
+  const tag = draft.tags.find((tag) => tag.role === 'TERTIARY');
   const [feed] = draft.feeds;
   assert.ok(tag && feed);
-  tag.role = 'WARNING';
+  draft.tags = draft.tags.filter((item) => item !== tag);
   feed.name = 'RSS';
   draft.outgoing = [];
-  assert.deepEqual(annotationPatch(draft, detail, '  Reviewed  '), {
+  assert.deepEqual(annotationChanges(draft, detail, '  Reviewed  ').patch, {
     expected_revision: detail.revision,
     friend_version: detail.friend_version,
     reason: 'Reviewed',
-    tags: [{ id: 'topic', role: 'WARNING' }],
+    tags: [{ id: 'warning', role: 'WARNING' }],
     feeds: [
       {
         id: 'feed123',
@@ -87,6 +111,169 @@ test('partial annotation requests preserve saved versions and send explicit remo
     ],
     outgoing: [],
   });
+});
+
+test('staged confirmations and edited data can save together, even when fields are unchanged', () => {
+  const pending = { ...detail, blog_status: 'UNREVIEWED' as const, quick_annotated: false };
+  const draft = annotationDraft(pending);
+  draft.url_invalid = true;
+  assert.deepEqual(annotationChanges(draft, pending, '').patch, {
+    expected_revision: pending.revision,
+    friend_version: pending.friend_version,
+    url_invalid: true,
+  });
+
+  draft.blog_status = 'BLOG';
+  draft.url_invalid = false;
+  draft.complete.friends = true;
+  draft.complete.basic = true;
+  assert.deepEqual(annotationChanges(draft, pending, ''), {
+    hasIneligibleChanges: false,
+    unsavedClassification: false,
+    patch: {
+      expected_revision: pending.revision,
+      friend_version: pending.friend_version,
+      blog_status: 'BLOG',
+      complete_stages: ['friends', 'basic'],
+    },
+  });
+});
+
+test('changing the URL leaves an unchanged invalid flag out of the patch', () => {
+  const previouslyInvalid = { ...detail, url_invalid: true };
+  const draft = annotationDraft(previouslyInvalid);
+  draft.url = 'https://replacement.test/';
+  assert.deepEqual(annotationChanges(draft, previouslyInvalid, '').patch, {
+    expected_revision: previouslyInvalid.revision,
+    friend_version: previouslyInvalid.friend_version,
+    url: 'https://replacement.test/',
+  });
+});
+
+test('changing a draft to hybrid keeps friend edits and flags basic edits as ineligible', () => {
+  const saved = {
+    ...detail,
+    resources: [{ kind: 'SITEMAP' as const, url: 'https://example.test/sitemap.xml' }],
+  };
+  const draft = annotationDraft(saved);
+  draft.resources = [{ key: -1, kind: 'LINK_PAGE', url: 'https://example.test/links' }];
+  draft.name = 'Draft blog name';
+  draft.complete.basic = true;
+  draft.complete.friends = true;
+  draft.blog_status = 'HYBRID';
+  const { patch, hasIneligibleChanges } = annotationChanges(draft, saved, '');
+  assert.equal(hasIneligibleChanges, true);
+  assert.equal(patch?.name, undefined);
+  assert.deepEqual(patch?.complete_stages, ['friends']);
+  assert.deepEqual(patch?.resources, [
+    { kind: 'LINK_PAGE', url: 'https://example.test/links' },
+    { kind: 'SITEMAP', url: 'https://example.test/sitemap.xml' },
+  ]);
+});
+
+const primary = { id: 'primary', name: '技术', level: 1 as const };
+const secondary = { id: 'secondary', name: '实践', level: 2 as const, parent_id: primary.id };
+const options = parseAnnotationOptions({
+  tags: [primary, secondary],
+  cascades: [{ id: 'cascade', level1: primary, level2: secondary }],
+  components: [{ id: 'existing', name: 'Existing', is_open_source: true }],
+  program_dependencies: [{ program_id: 'existing', component_id: 'runtime', role: 'RUNTIME' }],
+  private_program_id: '',
+});
+
+test('partial details can be saved while the first completion requires a classification and program', () => {
+  const draft = annotationDraft(detail, options);
+  draft.name = 'Partial edit';
+  const partial = annotationChanges(draft, detail, '', options).patch;
+  assert.ok(partial);
+  assert.equal(validateBasicAnnotation(draft, detail, options, partial), null);
+
+  draft.complete.basic = true;
+  const incomplete = annotationChanges(draft, detail, '', options).patch;
+  assert.ok(incomplete);
+  assert.equal(
+    validateBasicAnnotation(draft, detail, options, incomplete)?.field,
+    'classification',
+  );
+
+  draft.tags.push({ ...secondary, role: 'SECONDARY' });
+  const classified = annotationChanges(draft, detail, '', options).patch;
+  assert.ok(classified);
+  assert.equal(classified.tag_cascade_id, 'cascade');
+  assert.equal(
+    validateBasicAnnotation(draft, detail, options, classified)?.field,
+    'program-search',
+  );
+
+  const ready = parseAnnotationDetail({
+    ...detail,
+    tag_cascade_id: 'cascade',
+    tags: [
+      { ...primary, role: 'PRIMARY' },
+      { ...secondary, role: 'SECONDARY' },
+    ],
+    components: [{ id: 'existing', name: 'Existing', role: 'SITE_PROGRAM' }],
+  });
+  const completed = annotationDraft(ready, options);
+  completed.complete.basic = true;
+  const completion = annotationChanges(completed, ready, '', options).patch;
+  assert.ok(completion);
+  assert.deepEqual(completion.complete_stages, ['basic']);
+  assert.equal(completion.tag_cascade_id, undefined);
+  assert.equal(completion.program, undefined);
+  assert.equal(validateBasicAnnotation(completed, ready, options, completion), null);
+});
+
+test('basic edits carry direct catalog suggestions through the patch without dropping warnings or ancillary components', () => {
+  const saved = parseAnnotationDetail({
+    ...detail,
+    components: [{ id: 'extra', role: 'OTHER', name: 'Existing extension' }],
+  });
+  const draft = annotationDraft(saved, options);
+  draft.tags.push({
+    id: 'draft-tag',
+    role: 'TERTIARY',
+    name: '新标签',
+    suggestedName: '新标签',
+    description: '说明',
+  });
+  draft.program = {
+    kind: 'custom',
+    name: 'Custom',
+    homepageURL: 'https://program.test/',
+    repositoryURL: '',
+    isOpenSource: true,
+    dependencies: [{ id: 'existing', name: 'Existing', role: 'LANGUAGE' }],
+  };
+  const [feed] = draft.feeds;
+  assert.ok(feed);
+  feed.url = '/feed';
+  draft.sitemap = '/sitemap.xml';
+  const patch = parseAnnotationPatch(annotationChanges(draft, saved, '', options).patch);
+  assert.deepEqual(patch.tags, [
+    { id: 'topic', role: 'TERTIARY' },
+    { name: '新标签', description: '说明', role: 'TERTIARY' },
+    { id: 'warning', role: 'WARNING' },
+  ]);
+  assert.equal(patch.program?.[0]?.suggested_name, 'Custom');
+  assert.equal(patch.program_dependencies?.[0]?.id, 'existing');
+  assert.equal(patch.additional_components, undefined);
+  assert.equal(patch.feeds?.[0]?.url, '/feed');
+  assert.deepEqual(patch.resources, [{ kind: 'SITEMAP', url: '/sitemap.xml' }]);
+  assert.equal(validateBasicAnnotation(draft, saved, options, patch), null);
+  draft.sitemap = '/feed';
+  const collision = annotationChanges(draft, saved, '', options).patch;
+  assert.ok(collision);
+  assert.equal(
+    validateBasicAnnotation(draft, saved, options, collision)?.field,
+    'feed-url-feed123',
+  );
+  draft.sitemap = '/sitemap.xml';
+
+  draft.name = '汉'.repeat(54);
+  const tooLong = annotationChanges(draft, saved, '', options).patch;
+  assert.ok(tooLong);
+  assert.equal(validateBasicAnnotation(draft, saved, options, tooLong)?.field, 'name');
 });
 
 const browserHeaders = {
@@ -216,6 +403,8 @@ test('annotation HTTP boundary forwards only permitted query and mutation fields
         expected_revision: 7,
         friend_version: detail.friend_version,
         feeds: [],
+        url_invalid: false,
+        complete_stages: ['friends', 'basic'],
         incoming: [],
         visibility: 'REMOVED',
       }),
@@ -230,7 +419,27 @@ test('annotation HTTP boundary forwards only permitted query and mutation fields
     expected_revision: 7,
     friend_version: detail.friend_version,
     feeds: [],
+    url_invalid: false,
+    complete_stages: ['friends', 'basic'],
   });
+  await forwardAnnotation(
+    new Request(`${url}?mode=friends&progress=done&url_invalid=true&q=term&extra=x`, {
+      headers: browserHeaders,
+    }),
+    '',
+  );
+  await forwardAnnotation(
+    new Request(`${url}/next?mode=basic&exclude=site123&extra=x`, { headers: browserHeaders }),
+    'next',
+  );
+  assert.equal(
+    requests[2]?.url,
+    'http://api.internal/api/web/management/site-annotations?mode=friends&progress=done&status=ALL&url_invalid=true&q=term',
+  );
+  assert.equal(
+    requests[3]?.url,
+    'http://api.internal/api/web/management/site-annotations/next?mode=basic&exclude=site123',
+  );
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
   assert.equal(response.headers.get('Location'), null);
   assert.deepEqual(response.headers.getSetCookie(), ['session=new; HttpOnly']);

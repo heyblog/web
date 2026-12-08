@@ -95,11 +95,12 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 		detail.PendingAuditID != submitted.AuditID || len(detail.Incoming) != 1 || detail.Incoming[0].SourceShortID != "Annot0002" {
 		t.Fatalf("annotation detail = %d %s", res.Code, res.Body)
 	}
-	name, excluded, cascadeID := "Annotated directory entry", site.BlogExcluded, integrationUUIDText(t, cascades[0].ID)
+	name, confirmed, cascadeID := "Annotated directory entry", site.BlogConfirmed, integrationUUIDText(t, cascades[0].ID)
 	patch := siteaudit.AnnotationPatch{
 		ExpectedRevision: detail.Revision, FriendVersion: detail.FriendVersion, Name: &name,
-		BlogStatus: &excluded, TagCascadeID: &cascadeID, Reason: "站点类型与资料核查",
-		Components: []siteaudit.AnnotationSelection{{ID: programID, Role: "SITE_PROGRAM"}},
+		BlogStatus: &confirmed, TagCascadeID: &cascadeID, Reason: "站点类型与资料核查",
+		CompleteStages: []string{"friends", "basic"},
+		Components:     []siteaudit.AnnotationSelection{{ID: programID, Role: "SITE_PROGRAM"}},
 		Feeds: []siteaudit.AnnotationFeed{
 			{FeedInput: siteaudit.FeedInput{Name: "RSS", URL: "https://" + host + "/feed.xml", Format: "RSS", IsDefault: true}, IsEnabled: true},
 			{FeedInput: siteaudit.FeedInput{Name: "Archived feed", URL: "https://" + host + "/archived.xml", Format: "RSS"}},
@@ -130,7 +131,8 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&detail); response.StatusCode != http.StatusOK || err != nil {
 		t.Fatalf("annotation save = %d, %v", response.StatusCode, err)
 	}
-	if detail.BlogStatus != excluded || detail.Name != name || detail.Revision <= patch.ExpectedRevision || len(detail.Tags) < 2 ||
+	if detail.BlogStatus != confirmed || !detail.QuickAnnotated || !detail.BasicAnnotated || !detail.FriendsAnnotated ||
+		detail.Name != name || detail.Revision <= patch.ExpectedRevision || len(detail.Tags) < 2 ||
 		len(detail.Components) != 1 || len(detail.Feeds) != 2 || len(detail.Resources) != 1 || len(detail.Outgoing) != 1 {
 		t.Fatalf("saved data missing: %#v", detail)
 	}
@@ -140,7 +142,7 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	}
 	if err := json.Unmarshal(history.Body.Bytes(), &entries); history.Code != 200 || err != nil || len(entries.Items) != 1 ||
 		entries.Items[0].ActorName == "" || entries.Items[0].Revision != detail.Revision ||
-		!strings.Contains(string(entries.Items[0].Before), "UNREVIEWED") || !strings.Contains(string(entries.Items[0].After), "NON_BLOG") {
+		!strings.Contains(string(entries.Items[0].Before), "UNREVIEWED") || !strings.Contains(string(entries.Items[0].After), "BLOG") {
 		t.Fatalf("annotation history: %d %s", history.Code, history.Body)
 	}
 	response = save(patch)
@@ -166,6 +168,18 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	history = fixture.request(http.MethodGet, detailPath+"/history", "")
 	if history.Code != http.StatusOK || strings.Contains(history.Body.String(), "access_scope") {
 		t.Fatalf("monitoring appeared in annotation history: %d %s", history.Code, history.Body)
+	}
+
+	excluded := site.BlogExcluded
+	response = save(siteaudit.AnnotationPatch{ExpectedRevision: detail.Revision, FriendVersion: detail.FriendVersion, BlogStatus: &excluded})
+	err = json.NewDecoder(response.Body).Decode(&detail)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK || err != nil || detail.BlogStatus != excluded ||
+		detail.BasicAnnotated || detail.FriendsAnnotated || len(detail.Incoming) != 0 || len(detail.Outgoing) != 0 ||
+		detail.NonBlogReference == nil || len(detail.NonBlogReference.Incoming) != 1 ||
+		len(detail.NonBlogReference.Outgoing) != 1 || detail.NonBlogReference.Outgoing[0].LinkStatus != "INACTIVE" ||
+		!strings.Contains(string(detail.NonBlogReference.Site), cascades[0].Level1Name) {
+		t.Fatalf("excluded annotation did not archive and delete edges: %#v, %v", detail, err)
 	}
 
 	reviewer := auth.User{ID: fixture.actor, Role: auth.RoleSysAdmin}
@@ -195,6 +209,11 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	}
 	if _, err := public.SiteGraphByIdentifier(ctx, identifier); err != nil {
 		t.Fatalf("approved blog missing from graph: %v", err)
+	}
+	res = fixture.request(http.MethodGet, detailPath, "")
+	if json.Unmarshal(res.Body.Bytes(), &detail) != nil || !detail.BasicAnnotated || !detail.QuickAnnotated ||
+		detail.FriendsAnnotated || detail.NonBlogReference == nil || len(detail.Outgoing) != 0 || len(detail.Incoming) != 0 {
+		t.Fatalf("approved stage defaults or reference = %d %s", res.Code, res.Body)
 	}
 	feeds, err := queries.ListSiteFeeds(ctx, id)
 	if err != nil || len(feeds) != 1 || feeds[0].Name != "Archived feed" || feeds[0].IsEnabled {
@@ -231,7 +250,7 @@ func TestSiteAnnotationClassificationBackfill(t *testing.T) {
 			t.Errorf("backfill %s = (%q, revision %d), %v", shortID, record.BlogStatus, record.Revision, err)
 		}
 	}
-	if _, err := fixture.provider.Down(ctx); err == nil || !strings.Contains(err.Error(), "restore the previous database backup") {
+	if _, err := fixture.provider.Down(ctx); err == nil || !strings.Contains(strings.ToLower(err.Error()), "restore the previous database backup") {
 		t.Fatalf("downgrade must refuse to discard classifications: %v", err)
 	}
 }

@@ -8,7 +8,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"heyblog-api/internal/domain/site"
 	"heyblog-api/internal/features/auth"
 	"heyblog-api/internal/platform/httpapi"
 )
@@ -16,9 +15,12 @@ import (
 const annotationPageSize = 20
 
 type annotationListInput struct {
-	Query  string `query:"q" maxLength:"160"`
-	Status string `query:"status" enum:"UNREVIEWED,BLOG,HYBRID,NON_BLOG,ALL"`
-	Page   string `query:"page"`
+	Query     string `query:"q" maxLength:"160"`
+	Status    string `query:"status" enum:"UNREVIEWED,BLOG,HYBRID,NON_BLOG,ALL"`
+	Page      string `query:"page"`
+	Mode      string `query:"mode" enum:"quick,friends,basic"`
+	Progress  string `query:"progress" enum:"pending,done,all"`
+	URLFilter string `query:"url_invalid" enum:"true,false"`
 }
 
 type annotationHistoryInput struct {
@@ -28,6 +30,7 @@ type annotationHistoryInput struct {
 
 type annotationNextInput struct {
 	Exclude string `query:"exclude" maxLength:"64"`
+	Mode    string `query:"mode" enum:"quick,friends,basic"`
 }
 
 func RegisterAnnotationRoutes(api huma.API, repository *Repository, authentication *auth.Service, webToken string) {
@@ -42,12 +45,19 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 
 	registerAnnotationOperation(api, operation("list-site-annotations", http.MethodGet, "", "List sites for annotation"), authentication,
 		func(ctx context.Context, input *annotationListInput, _ auth.User) (annotationPage[AnnotationSite], error) {
-			status := input.Status
+			status, progress := input.Status, input.Progress
 			if status == "" {
-				status = string(site.BlogUnreviewed)
+				status = "ALL"
+			}
+			if progress == "" {
+				progress = "pending"
+				if input.Mode == "" && input.Status != "" {
+					progress = "all"
+				}
 			}
 			return repository.annotationSites(ctx, annotationFilter{
 				Status: status, Query: strings.TrimSpace(input.Query), Page: boundedInteger(input.Page, 1, 1, 1_000_000),
+				Mode: defaultAnnotationMode(input.Mode), Progress: progress, URLFilter: input.URLFilter,
 			})
 		})
 	registerAnnotationOperation(api, operation("get-site-annotation-options", http.MethodGet, "/options", "List annotation options"), authentication,
@@ -58,9 +68,9 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 		func(ctx context.Context, _ *struct{}, actor auth.User) (AnnotationStats, error) {
 			return repository.annotationStats(ctx, actor.ID)
 		})
-	registerAnnotationOperation(api, operation("get-next-site-annotation", http.MethodGet, "/next", "Pick a random unreviewed site for annotation"), authentication,
+	registerAnnotationOperation(api, operation("get-next-site-annotation", http.MethodGet, "/next", "Pick a random site with a pending annotation stage"), authentication,
 		func(ctx context.Context, input *annotationNextInput, _ auth.User) (AnnotationNext, error) {
-			return repository.nextUnreviewedAnnotation(ctx, strings.TrimSpace(input.Exclude))
+			return repository.nextAnnotation(ctx, defaultAnnotationMode(input.Mode), strings.TrimSpace(input.Exclude))
 		})
 	registerAnnotationOperation(api, operation("get-site-annotation", http.MethodGet, "/{shortId}", "Get site annotation detail"), authentication,
 		func(ctx context.Context, input *shortIDInput, _ auth.User) (AnnotationDetail, error) {
@@ -74,6 +84,13 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 		func(ctx context.Context, input *annotationHistoryInput, _ auth.User) (annotationPage[AnnotationHistory], error) {
 			return repository.annotationHistory(ctx, input.ShortID, boundedInteger(input.Page, 1, 1, 1_000_000))
 		})
+}
+
+func defaultAnnotationMode(value string) string {
+	if value == "" {
+		return annotationModeQuick
+	}
+	return value
 }
 
 type annotationResponse[T any] struct {

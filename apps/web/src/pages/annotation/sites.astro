@@ -1,7 +1,13 @@
 ---
 import { readAnnotation } from '@/api/site-annotation/annotation.server';
-import { annotationFilters } from '@/api/site-annotation/annotation.types';
 import {
+  annotationFilters,
+  annotationModes,
+  annotationProgressFilters,
+} from '@/api/site-annotation/annotation.types';
+import {
+  annotationMode,
+  annotationProgress,
   annotationQuery,
   annotationSearchLimit,
   annotationStatus,
@@ -15,6 +21,9 @@ import {
   annotationDetailPath,
   annotationFailure,
   annotationListPath,
+  annotationModeLabels,
+  annotationProgressLabel,
+  annotationProgressLabels,
   annotationTime,
   statusLabels,
 } from '@/application/site-annotation/annotation-view';
@@ -35,7 +44,10 @@ if (!actor)
 if (!canAnnotateSites(actor)) return Astro.redirect('/forbidden');
 const canReview = canReviewSiteAudits(actor);
 const query = annotationQuery(Astro.url.searchParams, 'list');
+const mode = annotationMode(query.get('mode'));
+const progress = query.has('progress') ? annotationProgress(query.get('progress')) : 'all';
 const status = annotationStatus(query.get('status'));
+const invalid = query.get('url_invalid') ?? '';
 const q = query.get('q') ?? '';
 const {
   data,
@@ -60,13 +72,47 @@ if (!data) Astro.response.status = responseStatus;
       />
     </label>
     <label class="grid flex-1 gap-1.5 text-sm font-medium sm:flex-none">
-      标注状态
+      标注模式
+      <select class={inputClass} name="mode">
+        {annotationModes.map((value) => (
+          <option value={value} selected={mode === value}>
+            {annotationModeLabels[value]}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label class="grid flex-1 gap-1.5 text-sm font-medium sm:flex-none">
+      标注进度
+      <select class={inputClass} name="progress">
+        {annotationProgressFilters.map((value) => (
+          <option value={value} selected={progress === value}>
+            {annotationProgressLabels[value]}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label class="grid flex-1 gap-1.5 text-sm font-medium sm:flex-none">
+      站点分类
       <select class={inputClass} name="status">
         {annotationFilters.map((value) => (
           <option value={value} selected={status === value}>
             {statusLabels[value]}
           </option>
         ))}
+      </select>
+    </label>
+    <label class="grid flex-1 gap-1.5 text-sm font-medium sm:flex-none">
+      网址失效
+      <select class={inputClass} name="url_invalid">
+        <option value="" selected={invalid === ''}>
+          全部
+        </option>
+        <option value="true" selected={invalid === 'true'}>
+          已标失效
+        </option>
+        <option value="false" selected={invalid === 'false'}>
+          未标失效
+        </option>
       </select>
     </label>
     <button class={primaryClass} type="submit">
@@ -81,7 +127,10 @@ if (!data) Astro.response.status = responseStatus;
           {data.items.map((site) => (
             <li class="grid min-w-0 gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div class="min-w-0">
-                <a class={`${linkClass} wrap-anywhere`} href={annotationDetailPath(site.short_id)}>
+                <a
+                  class={`${linkClass} wrap-anywhere`}
+                  href={annotationDetailPath(site.short_id, mode)}
+                >
                   {site.name || site.short_id}
                 </a>
                 <p class="text-sm wrap-anywhere text-fg-muted">{site.url}</p>
@@ -101,6 +150,11 @@ if (!data) Astro.response.status = responseStatus;
                 >
                   {statusLabels[site.blog_status]}
                 </span>
+                {site.url_invalid && (
+                  <span class="rounded-sm bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning-fg">
+                    网址失效
+                  </span>
+                )}
                 <time class="text-fg-muted" datetime={site.updated_at}>
                   {annotationTime(site.updated_at)}
                 </time>
@@ -116,6 +170,16 @@ if (!data) Astro.response.status = responseStatus;
                     <span class="text-warning-fg">有待审核申请</span>
                   ))}
               </div>
+              <ul
+                class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-muted sm:col-span-2"
+                aria-label="标注进度"
+              >
+                {annotationModes.map((stage) => (
+                  <li>
+                    {annotationModeLabels[stage]} · {annotationProgressLabel(site, stage)}
+                  </li>
+                ))}
+              </ul>
             </li>
           ))}
         </ul>

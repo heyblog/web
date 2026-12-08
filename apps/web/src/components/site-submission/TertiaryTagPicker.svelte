@@ -3,7 +3,7 @@
   import { tick } from 'svelte';
 
   import type { Option } from '@/api/site-submission/site-submission.types';
-  import type { EditableSubmission } from '@/application/site-submission/site-submission.browser';
+  import type { SelectedTag } from '@/application/site-submission/site-submission.browser';
   import { nextDraftID } from '@/application/site-submission/site-submission.draft-id.browser';
   import {
     matchingTagOptions,
@@ -15,24 +15,52 @@
   } from '@/application/site-submission/site-submission.tags.browser';
 
   interface Props {
-    form: EditableSubmission;
+    tags: SelectedTag[];
     options: readonly Option[];
+    allowDescription?: boolean;
+    unavailable?: boolean;
+    reserved?: readonly Option[];
   }
 
-  let { form = $bindable(), options }: Props = $props();
+  let {
+    tags = $bindable(),
+    options,
+    allowDescription = false,
+    unavailable = false,
+    reserved = [],
+  }: Props = $props();
+  const form = {
+    get tags() {
+      return tags;
+    },
+    set tags(value) {
+      tags = value;
+    },
+  };
   const pickerID = $props.id();
   let query = $state('');
   let open = $state(false);
   let activeIndex = $state(0);
   let picker: HTMLElement;
   const selected = $derived(form.tags.filter((tag) => tag.role === 'TERTIARY'));
-  const filtered = $derived(matchingTagOptions(query, tertiaryTagOptions(options, form.tags)));
+  const filtered = $derived(
+    matchingTagOptions(
+      query,
+      tertiaryTagOptions(
+        options.filter((option) => !isReserved(option)),
+        form.tags,
+      ),
+    ),
+  );
+  const isReserved = (option: Option) => reserved.some((tag) => tag.id === option.id);
   const normalizedQuery = $derived(query.trim().toLowerCase());
   const canSuggest = $derived(
     selected.length < 20 &&
       normalizedQuery.length > 0 &&
       Array.from(query.trim()).length <= 120 &&
-      !options.some((option) => option.name.trim().toLowerCase() === normalizedQuery) &&
+      ![...options, ...reserved].some(
+        (option) => option.name.trim().toLowerCase() === normalizedQuery,
+      ) &&
       !form.tags.some((tag) => tag.name.trim().toLowerCase() === normalizedQuery),
   );
 
@@ -108,7 +136,7 @@
 <svelte:document onclick={closeOutside} onfocusin={closeOutside} />
 
 <div data-field-group="tags" class="grid min-w-0 gap-3" bind:this={picker}>
-  <div class="flex items-end justify-between gap-3">
+  <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h3 class="text-sm font-semibold">三级标签</h3>
       <p class="mt-1 text-xs text-fg-muted">可多选，也可输入新标签。</p>
@@ -132,6 +160,7 @@
       aria-controls={`${pickerID}-options`}
       aria-autocomplete="list"
       aria-activedescendant={open ? activeOptionID : undefined}
+      disabled={unavailable}
       autocomplete="off"
       maxlength="240"
       placeholder="搜索或输入新标签"
@@ -165,8 +194,8 @@
             onclick={() => choose(option)}
           >
             <span class="min-w-0 flex-1 wrap-anywhere">{option.name}</span>
-            {#if tagSelectionReason(option, form.tags)}<span class="text-xs">
-                {tagSelectionReason(option, form.tags)}
+            {#if tagSelectionReason(option, form.tags)}<span class="shrink-0 text-xs">
+                已选择
               </span>{/if}
           </button>
         {/each}
@@ -218,5 +247,17 @@
         </span>
       {/each}
     </div>
+  {/if}
+  {#if allowDescription}
+    {#each selected.filter((tag) => tag.suggestedName) as tag (tag.id)}
+      <label class="grid min-w-0 gap-2 text-sm">
+        <span class="wrap-anywhere">“{tag.name}”的说明（选填）</span>
+        <textarea
+          class="min-w-0 rounded-md border border-line-strong bg-surface p-3"
+          rows={2}
+          maxlength={2000}
+          bind:value={tag.description}></textarea>
+      </label>
+    {/each}
   {/if}
 </div>

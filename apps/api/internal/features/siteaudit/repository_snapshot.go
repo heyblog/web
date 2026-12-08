@@ -88,7 +88,8 @@ func mapSnapshot(
 	}
 	address := site.Address{Scheme: row.Scheme, NormalizedHost: row.NormalizedHost, BasePath: row.BasePath}
 	snapshot := Snapshot{
-		SiteID: identifier, BlogStatus: site.BlogStatus(row.BlogStatus), Revision: row.Revision, ShortID: row.ShortID, Name: row.Name,
+		basicAnnotated: row.BasicAnnotated,
+		SiteID:         identifier, BlogStatus: site.BlogStatus(row.BlogStatus), Revision: row.Revision, ShortID: row.ShortID, Name: row.Name,
 		Scheme: row.Scheme, NormalizedHost: row.NormalizedHost, BasePath: row.BasePath,
 		Summary: row.Summary, AccessScope: stringValue(row.AccessScope), Visibility: row.Visibility,
 		Feeds: make([]FeedSnapshot, 0, len(feeds)), Resources: make([]ResourceSnapshot, 0, len(resources)),

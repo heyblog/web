@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Option } from '@/api/site-submission/site-submission.types';
-  import type { EditableSubmission } from '@/application/site-submission/site-submission.browser';
+  import type { SelectedTag } from '@/application/site-submission/site-submission.browser';
   import {
     removeTag,
     selectClassificationTag,
@@ -8,11 +8,21 @@
   } from '@/application/site-submission/site-submission.tags.browser';
 
   interface Props {
-    form: EditableSubmission;
+    tags: SelectedTag[];
     options: readonly Option[];
+    required?: boolean;
+    unavailable?: boolean;
   }
 
-  let { form = $bindable(), options }: Props = $props();
+  let { tags = $bindable(), options, required = true, unavailable = false }: Props = $props();
+  const form = {
+    get tags() {
+      return tags;
+    },
+    set tags(value) {
+      tags = value;
+    },
+  };
   const level1Options = $derived(
     options.filter((option) => option.level === 1 && option.role !== 'WARNING'),
   );
@@ -57,7 +67,8 @@
         class="min-h-11 min-w-0 rounded-md border border-line-strong bg-surface px-3 sm:min-h-10"
         value={selectedLevel1 ? tagOptionKey(selectedLevel1) : ''}
         name="classification.primary"
-        required
+        {required}
+        disabled={unavailable}
         onchange={changeLevel1}
       >
         <option value="">请选择一级分类</option>
@@ -77,9 +88,9 @@
       <select
         class="min-h-11 min-w-0 rounded-md border border-line-strong bg-surface px-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-fg-muted sm:min-h-10"
         value={selectedLevel2 ? tagOptionKey(selectedLevel2) : ''}
-        disabled={!selectedLevel1}
+        disabled={unavailable || !selectedLevel1}
         name="classification.secondary"
-        required
+        {required}
         onchange={changeLevel2}
       >
         <option value="">{selectedLevel1 ? '请选择二级分类' : '请先选择一级分类'}</option>

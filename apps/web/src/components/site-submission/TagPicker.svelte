@@ -28,10 +28,10 @@
   </div>
 
   <fieldset class="grid min-w-0 gap-5" {disabled}>
-    <ClassificationPicker bind:form {options} />
+    <ClassificationPicker bind:tags={form.tags} {options} />
 
     <div class="border-t border-line pt-5">
-      <TertiaryTagPicker bind:form {options} />
+      <TertiaryTagPicker bind:tags={form.tags} {options} />
     </div>
   </fieldset>
 

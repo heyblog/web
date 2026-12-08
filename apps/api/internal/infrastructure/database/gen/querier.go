@@ -230,6 +230,7 @@ type Querier interface {
 	LockEmailChangeRequest(ctx context.Context, userID pgtype.UUID) (IdentityEmailChangeRequest, error)
 	LockEmailVerificationCode(ctx context.Context, id pgtype.UUID) (IdentityEmailVerificationCode, error)
 	LockFriendEndpointSites(ctx context.Context, arg LockFriendEndpointSitesParams) ([]pgtype.UUID, error)
+	LockFriendGraphWrite(ctx context.Context) error
 	LockIncrementalHosts(ctx context.Context, hosts []string) error
 	LockIncrementalSites(ctx context.Context) error
 	LockOAuthMutation(ctx context.Context) error
@@ -247,7 +248,7 @@ type Querier interface {
 	MarkSiteClaimAttachmentArchived(ctx context.Context, dollar_1 pgtype.UUID) (int64, error)
 	MarkSiteClaimAttachmentDeleted(ctx context.Context, dollar_1 pgtype.UUID) (int64, error)
 	MarkSiteClaimAttachmentUploadCleaned(ctx context.Context, dollar_1 pgtype.UUID) error
-	PickNextUnreviewedAnnotationSite(ctx context.Context, excludeShortID string) (string, error)
+	PickNextAnnotationSite(ctx context.Context, arg PickNextAnnotationSiteParams) (string, error)
 	PickRandomVisibleSite(ctx context.Context, arg PickRandomVisibleSiteParams) (DirectorySite, error)
 	Ping(ctx context.Context) (int64, error)
 	PublishAnnouncement(ctx context.Context, arg PublishAnnouncementParams) (ContentAnnouncement, error)

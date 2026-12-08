@@ -152,6 +152,14 @@ type DirectorySite struct {
 	MonitoringGeneration int64
 	// Latest completed monitoring round, independent of content modification time.
 	LastCheckedAt pgtype.Timestamptz
+	// Manual invalid-address annotation, independent of monitoring.
+	UrlInvalid bool
+	// Whether basic information has been confirmed while classified as a blog.
+	BasicAnnotated bool
+	// Whether friend links have been reviewed for this blog or hybrid site.
+	FriendsAnnotated bool
+	// One pre-exclusion annotation snapshot for manual review; it never restores graph edges automatically.
+	NonBlogReference []byte
 }
 
 // Anonymous site lifecycle requests with immutable aggregate evidence and reviewed outcomes.

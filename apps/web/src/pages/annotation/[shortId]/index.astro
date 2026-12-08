@@ -1,6 +1,10 @@
 ---
 import { readAnnotation } from '@/api/site-annotation/annotation.server';
-import { isAnnotationID, isReservedAnnotationID } from '@/api/site-annotation/annotation-contract';
+import {
+  annotationMode,
+  isAnnotationID,
+  isReservedAnnotationID,
+} from '@/api/site-annotation/annotation-contract';
 import {
   parseAnnotationDetail,
   parseAnnotationOptions,
@@ -23,9 +27,11 @@ import AnnotationLayout from '@/layouts/AnnotationLayout.astro';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const actor = Astro.locals.sessionUser;
-if (!actor) return Astro.redirect('/login?next=' + encodeURIComponent(Astro.url.pathname));
+if (!actor)
+  return Astro.redirect('/login?next=' + encodeURIComponent(Astro.url.pathname + Astro.url.search));
 if (!canAnnotateSites(actor)) return Astro.redirect('/forbidden');
 const { shortId } = Astro.params;
+const mode = annotationMode(Astro.url.searchParams.get('mode'));
 if (!isAnnotationID(shortId) || isReservedAnnotationID(shortId))
   return new Response(null, { status: 404, headers: Astro.response.headers });
 const [detailResult, optionsResult] = await Promise.all([
@@ -46,7 +52,7 @@ if (!detail) Astro.response.status = detailStatus;
     <a class={linkClass} href={annotationOverviewPath}>
       返回标注状态区
     </a>
-    <a class={linkClass} href={annotationListPath}>
+    <a class={linkClass} href={`${annotationListPath}?mode=${mode}`}>
       站点目录
     </a>
     {detail && (
@@ -62,6 +68,7 @@ if (!detail) Astro.response.status = detailStatus;
   {detail ? (
     <AnnotationEditor
       initial={detail}
+      initialMode={mode}
       options={optionsResult.data}
       canReview={canReviewSiteAudits(actor)}
       client:load

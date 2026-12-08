@@ -10,7 +10,13 @@ SELECT sqlc.embed(site), COALESCE(pending.id::text, '')::text AS pending_audit_i
          ))
        ORDER BY audit.created_at, audit.id LIMIT 1
   ) AS pending ON true
+  CROSS JOIN LATERAL directory.annotation_stage_complete(
+      sqlc.arg(mode)::text, site.blog_status, site.url_invalid, site.basic_annotated, site.friends_annotated
+  ) AS stage(completed)
  WHERE (sqlc.arg(blog_status)::text = 'ALL' OR site.blog_status = sqlc.arg(blog_status))
+   AND stage.completed IS NOT NULL
+   AND (sqlc.arg(progress)::text = 'all' OR stage.completed = (sqlc.arg(progress) = 'done'))
+   AND (sqlc.arg(url_filter)::text = '' OR site.url_invalid = (sqlc.arg(url_filter) = 'true'))
    AND (sqlc.arg(query_text)::text = ''
         OR strpos(lower(site.name), lower(sqlc.arg(query_text))) > 0
         OR strpos(site.normalized_host, lower(sqlc.arg(query_text))) > 0
@@ -21,7 +27,13 @@ SELECT sqlc.embed(site), COALESCE(pending.id::text, '')::text AS pending_audit_i
 -- name: CountAnnotationSites :one
 SELECT count(*)::bigint
   FROM directory.sites AS site
+  CROSS JOIN LATERAL directory.annotation_stage_complete(
+      sqlc.arg(mode)::text, site.blog_status, site.url_invalid, site.basic_annotated, site.friends_annotated
+  ) AS stage(completed)
  WHERE (sqlc.arg(blog_status)::text = 'ALL' OR site.blog_status = sqlc.arg(blog_status))
+   AND stage.completed IS NOT NULL
+   AND (sqlc.arg(progress)::text = 'all' OR stage.completed = (sqlc.arg(progress) = 'done'))
+   AND (sqlc.arg(url_filter)::text = '' OR site.url_invalid = (sqlc.arg(url_filter) = 'true'))
    AND (sqlc.arg(query_text)::text = ''
         OR strpos(lower(site.name), lower(sqlc.arg(query_text))) > 0
         OR strpos(site.normalized_host, lower(sqlc.arg(query_text))) > 0
@@ -46,6 +58,9 @@ UPDATE directory.sites
        base_path = sqlc.arg(base_path),
        summary = sqlc.arg(summary),
        blog_status = sqlc.arg(blog_status),
+       url_invalid = sqlc.arg(url_invalid),
+       basic_annotated = sqlc.arg(basic_annotated),
+       friends_annotated = sqlc.arg(friends_annotated),
        tag_cascade_id = sqlc.arg(tag_cascade_id),
        revision = revision + 1
  WHERE id = sqlc.arg(site_id) AND revision = sqlc.arg(revision)
@@ -53,17 +68,20 @@ RETURNING *;
 
 -- name: ListRecordedOutgoingLinks :many
 SELECT link.target_host::text AS target_host, link.target_url::text AS target_url,
-       link.link_status::text AS link_status, link.updated_at_ms::bigint AS updated_at_ms
-  FROM directory.list_recorded_friend_links(sqlc.arg(site_id)::uuid) AS link
+       link.link_status::text AS link_status, link.updated_at_ms::bigint AS updated_at_ms,
+       link.target_site::jsonb AS target_site
+  FROM directory.annotation_outgoing_links(sqlc.arg(site_id)::uuid) AS link
  ORDER BY link.target_host;
 
 -- name: ListRecordedIncomingLinks :many
-SELECT source.short_id AS source_short_id, source.name AS source_name,
-       (source.scheme || '://' || source.normalized_host || source.base_path)::text AS source_url,
-       link.link_status::text AS link_status
-  FROM directory.list_recorded_incoming_links(sqlc.arg(host)::text) AS link
-  JOIN directory.sites AS source ON source.id = link.source_site_id
- ORDER BY source.normalized_host, source.id;
+SELECT link.source_short_id::text AS source_short_id, link.source_name::text AS source_name,
+       link.source_summary::text AS source_summary, link.source_blog_status::text AS source_blog_status,
+       link.source_url::text AS source_url, link.link_status::text AS link_status
+  FROM directory.annotation_incoming_links(sqlc.arg(host)::text) AS link
+ ORDER BY source_url, source_short_id;
+
+-- name: LockFriendGraphWrite :exec
+SELECT directory.lock_friend_graph_write();
 
 -- name: InsertSiteAnnotationHistory :exec
 INSERT INTO directory.site_annotation_history (
@@ -93,7 +111,10 @@ SELECT count(*)::bigint AS total,
        count(*) FILTER (WHERE blog_status = 'UNREVIEWED')::bigint AS unreviewed,
        count(*) FILTER (WHERE blog_status = 'BLOG')::bigint AS blog,
        count(*) FILTER (WHERE blog_status = 'HYBRID')::bigint AS hybrid,
-       count(*) FILTER (WHERE blog_status = 'NON_BLOG')::bigint AS non_blog
+       count(*) FILTER (WHERE blog_status = 'NON_BLOG')::bigint AS non_blog,
+       count(*) FILTER (WHERE blog_status <> 'UNREVIEWED' OR url_invalid)::bigint AS quick_completed,
+       count(*) FILTER (WHERE basic_annotated)::bigint AS basic_completed,
+       count(*) FILTER (WHERE friends_annotated)::bigint AS friends_completed
   FROM directory.sites;
 
 -- name: GetActorAnnotationCounts :one
@@ -104,10 +125,12 @@ SELECT count(DISTINCT site_id)::bigint AS annotated_sites,
   FROM directory.site_annotation_history
  WHERE actor_id = sqlc.arg(actor_id)::uuid AND source = 'ANNOTATION';
 
--- name: PickNextUnreviewedAnnotationSite :one
+-- name: PickNextAnnotationSite :one
 SELECT short_id
   FROM directory.sites
- WHERE blog_status = 'UNREVIEWED'
+ WHERE directory.annotation_stage_complete(
+           sqlc.arg(mode)::text, blog_status, url_invalid, basic_annotated, friends_annotated
+       ) = false
    AND (sqlc.arg(exclude_short_id)::text = '' OR short_id <> sqlc.arg(exclude_short_id))
  ORDER BY random()
  LIMIT 1;

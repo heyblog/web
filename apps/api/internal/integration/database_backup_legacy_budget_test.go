@@ -66,11 +66,11 @@ func TestDatabaseBackupRejectsIntermediateFormats(t *testing.T) {
 	decoder := json.NewDecoder(exported)
 	decoder.UseNumber()
 	require.NoError(t, decoder.Decode(&current))
-	require.Equal(t, 9, current.Metadata.SchemaVersion)
+	require.Equal(t, 10, current.Metadata.SchemaVersion)
 	current.Metadata.SchemaVersion = 8
 	_, err = service.Inspect(t.Context(), current.file(t), admin)
 	require.ErrorIs(t, err, databasebackup.ErrInvalid)
-	current.Metadata.SchemaVersion = 9
+	current.Metadata.SchemaVersion = 10
 	current.Tables["operations.platform_budgets"] = []map[string]any{}
 	_, err = service.Inspect(t.Context(), current.file(t), admin)
 	require.ErrorIs(t, err, databasebackup.ErrInvalid)

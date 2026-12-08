@@ -6,7 +6,7 @@ SELECT pg_advisory_xact_lock(hashtextextended('site-ref:' || hosts.host, 0))
   FROM (SELECT host FROM unnest(sqlc.arg(hosts)::text[]) AS host ORDER BY host) AS hosts;
 
 -- name: ListIncrementalSites :many
-SELECT id, short_id, normalized_host, scheme, base_path
+SELECT id, short_id, normalized_host, scheme, base_path, blog_status
   FROM directory.sites ORDER BY normalized_host;
 
 -- name: ListIncrementalFriendPairs :many

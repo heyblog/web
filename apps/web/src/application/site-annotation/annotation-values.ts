@@ -47,7 +47,11 @@ const fields = [
   ['name', '名称', (value) => [string(value)]],
   ['url', '网址', (value) => [string(value)]],
   ['summary', '简介', (value) => [string(value)]],
-  ['blog_status', '标注状态', (value) => [label(value, statusLabels)]],
+  ['blog_status', '站点分类', (value) => [label(value, statusLabels)]],
+  ['url_invalid', '网址失效', (value) => [value === true ? '是' : '否']],
+  ['quick_annotated', '快速标注', (value) => [value === true ? '已完成' : '待标注']],
+  ['friends_annotated', '友链标注', (value) => [value === true ? '已完成' : '待标注']],
+  ['basic_annotated', '基础信息', (value) => [value === true ? '已完成' : '待标注']],
   ['access_scope', '访问范围', (value) => [label(value, scopeLabels)]],
   [
     'visibility',

@@ -14,7 +14,8 @@ const (
 	Format                         = "heyblog.database-backup"
 	annotationSchemaVersion        = 7
 	emailChangeSchemaVersion       = 8
-	schemaVersion                  = 9
+	monitoringSchemaVersion        = 9
+	schemaVersion                  = 10
 )
 
 var (
@@ -106,7 +107,7 @@ func tablesForSchema(version int) []string {
 	names := tableNames
 	result := make([]string, 0, len(names))
 	for _, name := range names {
-		if version < schemaVersion && (strings.HasPrefix(name, "operations.") || name == "directory.site_monitoring_rounds") {
+		if version < monitoringSchemaVersion && (strings.HasPrefix(name, "operations.") || name == "directory.site_monitoring_rounds") {
 			continue
 		}
 		if version < annotationSchemaVersion && name == "directory.site_annotation_history" {

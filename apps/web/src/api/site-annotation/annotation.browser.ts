@@ -1,10 +1,19 @@
-import type { AnnotationDetail, AnnotationPatch } from './annotation.types.ts';
+import type {
+  AnnotationDetail,
+  AnnotationMode,
+  AnnotationOptions,
+  AnnotationPatch,
+} from './annotation.types.ts';
 import {
   annotationAPIPath,
   isAnnotationID,
   isReservedAnnotationID,
 } from './annotation-contract.ts';
-import { parseAnnotationDetail, parseAnnotationNext } from './annotation-responses.ts';
+import {
+  parseAnnotationDetail,
+  parseAnnotationNext,
+  parseAnnotationOptions,
+} from './annotation-responses.ts';
 
 export type AnnotationResult =
   | { readonly kind: 'ready'; readonly detail: AnnotationDetail }
@@ -36,7 +45,7 @@ export async function requestAnnotation(
     });
     if (!response.ok) {
       let code: unknown;
-      if (response.status === 409) {
+      if (response.status === 409 || response.status === 422) {
         const payload: unknown = await response.json().catch(() => null);
         if (typeof payload === 'object' && payload !== null && 'code' in payload)
           code = payload.code;
@@ -55,15 +64,33 @@ export async function requestAnnotation(
   }
 }
 
+export async function requestAnnotationOptions(): Promise<AnnotationOptions | null> {
+  try {
+    const response = await fetch(`${annotationAPIPath}/options`, {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+      mode: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
+    });
+    return response.ok ? parseAnnotationOptions(await response.json()) : null;
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    return null;
+  }
+}
+
 export async function requestNextAnnotation(
+  mode: AnnotationMode,
   excludeShortId?: string,
 ): Promise<AnnotationNextResult> {
-  const query =
-    excludeShortId && isAnnotationID(excludeShortId) && !isReservedAnnotationID(excludeShortId)
-      ? `?exclude=${encodeURIComponent(excludeShortId)}`
-      : '';
+  const query = new URLSearchParams({ mode });
+  if (isAnnotationID(excludeShortId) && !isReservedAnnotationID(excludeShortId)) {
+    query.set('exclude', excludeShortId);
+  }
   try {
-    const response = await fetch(`${annotationAPIPath}/next${query}`, {
+    const response = await fetch(`${annotationAPIPath}/next?${query}`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       credentials: 'same-origin',

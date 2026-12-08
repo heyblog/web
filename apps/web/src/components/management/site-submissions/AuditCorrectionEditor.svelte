@@ -173,14 +173,19 @@
     </section>
 
     <section class="min-w-0 rounded-md border border-line bg-surface p-5 sm:p-6">
-      <FeedEditor bind:form />
+      <FeedEditor
+        url={form.url}
+        bind:feeds={form.feeds}
+        bind:sitemap={form.sitemap}
+        bind:linkPage={form.linkPage}
+      />
     </section>
 
     <section class="grid min-w-0 gap-6 rounded-md border border-line bg-surface p-5 sm:p-6">
       <TagPicker bind:form options={options.tags} {canManageTaxonomy} disabled={pending} />
       <div class="border-t border-line pt-6">
         <ProgramPicker
-          bind:form
+          bind:program={form.program}
           options={options.components}
           dependencyRelations={options.program_dependencies}
           privateProgramID={options.private_program_id}

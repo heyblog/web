@@ -1,7 +1,8 @@
-import { feedFormats } from '../site-submission/site-submission.types.ts';
+import { type ComponentInput, feedFormats } from '../site-submission/site-submission.types.ts';
 
 import {
-  type AnnotationFields,
+  additionalComponentRoles,
+  annotationCompletionStages,
   type AnnotationPatch,
   blogStatuses,
   componentRoles,
@@ -17,15 +18,37 @@ export function parseAnnotationPatch(value: unknown): AnnotationPatch {
   return {
     expected_revision: int(input.expected_revision, 1),
     friend_version: text(input.friend_version),
+    ...(input.complete_stages === undefined
+      ? {}
+      : {
+          complete_stages: list(input.complete_stages, (stage) =>
+            oneOf(stage, annotationCompletionStages),
+          ),
+        }),
     ...(input.reason === undefined ? {} : { reason: text(input.reason) }),
     ...parseSections(input),
   };
 }
 
-function parseSections(input: Record<string, unknown>): Partial<AnnotationFields> {
+function componentInput(value: unknown): ComponentInput {
+  const item = record(value);
+  return {
+    id: text(item.id ?? ''),
+    suggested_name: text(item.suggested_name ?? ''),
+    role: oneOf(item.role, componentRoles),
+    homepage_url: text(item.homepage_url ?? ''),
+    repository_url: text(item.repository_url ?? ''),
+    is_open_source: item.is_open_source == null ? null : bool(item.is_open_source),
+  };
+}
+
+function parseSections(
+  input: Record<string, unknown>,
+): Omit<AnnotationPatch, 'expected_revision' | 'friend_version'> {
   return {
     ...(input.name === undefined ? {} : { name: text(input.name) }),
     ...(input.url === undefined ? {} : { url: text(input.url) }),
+    ...(input.url_invalid === undefined ? {} : { url_invalid: bool(input.url_invalid) }),
     ...(input.summary === undefined ? {} : { summary: text(input.summary) }),
     ...(input.blog_status === undefined
       ? {}
@@ -36,7 +59,15 @@ function parseSections(input: Record<string, unknown>): Partial<AnnotationFields
       : {
           tags: list(input.tags, (value) => {
             const item = record(value);
-            return { id: text(item.id), role: oneOf(item.role, tagRoles) };
+            const role = oneOf(item.role, tagRoles);
+            if (item.name === undefined) return { id: text(item.id), role };
+            if (role !== 'TERTIARY' || (item.id !== undefined && item.id !== ''))
+              throw new TypeError('Invalid new annotation tag');
+            return {
+              name: text(item.name),
+              role,
+              ...(item.description === undefined ? {} : { description: text(item.description) }),
+            };
           }),
         }),
     ...(input.components === undefined
@@ -47,6 +78,18 @@ function parseSections(input: Record<string, unknown>): Partial<AnnotationFields
             return { id: text(item.id), role: oneOf(item.role, componentRoles) };
           }),
         }),
+    ...(input.additional_components === undefined
+      ? {}
+      : {
+          additional_components: list(input.additional_components, (value) => {
+            const item = record(value);
+            return { id: text(item.id), role: oneOf(item.role, additionalComponentRoles) };
+          }),
+        }),
+    ...(input.program === undefined ? {} : { program: list(input.program, componentInput) }),
+    ...(input.program_dependencies === undefined
+      ? {}
+      : { program_dependencies: list(input.program_dependencies, componentInput) }),
     ...(input.feeds === undefined
       ? {}
       : {

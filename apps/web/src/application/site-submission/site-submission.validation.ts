@@ -1,7 +1,12 @@
 import type { AuditAction } from '../../api/site-submission/site-submission.types.ts';
-import { characterLength, utf8Length } from '../../shared/text-length.ts';
+import { utf8Length } from '../../shared/text-length.ts';
 
-import type { EditableSubmission } from './site-submission.browser.ts';
+import type {
+  EditableSubmission,
+  ProgramDraft,
+  SiteDetailsDraft,
+  SiteLocationsDraft,
+} from './site-submission.browser.ts';
 
 export interface StepValidation {
   readonly valid: boolean;
@@ -29,7 +34,12 @@ export function isSiteShortID(value: string): boolean {
 function isHTTPURL(value: string): boolean {
   try {
     const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    return (
+      /^https?:\/\//iu.test(value) &&
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password
+    );
   } catch {
     return false;
   }
@@ -93,7 +103,10 @@ function normalizedLocationKey(value: string, siteURL: string): string | null {
   }
 }
 
-export function validateAuxiliaryURLs(form: EditableSubmission): AuxiliaryURLValidation {
+export function validateAuxiliaryURLs(
+  form: SiteLocationsDraft,
+  separatePurposes = false,
+): AuxiliaryURLValidation {
   const homepageKey = normalizedLocationKey(form.url, form.url);
   const feedMessages: Record<string, string> = {};
   const feedIDsByKey = new Map<string, string>();
@@ -141,7 +154,78 @@ export function validateAuxiliaryURLs(form: EditableSubmission): AuxiliaryURLVal
     linkPageMessage = sitemapMessage;
   }
 
+  if (separatePurposes) {
+    const sitemapFeed = sitemapKey && feedIDsByKey.get(sitemapKey);
+    if (sitemapFeed) {
+      sitemapMessage = 'Sitemap 不能与 Feed 使用同一地址。';
+      feedMessages[sitemapFeed] = sitemapMessage;
+    }
+    const linkPageFeed = linkPageKey && feedIDsByKey.get(linkPageKey);
+    if (linkPageFeed) {
+      linkPageMessage = '友链页不能与 Feed 使用同一地址。';
+      feedMessages[linkPageFeed] = linkPageMessage;
+    }
+  }
   return { feedMessages, sitemapMessage, linkPageMessage };
+}
+
+export function validateSiteDetails(form: SiteDetailsDraft): StepValidation {
+  if (utf8Length(form.name.trim()) > 160)
+    return { valid: false, message: '站点名称最多 160 字节。', field: 'name' };
+  if (utf8Length(form.summary.trim()) > 2000)
+    return { valid: false, message: '站点简介最多 2000 字节。', field: 'summary' };
+  if (!form.name.trim()) return { valid: false, message: '请填写站点名称。', field: 'name' };
+  if (!isHTTPURL(form.url.trim()))
+    return { valid: false, message: '请填写有效的 HTTP 或 HTTPS 主页地址。', field: 'url' };
+  return { valid: true, message: '' };
+}
+
+export function validateProgram(program: ProgramDraft, required = true): StepValidation {
+  if (required && program.kind === 'none')
+    return { valid: false, message: '请选择站点程序。', field: 'program' };
+  if (program.kind === 'custom') {
+    if (!program.name.trim() || utf8Length(program.name.trim()) > 128)
+      return {
+        valid: false,
+        message: '请填写不超过 128 字节的程序名称。',
+        field: 'program.name',
+      };
+    if (program.isOpenSource === null)
+      return { valid: false, message: '请选择程序是否开源。', field: 'program.openSource' };
+    const homepage = program.homepageURL.trim();
+    const repository = program.repositoryURL.trim();
+    if (homepage && !isHTTPURL(homepage))
+      return { valid: false, message: '请填写有效的官网地址。', field: 'program.homepageURL' };
+    if (repository && !isHTTPURL(repository))
+      return {
+        valid: false,
+        message: '请填写有效的代码仓库地址。',
+        field: 'program.repositoryURL',
+      };
+    if (!homepage && !repository)
+      return { valid: false, message: '请填写程序官网或代码仓库。', field: 'program.homepageURL' };
+    if (program.dependencies.length > 12)
+      return { valid: false, message: '最多添加 12 项程序依赖。', field: 'program' };
+    const invalidDependency = program.dependencies.find((dependency) => {
+      if (dependency.id) return false;
+      const homepage = dependency.homepageURL?.trim() ?? '';
+      const repository = dependency.repositoryURL?.trim() ?? '';
+      return (
+        utf8Length(dependency.name.trim()) > 128 ||
+        typeof dependency.isOpenSource !== 'boolean' ||
+        (!homepage && !repository) ||
+        Boolean(homepage && !isHTTPURL(homepage)) ||
+        Boolean(repository && !isHTTPURL(repository))
+      );
+    });
+    if (invalidDependency)
+      return {
+        valid: false,
+        message: '请补全自定义技术的有效链接和开源状态。',
+        field: `program.dependencies.${invalidDependency.role}:${invalidDependency.name}`,
+      };
+  }
+  return { valid: true, message: '' };
 }
 
 export function validateSubmissionStep(
@@ -154,13 +238,7 @@ export function validateSubmissionStep(
     if (action !== 'CREATE' && !isSiteShortID(form.siteShortId))
       return { valid: false, message: '请先选择目标站点。', field: 'siteShortId' };
     if (action === 'DELETE' || action === 'RESTORE') return { valid: true, message: '' };
-    if (utf8Length(form.name.trim()) > 160)
-      return { valid: false, message: '站点名称最多 160 字节。', field: 'name' };
-    if (utf8Length(form.summary.trim()) > 2000)
-      return { valid: false, message: '站点简介最多 2000 字节。', field: 'summary' };
-    if (!form.name.trim()) return { valid: false, message: '请填写站点名称。', field: 'name' };
-    if (!isHTTPURL(form.url.trim()))
-      return { valid: false, message: '请填写有效的 HTTP 或 HTTPS 主页地址。', field: 'url' };
+    return validateSiteDetails(form);
   }
   if (step === 1 && (action === 'CREATE' || action === 'UPDATE')) {
     const feeds = form.feeds.filter((feed) => feed.url.trim());
@@ -194,40 +272,8 @@ export function validateSubmissionStep(
       return { valid: false, message: '所选二级分类不属于当前一级分类。', field: 'classification' };
     if (form.tags.filter((tag) => tag.role === 'TERTIARY').length > 20)
       return { valid: false, message: '三级标签最多选择 20 个。', field: 'tags' };
-    if (form.program.kind === 'none')
-      return { valid: false, message: '请选择站点程序。', field: 'program' };
-    if (form.program.kind === 'custom') {
-      if (!form.program.name.trim() || characterLength(form.program.name.trim()) > 128)
-        return {
-          valid: false,
-          message: '请填写不超过 128 个字符的程序名称。',
-          field: 'program.name',
-        };
-      if (form.program.isOpenSource === null)
-        return { valid: false, message: '请选择程序是否开源。', field: 'program.openSource' };
-      if (
-        !isHTTPURL(form.program.homepageURL.trim()) &&
-        !isHTTPURL(form.program.repositoryURL.trim())
-      )
-        return {
-          valid: false,
-          message: '请填写程序官网或代码仓库。',
-          field: 'program.homepageURL',
-        };
-      const invalidDependency = form.program.dependencies.find(
-        (dependency) =>
-          !dependency.id &&
-          (dependency.isOpenSource === null ||
-            (!isHTTPURL(dependency.homepageURL?.trim() ?? '') &&
-              !isHTTPURL(dependency.repositoryURL?.trim() ?? ''))),
-      );
-      if (invalidDependency)
-        return {
-          valid: false,
-          message: '请补全自定义技术的链接和开源状态。',
-          field: `program.dependencies.${invalidDependency.role}:${invalidDependency.name}`,
-        };
-    }
+    const programValidation = validateProgram(form.program);
+    if (!programValidation.valid) return programValidation;
   }
   const isFinalStep = step === submissionStepCount(action) - 1;
   if (isFinalStep && utf8Length(form.reason.trim()) > 2000)

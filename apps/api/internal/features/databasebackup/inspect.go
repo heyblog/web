@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"heyblog-api/internal/domain/site"
+
 	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -69,13 +71,9 @@ func (service *Service) inspect(ctx context.Context, file *os.File, actor string
 	if _, err = file.Seek(0, io.SeekStart); err != nil {
 		return Inspection{}, document{}, err
 	}
-	source := inventory
-	if doc.header.SchemaVersion < schemaVersion {
-		frozen, err := readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema8_columns()")
-		if err != nil {
-			return Inspection{}, document{}, err
-		}
-		source = sourceInventory(frozen, doc.header.SchemaVersion)
+	source, err := backupSourceInventory(ctx, tx, doc.header.SchemaVersion, inventory)
+	if err != nil {
+		return Inspection{}, document{}, err
 	}
 	if _, err = readDocument(reader, func(name string, row json.RawMessage) error { return validateRow(name, row, source) }); err != nil {
 		return Inspection{}, document{}, err
@@ -127,11 +125,9 @@ func validateRow(name string, raw json.RawMessage, inventory columnInventory) er
 		if !ok {
 			return ErrInvalid
 		}
-		if name == "directory.sites" && field == "blog_status" {
-			switch string(rawValue) {
-			case `"BLOG"`, `"NON_BLOG"`, `"UNREVIEWED"`:
-			default:
-				return ErrInvalid
+		if name == "directory.sites" {
+			if err := validateSiteAnnotationField(field, rawValue); err != nil {
+				return err
 			}
 		}
 		if bytes.Equal(rawValue, []byte("null")) {
@@ -177,6 +173,51 @@ func validateRow(name string, raw json.RawMessage, inventory columnInventory) er
 			if _, ok := token.(json.Number); err != nil || !ok {
 				return ErrInvalid
 			}
+		}
+	}
+	return nil
+}
+
+func backupSourceInventory(ctx context.Context, tx pgx.Tx, version int, live columnInventory) (columnInventory, error) {
+	switch version {
+	case schemaVersion:
+		return live, nil
+	case monitoringSchemaVersion:
+		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema9_columns()")
+	default:
+		frozen, err := readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema8_columns()")
+		if err != nil {
+			return nil, err
+		}
+		return sourceInventory(frozen, version), nil
+	}
+}
+
+func validateSiteAnnotationField(field string, value json.RawMessage) error {
+	switch field {
+	case "blog_status":
+		var status site.BlogStatus
+		if json.Unmarshal(value, &status) != nil || !status.IsValid() {
+			return ErrInvalid
+		}
+	case "url_invalid", "basic_annotated", "friends_annotated":
+		if string(value) != "true" && string(value) != "false" {
+			return ErrInvalid
+		}
+	case "non_blog_reference":
+		if string(value) == "null" {
+			return nil
+		}
+		var reference struct {
+			CapturedAt time.Time                  `json:"captured_at"`
+			Site       map[string]json.RawMessage `json:"site"`
+			Outgoing   []json.RawMessage          `json:"outgoing"`
+			Incoming   []json.RawMessage          `json:"incoming"`
+			Reviewed   *bool                      `json:"friends_reviewed"`
+		}
+		if json.Unmarshal(value, &reference) != nil || reference.CapturedAt.IsZero() ||
+			reference.Site == nil || reference.Outgoing == nil || reference.Incoming == nil || reference.Reviewed == nil {
+			return ErrInvalid
 		}
 	}
 	return nil

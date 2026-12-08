@@ -79,6 +79,9 @@ func lockIncremental(ctx context.Context, queries *dbgen.Queries, plan Plan) err
 	if err := queries.LockIncrementalSites(ctx); err != nil {
 		return fmt.Errorf("lock incremental import sites: %w", err)
 	}
+	if err := queries.LockFriendGraphWrite(ctx); err != nil {
+		return fmt.Errorf("lock incremental friend graph: %w", err)
+	}
 	hosts := make([]string, 0, len(plan.Sites))
 	for _, row := range plan.Sites {
 		hosts = append(hosts, row.NormalizedHost)

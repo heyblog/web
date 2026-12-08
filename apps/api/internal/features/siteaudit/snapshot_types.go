@@ -46,6 +46,7 @@ type ComponentSnapshot struct {
 
 type Snapshot struct {
 	lastNonBlogRevision int64
+	basicAnnotated      bool
 	resubmission        bool
 	BlogStatus          site.BlogStatus     `json:"-"`
 	SiteID              string              `json:"site_id,omitempty"`

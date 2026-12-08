@@ -40,6 +40,12 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 	}
 	switch name {
 	case "directory.sites":
+		if version < schemaVersion {
+			row["url_invalid"] = json.RawMessage(`false`)
+			row["basic_annotated"] = json.RawMessage(`false`)
+			row["friends_annotated"] = json.RawMessage(`false`)
+			row["non_blog_reference"] = json.RawMessage(`null`)
+		}
 		if version < annotationSchemaVersion {
 			if _, exists := row["blog_status"]; exists {
 				return nil, ErrInvalid

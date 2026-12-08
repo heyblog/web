@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 
 	"heyblog-api/internal/domain/site"
@@ -51,11 +52,16 @@ func (repo *Repository) saveAnnotation(ctx context.Context, change annotationCha
 	if row.Revision != change.Patch.ExpectedRevision {
 		return AnnotationDetail{}, annotationConflict()
 	}
+	if change.Patch.checksFriendVersion() {
+		if err := q.LockFriendGraphWrite(ctx); err != nil {
+			return AnnotationDetail{}, err
+		}
+	}
 	before, err := loadAnnotation(ctx, q, row)
 	if err != nil {
 		return AnnotationDetail{}, err
 	}
-	if before.FriendVersion != change.Patch.FriendVersion {
+	if change.Patch.checksFriendVersion() && before.FriendVersion != change.Patch.FriendVersion {
 		return AnnotationDetail{}, annotationConflict()
 	}
 	write := annotationWrite{q: q, row: row, patch: change.Patch}
@@ -96,7 +102,11 @@ func annotationConflict() error {
 }
 
 func invalidAnnotation(message string) error {
-	return newServiceError("invalid_annotation", http.StatusUnprocessableEntity, message)
+	return invalidAnnotationField("invalid_annotation", message)
+}
+
+func invalidAnnotationField(code, message string) error {
+	return newServiceError(code, http.StatusUnprocessableEntity, message)
 }
 
 func annotationDiff(before, after AnnotationDetail) (map[string]json.RawMessage, map[string]json.RawMessage, error) {
@@ -114,10 +124,20 @@ func annotationDiff(before, after AnnotationDetail) (map[string]json.RawMessage,
 			delete(afterValues, field)
 		}
 	}
+	if after.BlogStatus == site.BlogExcluded && before.BlogStatus != site.BlogExcluded {
+		// Retain the original relationships in the single recovery reference.
+		delete(beforeValues, "outgoing")
+		delete(afterValues, "outgoing")
+	}
 	return beforeValues, afterValues, nil
 }
 
 func annotationHistoryValues(detail AnnotationDetail) (map[string]json.RawMessage, error) {
+	// Changes to a friend's profile are not changes to this site's relationships.
+	detail.Outgoing = slices.Clone(detail.Outgoing)
+	for i := range detail.Outgoing {
+		detail.Outgoing[i].TargetSite = nil
+	}
 	data, err := json.Marshal(detail)
 	if err != nil {
 		return nil, err
@@ -126,7 +146,7 @@ func annotationHistoryValues(detail AnnotationDetail) (map[string]json.RawMessag
 	if err := json.Unmarshal(data, &values); err != nil {
 		return nil, err
 	}
-	for _, field := range []string{"short_id", "revision", "updated_at", "pending_audit_id", "friend_version", "incoming", "access_scope"} {
+	for _, field := range []string{"short_id", "revision", "updated_at", "pending_audit_id", "friend_version", "incoming", "access_scope", "non_blog_reference"} {
 		delete(values, field)
 	}
 	return values, nil
@@ -137,25 +157,31 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 	address := site.Address{Scheme: row.Scheme, NormalizedHost: row.NormalizedHost, BasePath: row.BasePath}
 	if patch.URL != nil {
 		normalized, err := site.NormalizeAddress(*patch.URL)
-		if err != nil {
-			return dbgen.DirectorySite{}, invalidAnnotation("the site address is invalid")
+		if err != nil || len(strings.TrimSpace(*patch.URL)) > 2048 {
+			return dbgen.DirectorySite{}, invalidAnnotationField("annotation_invalid_url", "the site address is invalid")
 		}
 		address = normalized
 	}
 	if patch.Name != nil {
 		row.Name = strings.TrimSpace(*patch.Name)
-		if row.Name == "" {
-			return dbgen.DirectorySite{}, invalidAnnotation("the site name is required")
+		if row.Name == "" || len(row.Name) > 160 {
+			return dbgen.DirectorySite{}, invalidAnnotationField("annotation_invalid_name", "the site name is required and must not exceed 160 bytes")
 		}
 	}
 	if patch.Summary != nil {
 		row.Summary = strings.TrimSpace(*patch.Summary)
+		if len(row.Summary) > 2000 {
+			return dbgen.DirectorySite{}, invalidAnnotationField("annotation_invalid_summary", "the site summary must not exceed 2000 bytes")
+		}
 	}
 	if patch.BlogStatus != nil {
 		if !patch.BlogStatus.IsValid() {
 			return dbgen.DirectorySite{}, invalidAnnotation("the blog classification is invalid")
 		}
 		row.BlogStatus = string(*patch.BlogStatus)
+	}
+	if err := write.applyStages(&row, before, address); err != nil {
+		return dbgen.DirectorySite{}, err
 	}
 	cascadeID, tags, err := write.prepareTags(ctx, before)
 	if err != nil {
@@ -165,7 +191,9 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 		return dbgen.DirectorySite{}, err
 	}
 	// Change outgoing edges first while the old graph address still identifies the source.
-	if patch.Outgoing != nil {
+	// An excluded source becomes eligible only after its classification is updated.
+	restoresClassification := before.BlogStatus == site.BlogExcluded
+	if patch.Outgoing != nil && !restoresClassification {
 		if err := write.saveFriends(ctx, address, before.Outgoing); err != nil {
 			return dbgen.DirectorySite{}, err
 		}
@@ -173,6 +201,7 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 	updated, err := write.q.UpdateSiteAnnotation(ctx, dbgen.UpdateSiteAnnotationParams{
 		SiteID: row.ID, Name: row.Name, Scheme: address.Scheme, NormalizedHost: address.NormalizedHost, BasePath: address.BasePath,
 		Summary: row.Summary, BlogStatus: row.BlogStatus, TagCascadeID: cascadeID, Revision: row.Revision,
+		UrlInvalid: row.UrlInvalid, BasicAnnotated: row.BasicAnnotated, FriendsAnnotated: row.FriendsAnnotated,
 	})
 	if isNotFound(err) {
 		return dbgen.DirectorySite{}, annotationConflict()
@@ -183,13 +212,16 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 	if err != nil {
 		return dbgen.DirectorySite{}, err
 	}
+	if patch.Outgoing != nil && restoresClassification {
+		if err := write.saveFriends(ctx, address, before.Outgoing); err != nil {
+			return dbgen.DirectorySite{}, err
+		}
+	}
 	if err := write.addChangedTags(ctx, tags); err != nil {
 		return dbgen.DirectorySite{}, err
 	}
-	if patch.Components != nil {
-		if err := write.saveComponents(ctx, before.Components); err != nil {
-			return dbgen.DirectorySite{}, err
-		}
+	if err := write.applyComponents(ctx, before); err != nil {
+		return dbgen.DirectorySite{}, err
 	}
 	if patch.Feeds != nil || patch.Resources != nil || annotationURL(updated) != before.URL {
 		if err := write.saveLocations(ctx, before, address); err != nil {

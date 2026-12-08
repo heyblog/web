@@ -19,9 +19,19 @@ func seedDatabaseBackup(t *testing.T, fixture auditMigrationFixture, actor strin
 	if _, err := fixture.pool.Exec(ctx, "UPDATE directory.sites SET blog_status='BLOG' WHERE id=$1", siteID); err != nil {
 		t.Fatal(err)
 	}
-	queries := dbgen.New(fixture.pool)
-	if err := queries.UpsertFriendLink(ctx, dbgen.UpsertFriendLinkParams{PSourceSiteID: siteID, PTargetHost: "external.example.test", PTargetUrl: "https://external.example.test/", PStatus: "INACTIVE"}); err != nil {
+	var graphSiteID pgtype.UUID
+	if err := fixture.pool.QueryRow(ctx, `INSERT INTO directory.sites(short_id,name,normalized_host,blog_status,url_invalid,basic_annotated,friends_annotated)
+		VALUES('GraphKeep','Graph fixture','graph-keep.example.test','BLOG',true,true,true) RETURNING id`).Scan(&graphSiteID); err != nil {
 		t.Fatal(err)
+	}
+	queries := dbgen.New(fixture.pool)
+	for _, link := range []dbgen.UpsertFriendLinkParams{
+		{PSourceSiteID: siteID, PTargetHost: "archived.example.test", PTargetUrl: "https://archived.example.test/", PStatus: "ACTIVE"},
+		{PSourceSiteID: graphSiteID, PTargetHost: "external.example.test", PTargetUrl: "https://external.example.test/", PStatus: "INACTIVE"},
+	} {
+		if err := queries.UpsertFriendLink(ctx, link); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := fixture.admin.Exec(ctx, `LOAD 'age'; SET search_path=ag_catalog,public; SELECT * FROM ag_catalog.cypher('directory_graph',$$ CREATE (:SiteRef {normalized_host:'isolated.example.test'}) $$) AS (v agtype)`); err != nil {
 		t.Fatal(err)
