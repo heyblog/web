@@ -17,6 +17,7 @@
     annotationPatch,
   } from '@/application/site-annotation/annotation-draft';
   import {
+    closePreviewWindow,
     isPreviewWindowOpen,
     openPreviewWindow,
     readPreviewLinkedPreference,
@@ -143,7 +144,17 @@
     }
   }
 
+  /**
+   * 切换到目标博客详情，并同步关闭上一个博客的右侧预览窗后按需联动打开新站点。
+   *
+   * @param nextDetail 下一个博客的标注详情。
+   * @param options 切换选项，控制是否写入浏览器历史记录。
+   */
   function switchToDetail(nextDetail: AnnotationDetail, options?: { pushHistory?: boolean }) {
+    const shouldRelinkPreview = previewLinked || isPreviewWindowOpen();
+    // 切换博客时先关闭上一个博客的右侧预览窗，避免新站点无有效链接或弹窗被拦截时旧页面残留
+    closePreviewWindow({ preserveLinked: true });
+
     replaceDraft(nextDetail);
     message = '';
     previewNotice = '';
@@ -155,7 +166,7 @@
         annotationDetailPath(nextDetail.short_id),
       );
     }
-    if (previewLinked || isPreviewWindowOpen()) {
+    if (shouldRelinkPreview) {
       const targetUrl = externalHref(nextDetail.url);
       if (targetUrl) openInPreview(targetUrl, { focus: false, enableLink: true });
     }
@@ -180,17 +191,24 @@
         if (result.kind === 'ready') {
           switchToDetail(result.detail, { pushHistory: false });
         } else {
+          closePreviewWindow({ preserveLinked: true });
           window.location.reload();
         }
       });
     };
+    const onPageHide = () => {
+      closePreviewWindow({ preserveLinked: true });
+    };
     window.addEventListener('popstate', onPopState);
+    window.addEventListener('pagehide', onPageHide);
     const cleanupGuard = protectFormDraft(() => ({
       dirty: patch !== null || Boolean(reason.trim()),
       busy: saving,
     }));
     return () => {
       window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('pagehide', onPageHide);
+      closePreviewWindow({ preserveLinked: true });
       cleanupGuard();
     };
   });
@@ -233,6 +251,7 @@
         if (detailResult.kind === 'ready') {
           switchToDetail(detailResult.detail);
         } else {
+          closePreviewWindow({ preserveLinked: true });
           window.location.assign(annotationDetailPath(result.shortId));
         }
       } else if (result.kind === 'empty') {

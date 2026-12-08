@@ -104,8 +104,22 @@
     addLink(currentIndex >= 0 ? currentIndex + 1 : 0);
   }
 
+  /**
+   * 切换单条友链的有效状态。
+   *
+   * @param link 当前友链草稿项。
+   */
   function toggleStatus(link: AnnotationDraft['outgoing'][number]) {
     link.link_status = link.link_status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+  }
+
+  /**
+   * 从草稿列表中删除指定友链（包括已保存的和新添加的友链）。
+   *
+   * @param key 友链草稿项的唯一键。
+   */
+  function removeLink(key: number) {
+    draft.outgoing = draft.outgoing.filter((entry) => entry.key !== key);
   }
 </script>
 
@@ -210,18 +224,16 @@
                     ↗
                   </a>
                 {/if}
-                {#if link.key < 0}
-                  <button
-                    class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-line-strong bg-surface px-2.5 text-xs font-medium text-fg-muted hover:bg-subtle hover:text-danger-fg sm:min-h-10"
-                    type="button"
-                    aria-label="移除友链"
-                    onclick={() => {
-                      draft.outgoing = draft.outgoing.filter((entry) => entry.key !== link.key);
-                    }}
-                  >
-                    ×
-                  </button>
-                {/if}
+                <button
+                  class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-line-strong bg-surface px-2.5 text-xs font-medium text-danger-fg hover:border-danger hover:bg-danger-bg sm:min-h-10"
+                  type="button"
+                  aria-label={link.target_url.trim()
+                    ? `删除友链 ${link.target_url.trim()}`
+                    : '删除友链'}
+                  onclick={() => removeLink(link.key)}
+                >
+                  删除
+                </button>
               </div>
             </div>
             {#if validationError}
