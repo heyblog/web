@@ -1,0 +1,167 @@
+---
+import { IconActivityHeartbeat } from '@tabler/icons-svelte';
+
+import type {
+  DeploymentState,
+  DeploymentStatus as DeploymentStatusData,
+} from '@/api/deployment-status/deployment-status.types';
+import type { BuildMetadata } from '@/integrations/build/build-metadata';
+
+interface Props {
+  status: DeploymentStatusData | null;
+  webBuild: BuildMetadata;
+}
+
+const { status, webBuild } = Astro.props;
+const formatter = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+  hour12: false,
+  timeZone: 'Asia/Shanghai',
+});
+const formatTimestamp = (value?: string) =>
+  value && !Number.isNaN(Date.parse(value)) ? formatter.format(new Date(value)) : '未知';
+const shortCommit = (value: string) => (value === 'unknown' ? 'unknown' : value.slice(0, 9));
+const labels: Readonly<Record<DeploymentState, string>> = {
+  healthy: '正常',
+  degraded: '需关注',
+  unavailable: '不可用',
+};
+const badgeClasses: Readonly<Record<DeploymentState, string>> = {
+  healthy: 'bg-success-bg text-success-fg',
+  degraded: 'bg-warning-bg text-warning-fg',
+  unavailable: 'bg-danger-bg text-danger-fg',
+};
+const apiState = status?.api.state ?? 'unavailable';
+const workerState = status?.worker.state ?? 'unavailable';
+const databaseState = status?.database.state ?? 'unavailable';
+const redisState = status?.redis.state ?? 'unavailable';
+const overallState: DeploymentState = [apiState, workerState, databaseState, redisState].every(
+  (state) => state === 'healthy',
+)
+  ? 'healthy'
+  : [apiState, workerState, databaseState, redisState].some((state) => state === 'unavailable')
+    ? 'unavailable'
+    : 'degraded';
+---
+
+<section
+  class="grid gap-5 rounded-md border border-line bg-surface p-5 sm:p-6"
+  data-deployment-status
+>
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div class="grid gap-1">
+      <div class="flex items-center gap-2">
+        <IconActivityHeartbeat aria-hidden="true" class="text-tint-fg" size={20} stroke={1.75} />
+        <h2 class="text-xl font-semibold">部署状态</h2>
+      </div>
+      <p class="text-sm text-fg-muted">当前生产构建、数据版本与应用级健康检查</p>
+    </div>
+    <span
+      class:list={[
+        'inline-flex min-h-7 items-center rounded-full px-3 text-xs font-semibold',
+        badgeClasses[overallState],
+      ]}
+    >
+      {overallState === 'healthy' ? '整体运行正常' : labels[overallState]}
+    </span>
+  </header>
+
+  <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="text-sm font-semibold">Web commit</h3>
+        <span class="rounded-full bg-success-bg px-2 py-1 text-xs font-medium text-success-fg">
+          正常
+        </span>
+      </div>
+      <code class="truncate text-sm" title={webBuild.commit}>
+        {shortCommit(webBuild.commit)}
+      </code>
+      <p class="text-xs text-fg-muted">构建于 {formatTimestamp(webBuild.buildTime)}</p>
+    </article>
+
+    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="text-sm font-semibold">API commit</h3>
+        <span class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[apiState]]}>
+          {labels[apiState]}
+        </span>
+      </div>
+      <code class="truncate text-sm" title={status?.api.commit ?? ''}>
+        {status ? shortCommit(status.api.commit) : '暂不可用'}
+      </code>
+      <p class="text-xs text-fg-muted">构建于 {formatTimestamp(status?.api.built_at)}</p>
+    </article>
+
+    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="text-sm font-semibold">Worker commit / 心跳</h3>
+        <span
+          class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[workerState]]}
+        >
+          {labels[workerState]}
+        </span>
+      </div>
+      <code class="truncate text-sm" title={status?.worker.commit ?? ''}>
+        {status?.worker.mixed_commits
+          ? '混合版本'
+          : status?.worker.commit
+            ? shortCommit(status.worker.commit)
+            : '暂不可用'}
+      </code>
+      <p class="text-xs text-fg-muted">
+        {status
+          ? `${status.worker.online_count} 个实例在线 · ${formatTimestamp(status.worker.latest_heartbeat_at)}`
+          : '心跳暂不可用'}
+      </p>
+    </article>
+
+    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="text-sm font-semibold">数据库 migration</h3>
+        <span
+          class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[databaseState]]}
+        >
+          {labels[databaseState]}
+        </span>
+      </div>
+      <p class="font-mono text-sm">
+        {status?.database.migration_version ? `v${status.database.migration_version}` : '暂不可用'}
+      </p>
+      <p class="text-xs text-fg-muted">Goose 已应用版本</p>
+    </article>
+
+    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="text-sm font-semibold">部署时间</h3>
+        <span class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[apiState]]}>
+          {labels[apiState]}
+        </span>
+      </div>
+      <time class="text-sm" datetime={status?.api.started_at}>
+        {formatTimestamp(status?.api.started_at)}
+      </time>
+      <p class="text-xs text-fg-muted">API 本次启动时间</p>
+    </article>
+
+    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
+      <h3 class="text-sm font-semibold">容器健康状态</h3>
+      <div class="flex flex-wrap gap-2 text-xs">
+        <span class="rounded-full bg-success-bg px-2 py-1 font-medium text-success-fg">
+          Web 正常
+        </span>
+        <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[apiState]]}>
+          API {labels[apiState]}
+        </span>
+        <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[workerState]]}>
+          Worker {labels[workerState]}
+        </span>
+        <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[redisState]]}>
+          Redis {labels[redisState]}
+        </span>
+      </div>
+      <p class="text-xs text-fg-muted">应用探针与心跳；不读取 Docker 守护进程</p>
+    </article>
+  </div>
+</section>

@@ -12,6 +12,10 @@ export function canManageSites(user: Pick<SessionUser, 'role' | 'permissions'>):
   );
 }
 
+export function canViewDeploymentStatus(user: Pick<SessionUser, 'role'>): boolean {
+  return user.role === 'SYS_ADMIN';
+}
+
 export function managementNavigation(
   user: Pick<SessionUser, 'role' | 'permissions'>,
 ): readonly ManagementNavigationItem[] {

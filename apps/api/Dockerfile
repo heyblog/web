@@ -12,7 +12,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runner
 
+ARG BUILD_COMMIT=unknown
+ARG BUILD_TIME
+
 WORKDIR /app
+
+ENV HEYBLOG_BUILD_COMMIT=${BUILD_COMMIT} \
+    HEYBLOG_BUILD_TIME=${BUILD_TIME}
 
 RUN apt-get update \
     && apt-get upgrade -y \
@@ -25,7 +31,9 @@ RUN install -d -m 0755 -o 10001 -g 10001 /app/config \
 COPY --from=builder --chown=10001:10001 /workspace/apps/api/dist/heyblog-api /app/heyblog-api
 COPY --from=builder --chown=10001:10001 --chmod=0444 /workspace/apps/api/config/default.yaml /app/config/default.yaml
 
-LABEL org.opencontainers.image.title="HeyBlog API"
+LABEL org.opencontainers.image.title="HeyBlog API" \
+      org.opencontainers.image.revision=${BUILD_COMMIT} \
+      org.opencontainers.image.created=${BUILD_TIME}
 
 USER 10001:10001
 

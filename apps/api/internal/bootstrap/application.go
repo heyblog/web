@@ -18,6 +18,7 @@ import (
 	"heyblog-api/internal/features/auth"
 	"heyblog-api/internal/features/databasebackup"
 	"heyblog-api/internal/features/dataimport"
+	"heyblog-api/internal/features/deploymentstatus"
 	"heyblog-api/internal/features/exampleapi"
 	"heyblog-api/internal/features/publicview"
 	"heyblog-api/internal/features/siteaudit"
@@ -223,6 +224,12 @@ func newApplicationHandler(options httpapi.Options, dependencies runtimeDependen
 		}
 	}
 	taskRepository := registerTaskCenter(router.API, dependencies.DatabasePool(), authService, configuration)
+	deploymentstatus.RegisterRoutes(
+		router.API,
+		deploymentstatus.New(dependencies.DatabasePool(), dependencies.RedisClient(), taskRepository, configuration.Build, time.Now()),
+		authService,
+		options.WebToken,
+	)
 	claimService := sitemanagement.NewService(claimRepository, authService, sitemanagement.NewDNSVerifier(net.DefaultResolver), attachmentManager)
 	claimService.SetVerificationQueue(taskRepository)
 	authService.SetOAuthClaims(claimService)
