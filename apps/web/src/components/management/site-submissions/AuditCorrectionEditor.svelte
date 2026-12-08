@@ -100,8 +100,10 @@
 
 {#if reloadRequired}<a
     class="inline-flex min-h-11 items-center text-sm text-tint-fg underline"
-    href={typeof window !== 'undefined' ? window.location.href : returnPath}>重新加载并核实结果</a
-  >{/if}
+    href={typeof window !== 'undefined' ? window.location.href : returnPath}
+  >
+    重新加载并核实结果
+  </a>{/if}
 
 <form
   bind:this={formElement}
@@ -121,20 +123,20 @@
         <p class="text-xs font-medium text-tint-fg">批准前修正</p>
         <h2 class="mt-2 text-xl font-semibold">站点资料</h2>
       </header>
-      <label class="grid min-w-0 gap-2 text-sm"
-        >站点名称<input
+      <label class="grid min-w-0 gap-2 text-sm">
+        站点名称<input
           class="min-h-11 min-w-0 rounded-sm border border-line-strong bg-surface px-3"
           bind:value={form.name}
           name="name"
           required
           data-max-bytes="160"
           aria-describedby="submission-name-help"
-        /><span id="submission-name-help" class="text-xs/normal font-normal text-fg-muted"
-          >必填，最多 160 字节。</span
-        ></label
-      >
-      <label class="grid min-w-0 gap-2 text-sm"
-        >主页地址<input
+        /><span id="submission-name-help" class="text-xs/normal font-normal text-fg-muted">
+          必填，最多 160 字节。
+        </span>
+      </label>
+      <label class="grid min-w-0 gap-2 text-sm">
+        主页地址<input
           class="min-h-11 min-w-0 rounded-sm border border-line-strong bg-surface px-3"
           bind:value={form.url}
           name="url"
@@ -146,8 +148,8 @@
             ? 'correction-address-availability'
             : undefined}
           oninput={() => availability.clear()}
-        /></label
-      >
+        />
+      </label>
       <SiteAddressAvailability
         id="correction-address-availability"
         {availability}
@@ -155,8 +157,8 @@
         onretry={() => availability.check(addressContext, true)}
         onedit={() => addressInput.focus()}
       />
-      <label class="grid min-w-0 gap-2 text-sm"
-        >站点简介<textarea
+      <label class="grid min-w-0 gap-2 text-sm">
+        站点简介<textarea
           class="min-h-28 min-w-0 rounded-sm border border-line-strong bg-surface p-3 text-sm text-pretty sm:text-base"
           bind:value={form.summary}
           name="summary"
@@ -164,9 +166,10 @@
           aria-describedby="submission-summary-help"></textarea><span
           id="submission-summary-help"
           class="text-xs/normal font-normal text-fg-muted"
-          >选填，最多 2000 字节，中文和表情占多个字节。</span
-        ></label
-      >
+        >
+          选填，最多 2000 字节，中文和表情占多个字节。
+        </span>
+      </label>
     </section>
 
     <section class="min-w-0 rounded-md border border-line bg-surface p-5 sm:p-6">
@@ -194,14 +197,17 @@
         aria-disabled={pending}
         onclick={(event) => {
           if (pending) event.preventDefault();
-        }}>取消</a
+        }}
       >
+        取消
+      </a>
       <button
         class="min-h-11 rounded-sm bg-primary px-5 font-semibold text-primary-fg disabled:opacity-50"
         type="submit"
         disabled={pending || availability.checking || reloadRequired}
-        >{pending ? '保存中…' : '保存修正并返回'}</button
       >
+        {pending ? '保存中…' : '保存修正并返回'}
+      </button>
     </div>
   </fieldset>
 </form>

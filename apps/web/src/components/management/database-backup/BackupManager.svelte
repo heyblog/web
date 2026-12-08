@@ -70,9 +70,9 @@
       </p>
     </div>
     <form method="POST" action="/api/web/management/database-backup/export" data-astro-reload>
-      <button type="submit" class={buttonClass} disabled={controller.blocked}
-        ><IconDownload size={18} aria-hidden="true" />导出 JSON</button
-      >
+      <button type="submit" class={buttonClass} disabled={controller.blocked}>
+        <IconDownload size={18} aria-hidden="true" />导出 JSON
+      </button>
     </form>
     <p class="text-xs/relaxed text-fg-muted">文件包含个人信息和凭证验证资料，请妥善保存。</p>
   </section>
@@ -107,15 +107,19 @@
           confirmation = 'cancel';
           dialog?.showModal();
           cancelButton?.focus();
-        }}>取消恢复</button
+        }}
       >
+        取消恢复
+      </button>
     {/if}
     {#if controller.acceptanceUnknown}<button
         type="button"
         class="{buttonClass} mt-4"
         disabled={controller.checking}
-        onclick={() => void controller.refresh()}>查询任务状态</button
-      >{/if}
+        onclick={() => void controller.refresh()}
+      >
+        查询任务状态
+      </button>{/if}
     {#if controller.busy}<p class="mt-4 text-sm text-fg-muted" role="status">
         {loadingLabels[controller.busy]}
       </p>{/if}
@@ -134,16 +138,19 @@
         <a
           href="/dashboard"
           class="inline-flex min-h-11 w-fit items-center font-medium underline underline-offset-4"
-          >返回工作台</a
         >
+          返回工作台
+        </a>
       </div>{/if}
     {#if controller.upload.inspection}<BackupInspection inspection={controller.upload.inspection} />
       <button
         type="button"
         class="{primaryClass} mt-5"
         disabled={!controller.upload.inspection.can_restore || controller.blocked}
-        onclick={confirmRestore}>恢复数据</button
+        onclick={confirmRestore}
       >
+        恢复数据
+      </button>
     {/if}
   </section>
 </div>
@@ -164,25 +171,30 @@
   </p>
   {#if confirmation === 'restore'}<label
       class="mt-5 flex min-h-11 items-start gap-3 text-sm/relaxed"
-      ><input
+    >
+      <input
         type="checkbox"
         class="mt-1 size-4 shrink-0 accent-primary"
         bind:checked={confirmed}
-      />确认将历史管理员操作关联到当前管理员</label
-    >
+      />确认将历史管理员操作关联到当前管理员
+    </label>
   {/if}
   <div class="mt-6 flex flex-wrap justify-end gap-3">
     <button
       type="button"
       class={buttonClass}
       bind:this={cancelButton}
-      onclick={() => dialog?.close()}>取消</button
+      onclick={() => dialog?.close()}
     >
+      取消
+    </button>
     <button
       type="button"
       class={primaryClass}
       disabled={confirmation === 'restore' && !confirmed}
-      onclick={() => void restore()}>{confirmation === 'restore' ? '确认恢复' : '确认取消'}</button
+      onclick={() => void restore()}
     >
+      {confirmation === 'restore' ? '确认恢复' : '确认取消'}
+    </button>
   </div>
 </dialog>

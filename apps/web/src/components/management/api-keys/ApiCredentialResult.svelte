@@ -28,16 +28,18 @@
   <p class="text-sm text-fg-muted">此密钥仅显示一次。关闭前请保存到服务端密钥管理系统。</p>
   <code
     class="block rounded-md border border-line bg-subtle p-4 font-mono text-sm break-all select-all"
-    aria-label="新生成的 API 密钥">{credential.token}</code
+    aria-label="新生成的 API 密钥"
   >
+    {credential.token}
+  </code>
   {#if error}<p class={errorClass} role="alert">{error}</p>{/if}
   <p class="sr-only" role="status">{copied ? '密钥已复制' : ''}</p>
   <div class="flex flex-wrap justify-end gap-3">
-    <button class={buttonClass} onclick={copy}
-      >{#if copied}<IconCheck size={18} aria-hidden="true" />{:else}<IconCopy
+    <button class={buttonClass} onclick={copy}>
+      {#if copied}<IconCheck size={18} aria-hidden="true" />{:else}<IconCopy
           size={18}
           aria-hidden="true"
-        />{/if}{copied ? '已复制' : '复制密钥'}</button
-    ><button class={primaryClass} onclick={onclose}>完成</button>
+        />{/if}{copied ? '已复制' : '复制密钥'}
+    </button><button class={primaryClass} onclick={onclose}>完成</button>
   </div>
 </div>

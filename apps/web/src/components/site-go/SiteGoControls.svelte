@@ -65,8 +65,10 @@
       <button
         class="inline-flex min-h-11 items-center rounded-md px-4 text-sm font-medium text-fg-muted transition-colors duration-(--motion-fast) hover:bg-subtle hover:text-fg sm:min-h-10"
         type="button"
-        onclick={() => (paused = !paused)}>{paused ? '继续倒计时' : '暂停倒计时'}</button
+        onclick={() => (paused = !paused)}
       >
+        {paused ? '继续倒计时' : '暂停倒计时'}
+      </button>
     {/if}
   </div>
   <p class="sr-only" aria-live="polite">{paused ? '自动跳转已暂停' : ''}</p>

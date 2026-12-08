@@ -43,13 +43,14 @@
         <p class="mt-2 font-medium">{existing.name}</p>
         <p class="break-all">{existing.url}</p>
         {#snippet actions()}
-          {#if onedit}<button class={actionClass} type="button" onclick={onedit}>修改地址</button
-            >{/if}
+          {#if onedit}<button class={actionClass} type="button" onclick={onedit}>
+              修改地址
+            </button>{/if}
           <button class={actionClass} type="button" onclick={retry}>重新检查</button>
           {#if purpose === 'CREATE'}
-            <a class={actionClass} href={siteAvailabilityTarget(existing)}
-              >{existing.visibility === 'REMOVED' ? '申请恢复站点' : '填写更新申请'}</a
-            >
+            <a class={actionClass} href={siteAvailabilityTarget(existing)}>
+              {existing.visibility === 'REMOVED' ? '申请恢复站点' : '填写更新申请'}
+            </a>
           {/if}
           {#if correctionPath}<a class={actionClass} href={correctionPath}>进入修正</a>{/if}
         {/snippet}
@@ -58,8 +59,9 @@
       <InlineAlert tone="danger">
         <p>{availability.message}</p>
         {#snippet actions()}
-          {#if onedit}<button class={actionClass} type="button" onclick={onedit}>修改地址</button
-            >{/if}
+          {#if onedit}<button class={actionClass} type="button" onclick={onedit}>
+              修改地址
+            </button>{/if}
           <button class={actionClass} type="button" onclick={retry}>重新检查</button>
           {#if correctionPath}<a class={actionClass} href={correctionPath}>进入修正</a>{/if}
         {/snippet}

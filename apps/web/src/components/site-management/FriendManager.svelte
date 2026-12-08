@@ -96,8 +96,10 @@
           <div class="min-w-0">
             {#if link.target_short_id}<a
                 class="font-medium text-tint-fg"
-                href={`/site/${link.target_short_id}`}>{link.target_name}</a
+                href={`/site/${link.target_short_id}`}
               >
+                {link.target_name}
+              </a>
             {:else}<strong class="font-medium">{link.target_host}</strong>
               <p class="text-xs text-fg-muted">暂无可查看的站点资料</p>{/if}
             <p class="text-sm break-all text-fg-muted">{link.target_url}</p>
@@ -107,8 +109,10 @@
             class="min-h-11 rounded-sm border border-danger px-4 text-sm text-danger-fg"
             type="button"
             disabled={busy}
-            onclick={() => mutate(link.target_host, 'remove')}>移除</button
+            onclick={() => mutate(link.target_host, 'remove')}
           >
+            移除
+          </button>
         </li>{/each}
     </ul>
     {#if links.pending.length}<h3 class="font-semibold">待建立友链</h3>
@@ -119,13 +123,17 @@
             <div class="flex flex-wrap gap-4">
               <a
                 class="inline-flex min-h-11 items-center text-sm text-tint-fg underline"
-                href={`/dashboard/submissions/${item.audit_id}`}>查看审核进度</a
-              ><button
+                href={`/dashboard/submissions/${item.audit_id}`}
+              >
+                查看审核进度
+              </a><button
                 class="min-h-11 rounded-sm border border-line-strong px-4 text-sm"
                 type="button"
                 disabled={busy}
-                onclick={() => mutate(item.id, 'cancel')}>取消建立友链</button
+                onclick={() => mutate(item.id, 'cancel')}
               >
+                取消建立友链
+              </button>
             </div>
           </li>{/each}
       </ul>{/if}
@@ -147,14 +155,17 @@
         type="button"
         disabled={busy || selected === shortId}
         aria-describedby={selected === shortId ? 'friend-self-help' : undefined}
-        onclick={() => mutate(selected, 'add')}>添加友链</button
-      >{/if}
+        onclick={() => mutate(selected, 'add')}
+      >
+        添加友链
+      </button>{/if}
     <button
       class="min-h-11 w-fit rounded-sm border border-line-strong px-4 text-sm"
       type="button"
       onclick={() => (creating = !creating)}
-      >{creating ? '收起新增申请' : '未收录站点，提交新增申请'}</button
     >
+      {creating ? '收起新增申请' : '未收录站点，提交新增申请'}
+    </button>
     {#if creating}<SiteSubmissionForm
         action="CREATE"
         accountEndpoint={`sites/${shortId}/friend-link-submissions`}

@@ -26,14 +26,18 @@
       title="上一页"
       aria-label="上一页"
       disabled={busy || page <= 1}
-      onclick={() => onchange(page - 1)}><IconChevronLeft size={16} /></button
+      onclick={() => onchange(page - 1)}
     >
+      <IconChevronLeft size={16} />
+    </button>
     <button
       class={buttonClass}
       title="下一页"
       aria-label="下一页"
       disabled={busy || page >= pages}
-      onclick={() => onchange(page + 1)}><IconChevronRight size={16} /></button
+      onclick={() => onchange(page + 1)}
     >
+      <IconChevronRight size={16} />
+    </button>
   </div>
 </nav>

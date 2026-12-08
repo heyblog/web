@@ -59,9 +59,9 @@
     start();
   }}
 >
-  <label for="backup-file" class="text-sm font-medium"
-    >JSON 文件 <span class="font-normal text-fg-muted">（最大 512 MiB）</span></label
-  >
+  <label for="backup-file" class="text-sm font-medium">
+    JSON 文件 <span class="font-normal text-fg-muted">（最大 512 MiB）</span>
+  </label>
   <input
     id="backup-file"
     type="file"
@@ -93,26 +93,34 @@
     {#if upload.busy === 'uploading' || upload.busy === 'hashing'}<button
         type="button"
         class={buttonClass}
-        onclick={() => upload.pause()}>暂停上传</button
-      >{/if}
+        onclick={() => upload.pause()}
+      >
+        暂停上传
+      </button>{/if}
     {#if upload.session?.state === 'preparation_failed'}<button
         type="button"
         class={buttonClass}
         {disabled}
-        onclick={() => void upload.prepare()}>重新准备文件</button
-      >{/if}
+        onclick={() => void upload.prepare()}
+      >
+        重新准备文件
+      </button>{/if}
     {#if upload.usable}<button
         type="button"
         class={buttonClass}
         {disabled}
-        onclick={() => void upload.inspect()}>重新检查</button
-      >{/if}
+        onclick={() => void upload.inspect()}
+      >
+        重新检查
+      </button>{/if}
     {#if upload.session && !newUpload && upload.session.state !== 'restoring' && upload.session.state !== 'unknown'}<button
         type="button"
         class={buttonClass}
         disabled={!canDiscard}
-        onclick={() => void upload.discard()}>放弃文件</button
-      >{/if}
+        onclick={() => void upload.discard()}
+      >
+        放弃文件
+      </button>{/if}
   </div>
 </form>
 {#if stage}<div class="mt-5 grid gap-3 rounded-md border border-line p-4">

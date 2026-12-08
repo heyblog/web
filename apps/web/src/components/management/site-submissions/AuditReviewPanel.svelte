@@ -129,8 +129,10 @@
 
 {#if reloadRequired}<a
     class="inline-flex min-h-11 items-center text-sm text-tint-fg underline"
-    href={typeof window !== 'undefined' ? window.location.href : returnPath}>重新加载并核实结果</a
-  >{/if}
+    href={typeof window !== 'undefined' ? window.location.href : returnPath}
+  >
+    重新加载并核实结果
+  </a>{/if}
 
 <section class="grid min-w-0 gap-5 rounded-md border border-line bg-surface p-5 xl:sticky xl:top-6">
   <header>
@@ -159,18 +161,22 @@
         aria-disabled={pending || availability.checking}
         onclick={(event) => {
           if (pending || availability.checking) event.preventDefault();
-        }}>{detail.review_draft_snapshot ? '继续修正' : '进入修正'}</a
+        }}
       >
+        {detail.review_draft_snapshot ? '继续修正' : '进入修正'}
+      </a>
       {#if detail.review_draft_snapshot}<button
           class="min-h-10 rounded-sm px-3 text-sm text-danger-fg hover:bg-danger-bg"
           type="button"
           disabled={pending || availability.checking || reloadRequired}
-          onclick={() => requestAction('DISCARD')}>放弃修正稿</button
-        >{/if}
+          onclick={() => requestAction('DISCARD')}
+        >
+          放弃修正稿
+        </button>{/if}
     </div>{/if}
 
-  <label class="grid gap-2 text-sm"
-    >审核意见<textarea
+  <label class="grid gap-2 text-sm">
+    审核意见<textarea
       class="min-h-28 rounded-sm border border-line-strong bg-surface p-3"
       bind:value={comment}
       bind:this={commentInput}
@@ -180,14 +186,16 @@
       disabled={pending || availability.checking || reloadRequired}
       aria-invalid={commentError ? 'true' : undefined}
       aria-describedby={`review-comment-help${commentError ? ' review-comment-error' : ''}`}
-    ></textarea><span id="review-comment-help" class="text-xs text-fg-muted"
-      >通过可不填，驳回时必须填写审核意见。</span
-    >{#if commentError}<span
+    ></textarea><span id="review-comment-help" class="text-xs text-fg-muted">
+      通过可不填，驳回时必须填写审核意见。
+    </span>{#if commentError}<span
         id="review-comment-error"
         class="text-xs text-danger-fg"
-        aria-live="polite">{commentError}</span
-      >{/if}</label
-  >
+        aria-live="polite"
+      >
+        {commentError}
+      </span>{/if}
+  </label>
 
   {#if error}<div class="grid gap-2" role="alert">
       <p class="rounded-sm border border-danger bg-danger-bg p-3 text-sm text-danger-fg">{error}</p>
@@ -207,14 +215,18 @@
       class="min-h-11 rounded-sm bg-primary px-5 font-semibold text-primary-fg disabled:opacity-50"
       type="button"
       disabled={pending || availability.checking || reloadRequired || approveBlocked}
-      onclick={() => requestAction('APPROVED')}>批准申请</button
+      onclick={() => requestAction('APPROVED')}
     >
+      批准申请
+    </button>
     <button
       class="min-h-11 rounded-sm border border-danger px-5 font-semibold text-danger-fg disabled:opacity-50"
       type="button"
       disabled={pending || availability.checking || reloadRequired}
-      onclick={() => requestAction('REJECTED')}>驳回申请</button
+      onclick={() => requestAction('REJECTED')}
     >
+      驳回申请
+    </button>
   </div>
 </section>
 
@@ -245,8 +257,10 @@
       <button
         class="min-h-11 rounded-sm border border-line-strong px-4 font-medium"
         type="button"
-        onclick={cancelAction}>取消</button
+        onclick={cancelAction}
       >
+        取消
+      </button>
       <button
         class={[
           'min-h-11 rounded-sm px-4 font-semibold text-primary-fg',
@@ -255,8 +269,10 @@
             : 'bg-primary',
         ]}
         type="button"
-        onclick={confirmAction}>确认</button
+        onclick={confirmAction}
       >
+        确认
+      </button>
     </div>
   </div>
 </dialog>

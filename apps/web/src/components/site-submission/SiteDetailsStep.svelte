@@ -28,9 +28,9 @@
       required
       data-max-bytes="160"
       aria-describedby="submission-name-help"
-    /><span id="submission-name-help" class="text-xs/normal font-normal text-fg-muted"
-      >必填，最多 160 字节。</span
-    >
+    /><span id="submission-name-help" class="text-xs/normal font-normal text-fg-muted">
+      必填，最多 160 字节。
+    </span>
   </label>
   <label class="grid gap-2 text-sm">
     主页地址
@@ -63,7 +63,8 @@
       aria-describedby="submission-summary-help"></textarea><span
       id="submission-summary-help"
       class="text-xs/normal font-normal text-fg-muted"
-      >选填，最多 2000 字节，中文和表情占多个字节。</span
     >
+      选填，最多 2000 字节，中文和表情占多个字节。
+    </span>
   </label>
 </div>

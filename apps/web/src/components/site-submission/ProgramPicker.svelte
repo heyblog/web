@@ -121,8 +121,10 @@
         class:border-line={mode !== 'custom'}
         type="button"
         aria-pressed={mode === 'custom'}
-        onclick={chooseCustom}>自定义程序</button
+        onclick={chooseCustom}
       >
+        自定义程序
+      </button>
       <button
         class="min-h-11 rounded-md border px-3 text-sm sm:min-h-10"
         class:border-primary={mode === 'other'}
@@ -131,13 +133,15 @@
         type="button"
         aria-pressed={mode === 'other'}
         disabled={!privateProgramID}
-        onclick={chooseOther}>其他</button
+        onclick={chooseOther}
       >
+        其他
+      </button>
     </div>
 
     <div class="grid min-w-0 gap-3">
-      <label class="grid min-w-0 gap-2 text-sm" for="program-search"
-        >选择已有程序<input
+      <label class="grid min-w-0 gap-2 text-sm" for="program-search">
+        选择已有程序<input
           id="program-search"
           class="min-h-11 min-w-0 rounded-sm border border-line-strong bg-surface px-3 disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-fg-muted"
           bind:this={searchInput}
@@ -145,8 +149,8 @@
           disabled={mode !== 'search'}
           autocomplete="off"
           placeholder="WordPress、Typecho、Astro…"
-        /></label
-      >
+        />
+      </label>
 
       {#if mode === 'search'}
         {#if query.trim()}<div
@@ -155,8 +159,10 @@
             {#each filtered as option (option.id)}<button
                 class="min-h-11 rounded-sm px-3 text-left text-sm hover:bg-subtle"
                 type="button"
-                onclick={() => chooseExisting(option)}>{option.name}</button
-              >{/each}
+                onclick={() => chooseExisting(option)}
+              >
+                {option.name}
+              </button>{/each}
             {#if filtered.length === 0}<p class="p-3 text-sm text-fg-muted">
                 没有匹配的站点程序
               </p>{/if}
@@ -178,8 +184,10 @@
             <button
               class="min-h-10 rounded-sm border border-line-strong px-3 text-sm font-medium hover:bg-subtle"
               type="button"
-              onclick={returnToSearch}>返回选择已有程序</button
+              onclick={returnToSearch}
             >
+              返回选择已有程序
+            </button>
           </div>
           <p id="program-name-help" class="text-xs text-fg-muted">
             程序名称必填，最多 128 个字符。
@@ -188,46 +196,49 @@
             官网和代码仓库至少填写一个有效的 HTTP 或 HTTPS 地址。
           </p>
           <div class="grid min-w-0 gap-4 sm:grid-cols-2" data-field-group="program.links">
-            <label class="grid min-w-0 gap-2 text-sm"
-              >程序名称<input
+            <label class="grid min-w-0 gap-2 text-sm">
+              程序名称<input
                 class="min-h-11 min-w-0 rounded-sm border border-line-strong bg-surface px-3"
                 bind:value={form.program.name}
                 name="program.name"
                 required
                 data-max-characters="128"
                 aria-describedby="program-name-help"
-              /></label
-            >
-            <label class="grid min-w-0 gap-2 text-sm"
-              >开源状态<select
+              />
+            </label>
+            <label class="grid min-w-0 gap-2 text-sm">
+              开源状态<select
                 class="min-h-11 min-w-0 rounded-sm border border-line-strong bg-surface px-3"
                 name="program.openSource"
                 required
                 value={form.program.isOpenSource === null ? '' : String(form.program.isOpenSource)}
                 onchange={(event) => setOpenSource(event.currentTarget.value)}
-                ><option value="">请选择</option><option value="true">开源</option><option
-                  value="false">不开源</option
-                ></select
-              ></label
-            >
-            <label class="grid min-w-0 gap-2 text-sm"
-              >官网<input
+              >
+                <option value="">请选择</option><option value="true">开源</option><option
+                  value="false"
+                >
+                  不开源
+                </option>
+              </select>
+            </label>
+            <label class="grid min-w-0 gap-2 text-sm">
+              官网<input
                 class="min-h-11 min-w-0 rounded-sm border border-line-strong bg-surface px-3"
                 bind:value={form.program.homepageURL}
                 name="program.homepageURL"
                 data-validation="http-url"
                 aria-describedby="program-links-help"
-              /></label
-            >
-            <label class="grid min-w-0 gap-2 text-sm"
-              >代码仓库<input
+              />
+            </label>
+            <label class="grid min-w-0 gap-2 text-sm">
+              代码仓库<input
                 class="min-h-11 min-w-0 rounded-sm border border-line-strong bg-surface px-3"
                 bind:value={form.program.repositoryURL}
                 name="program.repositoryURL"
                 data-validation="http-url"
                 aria-describedby="program-links-help"
-              /></label
-            >
+              />
+            </label>
           </div>
           <TechnologyPicker
             bind:dependencies={form.program.dependencies}
@@ -246,8 +257,10 @@
           <button
             class="min-h-10 w-fit rounded-sm border border-line-strong bg-surface px-3 text-sm font-medium hover:bg-subtle"
             type="button"
-            onclick={returnToSearch}>返回选择已有程序</button
+            onclick={returnToSearch}
           >
+            返回选择已有程序
+          </button>
         </div>
       {/if}
     </div>

@@ -25,9 +25,9 @@
     !expanded && 'border-t border-line',
   ]}
 >
-  <time class="mr-auto truncate text-xs text-fg-muted" datetime={site.joinedAt}
-    >{formatSiteJoinedAt(site.joinedAt)}</time
-  >
+  <time class="mr-auto truncate text-xs text-fg-muted" datetime={site.joinedAt}>
+    {formatSiteJoinedAt(site.joinedAt)}
+  </time>
   <BlogCardResourceLinks {site} />
   {#if feedback}
     <BlogCardHint

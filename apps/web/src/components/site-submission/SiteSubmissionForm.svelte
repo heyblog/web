@@ -281,8 +281,12 @@
             onchange={clearError}
           />
         {/if}
-        {#if error}<InlineAlert tone="danger">{error}</InlineAlert
-          >{:else if resolving && accountEndpoint}<p class="text-sm text-fg-muted" role="status">
+        {#if error}<InlineAlert tone="danger">
+            {error}
+          </InlineAlert>{:else if resolving && accountEndpoint}<p
+            class="text-sm text-fg-muted"
+            role="status"
+          >
             正在读取站点资料…
           </p>{/if}
         <SubmissionActions

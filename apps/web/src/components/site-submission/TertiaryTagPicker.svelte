@@ -165,9 +165,9 @@
             onclick={() => choose(option)}
           >
             <span class="min-w-0 flex-1 wrap-anywhere">{option.name}</span>
-            {#if tagSelectionReason(option, form.tags)}<span class="text-xs"
-                >{tagSelectionReason(option, form.tags)}</span
-              >{/if}
+            {#if tagSelectionReason(option, form.tags)}<span class="text-xs">
+                {tagSelectionReason(option, form.tags)}
+              </span>{/if}
           </button>
         {/each}
         {#if canSuggest}

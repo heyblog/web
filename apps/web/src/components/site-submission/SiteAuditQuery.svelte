@@ -45,14 +45,16 @@
     name="lookup_token"
     data-field-label="查询凭证"
     aria-describedby="lookup_token-requirements"
-  /><span id="lookup_token-requirements" class="text-xs/normal text-fg-muted"
-    >填写提交成功时获得的查询凭证。</span
-  >
+  /><span id="lookup_token-requirements" class="text-xs/normal text-fg-muted">
+    填写提交成功时获得的查询凭证。
+  </span>
   <button
     class="min-h-11 rounded-sm bg-primary px-5 font-semibold text-primary-fg disabled:opacity-50"
     type="submit"
-    disabled={pending}>{pending ? '查询中…' : '查询'}</button
+    disabled={pending}
   >
+    {pending ? '查询中…' : '查询'}
+  </button>
   {#if error}<p
       class="rounded-sm border border-danger bg-danger-bg p-3 text-sm text-danger-fg"
       role="alert"
@@ -65,9 +67,9 @@
   <section class="mt-8 grid gap-4 rounded-md border border-line p-5" aria-live="polite">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-xl font-bold">{actionLabels[result.action]}申请</h2>
-      <span class="rounded-sm bg-subtle px-2.5 py-1 text-xs font-medium"
-        >{statusLabels[result.status]}</span
-      >
+      <span class="rounded-sm bg-subtle px-2.5 py-1 text-xs font-medium">
+        {statusLabels[result.status]}
+      </span>
     </div>
     <dl class="grid gap-3 text-sm sm:grid-cols-2">
       <div>

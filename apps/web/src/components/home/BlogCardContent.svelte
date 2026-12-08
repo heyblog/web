@@ -128,9 +128,9 @@
         <span class={tagClasses[tag.tone]}>{tag.label}</span>
       {/each}
       {#if hiddenTagCount > 0}
-        <span class={tagClasses.secondary} aria-label={`另有 ${hiddenTagCount} 个标签`}
-          >+{hiddenTagCount}</span
-        >
+        <span class={tagClasses.secondary} aria-label={`另有 ${hiddenTagCount} 个标签`}>
+          +{hiddenTagCount}
+        </span>
       {/if}
     </div>
     <div

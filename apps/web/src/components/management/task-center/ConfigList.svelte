@@ -19,9 +19,9 @@
 </script>
 
 <div class="grid gap-4">
-  <label class="flex min-h-11 items-center gap-3 text-sm"
-    ><input type="checkbox" bind:checked={archived} />显示已归档配置</label
-  >
+  <label class="flex min-h-11 items-center gap-3 text-sm">
+    <input type="checkbox" bind:checked={archived} />显示已归档配置
+  </label>
   {#each controller.configs.filter((c) => archived || !c.archived) as config (config.id)}
     {@const permitted = system || config.parameters.signed}
     <article class="grid gap-3 border-b border-line py-4">
@@ -45,22 +45,27 @@
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted}
-            onclick={() => onedit(config)}><IconEdit size={16} />编辑</button
+            onclick={() => onedit(config)}
           >
+            <IconEdit size={16} />编辑
+          </button>
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted}
             title="复制配置"
             aria-label={`复制 ${config.name}`}
-            onclick={() => onedit(config, true)}><IconCopy size={16} /></button
+            onclick={() => onedit(config, true)}
           >
+            <IconCopy size={16} />
+          </button>
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted || config.archived}
             onclick={() =>
               controller.saveConfig({ ...config, enabled: !config.enabled }, config.id)}
-            >{config.enabled ? '停用' : '启用'}</button
           >
+            {config.enabled ? '停用' : '启用'}
+          </button>
           <button
             class={buttonClass}
             disabled={controller.busy || !permitted}
@@ -68,22 +73,26 @@
               controller.saveConfig(
                 { ...config, enabled: false, archived: !config.archived },
                 config.id,
-              )}>{config.archived ? '取消归档' : '归档'}</button
+              )}
           >
+            {config.archived ? '取消归档' : '归档'}
+          </button>
           {#if config.purpose === 'verification' && !config.verification_default}<button
               class={buttonClass}
               disabled={controller.busy ||
                 !config.enabled ||
                 config.archived ||
                 !config.parameters.signed}
-              onclick={() => controller.bindVerification(config.id)}>设为认证默认</button
-            >{/if}
+              onclick={() => controller.bindVerification(config.id)}
+            >
+              设为认证默认
+            </button>{/if}
         </div>
       </div>
       <details class="text-sm">
-        <summary class="cursor-pointer text-fg-muted"
-          >引用调度（{config.references.length}）</summary
-        >
+        <summary class="cursor-pointer text-fg-muted">
+          引用调度（{config.references.length}）
+        </summary>
         <ul class="mt-2 grid gap-1">
           {#each config.references as id (id)}<li class="break-all">
               {controller.schedules.find((s) => s.id === id)?.name ?? id}

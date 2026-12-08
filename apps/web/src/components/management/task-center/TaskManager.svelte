@@ -103,16 +103,20 @@
               configEditor = null;
               tab = item.id;
             }
-          }}>{item.label}</button
-        >{/each}
+          }}
+        >
+          {item.label}
+        </button>{/each}
     </nav>
     <button
       class={buttonClass}
       title="刷新"
       aria-label="刷新任务中心"
       disabled={controller.busy}
-      onclick={() => controller.refresh()}><IconRefresh size={16} /></button
+      onclick={() => controller.refresh()}
     >
+      <IconRefresh size={16} />
+    </button>
   </div>
   {#if controller.error}<p class="rounded-md bg-danger-bg p-4 text-sm text-danger-fg" role="alert">
       {controller.error}
@@ -151,8 +155,9 @@
         class={`${primaryClass} w-fit`}
         disabled={controller.busy}
         onclick={() => edit(undefined, false, tab === 'runs')}
-        ><IconPlus size={16} />{tab === 'runs' ? '新建手动任务' : '新建调度'}</button
       >
+        <IconPlus size={16} />{tab === 'runs' ? '新建手动任务' : '新建调度'}
+      </button>
     {/if}
   {/if}
   {#if tab === 'schedules'}
@@ -173,8 +178,10 @@
     {:else}<button
         class={`${primaryClass} w-fit`}
         disabled={controller.busy}
-        onclick={() => editConfig()}><IconPlus size={16} />新建请求配置</button
-      >{/if}
+        onclick={() => editConfig()}
+      >
+        <IconPlus size={16} />新建请求配置
+      </button>{/if}
     <ConfigList {controller} {system} onedit={editConfig} />
   {:else if tab === 'runs'}
     <RunList {controller} />

@@ -51,17 +51,19 @@
           evidence = '';
           dialog?.showModal();
           dismiss?.focus();
-        }}>撤销站点归属</button
-      >{/if}
+        }}
+      >
+        撤销站点归属
+      </button>{/if}
   {:else}<p class="text-sm text-fg-muted">此站点当前没有所有者。</p>{/if}
   {#if ownership.history.length}<details class="rounded-md border border-line p-4">
       <summary class="cursor-pointer text-sm font-medium">归属处理记录</summary>
       <ol class="mt-3 divide-y divide-line">
         {#each ownership.history as event (event.id)}<li class="grid gap-2 py-3">
             <p class="text-sm font-medium">{actions[event.action] ?? '归属处理'}</p>
-            <time class="text-xs text-fg-muted" datetime={event.created_at}
-              >{new Date(event.created_at).toLocaleString('zh-CN')}</time
-            >
+            <time class="text-xs text-fg-muted" datetime={event.created_at}>
+              {new Date(event.created_at).toLocaleString('zh-CN')}
+            </time>
             <p class="text-sm whitespace-pre-wrap">{event.reason}</p>
             {#if event.evidence}<p class="text-sm whitespace-pre-wrap text-fg-muted">
                 {event.evidence}
@@ -89,8 +91,8 @@
     <p id="revoke-description" class="text-sm/relaxed text-fg-muted">
       {ownership.current?.owner.display_name} 将失去此站点的管理权限。站点资料和历史记录将保留。
     </p>
-    <label class="grid gap-2 text-sm"
-      >处理理由<textarea
+    <label class="grid gap-2 text-sm">
+      处理理由<textarea
         class="{inputClass} min-h-24 py-3"
         bind:value={reason}
         required
@@ -99,10 +101,12 @@
         data-field-label="处理理由"
         aria-describedby="reason-requirements"></textarea><span
         id="reason-requirements"
-        class="text-xs/normal text-fg-muted">必填，最多 2000 字节。</span
-      ></label
-    ><label class="grid gap-2 text-sm"
-      >处理证据<textarea
+        class="text-xs/normal text-fg-muted"
+      >
+        必填，最多 2000 字节。
+      </span>
+    </label><label class="grid gap-2 text-sm">
+      处理证据<textarea
         class="{inputClass} min-h-24 py-3"
         bind:value={evidence}
         required
@@ -111,17 +115,21 @@
         data-field-label="归属说明"
         aria-describedby="evidence-requirements"></textarea><span
         id="evidence-requirements"
-        class="text-xs/normal text-fg-muted">必填，最多 4000 字节。</span
-      ></label
-    >
+        class="text-xs/normal text-fg-muted"
+      >
+        必填，最多 4000 字节。
+      </span>
+    </label>
     <div class="flex flex-wrap justify-end gap-3">
-      <button bind:this={dismiss} class={buttonClass} type="button" onclick={() => dialog?.close()}
-        >返回</button
-      ><button
+      <button bind:this={dismiss} class={buttonClass} type="button" onclick={() => dialog?.close()}>
+        返回
+      </button><button
         class={dangerClass}
         type="submit"
-        disabled={busy || !reason.trim() || !evidence.trim()}>确认撤销</button
+        disabled={busy || !reason.trim() || !evidence.trim()}
       >
+        确认撤销
+      </button>
     </div>
   </form>
 </dialog>

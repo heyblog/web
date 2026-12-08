@@ -54,9 +54,9 @@
   <div class="flex flex-wrap gap-2">
     {#each actions.filter((a) => run.allowed_actions.includes(a)) as action (action)}
       {@const Icon = icons[action]}
-      <button class={buttonClass} disabled={busy} onclick={() => control(action)}
-        ><Icon size={16} />{actionLabels[action]}</button
-      >
+      <button class={buttonClass} disabled={busy} onclick={() => control(action)}>
+        <Icon size={16} />{actionLabels[action]}
+      </button>
     {/each}
     {#if run.kind !== 'verification' && run.snapshot && !run.cleaned_at && (system || run.snapshot.signed)}
       {#if run.allowed_actions.includes('retry')}
@@ -65,15 +65,19 @@
           disabled={busy}
           onclick={() => {
             if (window.confirm('沿用原参数，创建新的运行并重试失败或超时目标？')) onretry('failed');
-          }}><IconRestore size={16} />重试失败目标</button
+          }}
         >
+          <IconRestore size={16} />重试失败目标
+        </button>
         {#if run.state === 'cancelled'}<button
             class={buttonClass}
             disabled={busy}
             onclick={() => {
               if (window.confirm('沿用原参数，重新执行未完成目标？')) onretry('unfinished');
-            }}>重跑未完成目标</button
-          >{/if}
+            }}
+          >
+            重跑未完成目标
+          </button>{/if}
       {/if}
       {#if run.allowed_actions.includes('rerun')}
         <button
@@ -81,8 +85,10 @@
           disabled={busy}
           onclick={() => {
             if (window.confirm('沿用原参数，全部重新运行？')) onretry('all');
-          }}><IconRepeat size={16} />全部重跑</button
+          }}
         >
+          <IconRepeat size={16} />全部重跑
+        </button>
       {/if}
       <button class={buttonClass} disabled={busy} onclick={oncopy}>复制为新任务</button>
     {/if}
@@ -92,8 +98,10 @@
         disabled={busy}
         onclick={() => {
           cleaning = !cleaning;
-        }}><IconTrash size={16} />清理详情</button
+        }}
       >
+        <IconTrash size={16} />清理详情
+      </button>
     {/if}
   </div>
   {#if cleaning}
@@ -105,14 +113,14 @@
       }}
     >
       <p class="text-sm">清理后无法查看详细结果。检测样本、RSS 内容和累计统计会保留。</p>
-      <label class="grid gap-2 text-sm"
-        >输入运行 ID 确认<input
+      <label class="grid gap-2 text-sm">
+        输入运行 ID 确认<input
           class={`${inputClass} font-mono text-xs`}
           required
           bind:value={confirmation}
           autocomplete="off"
-        /></label
-      >
+        />
+      </label>
       <div class="flex gap-2">
         <button class={buttonClass} disabled={busy || confirmation !== run.id}>确认清理</button>
         <button
@@ -120,8 +128,10 @@
           class={buttonClass}
           onclick={() => {
             cleaning = false;
-          }}>返回</button
+          }}
         >
+          返回
+        </button>
       </div>
     </form>
   {/if}

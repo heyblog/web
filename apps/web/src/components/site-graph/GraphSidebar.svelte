@@ -54,34 +54,42 @@
     <div class="flex items-start justify-between gap-3">
       <h2 class="min-w-0 text-base font-semibold wrap-anywhere">{node.name}</h2>
       {#if !node.shortId}<span
-          class="shrink-0 rounded-sm bg-warning-bg px-2 py-1 text-xs text-warning-fg">未收录</span
-        >{/if}
+          class="shrink-0 rounded-sm bg-warning-bg px-2 py-1 text-xs text-warning-fg"
+        >
+          未收录
+        </span>{/if}
     </div>
     <p class="mt-1 text-sm wrap-anywhere text-fg-muted">{node.host}</p>
     <div class="mt-3 flex flex-wrap gap-2">
-      <button class={buttonClasses} type="button" onclick={() => onlocate(node.id)}
-        ><IconFocus2 size={16} />定位</button
-      >
+      <button class={buttonClasses} type="button" onclick={() => onlocate(node.id)}>
+        <IconFocus2 size={16} />定位
+      </button>
       <a
         class={[buttonClasses, 'bg-tint text-tint-fg']}
         {...siteOutboundAttributes(
           node.shortId ? { shortId: node.shortId } : { url: node.homepageUrl },
-        )}>访问博客<IconArrowUpRight size={16} /></a
+        )}
       >
+        访问博客<IconArrowUpRight size={16} />
+      </a>
       {#if detail}<a class={buttonClasses} href={detail}>博客详情</a>{/if}
     </div>
     <div class="mt-2 flex flex-wrap gap-2">
-      {#if local}<a class={buttonClasses} href={graphHref({ focus: node.id })}
-          ><IconTopologyStar3 size={16} />全局图谱</a
-        >
+      {#if local}<a class={buttonClasses} href={graphHref({ focus: node.id })}>
+          <IconTopologyStar3 size={16} />全局图谱
+        </a>
         {#if selected !== graph.centerId && graph.centerId}<button
             type="button"
             class={buttonClasses}
-            onclick={() => onlocate(graph.centerId ?? '')}>回到当前博客</button
-          >{/if}
-      {:else}<button class={buttonClasses} type="button" onclick={onsetfrom}
-          ><IconRoute size={16} />设为起点</button
-        ><button class={buttonClasses} type="button" onclick={onsetto}>设为终点</button>{/if}
+            onclick={() => onlocate(graph.centerId ?? '')}
+          >
+            回到当前博客
+          </button>{/if}
+      {:else}<button class={buttonClasses} type="button" onclick={onsetfrom}>
+          <IconRoute size={16} />设为起点
+        </button><button class={buttonClasses} type="button" onclick={onsetto}>
+          设为终点
+        </button>{/if}
     </div>
   </section>
   <section class="min-w-0" aria-label={local ? '当前博客的直接友链' : '选中博客的友链'}>
@@ -97,8 +105,9 @@
           ]}
           aria-pressed={relation === tab.key}
           onclick={() => onrelation(tab.key)}
-          >{tab.label}<span class="ml-1 font-mono">{relations[tab.key].length}</span></button
-        >{/each}
+        >
+          {tab.label}<span class="ml-1 font-mono">{relations[tab.key].length}</span>
+        </button>{/each}
     </div>
     {#if relations[relation].length}<GraphNodeList
         nodes={relations[relation]}

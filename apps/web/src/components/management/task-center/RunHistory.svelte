@@ -31,15 +31,19 @@
       aria-pressed={tab === 'attempts'}
       onclick={() => {
         tab = 'attempts';
-      }}>请求尝试</button
+      }}
     >
+      请求尝试
+    </button>
     <button
       class={buttonClass}
       aria-pressed={tab === 'events'}
       onclick={() => {
         tab = 'events';
-      }}>事件时间线</button
+      }}
     >
+      事件时间线
+    </button>
   </div>
   {#if tab === 'attempts'}
     {#each controller.details.attemptPage.items as attempt (attempt.id)}
@@ -90,9 +94,9 @@
               ? '已受理'
               : '已记录'}
           </p>
-          <time class="text-xs text-fg-muted" datetime={event.created_at}
-            >{date(event.created_at)}</time
-          >
+          <time class="text-xs text-fg-muted" datetime={event.created_at}>
+            {date(event.created_at)}
+          </time>
           <p class="text-xs break-all text-fg-muted">
             {event.actor_id ? `操作者 ${event.actor_id}` : '系统'}
           </p>

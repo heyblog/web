@@ -62,12 +62,15 @@
   <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <a
       class="inline-flex min-h-11 items-center gap-2 text-sm text-tint-fg"
-      href="/management/announcements"><IconArrowLeft size={16} aria-hidden="true" />公告列表</a
+      href="/management/announcements"
     >
+      <IconArrowLeft size={16} aria-hidden="true" />公告列表
+    </a>
     {#if editor.announcement}<span
         class="rounded-sm bg-tint px-2 py-1 text-xs font-medium text-tint-fg"
-        >{statusLabels[editor.announcement.effectiveStatus]}</span
-      >{/if}
+      >
+        {statusLabels[editor.announcement.effectiveStatus]}
+      </span>{/if}
   </div>
   {#if editor.error}<div
       class="mb-6 rounded-md border border-danger bg-danger-bg p-4 text-sm text-danger-fg"
@@ -81,8 +84,10 @@
           onclick={() => {
             if (!editor.dirty || window.confirm('放弃未保存的修改并加载最新版本？'))
               void editor.reload();
-          }}><IconRefresh size={16} aria-hidden="true" />重新加载</button
-        >{/if}
+          }}
+        >
+          <IconRefresh size={16} aria-hidden="true" />重新加载
+        </button>{/if}
     </div>{/if}
   {#if editor.notice}<p class="mb-6 text-sm text-success-fg" role="status">{editor.notice}</p>{/if}
   <form
@@ -107,18 +112,19 @@
           type="submit"
           class="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10"
           disabled={!ready || editor.busy}
-          ><IconDeviceFloppy size={16} aria-hidden="true" />{editor.busy
-            ? '处理中'
-            : '保存'}</button
-        >{/if}
+        >
+          <IconDeviceFloppy size={16} aria-hidden="true" />{editor.busy ? '处理中' : '保存'}
+        </button>{/if}
       <button
         type="button"
         class={buttonClass}
         aria-pressed={preview}
         onclick={() => {
           preview = !preview;
-        }}><IconEye size={16} aria-hidden="true" />预览</button
+        }}
       >
+        <IconEye size={16} aria-hidden="true" />预览
+      </button>
       {#if editor.announcement?.status === 'DRAFT'}
         <button
           type="button"
@@ -126,24 +132,30 @@
           disabled={!ready || editor.busy || editor.dirty}
           onclick={() => {
             void submit(() => editor.publish(false));
-          }}><IconSend size={16} aria-hidden="true" />立即发布</button
+          }}
         >
+          <IconSend size={16} aria-hidden="true" />立即发布
+        </button>
         <button
           type="button"
           class={buttonClass}
           disabled={!ready || editor.busy || editor.dirty}
           onclick={() => {
             void submit(() => editor.publish(true));
-          }}>定时发布</button
+          }}
         >
+          定时发布
+        </button>
         <button
           type="button"
           class={`${buttonClass} text-danger-fg`}
           disabled={!ready || editor.busy}
           onclick={() => {
             if (window.confirm('删除这条草稿？未保存的修改也将丢弃。')) void editor.delete();
-          }}><IconTrash size={16} aria-hidden="true" />删除草稿</button
+          }}
         >
+          <IconTrash size={16} aria-hidden="true" />删除草稿
+        </button>
       {:else if editor.announcement?.status === 'PUBLISHED'}
         <button
           type="button"
@@ -151,8 +163,10 @@
           disabled={!ready || editor.busy || editor.dirty}
           onclick={() => {
             if (window.confirm('归档这条公告？归档后无法编辑或重新发布。')) void editor.archive();
-          }}><IconArchive size={16} aria-hidden="true" />归档</button
+          }}
         >
+          <IconArchive size={16} aria-hidden="true" />归档
+        </button>
       {/if}
       {#if editor.dirty}<span class="text-xs text-fg-muted">有未保存的修改</span>{/if}
     </div>

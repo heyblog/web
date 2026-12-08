@@ -202,8 +202,8 @@
     tabindex="0"
     aria-label="博客直接友链关系，方向键平移，加减键缩放，Home 适配视图"
   >
-    <defs
-      ><marker
+    <defs>
+      <marker
         id={`${uid}-arrow`}
         viewBox="0 0 10 10"
         refX="9"
@@ -212,9 +212,10 @@
         markerWidth={6 / scale}
         markerHeight={6 / scale}
         orient="auto-start-reverse"
-        ><path d="M 0 0 L 10 5 L 0 10 z" fill="var(--sem-fg-muted)" /></marker
-      ></defs
-    >
+      >
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--sem-fg-muted)" />
+      </marker>
+    </defs>
     {#each edges as edge (`${edge.source}:${edge.target}`)}
       {@const a = points.get(edge.source)}{@const b = points.get(edge.target)}
       {#if a && b}

@@ -80,10 +80,13 @@
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
   <a
     class="inline-flex min-h-11 items-center text-sm font-medium text-tint-fg hover:underline sm:min-h-10"
-    href={returnPath}>← 返回用户列表</a
+    href={returnPath}
   >
-  {#if dirty.role || dirty.permissions}<span class="text-xs text-warning-fg">有未保存的修改</span
-    >{/if}
+    ← 返回用户列表
+  </a>
+  {#if dirty.role || dirty.permissions}<span class="text-xs text-warning-fg">
+      有未保存的修改
+    </span>{/if}
 </div>
 <UserSummary user={draft.saved} {actor} />
 <UserAccountEditor
@@ -108,8 +111,9 @@
         href={draft.loginRequired
           ? `/login?next=${encodeURIComponent(`/management/users/${draft.saved.id}`)}`
           : `/management/users/${draft.saved.id}?returnTo=${encodeURIComponent(returnPath)}`}
-        >{draft.loginRequired ? '重新登录' : '重新加载'}</a
-      >{/if}
+      >
+        {draft.loginRequired ? '重新登录' : '重新加载'}
+      </a>{/if}
   </div>{/if}
 {#if draft.notice}<p
     class="mb-6 rounded-md border border-success bg-success-bg p-4 text-sm text-success-fg"
@@ -131,8 +135,8 @@
       }}
       aria-busy={draft.busy}
     >
-      <label class="grid gap-2 text-sm font-medium" for="user-role"
-        >角色
+      <label class="grid gap-2 text-sm font-medium" for="user-role">
+        角色
         <select
           id="user-role"
           name="role"
@@ -146,9 +150,9 @@
             confirmed = false;
           }}
         >
-          {#if draft.saved.role === 'SYS_ADMIN'}<option value="SYS_ADMIN" disabled
-              >系统管理员</option
-            >{/if}
+          {#if draft.saved.role === 'SYS_ADMIN'}<option value="SYS_ADMIN" disabled>
+              系统管理员
+            </option>{/if}
           <option value="USER">普通用户</option><option value="ADMIN">管理员</option>
         </select>
       </label>
@@ -166,39 +170,40 @@
                 : '改为普通用户后，将清空模块权限，该用户需要重新登录。'
               : '改为管理员后，将失去系统管理员权限，该用户需要重新登录。此页面无法恢复系统管理员角色。'}
           </p>
-          <label class="mt-2 flex min-h-11 items-center gap-2 sm:min-h-10"
-            ><input
+          <label class="mt-2 flex min-h-11 items-center gap-2 sm:min-h-10">
+            <input
               class="size-4 shrink-0 accent-primary"
               type="checkbox"
               bind:checked={confirmed}
               disabled={locked}
-            />确认降低角色</label
-          >
+            />确认降低角色
+          </label>
         </div>{/if}
       {#if !access.roleReason}<div class="mt-6 flex flex-wrap gap-3 border-t border-line pt-4">
           <button
             class={dirty.role ? primaryClass : buttonClass}
             type="submit"
             disabled={roleDisabled || !dirty.role || (lowering && !confirmed)}
-            >{draft.busy && dirty.role ? '保存中…' : '保存角色'}</button
           >
+            {draft.busy && dirty.role ? '保存中…' : '保存角色'}
+          </button>
           {#if dirty.role}<button
               class={buttonClass}
               type="button"
               disabled={locked}
-              onclick={reset}>撤销修改</button
-            >{/if}
+              onclick={reset}
+            >
+              撤销修改
+            </button>{/if}
         </div>{/if}
     </form>
   </section>
   <section class={panelClass} aria-labelledby="permissions-heading">
     <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
       <h2 id="permissions-heading" class="text-lg font-semibold">模块权限</h2>
-      <span class="text-xs text-fg-muted"
-        >{draft.saved.role === 'SYS_ADMIN'
-          ? '全部管理权限'
-          : `已选 ${draft.permissions.length} 项`}</span
-      >
+      <span class="text-xs text-fg-muted">
+        {draft.saved.role === 'SYS_ADMIN' ? '全部管理权限' : `已选 ${draft.permissions.length} 项`}
+      </span>
     </div>
     {#if access.permissionsReason}<p class="mb-4 text-sm text-fg-muted">
         {access.permissionsReason}
@@ -227,11 +232,13 @@
               disabled={!assignable}
               onchange={(event) => toggle(permission, event.currentTarget.checked)}
             />
-            <span
-              >{permissionLabels[permission]}{#if !assignable && !access.permissionsReason}<span
-                  class="ml-1 text-xs text-fg-muted">不可授予</span
-                >{/if}</span
-            >
+            <span>
+              {permissionLabels[permission]}{#if !assignable && !access.permissionsReason}<span
+                  class="ml-1 text-xs text-fg-muted"
+                >
+                  不可授予
+                </span>{/if}
+            </span>
           </label>
         {/each}
       </fieldset>
@@ -242,14 +249,17 @@
               class={dirty.permissions ? primaryClass : buttonClass}
               type="submit"
               disabled={permissionsDisabled || !dirty.permissions}
-              >{draft.busy && dirty.permissions ? '保存中…' : '保存权限'}</button
             >
+              {draft.busy && dirty.permissions ? '保存中…' : '保存权限'}
+            </button>
             {#if dirty.permissions}<button
                 class={buttonClass}
                 type="button"
                 disabled={locked}
-                onclick={reset}>撤销修改</button
-              >{/if}
+                onclick={reset}
+              >
+                撤销修改
+              </button>{/if}
           </div>
         </div>{/if}
     </form>

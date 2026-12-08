@@ -94,8 +94,10 @@
             keyboard = false;
             selected = index;
           }}
-          onkeydown={(event) => handleKeydown(event, index)}>{tab.label}</button
+          onkeydown={(event) => handleKeydown(event, index)}
         >
+          {tab.label}
+        </button>
       {/each}
       <span
         class={[
@@ -123,8 +125,10 @@
         {:else if graphFailed}<button
             class="min-h-11 px-4 text-sm text-tint-fg"
             type="button"
-            onclick={() => void loadGraph()}>重新加载友链图谱</button
+            onclick={() => void loadGraph()}
           >
+            重新加载友链图谱
+          </button>
         {:else}<p class="text-center text-sm text-fg-muted">正在加载友链图谱…</p>{/if}
       {:else}
         <div class="flex flex-col items-center gap-4 text-center">

@@ -68,109 +68,109 @@
   </h2>
   <fieldset disabled={busy} class="grid min-w-0 gap-5 sm:grid-cols-2">
     {#if !manual}
-      <label class={fieldClass}
-        >名称<input class={inputClass} maxlength="120" required bind:value={draft.name} /></label
-      >
+      <label class={fieldClass}>
+        名称<input class={inputClass} maxlength="120" required bind:value={draft.name} />
+      </label>
     {/if}
-    <label class={fieldClass}
-      >任务类型<select class={inputClass} bind:value={draft.kind}>
+    <label class={fieldClass}>
+      任务类型<select class={inputClass} bind:value={draft.kind}>
         <option value="monitor">站点检测</option><option value="rss">RSS 抓取</option>
-      </select></label
-    >
-    <label class={fieldClass}
-      >请求配置<select
+      </select>
+    </label>
+    <label class={fieldClass}>
+      请求配置<select
         class={inputClass}
         required
         bind:value={draft.configuration.request_config_id}
       >
         <option value="" disabled>请选择</option>
-        {#each choices as config (config.id)}<option value={config.id}
-            >{config.name}{config.parameters.signed ? '' : '（未签名）'}</option
-          >{/each}
-      </select></label
-    >
+        {#each choices as config (config.id)}<option value={config.id}>
+            {config.name}{config.parameters.signed ? '' : '（未签名）'}
+          </option>{/each}
+      </select>
+    </label>
     {#if !manual}
-      <label class={fieldClass}
-        >调度方式<select class={inputClass} bind:value={draft.configuration.mode}>
+      <label class={fieldClass}>
+        调度方式<select class={inputClass} bind:value={draft.configuration.mode}>
           <option value="interval">固定间隔</option><option value="cron">Cron</option>
-        </select></label
-      >
+        </select>
+      </label>
       {#if draft.configuration.mode === 'interval'}
-        <label class={fieldClass}
-          >执行间隔（秒）<input
+        <label class={fieldClass}>
+          执行间隔（秒）<input
             class={inputClass}
             type="number"
             min="60"
             max="2678400"
             required
             bind:value={draft.configuration.interval_seconds}
-          /></label
-        >
+          />
+        </label>
       {:else}
-        <label class={fieldClass}
-          >Cron（分 时 日 月 周）<input
+        <label class={fieldClass}>
+          Cron（分 时 日 月 周）<input
             class={inputClass}
             required
             bind:value={draft.configuration.cron}
-          /></label
-        >
+          />
+        </label>
       {/if}
-      <label class={fieldClass}
-        >时区<input class={inputClass} required bind:value={draft.configuration.timezone} /></label
-      >
+      <label class={fieldClass}>
+        时区<input class={inputClass} required bind:value={draft.configuration.timezone} />
+      </label>
     {/if}
-    <label class={fieldClass}
-      >目标范围<select class={inputClass} bind:value={draft.configuration.scope}>
+    <label class={fieldClass}>
+      目标范围<select class={inputClass} bind:value={draft.configuration.scope}>
         <option value="all">全部可见站点</option><option value="selected">指定站点</option>
-      </select></label
-    >
+      </select>
+    </label>
     {#if draft.configuration.scope === 'selected'}
-      <label class={`${fieldClass} sm:col-span-2`}
-        >站点 ID（每行一个）<textarea
+      <label class={`${fieldClass} sm:col-span-2`}>
+        站点 ID（每行一个）<textarea
           class={`${inputClass} py-3`}
           rows="3"
           required
-          bind:value={sites}></textarea></label
-      >
+          bind:value={sites}></textarea>
+      </label>
     {/if}
     {#if draft.kind === 'rss'}
-      <label class={fieldClass}
-        >订阅源范围<select class={inputClass} bind:value={draft.configuration.feed_mode}>
+      <label class={fieldClass}>
+        订阅源范围<select class={inputClass} bind:value={draft.configuration.feed_mode}>
           <option value="default">默认订阅源</option><option value="all">全部启用订阅源</option>
-        </select></label
-      >
+        </select>
+      </label>
     {/if}
-    <label class={fieldClass}
-      >并发数<input
+    <label class={fieldClass}>
+      并发数<input
         class={inputClass}
         type="number"
         min="1"
         max="16"
         required
         bind:value={draft.configuration.concurrency}
-      /></label
-    >
-    <label class={fieldClass}
-      >运行时限（秒）<input
+      />
+    </label>
+    <label class={fieldClass}>
+      运行时限（秒）<input
         class={inputClass}
         type="number"
         min="60"
         max="604800"
         required
         bind:value={draft.configuration.run_timeout_seconds}
-      /></label
-    >
+      />
+    </label>
     {#if !manual}
-      <label class="flex min-h-11 items-center gap-3 text-sm"
-        ><input type="checkbox" bind:checked={draft.enabled} />启用调度</label
-      >
+      <label class="flex min-h-11 items-center gap-3 text-sm">
+        <input type="checkbox" bind:checked={draft.enabled} />启用调度
+      </label>
     {/if}
   </fieldset>
   {#if error}<p class="text-sm text-danger-fg" role="alert">{error}</p>{/if}
   <div class="flex flex-wrap justify-end gap-3">
     <button type="button" class={buttonClass} disabled={busy} onclick={oncancel}>取消</button>
-    <button class={primaryClass} disabled={busy} aria-busy={busy}
-      >{manual ? '创建任务' : '保存调度'}</button
-    >
+    <button class={primaryClass} disabled={busy} aria-busy={busy}>
+      {manual ? '创建任务' : '保存调度'}
+    </button>
   </div>
 </form>

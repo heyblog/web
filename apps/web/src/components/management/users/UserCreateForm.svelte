@@ -69,13 +69,16 @@
         : '密码设置邮件发送失败，可重新发送。'}
     </p>
     <div class="flex flex-wrap gap-3">
-      <a class={buttonClass} href={`/management/users/${created.id}`}>查看用户资料</a
-      >{#if !mailSent}<button
+      <a class={buttonClass} href={`/management/users/${created.id}`}>
+        查看用户资料
+      </a>{#if !mailSent}<button
           class={primaryClass}
           type="button"
           disabled={pending || uncertain}
-          onclick={submit}>重新发送设置邮件</button
-        >{/if}
+          onclick={submit}
+        >
+          重新发送设置邮件
+        </button>{/if}
     </div>
   {:else}
     <p class="mb-5 text-sm text-fg-muted">新账号为普通用户，创建后将向邮箱发送密码设置链接。</p>
@@ -89,8 +92,8 @@
       }}
     >
       <fieldset class="grid gap-5" disabled={pending || uncertain}>
-        <label class="grid gap-2 text-sm font-medium"
-          >用户名<input
+        <label class="grid gap-2 text-sm font-medium">
+          用户名<input
             class={inputClass}
             bind:value={username}
             pattern={'[a-z0-9_]{3,32}'}
@@ -103,12 +106,12 @@
             data-validation="username"
             autocapitalize="none"
             spellcheck="false"
-          /><span id="create-username-help" class="text-xs text-fg-muted"
-            >3–32 位小写字母、数字或下划线。</span
-          ></label
-        >
-        <label class="grid gap-2 text-sm font-medium"
-          >显示名称<input
+          /><span id="create-username-help" class="text-xs text-fg-muted">
+            3–32 位小写字母、数字或下划线。
+          </span>
+        </label>
+        <label class="grid gap-2 text-sm font-medium">
+          显示名称<input
             class={inputClass}
             bind:value={displayName}
             required
@@ -116,12 +119,12 @@
             name="display_name"
             data-validation="display-name"
             aria-describedby="field-display_name-help"
-          /><span id="field-display_name-help" class="text-xs/normal font-normal text-fg-muted"
-            >1–128 个字符，不能只填写空格。</span
-          ></label
-        >
-        <label class="grid gap-2 text-sm font-medium"
-          >邮箱<input
+          /><span id="field-display_name-help" class="text-xs/normal font-normal text-fg-muted">
+            1–128 个字符，不能只填写空格。
+          </span>
+        </label>
+        <label class="grid gap-2 text-sm font-medium">
+          邮箱<input
             class={inputClass}
             bind:value={email}
             type="email"
@@ -129,17 +132,19 @@
             required
             autocomplete="off"
             name="email"
-          /></label
-        >
+          />
+        </label>
       </fieldset>
-      <button class={primaryClass} type="submit" disabled={pending || uncertain}
-        >{pending ? '正在创建…' : '创建用户并发送邮件'}</button
-      >
+      <button class={primaryClass} type="submit" disabled={pending || uncertain}>
+        {pending ? '正在创建…' : '创建用户并发送邮件'}
+      </button>
     </form>
   {/if}
   {#if error}<p class="mt-4 text-sm text-danger-fg" role="alert">{error}</p>{/if}
   {#if uncertain}<a
       class={`${buttonClass} mt-4`}
-      href={`/management/users?q=${encodeURIComponent(email)}`}>在用户列表核实结果</a
-    >{/if}
+      href={`/management/users?q=${encodeURIComponent(email)}`}
+    >
+      在用户列表核实结果
+    </a>{/if}
 </section>

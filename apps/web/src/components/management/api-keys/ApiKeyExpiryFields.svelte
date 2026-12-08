@@ -21,11 +21,11 @@
     required={!neverExpires}
     aria-describedby="api-key-expiry-help"
   />
-  <span id="api-key-expiry-help" class="text-xs font-normal text-fg-muted"
-    >{audience === 'INTERNAL'
+  <span id="api-key-expiry-help" class="text-xs font-normal text-fg-muted">
+    {audience === 'INTERNAL'
       ? '内部密钥最长有效 90 天。'
-      : '外部密钥默认有效 365 天。'}时间使用当前设备时区。</span
-  >
+      : '外部密钥默认有效 365 天。'}时间使用当前设备时区。
+  </span>
 </label>
 {#if audience === 'EXTERNAL'}
   <label class="flex min-h-11 items-center gap-2 text-sm sm:min-h-10">

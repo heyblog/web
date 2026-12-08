@@ -39,8 +39,10 @@
         data-max-bytes="2000"
         aria-describedby="submission-reason-help"></textarea><span
         id="submission-reason-help"
-        class="text-xs/normal font-normal text-fg-muted">必填，最多 2000 字节。</span
+        class="text-xs/normal font-normal text-fg-muted"
       >
+        必填，最多 2000 字节。
+      </span>
     </label>
   {/if}
 
@@ -69,9 +71,9 @@
             oninput={onchange}
             name="contactName"
             data-max-bytes="100"
-          /><span id="submission-contactName-help" class="text-xs/normal font-normal text-fg-muted"
-            >最多 100 字节。</span
-          >
+          /><span id="submission-contactName-help" class="text-xs/normal font-normal text-fg-muted">
+            最多 100 字节。
+          </span>
         </label>
         <label class="grid min-w-0 gap-1.5 text-sm">
           邮箱

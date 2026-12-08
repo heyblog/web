@@ -56,9 +56,9 @@
         </h2>
         <p class="text-xs break-all text-fg-muted">{run.id}</p>
       </div>
-      <button class={buttonClass} title="关闭详情" aria-label="关闭详情" onclick={onclose}
-        ><IconX size={16} /></button
-      >
+      <button class={buttonClass} title="关闭详情" aria-label="关闭详情" onclick={onclose}>
+        <IconX size={16} />
+      </button>
     </header>
     <div class="grid min-h-0 content-start gap-6 overflow-y-auto p-6">
       <RunActions
@@ -86,8 +86,7 @@
           详情暂未刷新，请刷新确认最新状态。
         </p>{/if}
       <dl class="grid gap-4 text-sm sm:grid-cols-2">
-        {#each [['来源', sourceLabels[run.source]], ['创建时间', date(run.created_at)], ['首次执行', date(run.started_at)], ['结束时间', date(run.finished_at)], ['排队耗时', `${Math.round(run.queue_ms / 1000)} 秒`], ['执行耗时', `${Math.round(run.elapsed_ms / 1000)} / ${run.timeout_seconds} 秒`], ['完全暂停', `${Math.round(run.paused_ms / 1000)} 秒`], ['重试序号', String(run.retry_number)]] as [label, value] (label)}<div
-          >
+        {#each [['来源', sourceLabels[run.source]], ['创建时间', date(run.created_at)], ['首次执行', date(run.started_at)], ['结束时间', date(run.finished_at)], ['排队耗时', `${Math.round(run.queue_ms / 1000)} 秒`], ['执行耗时', `${Math.round(run.elapsed_ms / 1000)} / ${run.timeout_seconds} 秒`], ['完全暂停', `${Math.round(run.paused_ms / 1000)} 秒`], ['重试序号', String(run.retry_number)]] as [label, value] (label)}<div>
             <dt class="text-fg-muted">{label}</dt>
             <dd>{value}</dd>
           </div>{/each}
@@ -104,15 +103,19 @@
               disabled={controller.busy}
               onclick={() => {
                 if (run.parent_run_id) void controller.selectID(run.parent_run_id);
-              }}>上一运行</button
-            >{/if}
+              }}
+            >
+              上一运行
+            </button>{/if}
           {#if run.root_run_id && run.root_run_id !== run.id}<button
               class={buttonClass}
               disabled={controller.busy}
               onclick={() => {
                 if (run.root_run_id) void controller.selectID(run.root_run_id);
-              }}>最初运行</button
-            >{/if}
+              }}
+            >
+              最初运行
+            </button>{/if}
         </div>
       {/if}
       {#if run.snapshot}<details class="border-y border-line py-4">
@@ -130,16 +133,20 @@
         <button
           class={buttonClass}
           disabled={controller.busy}
-          onclick={() => controller.download('csv')}><IconDownload size={16} />目标 CSV</button
+          onclick={() => controller.download('csv')}
         >
+          <IconDownload size={16} />目标 CSV
+        </button>
         <button
           class={buttonClass}
           disabled={controller.busy}
-          onclick={() => controller.download('json')}><IconDownload size={16} />运行 JSON</button
+          onclick={() => controller.download('json')}
         >
+          <IconDownload size={16} />运行 JSON
+        </button>
       </div>
-      <label class="grid gap-2 text-sm"
-        >目标状态<select
+      <label class="grid gap-2 text-sm">
+        目标状态<select
           class={inputClass}
           bind:value={controller.details.targetState}
           onchange={() => {
@@ -148,16 +155,20 @@
         >
           <option value="">全部目标</option>
           {#each ['pending', 'running', 'retry_wait', 'succeeded', 'partial_failed', 'failed', 'timed_out', 'skipped', 'cancelled'] as status (status)}<option
-              value={status}>{stateLabel(status)}</option
-            >{/each}
-        </select></label
-      >
+              value={status}
+            >
+              {stateLabel(status)}
+            </option>{/each}
+        </select>
+      </label>
       {#each controller.details.targetPage.items as target (target.id)}
         <article class="grid min-w-0 gap-3 border-t border-line pt-4 text-sm">
           <div class="grid gap-1">
             <strong class="break-all">{target.address || target.id}</strong><span
-              class="text-fg-muted">{stateLabel(target.state)}</span
+              class="text-fg-muted"
             >
+              {stateLabel(target.state)}
+            </span>
           </div>
           <p class="text-xs text-fg-muted">
             采样 {date(target.sample_started_at)} · 故障恢复 {target.recoveries}

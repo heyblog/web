@@ -40,9 +40,9 @@
     </div>
   </dl>
   <p class="text-sm text-fg-muted">
-    导出时间：<time datetime={inspection.generated_at}
-      >{new Date(inspection.generated_at).toLocaleString('zh-CN')}</time
-    >
+    导出时间：<time datetime={inspection.generated_at}>
+      {new Date(inspection.generated_at).toLocaleString('zh-CN')}
+    </time>
   </p>
   <div class="grid gap-3 rounded-md bg-subtle p-4">
     <h4 class="text-sm font-medium">管理员关联迁移</h4>
@@ -71,24 +71,27 @@
     <div class="max-h-80 overflow-auto border-t border-line">
       <table class="w-full text-sm">
         <caption class="sr-only">导出文件中的数据记录数量</caption>
-        <thead class="sticky top-0 bg-surface text-xs font-medium text-fg-muted"
-          ><tr
-            ><th scope="col" class="px-4 py-3 text-left">数据</th><th
+        <thead class="sticky top-0 bg-surface text-xs font-medium text-fg-muted">
+          <tr>
+            <th scope="col" class="px-4 py-3 text-left">数据</th><th
               scope="col"
-              class="px-4 py-3 text-right">记录数</th
-            ></tr
-          ></thead
-        >
-        <tbody
-          >{#each inspection.datasets as dataset (dataset.name)}<tr
+              class="px-4 py-3 text-right"
+            >
+              记录数
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each inspection.datasets as dataset (dataset.name)}<tr
               class="h-12 border-t border-line"
-              ><th scope="row" class="px-4 py-3 text-left font-normal"
-                >{backupDatasetLabels[dataset.name]}</th
-              ><td class="px-4 py-3 text-right font-mono"
-                >{dataset.count.toLocaleString('zh-CN')}</td
-              ></tr
-            >{/each}</tbody
-        >
+            >
+              <th scope="row" class="px-4 py-3 text-left font-normal">
+                {backupDatasetLabels[dataset.name]}
+              </th><td class="px-4 py-3 text-right font-mono">
+                {dataset.count.toLocaleString('zh-CN')}
+              </td>
+            </tr>{/each}
+        </tbody>
       </table>
     </div>
   </details>

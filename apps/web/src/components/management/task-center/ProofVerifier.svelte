@@ -56,41 +56,42 @@
 
 <div class="grid min-w-0 gap-12">
   <form class={panelClass} onsubmit={verify}>
-    <label class={fieldClass}
-      >请求签名或 User-Agent 日志<textarea
+    <label class={fieldClass}>
+      请求签名或 User-Agent 日志<textarea
         class={`${inputClass} py-3 font-mono text-sm`}
         rows="6"
         maxlength="10000"
         spellcheck="false"
         autocomplete="off"
-        bind:value={token}></textarea></label
-    >
+        bind:value={token}></textarea>
+    </label>
     <p class="text-sm text-fg-muted">
       可粘贴 X-HeyBlog-Proof 的值，或包含 HeyBlog-Proof 的 User-Agent。
     </p>
     <div class="grid gap-4 sm:grid-cols-2">
-      <label class={fieldClass}
-        >观察到的请求方法（可选）<select
+      <label class={fieldClass}>
+        观察到的请求方法（可选）<select
           class={inputClass}
           required={Boolean(observedURL)}
           bind:value={observedMethod}
-          ><option value="">只检查签名</option><option value="GET">GET</option><option value="HEAD"
-            >HEAD</option
-          ></select
-        ></label
-      >
-      <label class={fieldClass}
-        >观察到的完整 URL<input
+        >
+          <option value="">只检查签名</option><option value="GET">GET</option><option value="HEAD">
+            HEAD
+          </option>
+        </select>
+      </label>
+      <label class={fieldClass}>
+        观察到的完整 URL<input
           class={inputClass}
           type="url"
           required={Boolean(observedMethod)}
           bind:value={observedURL}
-        /></label
-      >
+        />
+      </label>
     </div>
-    <button class={`${primaryClass} w-fit`} disabled={busy} aria-busy={busy}
-      >{busy ? '正在验证…' : '验证签名'}</button
-    >{#if error}<p class="text-sm text-danger-fg" role="alert">{error}</p>{/if}
+    <button class={`${primaryClass} w-fit`} disabled={busy} aria-busy={busy}>
+      {busy ? '正在验证…' : '验证签名'}
+    </button>{#if error}<p class="text-sm text-danger-fg" role="alert">{error}</p>{/if}
   </form>
   {#if result}<section class={panelClass} aria-live="polite">
       <h2 class="text-xl font-semibold">
@@ -143,9 +144,9 @@
       </p>{/if}{#if !keys.length && !keyError}<p class="text-sm text-fg-muted">
         暂无已发布公钥。
       </p>{/if}{#each keys as key (key.id)}<details class={panelClass}>
-        <summary class="cursor-pointer text-sm break-all"
-          >{key.platform} · {stateLabel(key.state)} · {key.id}</summary
-        >
+        <summary class="cursor-pointer text-sm break-all">
+          {key.platform} · {stateLabel(key.state)} · {key.id}
+        </summary>
         <pre class="overflow-x-auto rounded-md bg-subtle p-4 text-xs">{JSON.stringify(
             key.public_key,
             null,

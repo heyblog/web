@@ -56,13 +56,16 @@
           class="mt-2 inline-flex min-h-11 items-center underline sm:min-h-10"
           href={kind === 'confirm'
             ? `/complete-profile?next=${encodeURIComponent(next)}`
-            : '/dashboard/profile'}>刷新资料</a
-        >{/if}
+            : '/dashboard/profile'}
+        >
+          刷新资料
+        </a>{/if}
       {#if form.signIn}<a
           class="mt-2 inline-flex min-h-11 items-center underline sm:min-h-10"
           href={`/login?next=${encodeURIComponent(kind === 'confirm' ? '/complete-profile' : '/dashboard/profile')}`}
-          >重新登录</a
-        >{/if}
+        >
+          重新登录
+        </a>{/if}
     </div>
   {/if}
   {#if form.status}<p class="text-sm text-success-fg" role="status">{form.status}</p>{/if}
@@ -130,16 +133,19 @@
           <button
             type="submit"
             class={`${buttonClass} border border-line-strong bg-surface hover:bg-subtle`}
-            >{form.busy ? '保存中…' : '确认修改'}</button
           >
+            {form.busy ? '保存中…' : '确认修改'}
+          </button>
           <button
             type="button"
             class={`${buttonClass} hover:bg-surface`}
             onclick={() => {
               form.cancelConfirmation();
               usernameInput?.focus();
-            }}>返回编辑</button
+            }}
           >
+            返回编辑
+          </button>
         </div>
       </section>
     {:else if kind !== 'username' || form.user.username_changes_remaining > 0}
