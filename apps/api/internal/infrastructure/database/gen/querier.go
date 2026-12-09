@@ -102,6 +102,7 @@ type Querier interface {
 	GetDirectoryTaxonomyRevision(ctx context.Context) (int64, error)
 	GetHistoricalTagLabel(ctx context.Context, aliasID pgtype.UUID) (DirectoryTag, error)
 	GetIncrementalSource(ctx context.Context, sourceKey string) (GetIncrementalSourceRow, error)
+	GetLastVerifiedDatabaseBackup(ctx context.Context) (pgtype.Timestamptz, error)
 	GetLatestActiveAPIKey(ctx context.Context, arg GetLatestActiveAPIKeyParams) (IdentityApiKey, error)
 	GetLatestEmailVerificationCode(ctx context.Context, email string) (IdentityEmailVerificationCode, error)
 	GetLeadingActiveMainAnnouncement(ctx context.Context) (ContentAnnouncement, error)

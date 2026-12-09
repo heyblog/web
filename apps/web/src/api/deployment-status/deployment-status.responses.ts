@@ -49,7 +49,7 @@ export function parseDeploymentStatus(payload: unknown): DeploymentStatus | null
     !timestamp(api.started_at) ||
     !database ||
     !state(database.state) ||
-    !count(database.migration_version) ||
+    !optionalTimestamp(database.last_backup_at) ||
     !redis ||
     !state(redis.state) ||
     !worker ||
@@ -73,7 +73,7 @@ export function parseDeploymentStatus(payload: unknown): DeploymentStatus | null
     },
     database: {
       state: database.state,
-      migration_version: database.migration_version,
+      ...(database.last_backup_at === undefined ? {} : { last_backup_at: database.last_backup_at }),
     },
     redis: { state: redis.state },
     worker: {
