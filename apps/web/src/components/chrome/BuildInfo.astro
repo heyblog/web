@@ -30,7 +30,10 @@ const formatTimestamp = (value: string) => (value ? formatter.format(new Date(va
       </span>
       <span aria-hidden="true">·</span>
       <span class="truncate font-mono">
-        v{buildInfo.version} · {buildInfo.shortCommit}
+        v{buildInfo.version}
+        {buildInfo.pullRequest && ` · PR #${buildInfo.pullRequest.number}`}
+        {' · '}
+        {buildInfo.shortCommit}
       </span>
     </span>
   </button>
@@ -68,6 +71,26 @@ const formatTimestamp = (value: string) => (value ? formatter.format(new Date(va
         <dt class="shrink-0 text-fg-muted">构建来源</dt>
         <dd class="m-0 min-w-0 text-right font-mono text-xs break-all">{buildInfo.component}</dd>
       </div>
+      {buildInfo.pullRequest && (
+        <div class="flex items-start justify-between gap-4 border-b border-line pb-3">
+          <dt class="shrink-0 text-fg-muted">Pull request</dt>
+          <dd class="m-0 min-w-0 text-right font-mono text-xs break-all">
+            {buildInfo.pullRequest.url ? (
+              <a
+                class="inline-flex min-h-11 items-center gap-1 text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) hover:text-primary-hover sm:min-h-10"
+                href={buildInfo.pullRequest.url}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <span>PR #{buildInfo.pullRequest.number}</span>
+                <IconExternalLink class="shrink-0" aria-hidden="true" size={13} stroke={1.75} />
+              </a>
+            ) : (
+              `PR #${buildInfo.pullRequest.number}`
+            )}
+          </dd>
+        </div>
+      )}
       <div class="flex items-start justify-between gap-4 border-b border-line pb-3">
         <dt class="shrink-0 text-fg-muted">Ref</dt>
         <dd class="m-0 min-w-0 text-right font-mono text-xs break-all">{buildInfo.ref}</dd>

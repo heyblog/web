@@ -19,6 +19,7 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 
 env:
   REGISTRY: sgccr.ccs.tencentyun.com
@@ -40,6 +41,7 @@ jobs:
       sha: ${{ steps.source.outputs.sha }}
       run-id: ${{ steps.source.outputs.run-id }}
       publish: ${{ steps.source.outputs.publish }}
+      pull-request: ${{ steps.source.outputs.pull-request }}
     steps:
       - name: Validate CI source and gate
         id: source
@@ -65,12 +67,31 @@ jobs:
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}/attempts/${source_attempt}/jobs?per_page=100" |
             jq -e '[.[] | .jobs[] | select(.name == "CI gate")] |
               length == 1 and all(.status == "completed" and .conclusion == "success")' >/dev/null
+          pull_request="$(
+            gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${source_sha}/pulls?per_page=100" |
+              jq -r --arg repository "${GITHUB_REPOSITORY}" '
+                [.[][] | select(
+                  .merged_at != null and
+                  .base.ref == "main" and
+                  .base.repo.full_name == $repository
+                )] | sort_by(.merged_at) | last | .number // empty
+              '
+          )"
+          case "${pull_request}" in
+            ''|*[!0-9]*)
+              if [ -n "${pull_request}" ]; then
+                printf '::error::Associated pull request number must be numeric\n'
+                exit 1
+              fi
+              ;;
+          esac
           publish=false
           if { [ "${GITHUB_EVENT_NAME}" = workflow_run ] && [ "${source_event}" = push ]; } ||
             { [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ] && [ "${REQUEST_PUBLISH}" = true ]; }; then
             publish=true
           fi
-          printf 'build=true\nsha=%s\nrun-id=%s\npublish=%s\n' "${source_sha}" "${CI_RUN_ID}" "${publish}" >>"${GITHUB_OUTPUT}"
+          printf 'build=true\nsha=%s\nrun-id=%s\npublish=%s\npull-request=%s\n' \
+            "${source_sha}" "${CI_RUN_ID}" "${publish}" "${pull_request}" >>"${GITHUB_OUTPUT}"
   container:
     name: Build and scan images
     needs: source
@@ -98,6 +119,8 @@ jobs:
           root-go-dependencies: 'false'
           api-go-dependencies: 'false'
       - name: Build container images
+        env:
+          WEB_BUILD_PULL_REQUEST: ${{ needs.source.outputs.pull-request }}
         run: mise run container:build
       - name: Smoke test container images
         run: mise run container:smoke
