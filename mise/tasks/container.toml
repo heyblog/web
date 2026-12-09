@@ -44,6 +44,7 @@ ${docker_command} build \
   .
 web_build_ref=$(git symbolic-ref --quiet --short HEAD || git describe --tags --exact-match HEAD 2>/dev/null || printf '%s' detached)
 web_build_commit_time=$(git log -1 --pretty=format:%cI)
+web_build_pull_request=${WEB_BUILD_PULL_REQUEST:-}
 web_build_repository_url=$(git config --get remote.origin.url || true)
 case "${web_build_repository_url}" in
   https://github.com/*|git@github.com:*|ssh://git@github.com/*) ;;
@@ -54,6 +55,7 @@ ${docker_command} build \
   --build-arg "WEB_BUILD_COMMIT=${build_commit}" \
   --build-arg "WEB_BUILD_REF=${web_build_ref}" \
   --build-arg "WEB_BUILD_COMMIT_TIME=${web_build_commit_time}" \
+  --build-arg "WEB_BUILD_PULL_REQUEST=${web_build_pull_request}" \
   --build-arg "WEB_BUILD_REPOSITORY_URL=${web_build_repository_url}" \
   --build-arg "WEB_BUILD_TIME=${build_time}" \
   -f apps/web/Dockerfile \

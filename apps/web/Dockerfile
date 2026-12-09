@@ -5,6 +5,7 @@ FROM heyblog-builder:local AS builder
 ARG WEB_BUILD_COMMIT
 ARG WEB_BUILD_REF
 ARG WEB_BUILD_COMMIT_TIME
+ARG WEB_BUILD_PULL_REQUEST
 ARG WEB_BUILD_REPOSITORY_URL
 ARG WEB_BUILD_TIME
 
@@ -17,6 +18,7 @@ RUN --mount=type=cache,id=heyblog-pnpm-store,target=/root/.local/share/pnpm/stor
     && WEB_BUILD_COMMIT="${WEB_BUILD_COMMIT}" \
        WEB_BUILD_REF="${WEB_BUILD_REF}" \
        WEB_BUILD_COMMIT_TIME="${WEB_BUILD_COMMIT_TIME}" \
+       WEB_BUILD_PULL_REQUEST="${WEB_BUILD_PULL_REQUEST}" \
        WEB_BUILD_REPOSITORY_URL="${WEB_BUILD_REPOSITORY_URL}" \
        WEB_BUILD_TIME="${WEB_BUILD_TIME}" \
        mise run //apps/web:build

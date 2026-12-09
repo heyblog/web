@@ -45,6 +45,11 @@ mise run version:major
 递增采用 SemVer 核心版本语义：patch 增加 Z；minor 增加 Y 并将 Z 归零；major 增加 X 并将
 Y、Z 归零。命令只修改 `mise.toml` 中的变量，不会创建 Git 标签、提交或发布产物。
 
+正式容器构建会把 Git commit、提交时间和构建时间写入 Web 构建信息。若该 commit 来自合并到
+`main` 的 pull request，Container workflow 还会通过 GitHub 的只读接口写入 PR 编号和链接；
+直接推送或无法关联 PR 的 commit 不显示 PR 字段。这些来源信息用于确认实际部署代码，不会改变
+项目版本或触发部署。
+
 ## 本地开发
 
 复制开发环境模板和 API 配置：

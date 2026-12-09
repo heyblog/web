@@ -7,6 +7,10 @@ import type { AstroIntegration } from 'astro';
 export type BuildMetadata = {
   readonly component: string;
   readonly version: string;
+  readonly pullRequest: {
+    readonly number: number;
+    readonly url: string;
+  } | null;
   readonly ref: string;
   readonly commit: string;
   readonly shortCommit: string;
@@ -30,6 +34,10 @@ const unknown = 'unknown';
 
 export class ProjectVersionError extends Error {
   readonly name = 'ProjectVersionError';
+}
+
+export class PullRequestNumberError extends Error {
+  readonly name = 'PullRequestNumberError';
 }
 
 function readProjectVersion(value: string | undefined): string {
@@ -57,6 +65,28 @@ function nonEmpty(value: string | undefined): string {
   return value?.trim() || '';
 }
 
+function readPullRequestNumber(value: string | undefined): number | null {
+  const pullRequest = nonEmpty(value);
+
+  if (!pullRequest) {
+    return null;
+  }
+
+  if (!/^[1-9]\d*$/.test(pullRequest)) {
+    throw new PullRequestNumberError(
+      'WEB_BUILD_PULL_REQUEST must be a positive integer when provided.',
+    );
+  }
+
+  const number = Number(pullRequest);
+
+  if (!Number.isSafeInteger(number)) {
+    throw new PullRequestNumberError('WEB_BUILD_PULL_REQUEST must be a safe integer.');
+  }
+
+  return number;
+}
+
 function isoTimestamp(value: string): string {
   if (!value) {
     return '';
@@ -67,11 +97,7 @@ function isoTimestamp(value: string): string {
   return Number.isNaN(timestamp.getTime()) ? '' : timestamp.toISOString();
 }
 
-export function githubCommitUrl(repositoryUrl: string, commit: string): string {
-  if (!commitPattern.test(commit)) {
-    return '';
-  }
-
+function githubRepositoryUrl(repositoryUrl: string): string {
   const normalizedUrl = repositoryUrl
     .trim()
     .replace(/\/$/, '')
@@ -98,7 +124,21 @@ export function githubCommitUrl(repositoryUrl: string, commit: string): string {
     return '';
   }
 
-  return `https://github.com/${owner}/${repository}/commit/${commit}`;
+  return `https://github.com/${owner}/${repository}`;
+}
+
+export function githubCommitUrl(repositoryUrl: string, commit: string): string {
+  const baseUrl = githubRepositoryUrl(repositoryUrl);
+
+  return baseUrl && commitPattern.test(commit) ? `${baseUrl}/commit/${commit}` : '';
+}
+
+export function githubPullRequestUrl(repositoryUrl: string, pullRequest: number): string {
+  const baseUrl = githubRepositoryUrl(repositoryUrl);
+
+  return baseUrl && Number.isSafeInteger(pullRequest) && pullRequest > 0
+    ? `${baseUrl}/pull/${pullRequest}`
+    : '';
 }
 
 export function resolveBuildMetadata({
@@ -137,11 +177,19 @@ export function resolveBuildMetadata({
   const repositoryUrl =
     nonEmpty(environment.WEB_BUILD_REPOSITORY_URL) ||
     gitValue(['config', '--get', 'remote.origin.url']);
+  const pullRequestNumber = readPullRequestNumber(environment.WEB_BUILD_PULL_REQUEST);
   const explicitBuildTime = isoTimestamp(nonEmpty(environment.WEB_BUILD_TIME));
 
   return {
     component,
     version: readProjectVersion(environment.WEB_BUILD_VERSION),
+    pullRequest:
+      pullRequestNumber === null
+        ? null
+        : {
+            number: pullRequestNumber,
+            url: githubPullRequestUrl(repositoryUrl, pullRequestNumber),
+          },
     ref,
     commit,
     shortCommit: commit === unknown ? unknown : commit.slice(0, 9),
