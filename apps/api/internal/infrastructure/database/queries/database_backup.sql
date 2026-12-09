@@ -12,3 +12,8 @@ SELECT directory.backup_restore_graph_row(sqlc.arg(kind)::text,sqlc.arg(row_data
 
 -- name: FinishDatabaseRestore :exec
 SELECT directory.backup_restore_finish();
+
+-- name: GetLastVerifiedDatabaseBackup :one
+SELECT last_verified_at
+  FROM operations.database_backup_state
+ WHERE singleton;

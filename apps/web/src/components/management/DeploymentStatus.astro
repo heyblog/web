@@ -27,10 +27,10 @@ const labels: Readonly<Record<DeploymentState, string>> = {
   degraded: '需关注',
   unavailable: '不可用',
 };
-const databaseProbeLabels: Readonly<Record<DeploymentState, string>> = {
-  healthy: '查询正常',
-  degraded: '查询需关注',
-  unavailable: '查询不可用',
+const databaseConnectionLabels: Readonly<Record<DeploymentState, string>> = {
+  healthy: '数据库连接正常',
+  degraded: '数据库连接需关注',
+  unavailable: '数据库连接不可用',
 };
 const badgeClasses: Readonly<Record<DeploymentState, string>> = {
   healthy: 'bg-success-bg text-success-fg',
@@ -60,7 +60,7 @@ const overallState: DeploymentState = [apiState, workerState, databaseState, red
         <IconActivityHeartbeat aria-hidden="true" class="text-tint-fg" size={20} stroke={1.75} />
         <h2 class="text-xl font-semibold">部署状态</h2>
       </div>
-      <p class="text-sm text-fg-muted">当前生产构建、数据版本与应用级健康检查</p>
+      <p class="text-sm text-fg-muted">当前生产构建与应用级健康检查</p>
     </div>
     <span
       class:list={[
@@ -131,11 +131,18 @@ const overallState: DeploymentState = [apiState, workerState, databaseState, red
           {labels[databaseState]}
         </span>
       </div>
-      <p class="text-sm">{databaseProbeLabels[databaseState]}</p>
+      <p class="text-sm">{databaseConnectionLabels[databaseState]}</p>
       <p class="text-xs text-fg-muted">
-        {databaseState === 'healthy' && status
-          ? `Goose migration v${status.database.migration_version}`
-          : 'Migration 版本暂不可用'}
+        {status?.database.last_backup_at ? (
+          <>
+            上次验证备份于{' '}
+            <time datetime={status.database.last_backup_at}>
+              {formatTimestamp(status.database.last_backup_at)}
+            </time>
+          </>
+        ) : (
+          '暂无已验证的异地备份记录'
+        )}
       </p>
     </article>
 

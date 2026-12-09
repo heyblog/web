@@ -22,7 +22,7 @@ and focused tests referenced below, not additional package-level AGENTS files.
 - `apps/api/internal/bootstrap` composes validated configuration, logging, shared dependencies,
   migrations, server startup, and shutdown.
 - `apps/api/internal/features` groups complete business capabilities: `auth`, `apikey`, `announcement`, `siteaudit`,
-  `dataimport`, `databasebackup`, `monitoring`, `taskcenter`, `publicview`, `sitemanagement`, `sitestats`, `taxonomy`, and `exampleapi`. Preserve their feature boundaries and colocated
+  `dataimport`, `databasebackup`, `deploymentstatus`, `monitoring`, `taskcenter`, `publicview`, `sitemanagement`, `sitestats`, `taxonomy`, and `exampleapi`. Preserve their feature boundaries and colocated
   operations, repositories, and tests.
 - `apps/api/internal/platform` groups shared application mechanisms: `httpapi`, `apperror`,
   `ratelimit`, `config`, and `logging`. `platform/httpapi` owns Gin/Huma routing, middleware,
@@ -230,6 +230,9 @@ and focused tests referenced below, not additional package-level AGENTS files.
   schedules and request configurations, forces signing on, and revokes restored signing keys.
   Binary columns use Base64 and bigint columns use decimal strings.
   Never decode row JSON through floating-point numbers.
+- Backup export deliberately requires exactly one source `SYS_ADMIN` so no additional system
+  administrator authentication can enter a portable backup. Do not relax that invariant without a
+  new backup contract that excludes and maps every system administrator safely.
 - Restore preserves business identifiers and data, excludes source SYS_ADMIN authentication,
   and maps structured actor references to the retained target administrator. It accepts only
   untouched initialization seeds plus that administrator's authentication records. Migration 13 owns narrow SECURITY DEFINER entry points and a protected transaction-local guard; runtime
@@ -250,6 +253,11 @@ and focused tests referenced below, not additional package-level AGENTS files.
   application pool, inject it, and close it during graceful shutdown; runtime connections disable
   PostgreSQL JIT to avoid compilation stalls on parameterized OLTP queries; never create per-request or
   per-feature pools.
+- `features/deploymentstatus` owns the SYS_ADMIN-only management status response. PostgreSQL health
+  uses a direct pool connection probe and never depends on migration-schema visibility. Its optional
+  backup timestamp is operator-maintained only after an off-host backup is downloaded and verified;
+  application export must not mark an operational backup as verified. Runtime receives read-only
+  access to that singleton status row.
 - Keep SQL behind data-access boundaries, not handlers or application orchestration. The owning
   operation defines the complete write transaction and failure/rollback lifecycle.
 - Preserve the pgx/Goose/sqlc stack and database constraints. Do not edit generated sqlc files;
