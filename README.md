@@ -55,8 +55,9 @@ OAuth 公开回调统一使用 `/auth/{provider}/callback`。本地应用后台�
 生命周期操作不会直接改写数据库；“移除”采用可恢复的归档语义，不会物理删除站点。
 
 系统管理员还可在管理首页查看部署状态，包括 Web/API/Worker commit、Worker 心跳、PostgreSQL
-查询状态与 migration 版本、API 启动时间及应用级健康状态。该状态来自服务探针、Redis 检查和 Worker
-心跳，不向 Web/API 暴露 Docker socket。
+连接状态与最近一次已验证的异地备份时间、API 启动时间及应用级健康状态。数据库备份时间由运维人员
+在异地备份完成下载、校验并确认可读后记录；应用内导出不会自动把文件生成时间当作已验证备份。
+该状态来自服务探针、Redis 检查和 Worker 心跳，不向 Web/API 暴露 Docker socket。
 
 开发环境准备、数据库变更和提交要求参见 [贡献指南](./CONTRIBUTING.md)。
 任务配置、升级步骤和平台验收参见 [worker 操作说明](./apps/worker/README.md)及
