@@ -60,6 +60,7 @@ jobs:
         run: |
           mise run version:test
           mise run content-sync:test
+          mise run production:test
           mise run hooks:test
   api-race:
     name: API race test

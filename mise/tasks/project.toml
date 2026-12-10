@@ -20,6 +20,18 @@ run = "node --test ./scripts/version.test.mjs"
 description = "Test Web content synchronization"
 run = "node --test ./scripts/sync-web-content.test.mjs"
 
+["production:test"]
+description = "Test read-only production deployment planning"
+run = "node --test ./scripts/production-deploy.test.mjs"
+
+["production:status"]
+description = "Inspect the current production deployment without changing it"
+run = "node ./scripts/production-deploy.mjs status"
+
+["production:plan"]
+description = "Check whether current main is ready for an operator-controlled deployment"
+run = "node ./scripts/production-deploy.mjs plan"
+
 ["version:set"]
 description = "Set the project version"
 usage = 'arg "<version>"'
@@ -174,6 +186,7 @@ description = "Run all configured tests"
 run = [
   { task = "version:test" },
   { task = "content-sync:test" },
+  { task = "production:test" },
   { task = "hooks:test" },
   { task = "//apps/api:test" },
   { task = "//apps/worker:test" },
