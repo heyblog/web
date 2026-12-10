@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { contentSources } from '../apps/web/src/content-sources.mjs';
 
@@ -27,6 +28,39 @@ const windowsReservedNames = new Set([
   ...Array.from({ length: 9 }, (_, index) => `LPT${index + 1}`),
 ]);
 
+const githubDiagnosticHeaders = [
+  'retry-after',
+  'x-github-request-id',
+  'x-ratelimit-limit',
+  'x-ratelimit-remaining',
+  'x-ratelimit-reset',
+  'x-ratelimit-resource',
+  'x-ratelimit-used',
+];
+
+export function githubApiHeaders(token) {
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'heyblog-content-sync',
+  };
+  const normalizedToken = token?.trim();
+
+  if (normalizedToken) {
+    headers.Authorization = `Bearer ${normalizedToken}`;
+  }
+
+  return headers;
+}
+
+export function githubResponseDiagnostic(response) {
+  const details = githubDiagnosticHeaders.flatMap((name) => {
+    const value = response.headers.get(name)?.trim();
+    return value ? [`${name}=${value}`] : [];
+  });
+
+  return details.length === 0 ? '' : ` (${details.join(', ')})`;
+}
+
 function containsControlCharacter(value) {
   return Array.from(value).some((character) => {
     const codePoint = character.codePointAt(0);
@@ -44,14 +78,13 @@ function assertGitSha(value, label) {
 
 async function fetchJson(url, label) {
   const response = await fetch(url, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'heyblog-content-sync',
-    },
+    headers: githubApiHeaders(process.env.GITHUB_TOKEN),
   });
 
   if (!response.ok) {
-    throw new Error(`${label} failed with HTTP ${response.status}.`);
+    throw new Error(
+      `${label} failed with HTTP ${response.status}${githubResponseDiagnostic(response)}.`,
+    );
   }
 
   return response.json();
@@ -197,7 +230,9 @@ async function downloadContentFile(contentSha, file) {
   });
 
   if (!response.ok) {
-    throw new Error(`Downloading ${file.repositoryPath} failed with HTTP ${response.status}.`);
+    throw new Error(
+      `Downloading ${file.repositoryPath} failed with HTTP ${response.status}${githubResponseDiagnostic(response)}.`,
+    );
   }
 
   await mkdir(dirname(file.destination), { recursive: true });
@@ -305,7 +340,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}
