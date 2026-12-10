@@ -81,6 +81,8 @@ their nearest `AGENTS.md`.
 - `mise run install`: install repository dependencies only.
 - `mise run prepare`: sync generated Web content; `mise run setup` additionally installs
   dependencies and Git hooks.
+- `mise run production:status|plan`: inspect production or evaluate the current main release using
+  the read-only operator workflow documented in `infra/DEPLOYMENT.md`.
 - `mise run version:show|check|patch|minor|major`: inspect, validate, or increment the project
   version; use `mise run version:set -- X.Y.Z` to set an exact version.
 - `mise run //<module-path>:<task>`: run a focused module task from the root, such as

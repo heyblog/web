@@ -1,0 +1,17 @@
+{
+  "repository": "owner/repository",
+  "registry": "registry.example.com",
+  "namespace": "project",
+  "ssh": {
+    "target": "operator@production.example.com",
+    "port": 22,
+    "identityFile": "~/.ssh/production"
+  },
+  "production": {
+    "composeProject": "project-production",
+    "composeFile": "/srv/project/docker/docker-compose.yaml",
+    "envFile": "/srv/project/docker/.env.prod",
+    "database": "project",
+    "publicWebUrl": "https://www.example.com/"
+  }
+}
