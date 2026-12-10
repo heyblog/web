@@ -24,6 +24,8 @@ jobs:
         with:
           go: 'false'
       - name: Prepare Web content
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: mise run prepare
       - name: Upload Web content
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -57,6 +59,7 @@ jobs:
       - name: Test repository scripts
         run: |
           mise run version:test
+          mise run content-sync:test
           mise run hooks:test
   api-race:
     name: API race test
