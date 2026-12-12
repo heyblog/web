@@ -12,7 +12,7 @@ const payload = {
     built_at: '2026-12-07T10:00:00Z',
     started_at: '2026-12-07T10:02:00Z',
   },
-  database: { state: 'healthy', migration_version: 24 },
+  database: { state: 'healthy', last_backup_at: '2026-12-06T09:30:00Z' },
   redis: { state: 'healthy' },
   worker: {
     state: 'healthy',
@@ -50,10 +50,14 @@ test('deployment status boundary accepts complete safe state', () => {
   assert.equal(
     parseDeploymentStatus({
       ...payload,
-      database: { ...payload.database, migration_version: -1 },
+      database: { ...payload.database, last_backup_at: 'not-a-timestamp' },
     }),
     null,
   );
+  assert.deepEqual(parseDeploymentStatus({ ...payload, database: { state: 'healthy' } }), {
+    ...payload,
+    database: { state: 'healthy' },
+  });
 });
 
 test('deployment status server read forwards private authentication and rejects malformed success', async () => {

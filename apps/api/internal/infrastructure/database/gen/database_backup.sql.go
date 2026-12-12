@@ -38,6 +38,19 @@ func (q *Queries) FinishDatabaseRestore(ctx context.Context) error {
 	return err
 }
 
+const getLastVerifiedDatabaseBackup = `-- name: GetLastVerifiedDatabaseBackup :one
+SELECT last_verified_at
+  FROM operations.database_backup_state
+ WHERE singleton
+`
+
+func (q *Queries) GetLastVerifiedDatabaseBackup(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getLastVerifiedDatabaseBackup)
+	var last_verified_at pgtype.Timestamptz
+	err := row.Scan(&last_verified_at)
+	return last_verified_at, err
+}
+
 const restoreDatabaseGraphRow = `-- name: RestoreDatabaseGraphRow :exec
 SELECT directory.backup_restore_graph_row($1::text,$2::jsonb)
 `

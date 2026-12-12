@@ -10,7 +10,7 @@ export interface DeploymentStatus {
   };
   readonly database: {
     readonly state: DeploymentState;
-    readonly migration_version: number;
+    readonly last_backup_at?: string;
   };
   readonly redis: { readonly state: DeploymentState };
   readonly worker: {
