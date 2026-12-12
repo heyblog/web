@@ -11,9 +11,9 @@ All file references are repository-root-relative; inherit `apps/web/AGENTS.md`.
   out-of-scope read-only behavior, and full-user baseline replacement after saving. Sources/tests:
   `apps/web/src/application/management/user-editor.model.ts` and
   `apps/web/tests/managed-users.model.test.ts`.
-- `apps/web/src/application/site-directory` interprets page URL state, default filters, and seed
-  lifecycle. API query serialization belongs to `apps/web/src/api/sites`. Keep daily seeds and
-  shuffle behavior unchanged; see `apps/web/tests/site-directory.shared.test.ts`.
+- `apps/web/src/application/site-directory` interprets page URL state and default filters. The
+  directory sorts by join time (newest first by default) or profile update time. API query
+  serialization belongs to `apps/web/src/api/sites`; see `apps/web/tests/site-directory.shared.test.ts`.
 - `apps/web/src/application/home` selects homepage content;
   `apps/web/src/application/site-profile` projects canonical paths and presentation dates.
   Reusable site DTOs do not belong to home.

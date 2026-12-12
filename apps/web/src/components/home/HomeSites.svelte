@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { IconRefresh } from '@tabler/icons-svelte';
+  import { IconArrowRight, IconRefresh } from '@tabler/icons-svelte';
   import { onDestroy } from 'svelte';
 
   import { refreshHome } from '@/api/home/home.browser';
@@ -67,22 +67,34 @@
       <p class="font-mono text-xs font-medium text-tint-fg">每日发现</p>
       <h2 class="mt-2 text-2xl/tight font-semibold" id="discover-title">今天，从这些博客开始</h2>
     </div>
-    <button
-      class="inline-flex min-h-11 shrink-0 items-center gap-1.5 self-start rounded-md px-3 text-sm font-medium text-fg-muted transition-[background-color,color,scale] duration-(--motion-fast) ease-standard hover:bg-subtle hover:text-fg active:scale-96 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-colors sm:min-h-10 sm:self-auto"
-      type="button"
-      aria-controls="home-site-results"
-      aria-busy={refreshStatus === 'loading'}
-      disabled={refreshStatus === 'loading'}
-      onclick={handleRefresh}
-    >
-      <IconRefresh
-        class={['size-4', refreshStatus === 'loading' && 'animate-spin motion-reduce:animate-none']}
-        aria-hidden="true"
-        size={16}
-        stroke={1.8}
-      />
-      {refreshLabel}
-    </button>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <button
+        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-fg-muted transition-[background-color,color,scale] duration-(--motion-fast) ease-standard hover:bg-subtle hover:text-fg active:scale-96 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-colors sm:min-h-10"
+        type="button"
+        aria-controls="home-site-results"
+        aria-busy={refreshStatus === 'loading'}
+        disabled={refreshStatus === 'loading'}
+        onclick={handleRefresh}
+      >
+        <IconRefresh
+          class={[
+            'size-4',
+            refreshStatus === 'loading' && 'animate-spin motion-reduce:animate-none',
+          ]}
+          aria-hidden="true"
+          size={16}
+          stroke={1.8}
+        />
+        {refreshLabel}
+      </button>
+      <a
+        class="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-tint-fg hover:underline sm:min-h-10"
+        href="/site"
+      >
+        <span>查看全部博客</span>
+        <IconArrowRight aria-hidden="true" size={16} stroke={1.75} />
+      </a>
+    </div>
   </div>
 
   <div id="home-site-results">

@@ -2,18 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { buildSiteDirectorySearchParams } from '../src/api/sites/site-directory.params.ts';
-import {
-  createDailyDirectorySeed,
-  parseSiteDirectorySearchParams,
-} from '../src/application/site-directory/site-directory.shared.ts';
+import { parseSiteDirectorySearchParams } from '../src/application/site-directory/site-directory.shared.ts';
 
-test('creates the daily directory seed from the China calendar date', () => {
-  const date = new Date('2026-09-01T16:30:00.000Z');
+test('requests newest joins first by default', () => {
+  const query = parseSiteDirectorySearchParams(new URLSearchParams());
 
-  assert.equal(createDailyDirectorySeed(date), 'site-directory:2026-09-02');
+  assert.equal(query.sort, 'joined');
+  assert.equal(query.order, 'desc');
+  assert.equal(
+    buildSiteDirectorySearchParams(query).toString(),
+    'page=1&q=&feed=any&status=normal&sort=joined&order=desc',
+  );
 });
 
-test('round trips repeated directory filters and stable random state', () => {
+test('preserves filters and pagination but drops random ordering from old links', () => {
   const query = parseSiteDirectorySearchParams(
     new URLSearchParams(
       'page=3&q=astro&level1=technology&level2=design&tertiary=go&tertiary=astro&warning=slow-access&technology=astro&access=ALL&feed=with&status=abnormal&sort=random&order=desc&seed=site-directory%3Ashared',
@@ -22,8 +24,19 @@ test('round trips repeated directory filters and stable random state', () => {
 
   assert.equal(
     buildSiteDirectorySearchParams(query).toString(),
-    'page=3&q=astro&feed=with&status=abnormal&sort=random&order=desc&seed=site-directory%3Ashared&level1=technology&level2=design&tertiary=go&tertiary=astro&warning=slow-access&technology=astro&access=ALL',
+    'page=3&q=astro&feed=with&status=abnormal&sort=joined&order=desc&level1=technology&level2=design&tertiary=go&tertiary=astro&warning=slow-access&technology=astro&access=ALL',
   );
+});
+
+test('round trips either time sort in both directions', () => {
+  for (const sort of ['joined', 'updated']) {
+    for (const order of ['asc', 'desc']) {
+      const query = parseSiteDirectorySearchParams(new URLSearchParams({ sort, order }));
+      const parameters = buildSiteDirectorySearchParams(query);
+      assert.equal(parameters.get('sort'), sort);
+      assert.equal(parameters.get('order'), order);
+    }
+  }
 });
 
 test('uses safe defaults for unsupported directory query values', () => {
@@ -36,7 +49,7 @@ test('uses safe defaults for unsupported directory query values', () => {
   assert.equal(query.page, 1);
   assert.equal(query.feed, 'any');
   assert.equal(query.status, 'normal');
-  assert.equal(query.sort, 'random');
+  assert.equal(query.sort, 'joined');
   assert.equal(query.order, 'desc');
   assert.deepEqual(query.access, []);
 });

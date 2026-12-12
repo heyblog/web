@@ -1,7 +1,7 @@
 import type { SiteCardView } from './site-card.types.ts';
 
 export type SiteDirectoryFeed = 'any' | 'with' | 'without';
-export type SiteDirectorySort = 'random' | 'joined' | 'updated';
+export type SiteDirectorySort = 'joined' | 'updated';
 export type SiteDirectoryOrder = 'asc' | 'desc';
 export type SiteDirectoryAccess = 'ALL' | 'CN' | 'GL';
 export type SiteDirectoryStatus = 'normal' | 'abnormal';
@@ -20,7 +20,6 @@ export type SiteDirectoryQuery = {
   readonly status: SiteDirectoryStatus;
   readonly sort: SiteDirectorySort;
   readonly order: SiteDirectoryOrder;
-  readonly seed: string;
 };
 
 export type SiteDirectoryPagination = {
