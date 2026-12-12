@@ -325,6 +325,10 @@ test('development keeps page scripts and QR images working after graph workers l
       // Then: scripts resolve through the dev environment for every page.
       assert.equal(response.status, 200, path);
       assert.match(html, /PublicHeader\.astro/u, path);
+      if (path === '/') {
+        assert.match(html, /换一批/);
+        assert.match(html, /<a[^>]*href="\/site"[^>]*>\s*<span>查看全部博客<\/span>/);
+      }
     }
 
     // SEO metadata and XML must be visible in the actual server-rendered response.
@@ -353,6 +357,11 @@ test('development keeps page scripts and QR images working after graph workers l
     const filtered = await get('/site/?q=test');
     assert.equal(filtered.status, 200);
     assert.match(filtered.headers.get('X-Robots-Tag') ?? '', /noindex/);
+    const directoryHtml = await filtered.text();
+    assert.match(directoryHtml, /加入时间/);
+    assert.match(directoryHtml, /资料更新时间/);
+    assert.match(directoryHtml, /从新到旧/);
+    assert.doesNotMatch(directoryHtml, /稳定随机|换一组/);
     const paged = await get('/site/?page=2');
     assert.equal(paged.status, 200);
     assert.equal(paged.headers.get('X-Robots-Tag'), null);

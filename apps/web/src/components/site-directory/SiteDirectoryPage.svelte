@@ -15,10 +15,7 @@
     SiteDirectoryStatus,
     SiteDirectoryView,
   } from '@/api/sites/site-directory.types';
-  import {
-    createDirectoryShuffleSeed,
-    parseSiteDirectorySearchParams,
-  } from '@/application/site-directory/site-directory.shared';
+  import { parseSiteDirectorySearchParams } from '@/application/site-directory/site-directory.shared';
 
   import SiteDirectoryFilterShell from './SiteDirectoryFilterShell.svelte';
   import SiteDirectoryHero from './SiteDirectoryHero.svelte';
@@ -26,8 +23,7 @@
   import SiteDirectorySelectedFilters from './SiteDirectorySelectedFilters.svelte';
   import SiteDirectoryToolbar from './SiteDirectoryToolbar.svelte';
 
-  type LoadCause =
-    'search' | 'filter' | 'status' | 'sort' | 'shuffle' | 'page' | 'popstate' | 'retry';
+  type LoadCause = 'search' | 'filter' | 'status' | 'sort' | 'page' | 'popstate' | 'retry';
   type Props = {
     readonly initialView: SiteDirectoryView;
     readonly options: SiteDirectoryOptions;
@@ -227,12 +223,9 @@
   <div class="min-w-0">
     <SiteDirectoryToolbar
       {view}
-      {pending}
       onStatusChange={(status: SiteDirectoryStatus) => updateQuery({ status }, 'status')}
       onSortChange={(sort: SiteDirectorySort) => updateQuery({ sort }, 'sort')}
       onOrderChange={(order: SiteDirectoryOrder) => updateQuery({ order }, 'sort')}
-      onShuffle={() =>
-        updateQuery({ seed: createDirectoryShuffleSeed(), sort: 'random' }, 'shuffle')}
     />
     <SiteDirectorySelectedFilters
       {options}

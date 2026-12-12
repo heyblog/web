@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { IconArrowsShuffle } from '@tabler/icons-svelte';
-
   import type {
     SiteDirectoryOrder,
     SiteDirectorySort,
@@ -11,15 +9,13 @@
 
   type Props = {
     readonly view: SiteDirectoryView;
-    readonly pending: boolean;
     readonly onStatusChange: (status: SiteDirectoryStatus) => void;
     readonly onSortChange: (sort: SiteDirectorySort) => void;
     readonly onOrderChange: (order: SiteDirectoryOrder) => void;
-    readonly onShuffle: () => void;
   };
 
   const statuses = ['normal', 'abnormal'] as const satisfies readonly SiteDirectoryStatus[];
-  let { view, pending, onStatusChange, onSortChange, onOrderChange, onShuffle }: Props = $props();
+  let { view, onStatusChange, onSortChange, onOrderChange }: Props = $props();
 
   function handleTabKeydown(event: KeyboardEvent, status: SiteDirectoryStatus): void {
     const currentIndex = statuses.indexOf(status);
@@ -35,7 +31,7 @@
   }
 
   function parseSort(value: string): SiteDirectorySort {
-    return value === 'joined' || value === 'updated' ? value : 'random';
+    return value === 'updated' ? 'updated' : 'joined';
   }
 
   function parseOrder(value: string): SiteDirectoryOrder {
@@ -80,32 +76,19 @@
         value={view.query.sort}
         onchange={(event) => onSortChange(parseSort(event.currentTarget.value))}
       >
-        <option value="random">稳定随机</option>
         <option value="joined">加入时间</option>
         <option value="updated">资料更新时间</option>
       </select>
-      {#if view.query.sort === 'random'}
-        <button
-          class="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-fg-muted transition-[background-color,color,scale] duration-(--motion-fast) hover:bg-subtle hover:text-fg active:scale-96 disabled:pointer-events-none disabled:opacity-50 sm:min-h-10"
-          type="button"
-          disabled={pending}
-          onclick={onShuffle}
-        >
-          <IconArrowsShuffle aria-hidden="true" size={17} stroke={1.8} />
-          换一组
-        </button>
-      {:else}
-        <label class="sr-only" for="directory-order">排序方向</label>
-        <select
-          class="min-h-11 max-w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-base font-medium transition-colors duration-(--motion-fast) focus:border-focus sm:min-h-10 sm:text-sm"
-          id="directory-order"
-          value={view.query.order}
-          onchange={(event) => onOrderChange(parseOrder(event.currentTarget.value))}
-        >
-          <option value="desc">从新到旧</option>
-          <option value="asc">从旧到新</option>
-        </select>
-      {/if}
+      <label class="sr-only" for="directory-order">排序方向</label>
+      <select
+        class="min-h-11 max-w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-base font-medium transition-colors duration-(--motion-fast) focus:border-focus sm:min-h-10 sm:text-sm"
+        id="directory-order"
+        value={view.query.order}
+        onchange={(event) => onOrderChange(parseOrder(event.currentTarget.value))}
+      >
+        <option value="desc">从新到旧</option>
+        <option value="asc">从旧到新</option>
+      </select>
     </div>
   </div>
 </div>

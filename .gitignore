@@ -3,6 +3,7 @@ node_modules/
 
 # local analysis and deployment artifacts
 /ai_doc/
+/my_ai/
 
 # common build outputs and caches
 dist/

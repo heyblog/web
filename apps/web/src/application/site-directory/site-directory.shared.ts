@@ -3,17 +3,8 @@ import type {
   SiteDirectoryFeed,
   SiteDirectoryOrder,
   SiteDirectoryQuery,
-  SiteDirectorySort,
   SiteDirectoryStatus,
 } from '../../api/sites/site-directory.types.ts';
-
-export function createDailyDirectorySeed(date = new Date()): string {
-  const chinaDate = new Date(date.getTime() + 8 * 60 * 60 * 1000);
-  const year = chinaDate.getUTCFullYear();
-  const month = String(chinaDate.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(chinaDate.getUTCDate()).padStart(2, '0');
-  return `site-directory:${year}-${month}-${day}`;
-}
 
 export function parseSiteDirectorySearchParams(parameters: URLSearchParams): SiteDirectoryQuery {
   const pageValue = Number.parseInt(parameters.get('page') ?? '1', 10);
@@ -32,30 +23,17 @@ export function parseSiteDirectorySearchParams(parameters: URLSearchParams): Sit
     access: uniqueValues(parameters.getAll('access')).filter(isDirectoryAccess),
     feed: isDirectoryFeed(feedValue) ? feedValue : 'any',
     status: isDirectoryStatus(statusValue) ? statusValue : 'normal',
-    sort: isDirectorySort(sortValue) ? sortValue : 'random',
+    sort: sortValue === 'updated' ? 'updated' : 'joined',
     order: isDirectoryOrder(orderValue) ? orderValue : 'desc',
-    seed: validSeed(parameters.get('seed')) ?? createDailyDirectorySeed(),
   };
-}
-
-export function createDirectoryShuffleSeed(): string {
-  return `site-directory:shuffle:${crypto.randomUUID()}`;
 }
 
 function uniqueValues(values: readonly string[]): readonly string[] {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))].slice(0, 20);
 }
 
-function validSeed(value: string | null): string | null {
-  return value !== null && /^[A-Za-z0-9:_-]{1,96}$/.test(value) ? value : null;
-}
-
 function isDirectoryFeed(value: string | null): value is SiteDirectoryFeed {
   return value === 'any' || value === 'with' || value === 'without';
-}
-
-function isDirectorySort(value: string | null): value is SiteDirectorySort {
-  return value === 'random' || value === 'joined' || value === 'updated';
 }
 
 function isDirectoryOrder(value: string | null): value is SiteDirectoryOrder {
