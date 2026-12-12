@@ -19,21 +19,21 @@ const hasAnnouncements = announcements.length > 0;
   data-home-hero
 >
   <div class="mx-auto grid w-full max-w-300 gap-6 px-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 sm:px-6">
-    <div class="max-w-160 min-w-0">
-      <p class="font-mono text-xs font-medium text-tint-fg">独立博客网络</p>
-      <h1 class="mt-3 text-4xl/tight font-bold" id="home-title">
-        {siteConfig.name}
-      </h1>
-      <p class="mt-4 text-base/7 text-fg-muted">{siteConfig.description}</p>
-    </div>
+    <h1 class="text-5xl/tight font-bold" id="home-title" aria-label={siteConfig.name}>
+      {Array.from(siteConfig.name).map((letter) =>
+        letter === 'H' || letter === 'B' ? <span class="text-tint-fg">{letter}</span> : letter,
+      )}
+    </h1>
     <aside class="flex flex-wrap gap-x-8 gap-y-4" aria-label="站点概览">
-      <div class="flex flex-col gap-2">
+      <div class="flex flex-col gap-2 sm:items-center">
         {siteCount === null ? (
           <p class="text-sm text-fg-muted">数据暂不可用</p>
         ) : (
-          <p class="text-3xl/tight font-bold tabular-nums">{siteCount.toLocaleString('zh-CN')}</p>
+          <p class="text-4xl/tight font-bold text-tint-fg tabular-nums">
+            {siteCount.toLocaleString('zh-CN')}
+          </p>
         )}
-        <p class="font-mono text-xs font-medium text-fg-muted">已收录博客</p>
+        <p class="font-mono text-base font-medium text-fg-muted">已收录博客</p>
       </div>
     </aside>
   </div>
