@@ -15,15 +15,7 @@
   <div
     class="mx-auto w-[min(calc(100%-2rem),80rem)] py-8 sm:w-[min(calc(100%-3rem),80rem)] sm:py-10"
   >
-    <p class="font-mono text-xs font-medium text-tint-fg">独立博客目录</p>
-    <div class="mt-2">
-      <div>
-        <h1 class="text-3xl/tight font-bold sm:text-4xl/tight">博客列表</h1>
-        <p class="mt-3 max-w-2xl text-base/7 text-fg-muted">
-          按主标签、子标签、技术与访问范围浏览 HeyBlog 收录的独立博客。
-        </p>
-      </div>
-    </div>
+    <h1 class="text-3xl/tight font-bold sm:text-4xl/tight">博客列表</h1>
 
     <form
       class="mt-6 flex flex-col gap-2 sm:flex-row"
