@@ -17,12 +17,19 @@ test('aligns the management sidebar CSS with its 80rem desktop controller', asyn
 test('keeps documents available without exposing them in the public navigation', () => {
   assert.deepEqual(
     siteConfig.navigation.primary.map((item) => item.label),
-    ['博客列表', '友链图谱', '随机前往', '项目动态', '公告', '成员'],
+    ['博客列表', '友链图谱', '随机前往', '项目动态', '关于', '公告', '成员'],
   );
   assert.equal(
     siteConfig.navigation.primary.some((item) => item.href === '/docs' || item.href === '/'),
     false,
   );
+});
+
+test('links the project introduction from public navigation and footer', () => {
+  const about = siteConfig.navigation.primary.find((item) => item.label === '关于');
+  assert.equal(about?.href, '/about');
+  assert.equal(about?.match, 'exact');
+  assert.ok(siteConfig.footer.statementLinks.some((item) => item.href === '/about'));
 });
 
 test('separates direct blog submission from collection actions', () => {

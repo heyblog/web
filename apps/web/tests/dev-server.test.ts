@@ -19,6 +19,7 @@ test('development keeps page scripts and QR images working after graph workers l
   // Given: a fresh dev server and an isolated API with public fixture data.
   const directory = await mkdtemp(join(tmpdir(), 'heyblog-dev-'));
   let emptyLists = false;
+  let homeRequests = 0;
   let sessionStatus = 401;
   const oauthCallbacks: string[] = [];
   const passwordRequests: unknown[] = [];
@@ -126,6 +127,7 @@ test('development keeps page scripts and QR images working after graph workers l
         }),
       );
     } else if (request.url === '/api/web/public/home') {
+      homeRequests++;
       response.end(JSON.stringify({ siteCount: 0, announcements: [], sites: [] }));
     } else {
       response.statusCode = 401;
@@ -327,6 +329,22 @@ test('development keeps page scripts and QR images working after graph workers l
       assert.match(html, /PublicHeader\.astro/u, path);
     }
 
+    // About 的占位数据不应触发首页随机博客的查询和响应计数。
+    const homeRequestsBeforeAbout = homeRequests;
+    const about = await get('/about');
+    assert.equal(about.status, 200);
+    assert.equal(homeRequests, homeRequestsBeforeAbout);
+    const aboutHtml = await about.text();
+    assert.match(aboutHtml, /<h1[^>]*>关于 HeyBlog<\/h1>/u);
+    assert.ok(aboutHtml.includes('aria-label="项目介绍"'));
+    assert.ok(aboutHtml.includes('href="https://www.heyblog.net/about"'));
+    const projectData = aboutHtml.match(/<dl[^>]*aria-label="项目数据"[^>]*>([\s\S]*?)<\/dl>/u);
+    assert.ok(projectData);
+    const metrics = [...projectData[1].matchAll(/<dd[^>]*>([\s\S]*?)<\/dd>/gu)].map((match) =>
+      match[1].includes('暂无数据') ? null : match[1].trim(),
+    );
+    assert.deepEqual(metrics, [null, null, '4', null]);
+
     // SEO metadata and XML must be visible in the actual server-rendered response.
     const detail = await get(`/site/${profile.shortId}`);
     const detailHtml = await detail.text();
@@ -349,6 +367,7 @@ test('development keeps page scripts and QR images working after graph workers l
     const staticMap = await get('/sitemap-static-1.xml');
     const staticXml = await staticMap.text();
     assert.match(staticXml, /\/blog\/2026081201/);
+    assert.equal(staticXml.match(/\/about<\/loc>/gu)?.length, 1);
     assert.doesNotMatch(staticXml, /\/login|\/management|\/site\/go|\/site\/submissions/);
     const filtered = await get('/site/?q=test');
     assert.equal(filtered.status, 200);

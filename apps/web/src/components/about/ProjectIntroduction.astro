@@ -1,0 +1,84 @@
+---
+import {
+  IconCalendar,
+  IconChevronDown,
+  IconNotebook,
+  IconTopologyStar3,
+  IconUsers,
+} from '@tabler/icons-svelte';
+
+import { siteConfig } from '@/site.config';
+
+const metrics = [
+  { label: '收录博客', icon: IconNotebook, value: undefined },
+  { label: '友链关系', icon: IconTopologyStar3, value: undefined },
+  { label: '项目成员', icon: IconUsers, value: siteConfig.projectMemberCount },
+  { label: '运行天数', icon: IconCalendar, value: undefined },
+];
+const sections = [
+  '项目简介',
+  '核心功能',
+  '发展历程',
+  '发现与收录',
+  '项目原则',
+  '成员与贡献者',
+  '开源与协作',
+  '未来方向',
+  '支持与致谢',
+  '联系我们',
+];
+---
+
+<div class="mx-auto grid w-[min(calc(100%-2rem),72rem)] items-start gap-12 py-10 sm:w-[min(calc(100%-3rem),72rem)] sm:py-16 md:grid-cols-[2fr_3fr] lg:gap-16">
+  <header>
+    <div class="flex items-center gap-4">
+      <img class="size-12 rounded-md sm:size-16" src="/favicon.svg" alt="" width="64" height="64" />
+      <h1 class="text-3xl/tight font-bold sm:text-4xl">关于 {siteConfig.name}</h1>
+    </div>
+    <dl
+      class="mt-8 grid grid-cols-2 gap-x-6 gap-y-8 border-t border-line pt-8 sm:grid-cols-4 md:grid-cols-2"
+      aria-label="项目数据"
+    >
+      {metrics.map(({ label, icon: Icon, value }) => (
+        <div>
+          <dt class="flex items-center gap-2 text-sm font-medium">
+            <Icon class="text-tint-fg" size={18} stroke={1.8} aria-hidden="true" />
+            {label}
+          </dt>
+          <dd class="mt-2 font-mono text-2xl/tight wrap-anywhere tabular-nums">
+            {value === undefined ? (
+              <>
+                <span class="text-fg-muted" aria-hidden="true">
+                  &ndash;
+                </span>
+                <span class="sr-only">暂无数据</span>
+              </>
+            ) : (
+              value.toLocaleString('zh-CN')
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  </header>
+
+  <section aria-label="项目介绍" class="border-t border-line">
+    {sections.map((title, index) => (
+      <details class="group border-b border-line" open={index === 0}>
+        <summary class="flex min-h-16 cursor-pointer list-none items-center gap-4 py-4 group-open:text-tint-fg hover:text-tint-fg [&::-webkit-details-marker]:hidden">
+          <span class="w-6 font-mono text-xs text-tint-fg" aria-hidden="true">
+            {String(index + 1).padStart(2, '0')}
+          </span>
+          <span class="text-lg/snug font-medium">{title}</span>
+          <IconChevronDown
+            class="ml-auto shrink-0 group-open:rotate-180"
+            size={18}
+            stroke={1.8}
+            aria-hidden="true"
+          />
+        </summary>
+        <p class="pb-6 pl-10 text-sm text-fg-muted">内容待补充</p>
+      </details>
+    ))}
+  </section>
+</div>
