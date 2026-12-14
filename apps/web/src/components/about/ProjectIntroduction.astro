@@ -1,9 +1,12 @@
 ---
 import {
-  IconCalendar,
-  IconChevronDown,
+  IconArrowRight,
+  IconBrandGithub,
+  IconCompass,
   IconExternalLink,
+  IconMail,
   IconNotebook,
+  IconShieldCheck,
   IconTopologyStar3,
   IconUsers,
 } from '@tabler/icons-svelte';
@@ -16,46 +19,54 @@ interface SectionLink {
   readonly external?: boolean;
 }
 
-interface IntroSection {
+interface FeatureItem {
   readonly title: string;
+  readonly description: string;
+  readonly icon: typeof IconNotebook;
+}
+
+interface EditorialSection {
+  readonly index: string;
+  readonly label: string;
+  readonly heading: string;
+  readonly meta?: string;
   readonly paragraphs?: readonly string[];
   readonly items?: readonly string[];
   readonly links?: readonly SectionLink[];
 }
 
-const metrics = [
-  { label: '收录博客', icon: IconNotebook, value: undefined },
-  { label: '友链关系', icon: IconTopologyStar3, value: undefined },
-  { label: '项目成员', icon: IconUsers, value: siteConfig.projectMemberCount },
-  { label: '运行天数', icon: IconCalendar, value: undefined },
+const features: readonly FeatureItem[] = [
+  {
+    title: '公开资料整理',
+    description: '整理博客名称、网址、简介、分类与订阅源等公开站点资料，建立清晰一致的目录信息。',
+    icon: IconNotebook,
+  },
+  {
+    title: '目录检索与探索',
+    description:
+      '提供目录浏览、关键词检索、分类筛选、随机前往与站点详情展示，降低发现个人博客的门槛。',
+    icon: IconCompass,
+  },
+  {
+    title: '智能的爬虫与博客区分策略',
+    description:
+      '依托长期持续迭代的智能爬虫系统与博客分类模型，自动识别并区分独立博客与普通站点，从公开页面与友链中高效发现高质量个人博客。',
+    icon: IconTopologyStar3,
+  },
+  {
+    title: '状态核验与维护',
+    description:
+      '检查站点、订阅源、站点地图与友链页面的公开可访问状态，并提供收录标准、资料维护与下架入口。',
+    icon: IconShieldCheck,
+  },
 ];
 
-const sections: readonly IntroSection[] = [
+const editorialSections: readonly EditorialSection[] = [
   {
-    title: '项目简介',
-    paragraphs: [
-      'HeyBlog 是面向个人独立博客的发现与导航项目。项目通过整理公开站点资料、连接博客之间的友链关系，为访问者提供查找入口，也为博客站长提供收录、资料维护和状态核对渠道。',
-    ],
-    links: [
-      { label: '博客列表', href: '/site' },
-      { label: '友链图谱', href: '/graph' },
-      { label: '提交博客', href: '/site/submissions/new' },
-      { label: '项目文档', href: '/docs' },
-    ],
-  },
-  {
-    title: '核心功能',
-    paragraphs: ['HeyBlog 目前围绕以下内容开展维护：'],
-    items: [
-      '整理博客名称、网址、简介、分类、订阅源等公开站点资料。',
-      '提供目录浏览、检索、筛选、随机前往和站点详情展示。',
-      '通过站长提交、公开目录和公开友链发现候选博客，并展示公开友链图谱。',
-      '检查站点、订阅源、站点地图和友链页面的公开可访问状态。',
-      '维护收录标准、数据字段说明、项目公告和相关声明，提供站长资料维护与下架入口。',
-    ],
-  },
-  {
-    title: '发展历程',
+    index: '02',
+    label: '发展历程',
+    heading: '从两个项目走到一起',
+    meta: '2026 年 8 月 12 日正式合并',
     paragraphs: [
       'HeyBlog 由两个既有项目合并形成：通过公开友链发现个人博客的原 HeyBlog 项目，以及整理和展示个人博客列表的集博栈（zhblogs）项目。',
       '2026 年 8 月 12 日双方正式发布合并公告，合并后统一使用 HeyBlog 名称，集博栈（zhblogs）的功能和内容整合至 HeyBlog，原旧域名通过 301 重定向过渡。',
@@ -67,8 +78,10 @@ const sections: readonly IntroSection[] = [
     ],
   },
   {
-    title: '发现与收录',
-    paragraphs: ['博客资料主要来自以下渠道：'],
+    index: '03',
+    label: '发现与收录',
+    heading: '公开、透明的资料来源',
+    paragraphs: ['博客资料主要来自以下渠道，爬虫仅访问无需登录即可获取的公开页面：'],
     items: [
       '博客站长或用户通过站点提交功能提供的资料。',
       '允许在合理范围内使用的公开博客目录。',
@@ -82,7 +95,10 @@ const sections: readonly IntroSection[] = [
     ],
   },
   {
-    title: '成员与贡献者',
+    index: '04',
+    label: '成员与治理',
+    heading: '项目组成员与外部贡献者',
+    meta: `正式成员 ${siteConfig.projectMemberCount.toLocaleString('zh-CN')} 人`,
     paragraphs: [
       '正式项目组成员是经项目沟通确认加入的人员，包括当前参与者、暂离成员和已经离开的历史成员，由项目静态维护；参与代码、文档、数据或其他协作不会自动取得成员身份。',
       '项目合并前形成的历史贡献者致谢名单作为冻结快照保留，仅在资料错误或权利请求需要时修订。外部贡献者展示启用后，仅根据 HeyBlog 相关 GitHub 仓库的公开贡献记录通过 GitHub API 自动维护。',
@@ -98,133 +114,317 @@ const sections: readonly IntroSection[] = [
     ],
   },
   {
-    title: '开源与协作',
+    index: '05',
+    label: '开源与规划',
+    heading: '开放协作与持续演进',
     paragraphs: [
       'HeyBlog 接受围绕博客目录、项目文档、程序实现和社区协作的贡献。文档、静态数据及组织公共配置位于 heyblog/.github，网站程序、页面渲染和相关服务位于 heyblog/web。',
+      '长期规划与近期建设重点整理中，最新进展可关注项目动态与官方公告。',
     ],
     links: [
       { label: '社区公约', href: '/community' },
       { label: '参与贡献', href: '/contribute' },
       { label: 'heyblog/.github', href: 'https://github.com/heyblog/.github', external: true },
       { label: 'heyblog/web', href: 'https://github.com/heyblog/web', external: true },
-    ],
-  },
-  {
-    title: '未来方向',
-    paragraphs: ['长期规划与近期建设重点整理中，最新进展可关注项目动态与官方公告。'],
-    links: [
-      { label: '项目动态', href: '/blog' },
       { label: '公告', href: '/announcements' },
     ],
   },
   {
-    title: '支持与致谢',
+    index: '06',
+    label: '支持与致谢',
+    heading: '致敬独立博客社区',
     paragraphs: [
       '感谢原 HeyBlog 与集博栈（zhblogs）的历史贡献者，以及所有持续维护独立博客与公开目录的社区项目。',
     ],
     links: siteConfig.footer.friendLinks,
   },
+];
+
+const socialLinks: readonly {
+  readonly name: string;
+  readonly description: string;
+  readonly href: string;
+}[] = [
   {
-    title: '联系我们',
-    paragraphs: [
-      '普通 Bug、功能建议和其他可公开讨论的开发问题，请提交到对应仓库的 Issue；网站程序、页面渲染或接口问题可提交到 heyblog/web Issues。',
-      '目录资料纠错、下架、停止抓取、隐私、版权、社区举报、安全漏洞及其他不宜公开的事项，请按支持与反馈说明通过对应入口或项目邮箱办理。发送邮件时请提供相关页面或站点地址、问题说明、必要依据和希望采取的处理方式，请勿发送密码、密钥、完整身份证件或与事项无关的隐私信息。',
-    ],
-    links: [
-      {
-        label: 'heyblog/web Issues',
-        href: 'https://github.com/heyblog/web/issues',
-        external: true,
-      },
-      {
-        label: '支持与反馈说明',
-        href: 'https://github.com/heyblog/.github/blob/main/SUPPORT.md',
-        external: true,
-      },
-    ],
+    name: 'GitHub',
+    description: '开源仓库与组织主页',
+    href: 'https://github.com/heyblog',
+  },
+  {
+    name: '小红书',
+    description: '日常动态与博客推荐',
+    href: 'https://www.xiaohongshu.com/user/profile/6ae8b0760000000005006404',
+  },
+  {
+    name: 'Bilibili',
+    description: '视频内容与项目分享',
+    href: 'https://space.bilibili.com/3747575565913041',
+  },
+  {
+    name: '小宇宙',
+    description: '播客节目与深度对谈',
+    href: 'https://www.xiaoyuzhoufm.com/podcast/6ae8b2d891a2fe79a21e3915?s=eyJ1IjoiNmFlOGIxOGY1MzcwYWQxMjBkMmMyMDc1In0%3D',
   },
 ];
 
+const communityChannels: readonly {
+  readonly name: string;
+  readonly value: string;
+  readonly note: string;
+}[] = [
+  {
+    name: '微信',
+    value: 'cyberghostlife',
+    note: '个人账号',
+  },
+  {
+    name: 'QQ 群聊',
+    value: '399523190',
+    note: '社区交流群',
+  },
+];
+
+const containerClass = 'mx-auto w-full max-w-288 px-4 sm:px-6';
 const linkClass =
   'inline-flex items-center gap-1 text-sm font-medium text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) ease-standard hover:text-primary-hover';
+const primaryButtonClass =
+  'inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg transition-colors duration-(--motion-color) ease-standard hover:bg-primary-hover active:bg-primary-active';
+const secondaryButtonClass =
+  'inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-2.5 text-sm font-medium text-fg transition-colors duration-(--motion-color) ease-standard hover:bg-subtle';
 ---
 
-<div class="mx-auto grid w-[min(calc(100%-2rem),72rem)] items-start gap-12 py-10 sm:w-[min(calc(100%-3rem),72rem)] sm:py-16 md:grid-cols-[2fr_3fr] lg:gap-16">
-  <header>
-    <div class="flex items-center gap-4">
-      <img class="size-12 rounded-md sm:size-16" src="/favicon.svg" alt="" width="64" height="64" />
-      <h1 class="text-3xl/tight font-bold sm:text-4xl">关于 {siteConfig.name}</h1>
-    </div>
-    <dl
-      class="mt-8 grid grid-cols-2 gap-x-6 gap-y-8 border-t border-line pt-8 sm:grid-cols-4 md:grid-cols-2"
-      aria-label="项目数据"
-    >
-      {metrics.map(({ label, icon: Icon, value }) => (
-        <div>
-          <dt class="flex items-center gap-2 text-sm font-medium">
-            <Icon class="text-tint-fg" size={18} stroke={1.8} aria-hidden="true" />
-            {label}
-          </dt>
-          <dd class="mt-2 font-mono text-2xl/tight wrap-anywhere tabular-nums">
-            {value === undefined ? (
-              <>
-                <span class="text-fg-muted" aria-hidden="true">
-                  &ndash;
-                </span>
-                <span class="sr-only">暂无数据</span>
-              </>
-            ) : (
-              value.toLocaleString('zh-CN')
-            )}
-          </dd>
+<article class="flex flex-col">
+  <header class="border-b border-line py-12 sm:py-16 lg:py-20">
+    <div class={containerClass}>
+      <div class="max-w-3xl">
+        <div class="inline-flex items-center gap-2.5">
+          <img class="size-7 rounded-sm" src="/favicon.svg" alt="" width="28" height="28" />
+          <span class="font-mono text-sm font-medium text-tint-fg">关于 {siteConfig.name}</span>
         </div>
-      ))}
-    </dl>
+
+        <h1 class="mt-5 text-3xl/tight font-bold tracking-tight text-fg sm:text-5xl/tight">
+          连接个人独立博客的发现与导航
+        </h1>
+
+        <p class="mt-5 text-base/7 text-fg-muted sm:text-lg/8">
+          HeyBlog
+          是面向个人独立博客的发现与导航项目。通过整理公开站点资料、连接博客之间的友链关系，为访问者提供查找入口，也为博客站长提供收录、资料维护和状态核对渠道。
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <a class={primaryButtonClass} href="/site">
+            <span>浏览博客列表</span>
+            <IconArrowRight size={16} stroke={2} aria-hidden="true" />
+          </a>
+          <a class={secondaryButtonClass} href="/site/submissions/new">
+            <span>提交你的博客</span>
+          </a>
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 sm:pl-2">
+            <a class={linkClass} href="/graph">
+              友链图谱
+            </a>
+            <a class={linkClass} href="/docs">
+              项目文档
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
   </header>
 
-  <section aria-label="项目介绍" class="border-t border-line">
-    {sections.map(({ title, paragraphs, items, links }, index) => (
-      <details class="group border-b border-line" open={index === 0}>
-        <summary class="flex min-h-16 cursor-pointer list-none items-center gap-4 py-4 group-open:text-tint-fg hover:text-tint-fg [&::-webkit-details-marker]:hidden">
-          <span class="w-6 font-mono text-xs text-tint-fg" aria-hidden="true">
-            {String(index + 1).padStart(2, '0')}
-          </span>
-          <span class="text-lg/snug font-medium">{title}</span>
-          <IconChevronDown
-            class="ml-auto shrink-0 group-open:rotate-180"
-            size={18}
-            stroke={1.8}
-            aria-hidden="true"
-          />
-        </summary>
-        <div class="space-y-3 pb-6 pl-10 text-sm/6 text-fg-muted">
-          {paragraphs?.map((paragraph) => (
-            <p>{paragraph}</p>
-          ))}
-          {items && items.length > 0 && (
-            <ul class="list-disc space-y-1.5 pl-5">
-              {items.map((item) => (
-                <li>{item}</li>
-              ))}
-            </ul>
-          )}
-          {links && links.length > 0 && (
-            <div class="flex flex-wrap gap-x-5 gap-y-2 pt-1">
-              {links.map(({ label, href, external }) => (
-                <a
-                  class={linkClass}
-                  href={href}
-                  rel={external ? 'noreferrer' : undefined}
-                  target={external ? '_blank' : undefined}
-                >
-                  <span>{label}</span>
-                  {external && <IconExternalLink aria-hidden="true" size={14} stroke={1.75} />}
-                </a>
-              ))}
+  <section class="border-b border-line py-12 sm:py-16" aria-labelledby="about-features-heading">
+    <div class={containerClass}>
+      <div class="max-w-2xl">
+        <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+          01 / 核心功能
+        </p>
+        <h2
+          id="about-features-heading"
+          class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+        >
+          HeyBlog 围绕什么开展维护
+        </h2>
+      </div>
+
+      <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+        {features.map(({ title, description, icon: Icon }) => (
+          <li class="rounded-md border border-line bg-surface p-6">
+            <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
+              <Icon size={18} stroke={1.8} aria-hidden="true" />
             </div>
-          )}
-        </div>
-      </details>
-    ))}
+            <h3 class="mt-4 text-base/snug font-semibold text-fg">{title}</h3>
+            <p class="mt-2 text-sm/6 text-fg-muted">{description}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
   </section>
-</div>
+
+  <div class="divide-y divide-line border-b border-line">
+    {editorialSections.map(({ index, label, heading, meta, paragraphs, items, links }) => (
+      <section class="py-12 sm:py-16" aria-labelledby={`about-section-${index}`}>
+        <div class={containerClass}>
+          <div class="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12">
+            <div>
+              <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+                {index} / {label}
+              </p>
+              <h2
+                id={`about-section-${index}`}
+                class="mt-2 text-xl/snug font-semibold tracking-tight text-fg sm:text-2xl/snug"
+              >
+                {heading}
+              </h2>
+              {meta && (
+                <p class="mt-3 inline-flex items-center gap-1.5 font-mono text-xs text-fg-muted">
+                  {index === '04' && <IconUsers size={14} stroke={1.8} aria-hidden="true" />}
+                  <span>{meta}</span>
+                </p>
+              )}
+            </div>
+
+            <div class="space-y-4 text-sm/7 text-fg-muted sm:text-base/7">
+              {paragraphs?.map((paragraph) => (
+                <p>{paragraph}</p>
+              ))}
+
+              {items && items.length > 0 && (
+                <ul class="list-disc space-y-2 pl-5">
+                  {items.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              )}
+
+              {links && links.length > 0 && (
+                <div class="flex flex-wrap gap-x-5 gap-y-2.5 pt-2">
+                  {links.map(({ label: linkLabel, href, external }) => (
+                    <a
+                      class={linkClass}
+                      href={href}
+                      rel={external ? 'noreferrer' : undefined}
+                      target={external ? '_blank' : undefined}
+                    >
+                      <span>{linkLabel}</span>
+                      {external && <IconExternalLink aria-hidden="true" size={14} stroke={1.75} />}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    ))}
+  </div>
+
+  <section class="py-12 sm:py-16" aria-labelledby="about-contact-heading">
+    <div class={containerClass}>
+      <div class="max-w-2xl">
+        <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+          07 / 联系我们
+        </p>
+        <h2
+          id="about-contact-heading"
+          class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+        >
+          反馈问题与办理事项
+        </h2>
+      </div>
+
+      <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+        <div class="flex flex-col justify-between rounded-md border border-line bg-surface p-6">
+          <div>
+            <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
+              <IconBrandGithub size={18} stroke={1.8} aria-hidden="true" />
+            </div>
+            <h3 class="mt-4 text-base/snug font-semibold text-fg">公开开发与功能建议</h3>
+            <p class="mt-2 text-sm/6 text-fg-muted">
+              普通 Bug、功能建议和其他可公开讨论的开发问题，请提交到对应仓库的
+              Issue；网站程序、页面渲染或接口问题可提交到 heyblog/web Issues。
+            </p>
+          </div>
+          <div class="mt-5">
+            <a
+              class={linkClass}
+              href="https://github.com/heyblog/web/issues"
+              rel="noreferrer"
+              target="_blank"
+            >
+              <span>前往 heyblog/web Issues</span>
+              <IconExternalLink aria-hidden="true" size={14} stroke={1.75} />
+            </a>
+          </div>
+        </div>
+
+        <div class="flex flex-col justify-between rounded-md border border-line bg-surface p-6">
+          <div>
+            <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
+              <IconMail size={18} stroke={1.8} aria-hidden="true" />
+            </div>
+            <h3 class="mt-4 text-base/snug font-semibold text-fg">纠错、下架与非公开事项</h3>
+            <p class="mt-2 text-sm/6 text-fg-muted">
+              目录资料纠错、下架、停止抓取、隐私、版权、社区举报、安全漏洞及其他不宜公开的事项，请按支持与反馈说明通过对应入口或项目邮箱办理。发送邮件时请提供相关页面或站点地址、问题说明、必要依据和希望采取的处理方式，请勿发送密码、密钥、完整身份证件或与事项无关的隐私信息。
+            </p>
+          </div>
+          <div class="mt-5">
+            <a
+              class={linkClass}
+              href="https://github.com/heyblog/.github/blob/main/SUPPORT.md"
+              rel="noreferrer"
+              target="_blank"
+            >
+              <span>查看支持与反馈说明</span>
+              <IconExternalLink aria-hidden="true" size={14} stroke={1.75} />
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-10 border-t border-line pt-8">
+        <h3 class="text-base/snug font-semibold text-fg">关注与社区交流</h3>
+        <p class="mt-1.5 text-sm/6 text-fg-muted">
+          欢迎在以下平台关注 HeyBlog 的最新动态，或加入社区与我们交流。
+        </p>
+
+        <ul class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {socialLinks.map(({ name, description, href }) => (
+            <li>
+              <a
+                class="group flex h-full flex-col justify-between rounded-md border border-line bg-surface p-4 transition-colors duration-(--motion-color) ease-standard hover:border-line-strong hover:bg-subtle"
+                href={href}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-semibold text-fg group-hover:text-tint-fg">{name}</span>
+                  <IconExternalLink
+                    class="shrink-0 text-fg-muted transition-colors duration-(--motion-color) ease-standard group-hover:text-tint-fg"
+                    size={15}
+                    stroke={1.75}
+                    aria-hidden="true"
+                  />
+                </div>
+                <span class="mt-1.5 text-xs/5 text-fg-muted">{description}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <dl class="mt-3 grid gap-3 sm:grid-cols-2">
+          {communityChannels.map(({ name, value, note }) => (
+            <div class="flex items-center justify-between gap-4 rounded-md border border-line bg-surface px-4 py-3.5">
+              <div>
+                <dt class="text-sm font-semibold text-fg">{name}</dt>
+                <dd class="mt-0.5 text-xs text-fg-muted">{note}</dd>
+              </div>
+              <dd class="rounded-sm bg-subtle px-2.5 py-1 font-mono text-sm font-medium text-fg select-all">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  </section>
+</article>
