@@ -92,6 +92,10 @@ layer and browser-module boundaries.
   Resolve uncertain acceptance through a task associated with the same upload ID. Navigation
   stops polling without cancelling accepted work. Cleanup status remains independent of restore
   outcome; retain safe diagnostics and do not expose COS signed URLs in messages or logs.
+- `src/api/deployment-status` owns the private deployment-status DTO and parsing boundary. The
+  management PostgreSQL card reports direct connection health and the optional operator-verified
+  off-host backup timestamp; it must not infer health from migration access or present an
+  application export as a verified operational backup.
 
 - Site homepage navigation uses `application/site-outbound` and `/site/out/{shortId}`; external
   resources and management snapshots use the same link attributes without click tracking. Links

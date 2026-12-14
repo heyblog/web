@@ -39,9 +39,13 @@ func deploymentRouter(t *testing.T, authentication Authenticator) *httpapi.Route
 		t.Fatal(err)
 	}
 	service := newService(Build{Commit: "api-commit"}, time.Now(), checks{
-		database: func(context.Context) (int64, error) { return 24, nil },
-		redis:    func(context.Context) error { return nil },
-		workers:  func(context.Context) ([]taskprotocol.Worker, error) { return nil, nil },
+		database: func(context.Context) error { return nil },
+		lastBackup: func(context.Context) (*time.Time, error) {
+			value := time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC)
+			return &value, nil
+		},
+		redis:   func(context.Context) error { return nil },
+		workers: func(context.Context) ([]taskprotocol.Worker, error) { return nil, nil },
 	})
 	RegisterRoutes(router.API, service, authentication, "deployment-test-web-token")
 	return router
@@ -70,7 +74,7 @@ func TestDeploymentStatusRequiresWebTokenAndActiveSystemAdministrator(t *testing
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 			}
 			if response.Code == http.StatusOK {
-				if response.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(response.Body.String(), `"migration_version":24`) {
+				if response.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(response.Body.String(), `"last_backup_at":"2026-12-06T09:30:00Z"`) {
 					t.Fatalf("unexpected successful response: headers=%v body=%s", response.Header(), response.Body.String())
 				}
 			}

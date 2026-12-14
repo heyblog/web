@@ -8,7 +8,6 @@ export function buildSiteDirectorySearchParams(query: SiteDirectoryQuery): URLSe
     status: query.status,
     sort: query.sort,
     order: query.order,
-    seed: query.seed,
   });
   if (query.level1) parameters.set('level1', query.level1);
   if (query.level1 && query.level2) parameters.set('level2', query.level2);

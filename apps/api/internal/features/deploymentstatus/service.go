@@ -29,8 +29,8 @@ type APIStatus struct {
 }
 
 type DatabaseStatus struct {
-	State            State `json:"state"`
-	MigrationVersion int64 `json:"migration_version"`
+	State        State      `json:"state"`
+	LastBackupAt *time.Time `json:"last_backup_at,omitempty"`
 }
 
 type DependencyStatus struct {
@@ -55,9 +55,10 @@ type DeploymentStatus struct {
 }
 
 type checks struct {
-	database func(context.Context) (int64, error)
-	redis    func(context.Context) error
-	workers  func(context.Context) ([]taskprotocol.Worker, error)
+	database   func(context.Context) error
+	lastBackup func(context.Context) (*time.Time, error)
+	redis      func(context.Context) error
+	workers    func(context.Context) ([]taskprotocol.Worker, error)
 }
 
 type Service struct {
@@ -74,21 +75,22 @@ func (service *Service) Status(ctx context.Context) DeploymentStatus {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 
-	type databaseResult struct {
-		version int64
-		err     error
-	}
 	type workerResult struct {
 		workers []taskprotocol.Worker
 		err     error
 	}
-	database := make(chan databaseResult, 1)
+	database := make(chan error, 1)
+	lastBackup := make(chan *time.Time, 1)
 	redis := make(chan error, 1)
 	workers := make(chan workerResult, 1)
 	var group sync.WaitGroup
+	group.Go(func() { database <- service.checks.database(ctx) })
 	group.Go(func() {
-		version, err := service.checks.database(ctx)
-		database <- databaseResult{version: version, err: err}
+		verifiedAt, err := service.checks.lastBackup(ctx)
+		if err != nil {
+			verifiedAt = nil
+		}
+		lastBackup <- verifiedAt
 	})
 	group.Go(func() { redis <- service.checks.redis(ctx) })
 	group.Go(func() {
@@ -98,12 +100,12 @@ func (service *Service) Status(ctx context.Context) DeploymentStatus {
 	group.Wait()
 
 	databaseProbe := <-database
+	lastBackupProbe := <-lastBackup
 	redisProbe := <-redis
 	workerProbe := <-workers
 	databaseState := StateHealthy
-	if databaseProbe.err != nil {
+	if databaseProbe != nil {
 		databaseState = StateUnavailable
-		databaseProbe.version = 0
 	}
 	redisState := StateHealthy
 	if redisProbe != nil {
@@ -111,13 +113,10 @@ func (service *Service) Status(ctx context.Context) DeploymentStatus {
 	}
 
 	return DeploymentStatus{
-		API: APIStatus{Build: service.build, State: StateHealthy, StartedAt: service.startedAt},
-		Database: DatabaseStatus{
-			State:            databaseState,
-			MigrationVersion: databaseProbe.version,
-		},
-		Redis:  DependencyStatus{State: redisState},
-		Worker: summarizeWorkers(workerProbe.workers, workerProbe.err),
+		API:      APIStatus{Build: service.build, State: StateHealthy, StartedAt: service.startedAt},
+		Database: DatabaseStatus{State: databaseState, LastBackupAt: lastBackupProbe},
+		Redis:    DependencyStatus{State: redisState},
+		Worker:   summarizeWorkers(workerProbe.workers, workerProbe.err),
 	}
 }
 
