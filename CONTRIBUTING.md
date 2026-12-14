@@ -232,6 +232,11 @@ gh workflow run container.yaml --repo heyblog/web --ref main -f ci_run_id=123456
 
 工作流不配置发布并发队列。发布 `latest` 前的 SHA 检查不是原子操作，仍存在检查后 main 更新或多个发布并行执行的竞争窗口。
 
+生产部署保持人工控制。部署前使用只读的 `mise run production:status` 和
+`mise run production:plan` 核对精确 main SHA、CI、不可变镜像、migration/config 差异及生产健康；
+配置方式、阻断条件和安全边界见[生产部署计划文档](./infra/DEPLOYMENT.md)。计划器不会拉取镜像、
+修改生产配置或重启服务。
+
 ## Renovate 依赖更新
 
 常规 minor、patch、digest 和 pinDigest 更新集中为 `chore(deps): update non-major dependencies` 批次。每周锁文件维护保持独立 PR。配置当前处于分阶段启用的第一阶段，两类 PR 的自动合并均关闭；完成下述仓库保护设置后才能开启检查通过后的自动 squash 合并。更新窗口仍为上海时间每周一 00:00–05:59；npm 新版本等待七天。
