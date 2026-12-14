@@ -2,6 +2,7 @@
 import {
   IconCalendar,
   IconChevronDown,
+  IconExternalLink,
   IconNotebook,
   IconTopologyStar3,
   IconUsers,
@@ -9,24 +10,143 @@ import {
 
 import { siteConfig } from '@/site.config';
 
+interface SectionLink {
+  readonly label: string;
+  readonly href: string;
+  readonly external?: boolean;
+}
+
+interface IntroSection {
+  readonly title: string;
+  readonly paragraphs?: readonly string[];
+  readonly items?: readonly string[];
+  readonly links?: readonly SectionLink[];
+}
+
 const metrics = [
   { label: '收录博客', icon: IconNotebook, value: undefined },
   { label: '友链关系', icon: IconTopologyStar3, value: undefined },
   { label: '项目成员', icon: IconUsers, value: siteConfig.projectMemberCount },
   { label: '运行天数', icon: IconCalendar, value: undefined },
 ];
-const sections = [
-  '项目简介',
-  '核心功能',
-  '发展历程',
-  '发现与收录',
-  '项目原则',
-  '成员与贡献者',
-  '开源与协作',
-  '未来方向',
-  '支持与致谢',
-  '联系我们',
+
+const sections: readonly IntroSection[] = [
+  {
+    title: '项目简介',
+    paragraphs: [
+      'HeyBlog 是面向个人独立博客的发现与导航项目。项目通过整理公开站点资料、连接博客之间的友链关系，为访问者提供查找入口，也为博客站长提供收录、资料维护和状态核对渠道。',
+    ],
+    links: [
+      { label: '博客列表', href: '/site' },
+      { label: '友链图谱', href: '/graph' },
+      { label: '提交博客', href: '/site/submissions/new' },
+      { label: '项目文档', href: '/docs' },
+    ],
+  },
+  {
+    title: '核心功能',
+    paragraphs: ['HeyBlog 目前围绕以下内容开展维护：'],
+    items: [
+      '整理博客名称、网址、简介、分类、订阅源等公开站点资料。',
+      '提供目录浏览、检索、筛选、随机前往和站点详情展示。',
+      '通过站长提交、公开目录和公开友链发现候选博客，并展示公开友链图谱。',
+      '检查站点、订阅源、站点地图和友链页面的公开可访问状态。',
+      '维护收录标准、数据字段说明、项目公告和相关声明，提供站长资料维护与下架入口。',
+    ],
+  },
+  {
+    title: '发展历程',
+    paragraphs: [
+      'HeyBlog 由两个既有项目合并形成：通过公开友链发现个人博客的原 HeyBlog 项目，以及整理和展示个人博客列表的集博栈（zhblogs）项目。',
+      '2026 年 8 月 12 日双方正式发布合并公告，合并后统一使用 HeyBlog 名称，集博栈（zhblogs）的功能和内容整合至 HeyBlog，原旧域名通过 301 重定向过渡。',
+    ],
+    links: [
+      { label: '项目合并公告', href: '/blog/2026081201' },
+      { label: '人员变更公告', href: '/blog/2026081202' },
+      { label: '项目动态', href: '/blog' },
+    ],
+  },
+  {
+    title: '发现与收录',
+    paragraphs: ['博客资料主要来自以下渠道：'],
+    items: [
+      '博客站长或用户通过站点提交功能提供的资料。',
+      '允许在合理范围内使用的公开博客目录。',
+      '已收录博客主动公开的友情链接及其指向的公开页面。',
+      '项目为核验和完善目录而进行的人工检查。',
+    ],
+    links: [
+      { label: '数据使用与下架声明', href: '/data-use' },
+      { label: '爬虫与网站检测协议', href: '/crawler' },
+      { label: '提交博客', href: '/site/submissions/new' },
+    ],
+  },
+  {
+    title: '成员与贡献者',
+    paragraphs: [
+      '正式项目组成员是经项目沟通确认加入的人员，包括当前参与者、暂离成员和已经离开的历史成员，由项目静态维护；参与代码、文档、数据或其他协作不会自动取得成员身份。',
+      '项目合并前形成的历史贡献者致谢名单作为冻结快照保留，仅在资料错误或权利请求需要时修订。外部贡献者展示启用后，仅根据 HeyBlog 相关 GitHub 仓库的公开贡献记录通过 GitHub API 自动维护。',
+      '成员在个人账号、个人博客或第三方社区发表的言论仅代表本人。只有经项目流程发布在官网、GitHub 组织仓库、官方账号中的内容，或获得明确书面授权的对外说明，才代表 HeyBlog 的正式立场。',
+    ],
+    links: [
+      { label: '项目成员', href: '/members' },
+      {
+        label: '项目治理说明',
+        href: 'https://github.com/heyblog/.github/blob/main/GOVERNANCE.md',
+        external: true,
+      },
+    ],
+  },
+  {
+    title: '开源与协作',
+    paragraphs: [
+      'HeyBlog 接受围绕博客目录、项目文档、程序实现和社区协作的贡献。文档、静态数据及组织公共配置位于 heyblog/.github，网站程序、页面渲染和相关服务位于 heyblog/web。',
+    ],
+    links: [
+      { label: '社区公约', href: '/community' },
+      { label: '参与贡献', href: '/contribute' },
+      { label: 'heyblog/.github', href: 'https://github.com/heyblog/.github', external: true },
+      { label: 'heyblog/web', href: 'https://github.com/heyblog/web', external: true },
+    ],
+  },
+  {
+    title: '未来方向',
+    paragraphs: ['长期规划与近期建设重点整理中，最新进展可关注项目动态与官方公告。'],
+    links: [
+      { label: '项目动态', href: '/blog' },
+      { label: '公告', href: '/announcements' },
+    ],
+  },
+  {
+    title: '支持与致谢',
+    paragraphs: [
+      '感谢原 HeyBlog 与集博栈（zhblogs）的历史贡献者，以及所有持续维护独立博客与公开目录的社区项目。',
+    ],
+    links: siteConfig.footer.friendLinks,
+  },
+  {
+    title: '联系我们',
+    paragraphs: [
+      '普通 Bug、功能建议和其他可公开讨论的开发问题，请提交到对应仓库的 Issue；网站程序、页面渲染或接口问题可提交到 heyblog/web Issues。',
+      '目录资料纠错、下架、停止抓取、隐私、版权、社区举报、安全漏洞及其他不宜公开的事项，请按支持与反馈说明通过对应入口或项目邮箱办理。发送邮件时请提供相关页面或站点地址、问题说明、必要依据和希望采取的处理方式，请勿发送密码、密钥、完整身份证件或与事项无关的隐私信息。',
+    ],
+    links: [
+      {
+        label: 'heyblog/web Issues',
+        href: 'https://github.com/heyblog/web/issues',
+        external: true,
+      },
+      {
+        label: '支持与反馈说明',
+        href: 'https://github.com/heyblog/.github/blob/main/SUPPORT.md',
+        external: true,
+      },
+    ],
+  },
 ];
+
+const linkClass =
+  'inline-flex items-center gap-1 text-sm font-medium text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) ease-standard hover:text-primary-hover';
 ---
 
 <div class="mx-auto grid w-[min(calc(100%-2rem),72rem)] items-start gap-12 py-10 sm:w-[min(calc(100%-3rem),72rem)] sm:py-16 md:grid-cols-[2fr_3fr] lg:gap-16">
@@ -63,7 +183,7 @@ const sections = [
   </header>
 
   <section aria-label="项目介绍" class="border-t border-line">
-    {sections.map((title, index) => (
+    {sections.map(({ title, paragraphs, items, links }, index) => (
       <details class="group border-b border-line" open={index === 0}>
         <summary class="flex min-h-16 cursor-pointer list-none items-center gap-4 py-4 group-open:text-tint-fg hover:text-tint-fg [&::-webkit-details-marker]:hidden">
           <span class="w-6 font-mono text-xs text-tint-fg" aria-hidden="true">
@@ -77,7 +197,33 @@ const sections = [
             aria-hidden="true"
           />
         </summary>
-        <p class="pb-6 pl-10 text-sm text-fg-muted">内容待补充</p>
+        <div class="space-y-3 pb-6 pl-10 text-sm/6 text-fg-muted">
+          {paragraphs?.map((paragraph) => (
+            <p>{paragraph}</p>
+          ))}
+          {items && items.length > 0 && (
+            <ul class="list-disc space-y-1.5 pl-5">
+              {items.map((item) => (
+                <li>{item}</li>
+              ))}
+            </ul>
+          )}
+          {links && links.length > 0 && (
+            <div class="flex flex-wrap gap-x-5 gap-y-2 pt-1">
+              {links.map(({ label, href, external }) => (
+                <a
+                  class={linkClass}
+                  href={href}
+                  rel={external ? 'noreferrer' : undefined}
+                  target={external ? '_blank' : undefined}
+                >
+                  <span>{label}</span>
+                  {external && <IconExternalLink aria-hidden="true" size={14} stroke={1.75} />}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
       </details>
     ))}
   </section>
