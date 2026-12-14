@@ -61,12 +61,9 @@
   aria-busy={refreshStatus === 'loading'}
 >
   <div
-    class="mx-auto flex w-full max-w-300 flex-col gap-3 px-4 sm:flex-row sm:items-end sm:justify-between sm:px-6"
+    class="mx-auto flex w-full max-w-300 flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
   >
-    <div>
-      <p class="font-mono text-xs font-medium text-tint-fg">每日发现</p>
-      <h2 class="mt-2 text-2xl/tight font-semibold" id="discover-title">今天，从这些博客开始</h2>
-    </div>
+    <h2 class="text-2xl/tight font-semibold" id="discover-title">今天，从这些博客开始</h2>
     <button
       class="inline-flex min-h-11 shrink-0 items-center gap-1.5 self-start rounded-md px-3 text-sm font-medium text-fg-muted transition-[background-color,color,scale] duration-(--motion-fast) ease-standard hover:bg-subtle hover:text-fg active:scale-96 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-colors sm:min-h-10 sm:self-auto"
       type="button"

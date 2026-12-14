@@ -27,13 +27,10 @@
   aria-labelledby="directory-results-title"
   aria-busy={pending}
 >
-  <div class="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
-    <div>
-      <p class="font-mono text-xs font-medium text-tint-fg">目录结果</p>
-      <h2 class="mt-1 scroll-mt-24 text-xl/snug font-semibold" id="directory-results-title">
-        {view.pagination.totalItems.toLocaleString('zh-CN')} 个博客
-      </h2>
-    </div>
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line py-4">
+    <h2 class="scroll-mt-24 text-xl/snug font-semibold" id="directory-results-title">
+      {view.pagination.totalItems.toLocaleString('zh-CN')} 个博客
+    </h2>
     <p class="text-sm text-fg-muted">
       第 {view.pagination.page} / {view.pagination.totalPages} 页
     </p>
