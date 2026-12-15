@@ -333,21 +333,19 @@ test('development keeps page scripts and QR images working after graph workers l
       }
     }
 
-    // About 的占位数据不应触发首页随机博客的查询和响应计数。
+    // About 页面不应触发首页随机博客的查询和响应计数。
     const homeRequestsBeforeAbout = homeRequests;
     const about = await get('/about');
     assert.equal(about.status, 200);
     assert.equal(homeRequests, homeRequestsBeforeAbout);
     const aboutHtml = await about.text();
-    assert.match(aboutHtml, /<h1[^>]*>关于 HeyBlog<\/h1>/u);
-    assert.ok(aboutHtml.includes('aria-label="项目介绍"'));
+    assert.match(aboutHtml, /<h1[^>]*>\s*连接个人独立博客的发现与导航\s*<\/h1>/u);
+    assert.ok(aboutHtml.includes('关于 HeyBlog'));
     assert.ok(aboutHtml.includes('href="https://www.heyblog.net/about"'));
-    const projectData = aboutHtml.match(/<dl[^>]*aria-label="项目数据"[^>]*>([\s\S]*?)<\/dl>/u);
-    assert.ok(projectData);
-    const metrics = [...projectData[1].matchAll(/<dd[^>]*>([\s\S]*?)<\/dd>/gu)].map((match) =>
-      match[1].includes('暂无数据') ? null : match[1].trim(),
-    );
-    assert.deepEqual(metrics, [null, null, '4', null]);
+    assert.ok(aboutHtml.includes('01 / 核心功能'));
+    assert.ok(aboutHtml.includes('04 / 成员与治理'));
+    assert.ok(aboutHtml.includes('06 / 支持与致谢'));
+    assert.ok(aboutHtml.includes('07 / 联系我们'));
 
     // SEO metadata and XML must be visible in the actual server-rendered response.
     const detail = await get(`/site/${profile.shortId}`);
