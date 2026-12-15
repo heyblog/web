@@ -36,20 +36,23 @@
   "automergeType": "pr",
   "platformAutomerge": true,
   "automergeStrategy": "squash",
-  "rebaseWhen": "conflicted",
+  "rebaseWhen": "behind-base-branch",
+  "osvVulnerabilityAlerts": true,
+  "toolSettings": {
+    "pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
+  },
   "vulnerabilityAlerts": {
     "enabled": true,
     "addLabels": ["security"],
     "automerge": false,
     "groupName": null,
-    "rebaseWhen": "conflicted",
+    "rebaseWhen": "behind-base-branch",
     "dependencyDashboardApproval": false,
     "vulnerabilityFixStrategy": "lowest"
   },
   "lockFileMaintenance": {
     "enabled": true,
     "automerge": false,
-    "rebaseWhen": "behind-base-branch",
     "schedule": ["* 0-5 * * 1"]
   },
   "gomod": {
@@ -145,10 +148,10 @@
       "groupName": "Node.js toolchain"
     },
     {
-      "description": "Keep Go toolchain pins synchronized",
+      "description": "Keep Go patch releases available alongside minor upgrades",
       "matchManagers": ["gomod", "mise", "custom.regex"],
       "matchPackageNames": ["go", "golang", "golang/go"],
-      "matchUpdateTypes": ["major"],
+      "separateMinorPatch": true,
       "groupName": "Go toolchain"
     },
     {
@@ -167,12 +170,21 @@
       "semanticCommitType": "chore",
       "commitMessageAction": "update",
       "group": {
-        "commitMessageTopic": "non-major dependencies",
+        "commitMessageTopic": "{{{groupName}}}",
         "commitMessageExtra": "",
         "commitMessageSuffix": ""
       },
-      "automerge": false,
-      "rebaseWhen": "behind-base-branch"
+      "automerge": false
+    },
+    {
+      "description": "Prioritize Go patches across modules, the workspace and mise",
+      "matchManagers": ["gomod", "mise", "custom.regex"],
+      "matchPackageNames": ["go", "golang", "golang/go"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "Go toolchain patches",
+      "groupSlug": "go-toolchain",
+      "schedule": ["at any time"],
+      "prPriority": 10
     },
     {
       "description": "Keep mise bootstrap pins out of tool lockfile updates",
