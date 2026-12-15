@@ -52,6 +52,9 @@
     "rebaseWhen": "behind-base-branch",
     "schedule": ["* 0-5 * * 1"]
   },
+  "gomod": {
+    "postUpdateOptions": ["gomodTidyAll"]
+  },
   "github-actions": {
     "managerFilePatterns": ["/^\\.github\\/(?:actions|workflows)\\/.+\\.yaml$/"]
   },
