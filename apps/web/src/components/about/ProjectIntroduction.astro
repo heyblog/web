@@ -209,7 +209,7 @@ const secondaryButtonClass =
   <div class="divide-y divide-line border-b border-line">
     <section class="py-12 sm:py-16" aria-labelledby="about-section-02">
       <div class={containerClass}>
-        <div class="max-w-2xl">
+        <div>
           <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
             02 / 发展历程
           </p>
@@ -219,16 +219,8 @@ const secondaryButtonClass =
           >
             从两个项目走到一起
           </h2>
-          <p class="mt-2 font-mono text-xs text-fg-muted">2026 年 8 月 12 日正式合并</p>
-        </div>
-
-        <div class="mt-6 max-w-3xl space-y-4 text-sm/7 text-fg-muted sm:text-base/7">
-          <p>
-            HeyBlog 由两个既有项目合并形成：通过公开友链发现个人博客的原 HeyBlog
-            项目，以及整理和展示个人博客列表的集博栈（zhblogs）项目。
-          </p>
-          <p>
-            2026 年 8 月 12 日，双方正式发布
+          <p class="mt-2.5 text-sm/7 text-fg-muted sm:text-base/7">
+            2026 年 8 月 12 日，原 HeyBlog 与集博栈（zhblogs）正式合并（详见
             <a class={inlineLinkClass} href="/blog/2026081201">
               项目合并公告
             </a>
@@ -236,13 +228,104 @@ const secondaryButtonClass =
             <a class={inlineLinkClass} href="/blog/2026081202">
               人员变更公告
             </a>
-            ，统一使用 HeyBlog 名称，将集博栈（zhblogs）的功能与内容整合至 HeyBlog，并通过 301
-            重定向平滑过渡原旧域名。更多历史记录与近期进展可随时查阅
+            ），统一以 HeyBlog 名称持续演进，更多进展见
             <a class={inlineLinkClass} href="/blog">
               项目动态
             </a>
             。
           </p>
+        </div>
+
+        <div
+          class="mt-8 grid items-center gap-4 lg:grid-cols-[minmax(0,1.05fr)_3.5rem_minmax(0,1.15fr)_3rem_minmax(0,1fr)] lg:gap-0"
+          role="region"
+          aria-label="HeyBlog 发展时间线"
+        >
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+            <div class="rounded-md border border-line bg-surface p-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-xs font-medium text-fg-muted">合并前 · 项目 A</span>
+              </div>
+              <h3 class="mt-1.5 text-base/snug font-semibold text-fg">原 HeyBlog</h3>
+              <p class="mt-1 text-xs/5 text-fg-muted">通过公开友链发现个人独立博客</p>
+            </div>
+
+            <div class="rounded-md border border-line bg-surface p-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-xs font-medium text-fg-muted">合并前 · 项目 B</span>
+              </div>
+              <h3 class="mt-1.5 text-base/snug font-semibold text-fg">集博栈（zhblogs）</h3>
+              <p class="mt-1 text-xs/5 text-fg-muted">整理与展示个人博客目录，旧域名 301 过渡</p>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-center text-line-strong" aria-hidden="true">
+            <svg
+              class="hidden h-28 w-14 lg:block"
+              viewBox="0 0 56 112"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M0 24 C24 24, 24 56, 48 56 M0 88 C24 88, 24 56, 48 56"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+              <path
+                d="M44 51 L50 56 L44 61"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="font-mono text-xs text-fg-muted lg:hidden">↓ 合并</span>
+          </div>
+
+          <div class="rounded-md border border-primary/40 bg-tint/50 p-5">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex rounded-sm bg-primary px-2 py-0.5 font-mono text-xs font-medium text-primary-fg">
+                2026.08.12
+              </span>
+              <span class="font-mono text-xs font-medium text-tint-fg">正式合并</span>
+            </div>
+            <h3 class="mt-3 text-lg/snug font-semibold text-fg">全新 HeyBlog</h3>
+            <p class="mt-1.5 text-sm/6 text-fg-muted">
+              整合友链图谱与博客目录能力，开启统一维护与社区共建。
+            </p>
+          </div>
+
+          <div class="flex items-center justify-center text-line-strong" aria-hidden="true">
+            <svg
+              class="hidden h-8 w-12 lg:block"
+              viewBox="0 0 48 32"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M0 16 H40"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-dasharray="4 4"
+                stroke-linecap="round"
+              />
+              <path
+                d="M36 11 L42 16 L36 21"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="font-mono text-xs text-fg-muted lg:hidden">↓ 演进</span>
+          </div>
+
+          <div class="rounded-md border border-dashed border-line-strong/70 bg-subtle/40 p-5">
+            <span class="font-mono text-xs font-medium text-fg-muted">未来里程碑</span>
+            <h3 class="mt-2.5 text-base/snug font-semibold text-fg-muted">后续发展历程</h3>
+            <p class="mt-1.5 text-xs/5 text-fg-subtle">时间线持续记录中，敬请期待。</p>
+          </div>
         </div>
       </div>
     </section>
@@ -455,7 +538,7 @@ const secondaryButtonClass =
 
     <section class="py-12 sm:py-16" aria-labelledby="about-section-05">
       <div class={containerClass}>
-        <div class="max-w-2xl">
+        <div>
           <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
             05 / 开源与规划
           </p>
@@ -465,30 +548,8 @@ const secondaryButtonClass =
           >
             开放协作与持续演进
           </h2>
-        </div>
-
-        <div class="mt-6 max-w-3xl space-y-4 text-sm/7 text-fg-muted sm:text-base/7">
-          <p>
-            HeyBlog
-            欢迎围绕博客目录、项目文档、程序实现和社区协作的开源贡献。文档、静态数据及组织公共配置托管于
-            <a
-              class={inlineLinkClass}
-              href="https://github.com/heyblog/.github"
-              rel="noreferrer"
-              target="_blank"
-            >
-              heyblog/.github
-            </a>
-            ，网站程序、页面渲染和相关服务托管于
-            <a
-              class={inlineLinkClass}
-              href="https://github.com/heyblog/web"
-              rel="noreferrer"
-              target="_blank"
-            >
-              heyblog/web
-            </a>
-            ；参与前可先阅读
+          <p class="mt-2.5 text-sm/7 text-fg-muted sm:text-base/7">
+            HeyBlog 欢迎围绕博客目录、项目文档、程序实现与社区协作的开源贡献，参与前可先阅读
             <a class={inlineLinkClass} href="/community">
               社区公约
             </a>
@@ -498,17 +559,58 @@ const secondaryButtonClass =
             </a>
             。
           </p>
-          <p>
-            项目的长期规划与近期建设重点仍在持续整理中，最新动态与版本变更可关注
-            <a class={inlineLinkClass} href="/announcements">
-              官方公告
-            </a>
-            与
-            <a class={inlineLinkClass} href="/blog">
-              项目动态
-            </a>
-            。
-          </p>
+        </div>
+
+        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+          <div class="flex flex-col justify-between rounded-md border border-line bg-surface p-6">
+            <div>
+              <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
+                <IconBrandGithub size={18} stroke={1.8} aria-hidden="true" />
+              </div>
+              <h3 class="mt-4 text-base/snug font-semibold text-fg">开源仓库与协作</h3>
+              <p class="mt-2 text-sm/6 text-fg-muted">
+                文档、静态数据及组织公共配置托管于
+                <a
+                  class={inlineLinkClass}
+                  href="https://github.com/heyblog/.github"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  heyblog/.github
+                </a>
+                ；网站程序、页面渲染和相关服务托管于
+                <a
+                  class={inlineLinkClass}
+                  href="https://github.com/heyblog/web"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  heyblog/web
+                </a>
+                。
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-col justify-between rounded-md border border-line bg-surface p-6">
+            <div>
+              <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
+                <IconCompass size={18} stroke={1.8} aria-hidden="true" />
+              </div>
+              <h3 class="mt-4 text-base/snug font-semibold text-fg">长期规划与进展</h3>
+              <p class="mt-2 text-sm/6 text-fg-muted">
+                项目的长期规划与近期建设重点仍在持续整理中，最新动态与版本变更可关注
+                <a class={inlineLinkClass} href="/announcements">
+                  官方公告
+                </a>
+                与
+                <a class={inlineLinkClass} href="/blog">
+                  项目动态
+                </a>
+                。
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
