@@ -85,8 +85,9 @@ const detail = parseAnnotationDetail({
 });
 
 test('partial annotation requests preserve saved versions and send explicit removals', () => {
-  const draft = annotationDraft(detail);
-  assert.equal(annotationChanges(draft, detail, 'reason alone').patch, null);
+  const annotated = { ...detail, friends_annotated: true };
+  const draft = annotationDraft(annotated);
+  assert.equal(annotationChanges(draft, annotated, 'reason alone').patch, null);
 
   const tag = draft.tags.find((tag) => tag.role === 'TERTIARY');
   const [feed] = draft.feeds;
@@ -94,9 +95,9 @@ test('partial annotation requests preserve saved versions and send explicit remo
   draft.tags = draft.tags.filter((item) => item !== tag);
   feed.name = 'RSS';
   draft.outgoing = [];
-  assert.deepEqual(annotationChanges(draft, detail, '  Reviewed  ').patch, {
-    expected_revision: detail.revision,
-    friend_version: detail.friend_version,
+  assert.deepEqual(annotationChanges(draft, annotated, '  Reviewed  ').patch, {
+    expected_revision: annotated.revision,
+    friend_version: annotated.friend_version,
     reason: 'Reviewed',
     tags: [{ id: 'warning', role: 'WARNING' }],
     feeds: [
@@ -111,6 +112,12 @@ test('partial annotation requests preserve saved versions and send explicit remo
     ],
     outgoing: [],
   });
+});
+
+test('unannotated friends start empty and completing without links deactivates default links', () => {
+  const draft = annotationDraft(detail);
+  assert.deepEqual(draft.outgoing, []);
+  assert.equal(annotationChanges(draft, detail, '').patch, null);
 });
 
 test('staged confirmations and edited data can save together, even when fields are unchanged', () => {
@@ -134,6 +141,7 @@ test('staged confirmations and edited data can save together, even when fields a
       expected_revision: pending.revision,
       friend_version: pending.friend_version,
       blog_status: 'BLOG',
+      outgoing: [],
       complete_stages: ['friends', 'basic'],
     },
   });
