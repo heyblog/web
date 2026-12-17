@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
 
-  import { type IncomingLink } from '@/api/site-annotation/annotation.types';
   import type { AnnotationDraft } from '@/application/site-annotation/annotation-draft';
   import { linkStatusLabels } from '@/application/site-annotation/annotation-view';
 
@@ -10,13 +9,11 @@
 
   let {
     draft = $bindable(),
-    incoming,
     allocateKey,
     siteUrl = '',
     onPreview,
   }: {
     draft: AnnotationDraft;
-    incoming: readonly IncomingLink[];
     allocateKey: () => number;
     siteUrl?: string;
     onPreview?: (url: string) => void;
@@ -246,31 +243,5 @@
         </div>
       {/each}
     </div>
-  {/if}
-</section>
-
-<section class={sectionClass} aria-labelledby="annotation-incoming">
-  <h2 id="annotation-incoming" class="text-lg font-semibold">指向本站的友链</h2>
-  {#if incoming.length === 0}
-    <p class="text-sm text-fg-muted">暂无站点链接到这里。</p>
-  {:else}
-    <ul class="divide-y divide-line">
-      {#each incoming as link (`${link.source_short_id}:${link.source_url}`)}
-        <li class="grid min-w-0 gap-1 py-2 text-sm">
-          <AnnotationEndpoint
-            site={{
-              short_id: link.source_short_id,
-              name: link.source_name,
-              url: link.source_url,
-              summary: link.source_summary,
-              blog_status: link.source_blog_status,
-            }}
-            host={extractHost(link.source_url)}
-            url={link.source_url}
-          />
-          <span class="text-xs text-fg-muted">{linkStatusLabels[link.link_status]}</span>
-        </li>
-      {/each}
-    </ul>
   {/if}
 </section>

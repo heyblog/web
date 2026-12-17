@@ -109,13 +109,7 @@
     </div>
   </div>
 
-  <AnnotationLinks
-    bind:draft
-    incoming={detail.incoming}
-    {allocateKey}
-    siteUrl={draft.url}
-    {onPreview}
-  />
+  <AnnotationLinks bind:draft {allocateKey} siteUrl={draft.url} {onPreview} />
 
   {#if archived}
     <details class={sectionClass}>
