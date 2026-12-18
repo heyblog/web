@@ -64,7 +64,7 @@ func registerEmailChangeRoutes(api huma.API, service *Service, limiter mailRateL
 	httpapi.Register(api, operation("send-email-change-code", http.MethodPost, "/send-code", "Send an email change code"), func(ctx context.Context, input *emailChangeBody[emailChangeSideInput]) (*emailChangeOutput, error) {
 		return emailChangeResponse(service.SendEmailChangeCode(ctx, httpapi.Request(ctx), input.RequestID, input.Body.Side, func(account, email string) error {
 			policy := ratelimit.Policy{Name: "auth-email-change-mail-account", Capacity: 6, RefillTokens: 6, RefillInterval: time.Hour}
-			if err := enforceEmailChangeRate(ctx, limiter, account, policy); err != nil {
+			if err := enforceAccountRate(ctx, limiter, account, policy); err != nil {
 				return err
 			}
 			return enforceMailRequest(ctx, limiter, email)
@@ -76,7 +76,7 @@ func registerEmailChangeRoutes(api huma.API, service *Service, limiter mailRateL
 	httpapi.Register(api, operation("verify-email-change-password", http.MethodPost, "/verify-password", "Confirm identity with the current password"), func(ctx context.Context, input *emailChangeBody[emailChangePasswordInput]) (*emailChangeOutput, error) {
 		policy := ratelimit.Policy{Name: "auth-email-change-password-account", Capacity: 5, RefillTokens: 5, RefillInterval: 10 * time.Minute}
 		return emailChangeResponse(service.VerifyEmailChangePassword(ctx, httpapi.Request(ctx), input.RequestID, input.Body.Password, func(account string) error {
-			return enforceEmailChangeRate(ctx, limiter, account, policy)
+			return enforceAccountRate(ctx, limiter, account, policy)
 		}))
 	})
 	httpapi.Register(api, operation("complete-email-change", http.MethodPost, "/complete", "Complete the verified email change"), func(ctx context.Context, input *emailChangeBody[emptyInput]) (*userOutput, error) {
@@ -88,7 +88,7 @@ func registerEmailChangeRoutes(api huma.API, service *Service, limiter mailRateL
 	})
 }
 
-func enforceEmailChangeRate(ctx context.Context, limiter mailRateLimiter, account string, policy ratelimit.Policy) error {
+func enforceAccountRate(ctx context.Context, limiter mailRateLimiter, account string, policy ratelimit.Policy) error {
 	decision, err := limiter.Allow(ctx, account, policy)
 	return httpapi.EnforceRateLimitDecisionForRequest(ctx, decision, err)
 }
