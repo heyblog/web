@@ -39,7 +39,7 @@
   "rebaseWhen": "behind-base-branch",
   "osvVulnerabilityAlerts": true,
   "toolSettings": {
-    "pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
+    "minimumReleaseAgeExcludeSecurityUpdates": true
   },
   "vulnerabilityAlerts": {
     "enabled": true,
