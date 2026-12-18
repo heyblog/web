@@ -79,7 +79,7 @@ func (service *Service) ResetPassword(ctx context.Context, token, password strin
 	return nil
 }
 
-func (service *Service) SetPassword(ctx context.Context, request *http.Request, current, next string) (User, []string, error) {
+func (service *Service) SetPassword(ctx context.Context, request *http.Request, current, next string, allowAttempt func(string) error) (User, []string, error) {
 	user, err := service.Current(ctx, request)
 	if err != nil {
 		return User{}, nil, err
@@ -87,6 +87,11 @@ func (service *Service) SetPassword(ctx context.Context, request *http.Request, 
 	record, err := service.repo.userByID(ctx, user.ID)
 	if err != nil {
 		return User{}, nil, repositoryError("read password user", err)
+	}
+	if record.PasswordHash != nil {
+		if err := allowAttempt(user.ID); err != nil {
+			return User{}, nil, err
+		}
 	}
 	if record.PasswordHash != nil && (current == "" || !verifyPassword(current, *record.PasswordHash)) {
 		return User{}, nil, newAuthError("invalid_current_password", 403, "current password is invalid")

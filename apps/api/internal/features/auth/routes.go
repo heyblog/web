@@ -27,6 +27,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string) error {
 		"/api/web/auth/verify-email/resend":             {Name: "auth-resend", Capacity: 3, RefillTokens: 3, RefillInterval: 10 * time.Minute},
 		"/api/web/auth/password/forgot":                 {Name: "auth-forgot", Capacity: 3, RefillTokens: 3, RefillInterval: 10 * time.Minute},
 		"/api/web/auth/password/reset":                  {Name: "auth-reset", Capacity: 5, RefillTokens: 5, RefillInterval: 10 * time.Minute},
+		"/api/web/auth/password":                        {Name: "auth-set-password", Capacity: 10, RefillTokens: 10, RefillInterval: time.Minute},
 		emailChangePath:                                 {Name: "auth-email-change", Capacity: 60, RefillTokens: 60, RefillInterval: time.Minute},
 		emailChangePath + "/send-code":                  {Name: "auth-email-change-send", Capacity: 10, RefillTokens: 10, RefillInterval: time.Minute},
 		emailChangePath + "/verify-code":                {Name: "auth-email-change-verify", Capacity: 30, RefillTokens: 30, RefillInterval: time.Minute},
