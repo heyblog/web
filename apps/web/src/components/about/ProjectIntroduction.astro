@@ -52,6 +52,44 @@ const features: readonly FeatureItem[] = [
   },
 ];
 
+interface TimelineEvent {
+  readonly date: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly highlight?: boolean;
+}
+
+const zhblogsTimelineEvents: readonly TimelineEvent[] = [
+  {
+    date: '2022-02-26',
+    title: '集博栈（zhblogs）成立',
+    detail:
+      '面向中文个人独立博客的目录与导航的集博栈项目正式成立，长期整理与展示个人独立博客站点。',
+  },
+];
+
+const legacyHeyblogTimelineEvents: readonly TimelineEvent[] = [
+  {
+    date: '2026-02-28',
+    title: '原 HeyBlog 成立',
+    detail: '想找到互联网上所有博客的HeyBlog项目正式成立',
+  },
+  {
+    date: '2026-04-18',
+    title: '原 HeyBlog 首次部署上线',
+    detail: '原HeyBlog项目一期版本部署上线，陆续推出博客网络关系可视化、站点详情、随机漫游',
+  },
+];
+
+const mergedTimelineEvents: readonly TimelineEvent[] = [
+  {
+    date: '2026-06-14',
+    title: '原 HeyBlog 与集博栈达成合并',
+    detail: '原HeyBlog与集博栈（zhblogs）项目正式合并并保留HeyBlog名称',
+    highlight: true,
+  },
+];
+
 const acknowledgmentIconMap: Record<
   string,
   { readonly src?: string; readonly icon?: typeof IconNotebook }
@@ -217,10 +255,11 @@ const secondaryButtonClass =
             id="about-section-02"
             class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
           >
-            从两个项目走到一起
+            从灵感到合并，持续演进的博客网络
           </h2>
           <p class="mt-2.5 text-sm/7 text-fg-muted sm:text-base/7">
-            2026 年 8 月 12 日，原 HeyBlog 与集博栈（zhblogs）正式合并（详见
+            HeyBlog 始于“以博客为节点、友链为边”构建公开博客关系图的想法。2026 年 6 月，原 HeyBlog
+            与集博栈（zhblogs）达成合并共识并启动重构，并于 2026 年 8 月 12 日正式公告合并（详见
             <a class={inlineLinkClass} href="/blog/2026081201">
               项目合并公告
             </a>
@@ -236,95 +275,154 @@ const secondaryButtonClass =
           </p>
         </div>
 
-        <div
-          class="mt-8 grid items-center gap-4 lg:grid-cols-[minmax(0,1.05fr)_3.5rem_minmax(0,1.15fr)_3rem_minmax(0,1fr)] lg:gap-0"
-          role="region"
-          aria-label="HeyBlog 发展时间线"
-        >
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <div class="rounded-md border border-line bg-surface p-4">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-xs font-medium text-fg-muted">合并前 · 项目 A</span>
-              </div>
-              <h3 class="mt-1.5 text-base/snug font-semibold text-fg">原 HeyBlog</h3>
-              <p class="mt-1 text-xs/5 text-fg-muted">通过公开友链发现个人独立博客</p>
+        <div class="mt-8" role="region" aria-label="HeyBlog 发展时间线">
+          <div class="grid gap-6 md:grid-cols-2 md:gap-0">
+            <div class="flex flex-col md:justify-end md:px-4">
+              <p class="mb-3 font-mono text-xs font-medium text-fg-muted md:text-center">
+                集博栈（zhblogs）
+              </p>
+              <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-[7px] before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+                {zhblogsTimelineEvents.map(({ date, title, detail }) => (
+                  <li class="group relative">
+                    <span
+                      class="absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 border-line-strong bg-surface transition-colors duration-(--motion-color) ease-standard group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary motion-reduce:transition-none md:hidden"
+                      aria-hidden="true"
+                    />
+                    <div
+                      tabindex="0"
+                      class="relative rounded-md border border-line bg-surface px-4 py-3 transition-colors duration-(--motion-color) ease-standard outline-none hover:border-line-strong focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none"
+                    >
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <time
+                          datetime={date}
+                          class="inline-flex shrink-0 rounded-sm bg-subtle px-2 py-0.5 font-mono text-xs font-medium text-fg-muted"
+                        >
+                          {date}
+                        </time>
+                        <h3 class="text-sm/snug font-semibold text-fg sm:text-base/snug">
+                          {title}
+                        </h3>
+                      </div>
+                      <div class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--motion-color) ease-standard group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 group-hover:grid-rows-[1fr] group-hover:opacity-100 motion-reduce:transition-none">
+                        <div class="overflow-hidden">
+                          <p class="pt-2.5 text-sm/6 text-fg-muted">{detail}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </div>
 
-            <div class="rounded-md border border-line bg-surface p-4">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-xs font-medium text-fg-muted">合并前 · 项目 B</span>
-              </div>
-              <h3 class="mt-1.5 text-base/snug font-semibold text-fg">集博栈（zhblogs）</h3>
-              <p class="mt-1 text-xs/5 text-fg-muted">整理与展示个人博客目录，旧域名 301 过渡</p>
+            <div class="flex flex-col md:justify-end md:px-4">
+              <p class="mb-3 font-mono text-xs font-medium text-fg-muted md:text-center">
+                原 HeyBlog
+              </p>
+              <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-[7px] before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+                {legacyHeyblogTimelineEvents.map(({ date, title, detail }) => (
+                  <li class="group relative">
+                    <span
+                      class="absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 border-line-strong bg-surface transition-colors duration-(--motion-color) ease-standard group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary motion-reduce:transition-none md:hidden"
+                      aria-hidden="true"
+                    />
+                    <div
+                      tabindex="0"
+                      class="relative rounded-md border border-line bg-surface px-4 py-3 transition-colors duration-(--motion-color) ease-standard outline-none hover:border-line-strong focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none"
+                    >
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <time
+                          datetime={date}
+                          class="inline-flex shrink-0 rounded-sm bg-subtle px-2 py-0.5 font-mono text-xs font-medium text-fg-muted"
+                        >
+                          {date}
+                        </time>
+                        <h3 class="text-sm/snug font-semibold text-fg sm:text-base/snug">
+                          {title}
+                        </h3>
+                      </div>
+                      <div class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--motion-color) ease-standard group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 group-hover:grid-rows-[1fr] group-hover:opacity-100 motion-reduce:transition-none">
+                        <div class="overflow-hidden">
+                          <p class="pt-2.5 text-sm/6 text-fg-muted">{detail}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
 
           <div class="flex items-center justify-center text-line-strong" aria-hidden="true">
             <svg
-              class="hidden h-28 w-14 lg:block"
-              viewBox="0 0 56 112"
+              class="hidden h-12 w-full md:block"
+              viewBox="0 0 400 48"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
+              preserveAspectRatio="none"
             >
               <path
-                d="M0 24 C24 24, 24 56, 48 56 M0 88 C24 88, 24 56, 48 56"
+                d="M100 0 C100 24, 200 20, 200 48 M300 0 C300 24, 200 20, 200 48"
                 stroke="currentColor"
                 stroke-width="1.5"
                 stroke-linecap="round"
-              />
-              <path
-                d="M44 51 L50 56 L44 61"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+                vector-effect="non-scaling-stroke"
               />
             </svg>
-            <span class="font-mono text-xs text-fg-muted lg:hidden">↓ 合并</span>
+            <span class="py-2 font-mono text-xs text-fg-muted md:hidden">↓ 合并</span>
           </div>
 
-          <div class="rounded-md border border-primary/40 bg-tint/50 p-5">
-            <div class="flex items-center gap-2">
-              <span class="inline-flex rounded-sm bg-primary px-2 py-0.5 font-mono text-xs font-medium text-primary-fg">
-                2026.08.12
-              </span>
-              <span class="font-mono text-xs font-medium text-tint-fg">正式合并</span>
-            </div>
-            <h3 class="mt-3 text-lg/snug font-semibold text-fg">全新 HeyBlog</h3>
-            <p class="mt-1.5 text-sm/6 text-fg-muted">
-              整合友链图谱与博客目录能力，开启统一维护与社区共建。
-            </p>
-          </div>
+          <ol class="relative space-y-3 pl-7 before:absolute before:inset-y-0 before:left-[7px] before:w-px before:bg-line md:mx-auto md:max-w-xl md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+            {mergedTimelineEvents.map(({ date, title, detail, highlight }) => (
+              <li class="group relative">
+                <span
+                  class:list={[
+                    'absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 transition-colors duration-(--motion-color) ease-standard motion-reduce:transition-none md:hidden',
+                    highlight
+                      ? 'border-primary bg-primary'
+                      : 'border-line-strong bg-surface group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary',
+                  ]}
+                  aria-hidden="true"
+                />
+                <div
+                  tabindex="0"
+                  class:list={[
+                    'relative rounded-md border px-4 py-3 transition-colors duration-(--motion-color) ease-standard outline-none focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none',
+                    highlight
+                      ? 'border-primary/40 bg-tint/50 hover:border-primary/60'
+                      : 'border-line bg-surface hover:border-line-strong',
+                  ]}
+                >
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <time
+                      datetime={date}
+                      class:list={[
+                        'inline-flex shrink-0 rounded-sm px-2 py-0.5 font-mono text-xs font-medium',
+                        highlight ? 'bg-primary text-primary-fg' : 'bg-subtle text-fg-muted',
+                      ]}
+                    >
+                      {date}
+                    </time>
+                    <h3 class="text-sm/snug font-semibold text-fg sm:text-base/snug">{title}</h3>
+                  </div>
+                  <div class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--motion-color) ease-standard group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 group-hover:grid-rows-[1fr] group-hover:opacity-100 motion-reduce:transition-none">
+                    <div class="overflow-hidden">
+                      <p class="pt-2.5 text-sm/6 text-fg-muted">{detail}</p>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
 
-          <div class="flex items-center justify-center text-line-strong" aria-hidden="true">
-            <svg
-              class="hidden h-8 w-12 lg:block"
-              viewBox="0 0 48 32"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M0 16 H40"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-dasharray="4 4"
-                stroke-linecap="round"
-              />
-              <path
-                d="M36 11 L42 16 L36 21"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <span class="font-mono text-xs text-fg-muted lg:hidden">↓ 演进</span>
-          </div>
-
-          <div class="rounded-md border border-dashed border-line-strong/70 bg-subtle/40 p-5">
-            <span class="font-mono text-xs font-medium text-fg-muted">未来里程碑</span>
-            <h3 class="mt-2.5 text-base/snug font-semibold text-fg-muted">后续发展历程</h3>
-            <p class="mt-1.5 text-xs/5 text-fg-subtle">时间线持续记录中，敬请期待。</p>
+          <div class="relative pt-8 pl-7 md:mx-auto md:flex md:max-w-xl md:flex-col md:items-center md:pl-0">
+            <span
+              class="absolute top-0 left-[7px] h-8 w-px border-l border-dashed border-line-strong md:left-1/2 md:-translate-x-1/2"
+              aria-hidden="true"
+            />
+            <span class="inline-flex items-center gap-2 font-mono text-xs text-fg-muted">
+              <span class="size-2 rounded-full bg-primary/60" aria-hidden="true" />
+              <span>我们正在创造更多</span>
+            </span>
           </div>
         </div>
       </div>

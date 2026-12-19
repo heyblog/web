@@ -46,6 +46,32 @@ const idCollator = new Intl.Collator('zh-CN', {
 
 const optionalSortValue = (value: number | undefined): number => value ?? Number.MAX_SAFE_INTEGER;
 
+const compareOptionalJoinTime = (left: string | undefined, right: string | undefined): number => {
+  const leftValue = left?.trim();
+  const rightValue = right?.trim();
+
+  if (!leftValue && !rightValue) {
+    return 0;
+  }
+
+  if (!leftValue) {
+    return -1;
+  }
+
+  if (!rightValue) {
+    return 1;
+  }
+
+  const leftTime = Date.parse(leftValue);
+  const rightTime = Date.parse(rightValue);
+
+  if (!Number.isNaN(leftTime) && !Number.isNaN(rightTime) && leftTime !== rightTime) {
+    return leftTime - rightTime;
+  }
+
+  return idCollator.compare(leftValue, rightValue);
+};
+
 export function compareBlogSummaries(left: BlogSummary, right: BlogSummary): number {
   if (left.top !== right.top) {
     return left.top ? -1 : 1;
@@ -75,7 +101,13 @@ export function compareMemberSummaries(left: MemberSummary, right: MemberSummary
 
   const explicitSort = optionalSortValue(left.sort) - optionalSortValue(right.sort);
 
-  return explicitSort || idCollator.compare(left.id, right.id);
+  if (explicitSort !== 0) {
+    return explicitSort;
+  }
+
+  const joinTimeOrder = compareOptionalJoinTime(left.joinTime, right.joinTime);
+
+  return joinTimeOrder || idCollator.compare(left.id, right.id);
 }
 
 export function sortMemberSummaries(items: MemberSummary[]): MemberSummary[] {
