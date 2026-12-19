@@ -13,8 +13,9 @@ export function readBlogEntries() {
   return getCollection('blogs');
 }
 
+/** 读取通用单页，排除已由独立路由接管的项目介绍。 */
 export function readPageEntries() {
-  return getCollection('pages');
+  return getCollection('pages', (entry) => entry.id !== 'about');
 }
 
 export function readDocPageEntries() {

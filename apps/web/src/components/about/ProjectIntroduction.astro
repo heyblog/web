@@ -1,0 +1,931 @@
+---
+import {
+  IconArrowRight,
+  IconBrandGithub,
+  IconBrandQq,
+  IconBrandWechat,
+  IconCompass,
+  IconExternalLink,
+  IconMail,
+  IconNotebook,
+  IconShieldCheck,
+  IconTopologyStar3,
+  IconUsers,
+} from '@tabler/icons-svelte';
+
+import { readMemberDirectory } from '@/application/static-content/static-content.server';
+import { getGithubAvatarPath } from '@/integrations/github-avatar/github-avatar';
+import { memberStatusLabels } from '@/shared/content/member-status';
+import { siteConfig } from '@/site.config';
+
+const { current: currentMembers, alumni: alumniMembers } = await readMemberDirectory();
+
+interface FeatureItem {
+  readonly title: string;
+  readonly description: string;
+  readonly icon: typeof IconNotebook;
+}
+
+const features: readonly FeatureItem[] = [
+  {
+    title: '公开资料整理',
+    description: '整理博客名称、网址、简介、分类与订阅源等公开站点资料，建立清晰一致的目录信息。',
+    icon: IconNotebook,
+  },
+  {
+    title: '目录检索与探索',
+    description:
+      '提供目录浏览、关键词检索、分类筛选、随机前往与站点详情展示，降低发现个人博客的门槛。',
+    icon: IconCompass,
+  },
+  {
+    title: '智能的爬虫与博客区分策略',
+    description:
+      '依托长期持续迭代的智能爬虫系统与博客分类模型，自动识别并区分独立博客与普通站点，从公开页面与友链中高效发现高质量个人博客。',
+    icon: IconTopologyStar3,
+  },
+  {
+    title: '状态核验与维护',
+    description:
+      '检查站点、订阅源、站点地图与友链页面的公开可访问状态，并提供收录标准、资料维护与下架入口。',
+    icon: IconShieldCheck,
+  },
+];
+
+interface TimelineEvent {
+  readonly date: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly highlight?: boolean;
+}
+
+const zhblogsTimelineEvents: readonly TimelineEvent[] = [
+  {
+    date: '2022-02-26',
+    title: '集博栈（zhblogs）成立',
+    detail:
+      '面向中文个人独立博客的目录与导航的集博栈项目正式成立，长期整理与展示个人独立博客站点。',
+  },
+];
+
+const legacyHeyblogTimelineEvents: readonly TimelineEvent[] = [
+  {
+    date: '2026-02-28',
+    title: '原 HeyBlog 成立',
+    detail: '想找到互联网上所有博客的HeyBlog项目正式成立',
+  },
+  {
+    date: '2026-04-18',
+    title: '原 HeyBlog 首次部署上线',
+    detail: '原HeyBlog项目一期版本部署上线，陆续推出博客网络关系可视化、站点详情、随机漫游',
+  },
+];
+
+const mergedTimelineEvents: readonly TimelineEvent[] = [
+  {
+    date: '2026-06-14',
+    title: '原 HeyBlog 与集博栈达成合并',
+    detail: '原HeyBlog与集博栈（zhblogs）项目正式合并并保留HeyBlog名称',
+    highlight: true,
+  },
+];
+
+const acknowledgmentIconMap: Record<
+  string,
+  { readonly src?: string; readonly icon?: typeof IconNotebook }
+> = {
+  开往: { src: '/icons/about/travellings.png' },
+  博友圈: { src: '/icons/about/boyouquan.png' },
+  博客汇: { icon: IconNotebook },
+  BlogsClub: { src: '/icons/about/blogsclub.png' },
+  BlogFinder: { src: '/icons/about/blogfinder.ico' },
+  中文独立博客列表: { icon: IconBrandGithub },
+  'Ooh.Directory': { src: '/icons/about/ooh.ico' },
+};
+
+const acknowledgmentProjects = siteConfig.footer.friendLinks.map((link) => {
+  const visual = acknowledgmentIconMap[link.label] ?? { icon: IconNotebook };
+  return {
+    ...link,
+    host: new URL(link.href).hostname.replace(/^www\./, ''),
+    iconSrc: visual.src,
+    iconComponent: visual.icon,
+  };
+});
+
+const socialLinks: readonly {
+  readonly name: string;
+  readonly description: string;
+  readonly href: string;
+  readonly iconSrc?: string;
+  readonly iconComponent?: typeof IconBrandGithub;
+}[] = [
+  {
+    name: 'GitHub',
+    description: '开源仓库与组织主页',
+    href: 'https://github.com/heyblog',
+    iconComponent: IconBrandGithub,
+  },
+  {
+    name: '小红书',
+    description: '日常动态与博客推荐',
+    href: 'https://www.xiaohongshu.com/user/profile/6ae8b0760000000005006404',
+    iconSrc: '/icons/about/xiaohongshu.ico',
+  },
+  {
+    name: 'Bilibili',
+    description: '视频内容与项目分享',
+    href: 'https://space.bilibili.com/3747575565913041',
+    iconSrc: '/icons/about/bilibili.ico',
+  },
+  {
+    name: '小宇宙',
+    description: '播客节目与深度对谈',
+    href: 'https://www.xiaoyuzhoufm.com/podcast/6ae8b2d891a2fe79a21e3915?s=eyJ1IjoiNmFlOGIxOGY1MzcwYWQxMjBkMmMyMDc1In0%3D',
+    iconSrc: '/icons/about/xiaoyuzhou.ico',
+  },
+];
+
+const communityChannels: readonly {
+  readonly name: string;
+  readonly value: string;
+  readonly note: string;
+  readonly icon: typeof IconBrandWechat;
+}[] = [
+  {
+    name: '微信',
+    value: 'cyberghostlife',
+    note: '个人账号',
+    icon: IconBrandWechat,
+  },
+  {
+    name: 'QQ 群聊',
+    value: '399523190',
+    note: '社区交流群',
+    icon: IconBrandQq,
+  },
+];
+
+const containerClass = 'mx-auto w-full max-w-288 px-4 sm:px-6';
+const linkClass =
+  'inline-flex items-center gap-1 text-sm font-medium text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) ease-standard hover:text-primary-hover';
+const inlineLinkClass =
+  'font-medium text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) ease-standard hover:text-primary-hover';
+const primaryButtonClass =
+  'inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg transition-colors duration-(--motion-color) ease-standard hover:bg-primary-hover active:bg-primary-active';
+const secondaryButtonClass =
+  'inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-2.5 text-sm font-medium text-fg transition-colors duration-(--motion-color) ease-standard hover:bg-subtle';
+---
+
+<article class="flex flex-col">
+  <header class="border-b border-line py-12 sm:py-16 lg:py-20">
+    <div class={containerClass}>
+      <div class="max-w-3xl">
+        <div class="inline-flex items-center gap-2.5">
+          <img class="size-7 rounded-sm" src="/favicon.svg" alt="" width="28" height="28" />
+          <span class="font-mono text-sm font-medium text-tint-fg">关于 {siteConfig.name}</span>
+        </div>
+
+        <h1 class="mt-5 text-3xl/tight font-bold tracking-tight text-fg sm:text-5xl/tight">
+          连接个人独立博客的发现与导航
+        </h1>
+
+        <p class="mt-5 text-base/7 text-fg-muted sm:text-lg/8">
+          HeyBlog
+          是面向个人独立博客的发现与导航项目。让我们在高效冰冷的ai时代维持更加张扬温暖的内心世界与人际关系
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <a class={primaryButtonClass} href="/site">
+            <span>浏览博客列表</span>
+            <IconArrowRight size={16} stroke={2} aria-hidden="true" />
+          </a>
+          <a class={secondaryButtonClass} href="/site/submissions/new">
+            <span>提交你的博客</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="border-b border-line py-12 sm:py-16" aria-labelledby="about-features-heading">
+    <div class={containerClass}>
+      <div class="max-w-2xl">
+        <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+          01 / 核心功能
+        </p>
+        <h2
+          id="about-features-heading"
+          class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+        >
+          HeyBlog 围绕什么开展维护
+        </h2>
+      </div>
+
+      <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+        {features.map(({ title, description, icon: Icon }) => (
+          <li class="rounded-md border border-line bg-surface p-6">
+            <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
+              <Icon size={18} stroke={1.8} aria-hidden="true" />
+            </div>
+            <h3 class="mt-4 text-base/snug font-semibold text-fg">{title}</h3>
+            <p class="mt-2 text-sm/6 text-fg-muted">{description}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <div class="divide-y divide-line border-b border-line">
+    <section class="py-12 sm:py-16" aria-labelledby="about-section-02">
+      <div class={containerClass}>
+        <div>
+          <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+            02 / 发展历程
+          </p>
+          <h2
+            id="about-section-02"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+          >
+            从灵感到合并，持续演进的博客网络
+          </h2>
+          <p class="mt-2.5 text-sm/7 text-fg-muted sm:text-base/7">
+            HeyBlog 始于“以博客为节点、友链为边”构建公开博客关系图的想法。2026 年 6 月，原 HeyBlog
+            与集博栈（zhblogs）达成合并共识并启动重构，并于 2026 年 8 月 12 日正式公告合并（详见
+            <a class={inlineLinkClass} href="/blog/2026081201">
+              项目合并公告
+            </a>
+            与
+            <a class={inlineLinkClass} href="/blog/2026081202">
+              人员变更公告
+            </a>
+            ），统一以 HeyBlog 名称持续演进，更多进展见
+            <a class={inlineLinkClass} href="/blog">
+              项目动态
+            </a>
+            。
+          </p>
+        </div>
+
+        <div class="mt-8" role="region" aria-label="HeyBlog 发展时间线">
+          <div class="grid gap-6 md:grid-cols-2 md:gap-0">
+            <div class="flex flex-col md:justify-end md:px-4">
+              <p class="mb-3 font-mono text-xs font-medium text-fg-muted md:text-center">
+                集博栈（zhblogs）
+              </p>
+              <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-[7px] before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+                {zhblogsTimelineEvents.map(({ date, title, detail }) => (
+                  <li class="group relative">
+                    <span
+                      class="absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 border-line-strong bg-surface transition-colors duration-(--motion-color) ease-standard group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary motion-reduce:transition-none md:hidden"
+                      aria-hidden="true"
+                    />
+                    <div
+                      tabindex="0"
+                      class="relative rounded-md border border-line bg-surface px-4 py-3 transition-colors duration-(--motion-color) ease-standard outline-none hover:border-line-strong focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none"
+                    >
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <time
+                          datetime={date}
+                          class="inline-flex shrink-0 rounded-sm bg-subtle px-2 py-0.5 font-mono text-xs font-medium text-fg-muted"
+                        >
+                          {date}
+                        </time>
+                        <h3 class="text-sm/snug font-semibold text-fg sm:text-base/snug">
+                          {title}
+                        </h3>
+                      </div>
+                      <div class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--motion-color) ease-standard group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 group-hover:grid-rows-[1fr] group-hover:opacity-100 motion-reduce:transition-none">
+                        <div class="overflow-hidden">
+                          <p class="pt-2.5 text-sm/6 text-fg-muted">{detail}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div class="flex flex-col md:justify-end md:px-4">
+              <p class="mb-3 font-mono text-xs font-medium text-fg-muted md:text-center">
+                原 HeyBlog
+              </p>
+              <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-[7px] before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+                {legacyHeyblogTimelineEvents.map(({ date, title, detail }) => (
+                  <li class="group relative">
+                    <span
+                      class="absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 border-line-strong bg-surface transition-colors duration-(--motion-color) ease-standard group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary motion-reduce:transition-none md:hidden"
+                      aria-hidden="true"
+                    />
+                    <div
+                      tabindex="0"
+                      class="relative rounded-md border border-line bg-surface px-4 py-3 transition-colors duration-(--motion-color) ease-standard outline-none hover:border-line-strong focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none"
+                    >
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <time
+                          datetime={date}
+                          class="inline-flex shrink-0 rounded-sm bg-subtle px-2 py-0.5 font-mono text-xs font-medium text-fg-muted"
+                        >
+                          {date}
+                        </time>
+                        <h3 class="text-sm/snug font-semibold text-fg sm:text-base/snug">
+                          {title}
+                        </h3>
+                      </div>
+                      <div class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--motion-color) ease-standard group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 group-hover:grid-rows-[1fr] group-hover:opacity-100 motion-reduce:transition-none">
+                        <div class="overflow-hidden">
+                          <p class="pt-2.5 text-sm/6 text-fg-muted">{detail}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-center text-line-strong" aria-hidden="true">
+            <svg
+              class="hidden h-12 w-full md:block"
+              viewBox="0 0 400 48"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              preserveAspectRatio="none"
+            >
+              <path
+                d="M100 0 C100 24, 200 20, 200 48 M300 0 C300 24, 200 20, 200 48"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+            <span class="py-2 font-mono text-xs text-fg-muted md:hidden">↓ 合并</span>
+          </div>
+
+          <ol class="relative space-y-3 pl-7 before:absolute before:inset-y-0 before:left-[7px] before:w-px before:bg-line md:mx-auto md:max-w-xl md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+            {mergedTimelineEvents.map(({ date, title, detail, highlight }) => (
+              <li class="group relative">
+                <span
+                  class:list={[
+                    'absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 transition-colors duration-(--motion-color) ease-standard motion-reduce:transition-none md:hidden',
+                    highlight
+                      ? 'border-primary bg-primary'
+                      : 'border-line-strong bg-surface group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary',
+                  ]}
+                  aria-hidden="true"
+                />
+                <div
+                  tabindex="0"
+                  class:list={[
+                    'relative rounded-md border px-4 py-3 transition-colors duration-(--motion-color) ease-standard outline-none focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none',
+                    highlight
+                      ? 'border-primary/40 bg-tint/50 hover:border-primary/60'
+                      : 'border-line bg-surface hover:border-line-strong',
+                  ]}
+                >
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <time
+                      datetime={date}
+                      class:list={[
+                        'inline-flex shrink-0 rounded-sm px-2 py-0.5 font-mono text-xs font-medium',
+                        highlight ? 'bg-primary text-primary-fg' : 'bg-subtle text-fg-muted',
+                      ]}
+                    >
+                      {date}
+                    </time>
+                    <h3 class="text-sm/snug font-semibold text-fg sm:text-base/snug">{title}</h3>
+                  </div>
+                  <div class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--motion-color) ease-standard group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 group-hover:grid-rows-[1fr] group-hover:opacity-100 motion-reduce:transition-none">
+                    <div class="overflow-hidden">
+                      <p class="pt-2.5 text-sm/6 text-fg-muted">{detail}</p>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <div class="relative pt-8 pl-7 md:mx-auto md:flex md:max-w-xl md:flex-col md:items-center md:pl-0">
+            <span
+              class="absolute top-0 left-[7px] h-8 w-px border-l border-dashed border-line-strong md:left-1/2 md:-translate-x-1/2"
+              aria-hidden="true"
+            />
+            <span class="inline-flex items-center gap-2 font-mono text-xs text-fg-muted">
+              <span class="size-2 rounded-full bg-primary/60" aria-hidden="true" />
+              <span>我们正在创造更多</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="py-12 sm:py-16" aria-labelledby="about-section-03">
+      <div class={containerClass}>
+        <div class="max-w-2xl">
+          <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+            03 / 发现与收录
+          </p>
+          <h2
+            id="about-section-03"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+          >
+            公开、透明的资料来源
+          </h2>
+        </div>
+
+        <div class="mt-6 max-w-3xl space-y-4 text-sm/7 text-fg-muted sm:text-base/7">
+          <p>博客资料主要来自以下渠道，爬虫仅访问无需登录即可获取的公开页面：</p>
+          <ul class="list-disc space-y-2 pl-5">
+            <li>
+              博客站长或用户通过
+              <a class={inlineLinkClass} href="/site/submissions/new">
+                提交博客
+              </a>
+              功能提供的资料。
+            </li>
+            <li>允许在合理范围内使用的公开博客目录。</li>
+            <li>已收录博客主动公开的友情链接及其指向的公开页面。</li>
+            <li>项目为核验和完善目录而进行的人工检查。</li>
+          </ul>
+          <p>
+            关于数据来源、使用边界及站点退出方式，请参阅
+            <a class={inlineLinkClass} href="/data-use">
+              数据使用与下架声明
+            </a>
+            与
+            <a class={inlineLinkClass} href="/crawler">
+              爬虫与网站检测协议
+            </a>
+            。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="py-12 sm:py-16" aria-labelledby="about-section-04">
+      <div class={containerClass}>
+        <div class="max-w-3xl">
+          <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+            04 / 成员与治理
+          </p>
+          <h2
+            id="about-section-04"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+          >
+            项目组成员与社区贡献者
+          </h2>
+          <p class="mt-2.5 text-sm/6 text-fg-muted">
+            HeyBlog 由经确认加入的项目组成员共同维护，同时致谢合并前的历史贡献者与 GitHub
+            开源社区的持续参与；完整名单与治理立场说明见
+            <a class={inlineLinkClass} href="/members">
+              成员与贡献者页面
+            </a>
+            。
+          </p>
+        </div>
+
+        <div class="mt-8">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="inline-flex items-center gap-1.5 text-sm/snug font-semibold text-fg">
+              <IconUsers size={15} stroke={1.8} aria-hidden="true" />
+              <span>现有成员</span>
+            </h3>
+            <span class="font-mono text-xs text-fg-muted">{currentMembers.length} 人</span>
+          </div>
+
+          <ul class="mt-4 grid gap-4 sm:grid-cols-2">
+            {currentMembers.map((member) => {
+              const initial =
+                Array.from(member.displayName.trim())[0]?.toLocaleUpperCase('zh-CN') || '?';
+              const avatarPath = getGithubAvatarPath(member.id);
+              const showHomepage = member.homepageUrl !== member.githubUrl;
+              const statusClass =
+                member.status === 'ACTIVE' ? 'bg-tint text-tint-fg' : 'bg-subtle text-fg-muted';
+
+              return (
+                <li class="flex flex-col justify-between rounded-md border border-line bg-surface p-5">
+                  <div>
+                    <div class="flex items-start gap-3.5">
+                      <span
+                        class="relative inline-flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-tint text-base font-semibold text-tint-fg"
+                        aria-hidden="true"
+                      >
+                        {initial}
+                        <img
+                          class="absolute inset-0 size-full rounded-full object-cover opacity-0 data-loaded:opacity-100"
+                          data-about-member-avatar
+                          src={avatarPath}
+                          alt=""
+                          width="44"
+                          height="44"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      </span>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <h4 class="text-base/snug font-semibold text-fg">{member.displayName}</h4>
+                          <span
+                            class:list={[
+                              'inline-flex h-5 items-center rounded-sm px-1.5 text-xs font-medium',
+                              statusClass,
+                            ]}
+                          >
+                            {memberStatusLabels[member.status]}
+                          </span>
+                        </div>
+                        <p class="mt-0.5 text-xs/5 font-medium text-fg-muted">{member.title}</p>
+                      </div>
+                    </div>
+
+                    <p class="mt-3.5 text-sm/6 text-fg-muted">{member.description}</p>
+
+                    {member.tags.length > 0 && (
+                      <ul class="mt-3 flex list-none flex-wrap gap-1.5 p-0" aria-label="贡献方向">
+                        {member.tags.map((tag) => (
+                          <li class="inline-flex h-5 items-center rounded-sm bg-subtle px-2 text-xs font-medium text-fg-muted">
+                            {tag}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3">
+                    {showHomepage && (
+                      <a
+                        class="inline-flex items-center gap-1 text-xs font-medium text-tint-fg transition-colors duration-(--motion-color) ease-standard hover:text-fg"
+                        href={member.homepageUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <span>个人主页</span>
+                        <IconExternalLink aria-hidden="true" size={13} stroke={1.75} />
+                      </a>
+                    )}
+                    <a
+                      class="inline-flex items-center gap-1 text-xs font-medium text-tint-fg transition-colors duration-(--motion-color) ease-standard hover:text-fg"
+                      href={member.githubUrl}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <IconBrandGithub aria-hidden="true" size={14} stroke={1.75} />
+                      <span>GitHub</span>
+                    </a>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {alumniMembers.length > 0 && (
+            <div class="mt-8">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 class="text-sm/snug font-semibold text-fg">历史成员</h3>
+                <span class="font-mono text-xs text-fg-muted">{alumniMembers.length} 人</span>
+              </div>
+              <ul class="mt-3 flex list-none flex-wrap gap-2.5 p-0">
+                {alumniMembers.map((member) => {
+                  const initial =
+                    Array.from(member.displayName.trim())[0]?.toLocaleUpperCase('zh-CN') || '?';
+                  const avatarPath = getGithubAvatarPath(member.id);
+
+                  return (
+                    <li>
+                      <a
+                        class="inline-flex items-center gap-2.5 rounded-md border border-line bg-surface px-3 py-2 text-sm transition-colors duration-(--motion-color) ease-standard hover:border-line-strong hover:bg-subtle"
+                        href={`/members#${encodeURIComponent(member.id)}`}
+                      >
+                        <span
+                          class="relative inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-subtle text-xs font-semibold text-fg-muted"
+                          aria-hidden="true"
+                        >
+                          {initial}
+                          <img
+                            class="absolute inset-0 size-full rounded-full object-cover opacity-0 data-loaded:opacity-100"
+                            data-about-member-avatar
+                            src={avatarPath}
+                            alt=""
+                            width="28"
+                            height="28"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </span>
+                        <span class="font-medium text-fg">{member.displayName}</span>
+                        <span class="text-xs text-fg-muted">{member.title}</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+
+    <section class="py-12 sm:py-16" aria-labelledby="about-section-05">
+      <div class={containerClass}>
+        <div>
+          <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+            05 / 开源与规划
+          </p>
+          <h2
+            id="about-section-05"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+          >
+            开放协作与持续演进
+          </h2>
+          <p class="mt-2.5 text-sm/7 text-fg-muted sm:text-base/7">
+            HeyBlog 欢迎围绕博客目录、项目文档、程序实现与社区协作的开源贡献，参与前可先阅读
+            <a class={inlineLinkClass} href="/community">
+              社区公约
+            </a>
+            与
+            <a class={inlineLinkClass} href="/contribute">
+              参与贡献指南
+            </a>
+            。
+          </p>
+        </div>
+
+        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+          <div class="flex flex-col justify-between rounded-md border border-line bg-surface p-6">
+            <div>
+              <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
+                <IconBrandGithub size={18} stroke={1.8} aria-hidden="true" />
+              </div>
+              <h3 class="mt-4 text-base/snug font-semibold text-fg">开源仓库与协作</h3>
+              <p class="mt-2 text-sm/6 text-fg-muted">
+                文档、静态数据及组织公共配置托管于
+                <a
+                  class={inlineLinkClass}
+                  href="https://github.com/heyblog/.github"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  heyblog/.github
+                </a>
+                ；网站程序、页面渲染和相关服务托管于
+                <a
+                  class={inlineLinkClass}
+                  href="https://github.com/heyblog/web"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  heyblog/web
+                </a>
+                。
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-col justify-between rounded-md border border-line bg-surface p-6">
+            <div>
+              <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
+                <IconCompass size={18} stroke={1.8} aria-hidden="true" />
+              </div>
+              <h3 class="mt-4 text-base/snug font-semibold text-fg">长期规划与进展</h3>
+              <p class="mt-2 text-sm/6 text-fg-muted">
+                项目的长期规划与近期建设重点仍在持续整理中，最新动态与版本变更可关注
+                <a class={inlineLinkClass} href="/announcements">
+                  官方公告
+                </a>
+                与
+                <a class={inlineLinkClass} href="/blog">
+                  项目动态
+                </a>
+                。
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="py-12 sm:py-16" aria-labelledby="about-section-06">
+      <div class={containerClass}>
+        <div class="max-w-2xl">
+          <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+            06 / 支持与致谢
+          </p>
+          <h2
+            id="about-section-06"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+          >
+            致敬独立博客社区
+          </h2>
+          <p class="mt-2.5 text-sm/6 text-fg-muted">
+            感谢原 HeyBlog
+            与集博栈（zhblogs）的历史贡献者，以及所有持续维护独立博客与公开目录的社区项目。
+          </p>
+        </div>
+
+        <ul class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {acknowledgmentProjects.map(({ label, href, host, iconSrc, iconComponent: Icon }) => (
+            <li>
+              <a
+                class="group flex h-full items-center gap-3.5 rounded-md border border-line bg-surface p-4 transition-colors duration-(--motion-color) ease-standard hover:border-line-strong hover:bg-subtle"
+                href={href}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <span
+                  class="inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-line bg-canvas text-tint-fg"
+                  aria-hidden="true"
+                >
+                  {iconSrc ? (
+                    <img
+                      class="size-6 object-contain"
+                      src={iconSrc}
+                      alt=""
+                      width="24"
+                      height="24"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : (
+                    Icon && <Icon size={18} stroke={1.8} />
+                  )}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="truncate text-sm font-semibold text-fg group-hover:text-tint-fg">
+                      {label}
+                    </span>
+                    <IconExternalLink
+                      class="shrink-0 text-fg-muted transition-colors duration-(--motion-color) ease-standard group-hover:text-tint-fg"
+                      size={14}
+                      stroke={1.75}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <span class="mt-0.5 block truncate font-mono text-xs text-fg-muted">{host}</span>
+                </div>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <section class="py-12 sm:py-16" aria-labelledby="about-contact-heading">
+    <div class={containerClass}>
+      <div class="max-w-2xl">
+        <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
+          07 / 联系我们
+        </p>
+        <h2
+          id="about-contact-heading"
+          class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+        >
+          与我们取得联系
+        </h2>
+        <p class="mt-2.5 text-sm/6 text-fg-muted">
+          欢迎加入社区交流、关注各平台最新动态，或通过下方渠道反馈问题。
+        </p>
+      </div>
+
+      <dl class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+        {communityChannels.map(({ name, value, note, icon: Icon }) => (
+          <div class="flex flex-col justify-between gap-4 rounded-md border border-line bg-surface p-6 sm:flex-row sm:items-center">
+            <div class="flex items-center gap-3.5">
+              <div class="inline-flex size-10 shrink-0 items-center justify-center rounded-sm bg-tint text-tint-fg">
+                <Icon size={20} stroke={1.8} aria-hidden="true" />
+              </div>
+              <div>
+                <dt class="text-base/snug font-semibold text-fg">{name}</dt>
+                <dd class="mt-0.5 text-xs/5 text-fg-muted">{note}</dd>
+              </div>
+            </div>
+            <dd class="w-fit rounded-md bg-tint px-3.5 py-2 font-mono text-base font-semibold text-tint-fg select-all">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {socialLinks.map(({ name, description, href, iconSrc, iconComponent: Icon }) => (
+          <li>
+            <a
+              class="group flex h-full items-center gap-3.5 rounded-md border border-line bg-surface p-5 transition-colors duration-(--motion-color) ease-standard hover:border-line-strong hover:bg-subtle"
+              href={href}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <span
+                class="inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-line bg-canvas text-fg"
+                aria-hidden="true"
+              >
+                {iconSrc ? (
+                  <img
+                    class="size-6 object-contain"
+                    src={iconSrc}
+                    alt=""
+                    width="24"
+                    height="24"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ) : (
+                  Icon && <Icon size={20} stroke={1.8} />
+                )}
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="truncate text-base font-semibold text-fg group-hover:text-tint-fg">
+                    {name}
+                  </span>
+                  <IconExternalLink
+                    class="shrink-0 text-fg-muted transition-colors duration-(--motion-color) ease-standard group-hover:text-tint-fg"
+                    size={15}
+                    stroke={1.75}
+                    aria-hidden="true"
+                  />
+                </div>
+                <span class="mt-1 block truncate text-xs/5 text-fg-muted">{description}</span>
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
+
+      <div class="mt-10 border-t border-line pt-8">
+        <h3 class="text-sm/snug font-semibold text-fg-muted">问题反馈与事项办理</h3>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <div class="flex flex-col justify-between rounded-md border border-line bg-subtle/40 p-5">
+            <div>
+              <div class="flex items-center gap-2 text-sm font-medium text-fg">
+                <IconBrandGithub size={16} stroke={1.8} class="text-fg-muted" aria-hidden="true" />
+                <h4>公开开发与功能建议</h4>
+              </div>
+              <p class="mt-2 text-xs/6 text-fg-muted">
+                普通 Bug、功能建议和其他可公开讨论的开发问题，请提交到对应仓库的
+                Issue；网站程序、页面渲染或接口问题可提交到 heyblog/web Issues。
+              </p>
+            </div>
+            <div class="mt-4">
+              <a
+                class={linkClass}
+                href="https://github.com/heyblog/web/issues"
+                rel="noreferrer"
+                target="_blank"
+              >
+                <span>前往 heyblog/web Issues</span>
+                <IconExternalLink aria-hidden="true" size={14} stroke={1.75} />
+              </a>
+            </div>
+          </div>
+
+          <div class="flex flex-col justify-between rounded-md border border-line bg-subtle/40 p-5">
+            <div>
+              <div class="flex items-center gap-2 text-sm font-medium text-fg">
+                <IconMail size={16} stroke={1.8} class="text-fg-muted" aria-hidden="true" />
+                <h4>纠错、下架与非公开事项</h4>
+              </div>
+              <p class="mt-2 text-xs/6 text-fg-muted">
+                目录资料纠错、下架、停止抓取、隐私、版权、社区举报、安全漏洞及其他不宜公开的事项，请按支持与反馈说明通过对应入口或项目邮箱办理。发送邮件时请提供相关页面或站点地址、问题说明、必要依据和希望采取的处理方式，请勿发送密码、密钥、完整身份证件或与事项无关的隐私信息。
+              </p>
+            </div>
+            <div class="mt-4">
+              <a
+                class={linkClass}
+                href="https://github.com/heyblog/.github/blob/main/SUPPORT.md"
+                rel="noreferrer"
+                target="_blank"
+              >
+                <span>查看支持与反馈说明</span>
+                <IconExternalLink aria-hidden="true" size={14} stroke={1.75} />
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</article>
+
+<script>
+  document.querySelectorAll<HTMLImageElement>('[data-about-member-avatar]').forEach((avatar) => {
+    const showAvatar = () => {
+      avatar.dataset.loaded = '';
+    };
+    const removeAvatar = () => avatar.remove();
+
+    if (avatar.complete) {
+      if (avatar.naturalWidth > 0) {
+        showAvatar();
+      } else {
+        removeAvatar();
+      }
+      return;
+    }
+
+    avatar.addEventListener('load', showAvatar, { once: true });
+    avatar.addEventListener('error', removeAvatar, { once: true });
+  });
+</script>

@@ -1,5 +1,5 @@
 ---
-import { IconBrandGithub } from '@tabler/icons-svelte';
+import { IconBrandGithub, IconExternalLink } from '@tabler/icons-svelte';
 
 import { historicalContributors } from '@/application/static-content/historical-contributors';
 import { readMemberDirectory } from '@/application/static-content/static-content.server';
@@ -104,5 +104,35 @@ const description = '查看 HeyBlog 当前成员、历史成员、历史致谢�
         </ul>
       </section>
     ) : null}
+
+    <section class="mt-16 border-t border-line pt-10" aria-labelledby="governance-title">
+      <h2 class="text-2xl font-semibold text-fg" id="governance-title">
+        治理与立场说明
+      </h2>
+      <div class="mt-5 max-w-3xl space-y-4 text-sm/7 text-fg-muted">
+        <p>
+          正式项目组成员是经项目沟通确认加入的人员，包括当前参与者、暂离成员和已经离开的历史成员，由项目静态维护；参与代码、文档、数据或其他协作不会自动取得成员身份。
+        </p>
+        <p>
+          项目合并前形成的历史贡献者致谢名单作为冻结快照保留，仅在资料错误或权利请求需要时修订。外部贡献者展示启用后，仅根据
+          HeyBlog 相关 GitHub 仓库的公开贡献记录通过 GitHub API 自动维护。
+        </p>
+        <p>
+          成员在个人账号、个人博客或第三方社区发表的言论仅代表本人。只有经项目流程发布在官网、GitHub
+          组织仓库、官方账号中的内容，或获得明确书面授权的对外说明，才代表 HeyBlog 的正式立场。
+        </p>
+        <div class="pt-1">
+          <a
+            class={historyLinkClass}
+            href="https://github.com/heyblog/.github/blob/main/GOVERNANCE.md"
+            rel="noreferrer"
+            target="_blank"
+          >
+            <span>项目治理说明</span>
+            <IconExternalLink aria-hidden="true" size={15} stroke={1.75} />
+          </a>
+        </div>
+      </div>
+    </section>
   </div>
 </PublicLayout>

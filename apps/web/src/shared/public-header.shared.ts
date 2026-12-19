@@ -51,4 +51,5 @@ export const navigationRankClasses = [
   { direct: 'hidden md:inline-flex', overflow: 'md:hidden' },
   { direct: 'hidden lg:inline-flex', overflow: 'lg:hidden' },
   { direct: 'hidden lg:inline-flex', overflow: 'lg:hidden' },
+  { direct: 'hidden lg:inline-flex', overflow: 'lg:hidden' },
 ] as const;

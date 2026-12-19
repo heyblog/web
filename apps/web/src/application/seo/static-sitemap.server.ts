@@ -23,6 +23,7 @@ export async function loadStaticSitemapEntries(): Promise<readonly SitemapEntry[
     '/blog',
     '/announcements',
     '/members',
+    '/about',
   ].map((path) => ({ path }));
   entries.push({ path: '/docs', lastmod: toIsoDate(landing.data.update_time) });
   for (const entry of blogs)
