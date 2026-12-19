@@ -2,7 +2,7 @@
 import { IconArrowRight } from '@tabler/icons-svelte';
 
 import type { BlogSummary } from '@/application/static-content/static-content.models';
-import BlogList from '@/components/blog/BlogList.astro';
+import { formatContentDate } from '@/application/static-content/static-content.models';
 
 interface Props {
   blogs: BlogSummary[];
@@ -11,23 +11,54 @@ interface Props {
 const { blogs } = Astro.props;
 ---
 
-<section class="border-t border-line py-12 sm:py-16" aria-labelledby="project-blog-title">
-  <div class="mx-auto w-full max-w-300 px-4 sm:px-6">
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <p class="font-mono text-xs font-medium text-tint-fg">项目动态</p>
-        <h2 class="mt-2 text-2xl/tight font-semibold" id="project-blog-title">
-          最近发布
-        </h2>
-      </div>
+<section class="flex h-full min-w-0 flex-col justify-between" aria-labelledby="project-blog-title">
+  <div>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2
+        class="inline-flex items-center rounded-sm bg-tint px-2 py-0.5 font-mono text-xs font-medium text-tint-fg"
+        id="project-blog-title"
+      >
+        项目动态
+      </h2>
       <a
-        class="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-tint-fg hover:underline sm:min-h-10"
+        class="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-tint-fg hover:underline sm:min-h-10"
         href="/blog"
       >
         <span>查看全部</span>
         <IconArrowRight aria-hidden="true" size={16} stroke={1.75} />
       </a>
     </div>
-    <BlogList {blogs} compact headingLevel={3} />
+    <ol class="m-0 mt-2 list-none divide-y divide-line/60 p-0">
+      {blogs.map((blog) => (
+        <li class="py-3 first:pt-1 last:pb-0">
+          <article class="min-w-0">
+            <div class="flex items-baseline justify-between gap-3">
+              <h3 class="min-w-0 text-base/snug font-semibold text-fg">
+                <a
+                  class="inline-flex max-w-full items-center gap-1.5 rounded-sm transition-colors duration-(--motion-color) ease-standard hover:text-tint-fg"
+                  href={`/blog/${blog.id}`}
+                >
+                  {blog.top ? (
+                    <span class="inline-flex h-5 shrink-0 items-center rounded-sm bg-tint px-1.5 text-xs font-medium text-tint-fg">
+                      置顶
+                    </span>
+                  ) : null}
+                  <span class="line-clamp-1 wrap-anywhere">{blog.title}</span>
+                </a>
+              </h3>
+              <time
+                class="shrink-0 font-mono text-xs text-fg-muted"
+                datetime={blog.createTime.toISOString()}
+              >
+                {formatContentDate(blog.createTime)}
+              </time>
+            </div>
+            {blog.description ? (
+              <p class="mt-1 line-clamp-2 text-sm/6 text-fg-muted">{blog.description}</p>
+            ) : null}
+          </article>
+        </li>
+      ))}
+    </ol>
   </div>
 </section>

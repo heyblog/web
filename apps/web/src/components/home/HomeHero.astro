@@ -1,20 +1,26 @@
 ---
 import type { PublicAnnouncement } from '@/api/announcements/announcements.types';
+import type { BlogSummary } from '@/application/static-content/static-content.models';
 import { siteConfig } from '@/site.config';
 
 import HomeAnnouncements from './HomeAnnouncements.svelte';
+import HomeProjectBlogs from './HomeProjectBlogs.astro';
 
 interface Props {
   siteCount: number | null;
   announcements: readonly PublicAnnouncement[];
+  projectBlogs: BlogSummary[];
 }
 
-const { siteCount, announcements } = Astro.props;
+const { siteCount, announcements, projectBlogs } = Astro.props;
 const hasAnnouncements = announcements.length > 0;
+const hasProjectBlogs = projectBlogs.length > 0;
+const hasHighlights = hasAnnouncements || hasProjectBlogs;
+const hasBothHighlights = hasAnnouncements && hasProjectBlogs;
 ---
 
 <section
-  class:list={['border-b border-line pt-10 sm:pt-12', !hasAnnouncements && 'pb-10 sm:pb-12']}
+  class:list={['border-b border-line pt-10 sm:pt-12', !hasHighlights && 'pb-10 sm:pb-12']}
   aria-labelledby="home-title"
   data-home-hero
 >
@@ -37,10 +43,26 @@ const hasAnnouncements = announcements.length > 0;
       </div>
     </aside>
   </div>
-  {hasAnnouncements && (
-    <div class="mx-auto mt-8 w-full max-w-180 px-4 sm:mt-10 sm:px-6">
-      <div class="border-t border-dashed border-line/70 py-6">
-        <HomeAnnouncements client:load {announcements} />
+  {hasHighlights && (
+    <div class="mx-auto mt-8 w-full max-w-300 px-4 sm:mt-10 sm:px-6">
+      <div
+        class:list={[
+          'grid gap-8 border-t border-dashed border-line/70 py-6',
+          hasBothHighlights && 'md:grid-cols-2 md:gap-10',
+        ]}
+      >
+        {hasAnnouncements && <HomeAnnouncements client:load {announcements} />}
+        {hasProjectBlogs && (
+          <div
+            class:list={[
+              'min-w-0',
+              hasBothHighlights &&
+                'border-t border-dashed border-line/70 pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-10',
+            ]}
+          >
+            <HomeProjectBlogs blogs={projectBlogs} />
+          </div>
+        )}
       </div>
     </div>
   )}
