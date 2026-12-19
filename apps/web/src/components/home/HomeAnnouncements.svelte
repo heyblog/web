@@ -80,10 +80,12 @@
           aria-roledescription="幻灯片"
           aria-label={`${index + 1} / ${announcements.length}`}
         >
-          <div
-            class="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-xs text-fg-muted"
-          >
-            <p class="font-medium">站点公告</p>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-fg-muted">
+            <p
+              class="inline-flex items-center rounded-sm bg-tint px-2 py-0.5 font-medium text-tint-fg"
+            >
+              站点公告
+            </p>
             <time datetime={announcement.startsAt}>
               {new Date(announcement.startsAt).toLocaleDateString('zh-CN', {
                 timeZone: 'Asia/Shanghai',

@@ -7,7 +7,6 @@ import {
 } from '@/application/static-content/static-content.server';
 import HomeCommunity from '@/components/home/HomeCommunity.astro';
 import HomeHero from '@/components/home/HomeHero.astro';
-import HomeProjectBlogs from '@/components/home/HomeProjectBlogs.astro';
 import HomeSites from '@/components/home/HomeSites.svelte';
 import PublicLayout from '@/layouts/PublicLayout.astro';
 
@@ -34,9 +33,12 @@ if (unavailable) {
 
 <PublicLayout>
   <div class="mx-auto w-[min(calc(100%-2rem),80rem)] sm:w-[min(calc(100%-3rem),80rem)]">
-    <HomeHero siteCount={home?.siteCount ?? null} announcements={home?.announcements ?? []} />
+    <HomeHero
+      siteCount={home?.siteCount ?? null}
+      announcements={home?.announcements ?? []}
+      projectBlogs={projectBlogs}
+    />
     <HomeSites client:load sites={home?.sites ?? []} {unavailable} />
-    <HomeProjectBlogs blogs={projectBlogs} />
     <HomeCommunity {activeMemberCount} />
   </div>
 </PublicLayout>
