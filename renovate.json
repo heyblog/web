@@ -141,6 +141,12 @@
       "enabled": false
     },
     {
+      "description": "Ignore local Go workspace modules",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["heyblog.local/edgerequest", "heyblog.local/taskprotocol"],
+      "enabled": false
+    },
+    {
       "description": "Keep Node.js runtime pins synchronized",
       "matchManagers": ["mise", "dockerfile"],
       "matchPackageNames": ["node"],
