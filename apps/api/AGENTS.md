@@ -1,381 +1,169 @@
-# API Module Guidance
+# API
 
-All file references are repository-root-relative. This file refines `AGENTS.md` for `apps/api`.
+Paths below are relative to `apps/api` unless they begin with `apps/`, `packages/` or `infra/`.
 
-## Sources and Service Boundary
+## Service boundaries
 
-- `apps/api/go.mod`, `apps/api/go.sum`, and `apps/api/mise.toml` own API dependencies and tasks;
-  root `mise.toml` owns managed tool versions and the project release version.
-- API-specific CLI tools belong to the module's Go `tool` block. Repository-wide Go tools belong
-  to root `go.mod`. Do not require separate global installations or independent release versions.
-- Own domain rules, authoritative authentication/authorization, HTTP contracts, migrations,
-  database access, and pool lifecycle. Other applications communicate over HTTP and do not create
-  database pools. Return DTOs rather than database rows.
+- The API owns domain rules, authorization, persistence, migrations and pool lifecycle. Other
+  applications use HTTP DTOs. Keep module tools in the `go.mod` tool block.
+- Compose dependencies in `internal/bootstrap`. Keep business operations, repositories, routes
+  and tests with their feature under `internal/features`. Use `internal/platform` for shared
+  mechanisms and `internal/infrastructure` for external resources. Keep `internal/domain`
+  independent of HTTP and database implementations. Avoid generic forwarding layers.
+- `internal/platform/config` alone discovers YAML policy and environment bindings. Preserve
+  strict decoding, executable-relative lookup, fallbacks and production validation. Loading
+  must not write files. Report all invalid bindings together in sorted order, naming variables
+  and requirements without values or raw parser errors. Validate paired OAuth, Edge and COS
+  inputs. Preserve the AWS default credential chain and validate explicit credential sets.
+- Select SMTP or SES in configuration. Preserve typed message validation, cancellation,
+  deadlines and delivery errors. Test with injected clients or isolated Mailpit only.
 
-This is the module's sole instruction file. Package-specific behavior is grounded in the source
-and focused tests referenced below, not additional package-level AGENTS files.
+## HTTP and authority
 
-## Actual Package Structure
+- Define audience, method, path, DTOs, status, permissions, rate limits, deadlines and cancellation
+  together. Register features explicitly in bootstrap. Gin handles middleware and routing,
+  Huma handles typed operations. Keep OpenAPI development-only and public machine routes
+  explicitly allowlisted in Nginx.
+- Follow `internal/platform/httpapi/router.go` for Web, external, internal and health audiences.
+  Keep Web tokens, user sessions, scoped API keys, worker and health bearers distinct.
+  Internal network location and forwarded IPs confer no authority. Trust forwarded addresses
+  only behind the configured production proxy. Keep health uncached and liveness independent
+  of dependencies.
+- Preserve typed expected failures and propagate request contexts to dependencies. Stop on
+  failed middleware. Use the shared Gin/Huma error boundary to emit Problem Details once.
+  Report failures once at their owner. Never expose SQL, internal addresses, secrets, provider
+  payloads or stack traces. Separate public OAuth results from server errors in all delivery modes.
 
-- `apps/api/main.go` is the API composition entry point; `apps/worker` owns the separate worker module. Keep other Go implementation and
-  tests in cohesive packages under `apps/api/internal`.
-- `apps/api/internal/bootstrap` composes validated configuration, logging, shared dependencies,
-  migrations, server startup, and shutdown.
-- `apps/api/internal/features` groups complete business capabilities: `auth`, `apikey`, `announcement`, `siteaudit`,
-  `dataimport`, `databasebackup`, `deploymentstatus`, `monitoring`, `taskcenter`, `publicview`, `sitemanagement`, `sitestats`, `taxonomy`, and `exampleapi`. Preserve their feature boundaries and colocated
-  operations, repositories, and tests.
-- `apps/api/internal/platform` groups shared application mechanisms: `httpapi`, `apperror`,
-  `ratelimit`, `config`, and `logging`. `platform/httpapi` owns Gin/Huma routing, middleware,
-  endpoint adapters and Problem Details. Business route registration belongs to the owning feature.
-- `apps/api/internal/features/publicview` owns public-view HTTP routes and assembles read-side DTOs. Its `Queries` interface is a
-  composition-time contract; helpers receive only their consumer-specific query interfaces.
-  Retain the `New` composition entry point and sqlc query types without pure-forwarding stores.
-- `features/sitestats` owns independent cumulative counters and atomic click/impression idempotency.
-  Publicview receives its recorder explicitly: primary display queries record retrievals before DTO
-  assembly; successful views record responses. Auxiliary, management, import and outbound-target
-  reads are excluded. Image generation uses the non-counted /api/web/public/sites/id/{identifier}/metadata read. Never update directory.sites to record metrics. Outbound resolution remains
-  usable when metric writes or click limits fail; removed sites remain unavailable.
-- `apps/api/internal/features/siteaudit` keeps permission, revision, merge, and decision flow in
-  services. `Store` returns business types; `AuditTransaction` binds business operations to one
-  transaction. SQL, pgtype conversions, row mapping, canonical writes, and transaction lifecycle
-  belong in `repository*.go`. Services must not access `Repository.queries` or sqlc types.
-  Check audit status and draft revision before decoding locked snapshots; notify only after commit.
-- `apps/api/internal/domain` owns framework-independent domain values and invariants.
-- `apps/api/internal/infrastructure` groups external-resource implementations: `database`, `cache`,
-  `mail` and `siteicon`. `database` owns migrations, sqlc sources/generated queries, and pool access.
-- `apps/api/internal/integration` owns cross-feature tests with real isolated infrastructure.
-- `apps/api/testdata/demo/seed.sql` and `apps/api/scripts/seed-demo.sh` own the additive local
-  demo dataset. Run `mise run //apps/api:seed:demo` after development database migrations.
-  The importer targets only the fixed local development Compose project, preserves repeat-import
-  edits, and rolls back collisions atomically. Validate dataset changes with `TestDemoSeed` in the
-  integration suite and importer changes with ShellCheck.
-- `features`, `platform`, and `infrastructure` are directory namespaces, not aggregate Go packages.
-  Bootstrap composes their concrete implementations; domain code stays independent of them.
-- Domain code must not import handlers or database implementations. Split a feature package by
-  responsibility when needed; do not add pure-forwarding repositories or generic layers without
-  an actual ownership need.
+## Identity, review and ownership
 
-## HTTP and Authorization
+- Distinguish `CurrentSession` for session/profile confirmation from `Current` for confirmed
+  business access. Preserve rotating HttpOnly/SameSite sessions, monotonic auth versions,
+  operation-specific invalidation, deletion cancellation and terminal anonymization.
+  Pending-deletion accounts remain readable with management restricted.
+- Serialize profile mutations on the account. Initial confirmation leaves the one-time
+  username change available. Rotate the session on username change. Keep display names editable.
+  Enforce timestamp revisions, pagination, role, scope and self-management restrictions.
+- OAuth uses single-use Redis state and the same public Web callback for authorization and
+  exchange. Keep verified GitHub primary email, binding identity checks and password fallback
+  on unbinding. Use fresh server-verified BlogsClub profiles and exact normalized site addresses.
+  Never store provider access tokens or issue challenges for BlogsClub verification.
+- Password recovery includes verified active accounts without local passwords. Return uniform
+  anonymous 204 responses for sent/skipped requests. Log typed outcomes and request IDs only.
+  Email changes require new-mailbox verification and old-mailbox proof or reauthentication.
+  Scope proofs to request and ownership generation. Recheck all current addresses and install
+  proofs in the final transaction. These proofs cannot change site addresses.
+- Machine-key management requires SYS_ADMIN. Serialize on the client, enforce audience, scope,
+  expiry and active-key conflicts, and retain revoked/expired history. Deliver secrets once.
+  Store only submission lookup digests, allow repeat queries and hide invalid credentials as missing.
+- In `siteaudit`, keep permission, revision and merge decisions in services. Use business types
+  and one `AuditTransaction`. Keep SQL, pgtype mapping and transaction lifecycle in repositories.
+  Check status and revision before decoding locked snapshots. Freeze originals, version pending
+  corrections, enforce taxonomy permissions, apply canonical writes atomically and notify after commit.
+- Bind claims to applicant, site, exact canonical address and one-time proof. Reuse pending claims
+  without issuing fresh proofs. Regenerate explicitly. Store digests only and recheck under lock
+  after bounded public-target verification. Restrict applicant details and contact information.
+- Editing and deferred recommendations require the current ownership generation. Approved
+  address changes consume matching verified proof atomically. Use graph wrappers for existing
+  friends and CREATE review for new targets. Forbid self-review, self-revocation and direct
+  reassignment. Revocation verifies owner ID and revision and invalidates outstanding proofs
+  and claims in the same transaction. Preserve historical events.
 
-- Route families are `/api/web/{public,auth,submissions,account,management}`,
-  `/api/external/v1` and `/api/internal/v1`. Public-view handlers live in `features/publicview`;
-  bootstrap explicitly registers every feature. Health and development OpenAPI stay separate.
-  No legacy route aliases are retained. Nginx exposes only the exact machine operations.
+## Persistence and consistency
 
-- Define endpoint audience, method/path, request/response DTOs, status codes, permissions, rate
-  limits, cancellation, and timeouts together. Keep existing contracts unchanged in refactors.
-- Gin hosts routing/middleware; business endpoints use Huma typed operations. Development-only
-  OpenAPI/Swagger behavior is defined by `apps/api/internal/platform/httpapi/openapi.go`.
-- Transport validates inputs, calls an operation, and maps typed results/errors. Gin `Adapt` and
-  `errorBoundary`, plus Huma `Register`/`HTTPError`, in `apps/api/internal/platform/httpapi` own
-  failure responses; do not emit a second Problem Details response or continue after failed middleware.
-- Preserve typed expected failures, explicit error returns, and request contexts across database,
-  cache, and outbound calls. Do not panic for validation, authorization, or dependency failures.
-- Internal networks and client-IP metadata are not authorization. Keep Web-token, bearer health,
-  user-session, and scoped API-key guards distinct. Trust forwarded IPs only under the configured
-  production proxy boundary defined by `infra/nginx/heyblog.conf` and
-  `infra/docker/docker-compose.production.yaml`.
-- Never expose SQL details, internal addresses, credentials, or stack traces. Log a propagated
-  failure once at its owning reporting boundary.
-- Web-facing reads, authentication, and anonymous submissions retain their Web-token guards and
-  route-specific limits. Health uses a separate bearer token and no-store responses; liveness
-  does not probe dependencies. Audience and health contracts live in
-  `apps/api/internal/platform/httpapi/router.go` and `apps/api/internal/platform/httpapi/router_test.go`.
-- Browser auth preserves password/email verification, rotating refresh sessions, HttpOnly and
-  SameSite cookie delivery, and operation-specific `auth_version` invalidation. GitHub login uses
-  a verified primary email; binding must match the account and unbinding must leave password login.
-  OAuth-created users confirm their account profile before authenticated business operations.
-  Initial confirmation preserves the separate one-time username change allowance; display names remain editable.
-  `CurrentSession` serves session/profile confirmation and `Current` additionally requires completed confirmation.
-  Profile mutations serialize on the account row and rotate the current session after username changes.
-  User management uses server pagination and timestamp revision checks; password setup/reset uses email links.
-  Password recovery accepts every verified active account, including OAuth accounts without a local
-  password. Keep anonymous 204 responses uniform for skipped and sent requests. Record the typed
-  `password_reset_request` outcome through the request logger with its request ID, without account
-  identifiers, email addresses or reset tokens; propagated delivery failures remain owned by the
-  HTTP error boundary.
-  User DTOs expose `deletion_pending`; scheduled-deletion accounts remain readable and cannot be managed
-  until the existing deletion lifecycle permits an account-state transition.
-  Preserve user-management role, permission, scope, and self-management restrictions in
-  `apps/api/internal/features/auth/management.go`, `apps/api/internal/features/auth/github.go`, and
-  `apps/api/internal/features/auth/repository_authorization.go`.
-- Machine-credential management requires SYS_ADMIN. Never log or persist presented secrets;
-  issuance responses are the only secret-delivery opportunity. Keep audience/scope/expiry policy,
-  active-key conflicts, client-row serialization, and revoked/expired history coherent across
-  `apps/api/internal/features/auth/routes_api_keys.go`, `apps/api/internal/features/apikey/issue.go`,
-  `apps/api/internal/features/apikey/repository.go`, and `apps/api/internal/features/apikey/policy_test.go`.
-  Direct scoped endpoints retain their method/response contracts in
-  `apps/api/internal/features/exampleapi/route_test.go`; do not bypass scope or audience checks.
-- Submission lookup credentials support repeated queries; persist only their digest and treat
-  invalid credentials as not found. Preserve reviewer role/permission checks and additional
-  taxonomy authorization. Original submissions are frozen, but pending reviewer corrections are
-  editable with revision checks. Accepted snapshots apply atomically to canonical directory data;
-  audit JSON remains history. Sources: `apps/api/internal/features/siteaudit/submission.go`,
-  `apps/api/internal/features/siteaudit/review_draft.go`, and
-  `apps/api/internal/features/siteaudit/repository_taxonomy.go`.
-- Authenticated site control belongs to `features/sitemanagement`; authenticated directory editing
-  and submission provenance belong to the account operations in `features/siteaudit`. Site claims
-  bind applicant, site, exact canonical address and one-time proof; one ownership generation grants
-  editing authority. Owner updates require approval and address changes consume a matching verified
-  proof in the same transaction. Existing registered friend links apply directly through graph
-  wrappers; new targets share CREATE audits and deferred recommendations are applied only while
-  their captured ownership generation is still valid. Manual certification and ownership revocation use site-review authorization, with self-review and
-  self-revocation forbidden. Ownership changes begin with applicant verification; management has no
-  direct reassignment operation. Historical reassignment events remain readable. Duplicate pending
-  claims reuse the existing application without reissuing its proof. Explicit regeneration changes
-  only the stored digest and expiry, and verification decisions compare that digest under the claim
-  lock after network verification. Automatic proof checks share an eight-second deadline. Revocation
-  compares the ownership identifier and revision and invalidates pending claims and unused verified
-  proofs in the same transaction. Account claim context and paginated claim lists use read-only,
-  batched queries; applicant profiles are returned only to authorized reviewers. Never persist raw verification tokens,
-  fetch private network addresses, or expose another submitter's contact through a shared target.
-- Random reads select VISIBLE sites, including warned sites, using confirmed classification
-  names with case-insensitive matching. Validate before selection, retain a normal null result when no candidate
-  exists, and keep preview Web-only. Preserve operation-specific errors/cache policy rather than
-  mapping every database failure to unavailable; see
-  `apps/api/internal/features/publicview/errors.go` and
-  `apps/api/internal/features/publicview/routes_random_test.go`.
-- Sitemap reads at `/api/web/public/sitemap` retain the Web-token guard and public-view rate policy. Accept only
-  `kind=sites|announcements` and an optional UUID cursor `after`; paginate by ascending UUID with
-  at most 1,000 items. Include VISIBLE sites and the same announcements as public detail, including
-  expired announcements and archives created after their start. API owns visibility and real
-  publication/update timestamps; Web owns canonical URLs, XML, sharding, and caching. Sources:
-  `apps/api/internal/features/publicview/sitemap.go`,
-  `apps/api/internal/infrastructure/database/queries/sitemap.sql`, and
-  `apps/api/internal/features/publicview/routes_sitemap.go`.
+- Under the migration lock, validate `migration.baseline` before changing Goose history.
+  Only fresh or marked current databases may proceed. Earlier lineages require export and
+  restore to a fresh database with the old system retained for rollback. Keep cluster setup,
+  non-superuser migration ownership and explicit runtime grants separate. See `infra/docker/initdb`.
+- Migrate before opening runtime PostgreSQL/Redis connections. Inject one application pool
+  with JIT disabled. Drain accepted writes and join restore work before closing the pool.
+  Deployment health uses a direct connection probe. Only operators record verified off-host
+  backups. Application exports must never update that status.
+- The operation owns the transaction and rollback boundary. Keep pgx/Goose/sqlc, change
+  query and migration sources in `internal/infrastructure/database` and regenerate via module
+  tasks. Document schema objects with PostgreSQL comments and AGE properties on typed wrappers.
+- Retain database-enforced identity, address, visibility, cycle and announcement lifecycle
+  invariants. Preserve historical revisions and actor deletion handling. Only draft announcements
+  may be physically deleted. Do not replace site visibility changes with hard deletion.
+- The authoritative friend graph is AGE `directory_graph`. Write through typed wrappers and
+  synchronize SiteRef via triggers. Lock endpoints and check eligibility. Keep quick classification
+  and URL validity independent of basic and friend review. Only blogs qualify for basic review,
+  blogs and hybrids for friend review. NON_BLOG transitions snapshot references and remove both
+  edge directions atomically. Restoring links requires review.
+- Taxonomy names are unique after trimming and case folding. Preserve display case, path roles,
+  disabled references, merged IDs and historical TAG/LABEL aliases. Share the advisory lock
+  across audit, import and management. New payloads use IDs and names.
+- Invalidate graph and taxonomy generations in the writing transaction, including Cypher and
+  restore wrappers where ordinary triggers cannot see AGE changes. Never serve stale graph
+  snapshots after refresh failure. Keep caches derived and DTOs independent. Retain taxonomy
+  locks and use one committed generation for counts and classifications. Read software counts afresh.
 
-## Configuration and External Services
+## Imports and backups
 
-- `features/taxonomy` owns tags with one display name per identifier. `directory.tags` enforces
-  globally unique `lower(btrim(name))` values; casing is retained for display. Different names
-  remain independent tags. Roles belong to paths and object associations; a path may use the same
-  tag in both roles. Audit, import, and management writes share the taxonomy transaction advisory
-  lock. Existing disabled references remain readable. The fresh-install baseline defines independent names and retains typed TAG/LABEL aliases
-  for immutable historical snapshots. New requests and responses use tag IDs and names only.
-  The consolidated baseline is forward-only. Existing unmarked databases must be exported with
-  the previous application and restored into a fresh database; retain the original database and
-  application for rollback.
+- `dataimport` requires INTERNAL and `data_import.write`. Keep bounded requests, strict JSON,
+  duplicate-key rejection and deterministic validation, mapping and ID order. Paired blogs/graph
+  imports require a transaction, advisory lock and lock-capacity checks. Only initial import
+  requires an empty directory. Explicit incremental import preserves profiles and edges, requires
+  provenance and eligible bare VISIBLE sites, and reconciles all statuses atomically. Taxonomy
+  replacement uses its own narrower atomic scope.
+- `databasebackup` requires Web token and active SYS_ADMIN. Follow its `model.go`, `contract.go`
+  and inventory tests for limits and supported schemas. Include the current schema and freeze
+  older inventories. Verify the original manifest before shared inspection/restore conversions.
+  Preserve historical JSON, exact bigint strings, Base64 bytes, identity backfills and graph history.
+- Use an immutable bounded SHA-256 upload manifest. Only the API signs and completes private
+  regional COS multipart uploads via the SDK. When COS is off, direct parts are development-only,
+  production import is disabled and export remains available. Preserve transport-specific limits,
+  bounded writers, checksum verification and atomic publication.
+- Keep one API instance per staging namespace, durable Redis upload metadata and fail-closed
+  transport changes. Reconcile validated bytes on restart and resume. Reset stale inspection
+  state when local files disappear. Inspect and restore the same leased file. Retain recoverable
+  COS objects until terminal state or expiry. Join writers and preparation before cleanup.
+- Keep cleanup independent from restore success. Target exact object keys, versions, multipart
+  IDs and local resources. Preserve retry intent, uncertainty windows, tombstones and dedicated
+  prefix lifecycle policies. Never log payloads, signed URLs, local paths or raw provider errors.
+- Export and inspection stay request-bound. Accepted restores run independently, exclude
+  concurrent inspection and allow cancellation before commit. Preserve upload identity and
+  report interrupted work as unknown on restart. Never replay automatically.
+- Require exactly one source SYS_ADMIN. Exclude source administrator authentication and map
+  actors to the retained target administrator on an otherwise untouched seeded database.
+  Preserve identifiers and constraints. Lock, validate and commit graph and table writes
+  together via narrow SECURITY DEFINER functions and transaction-local guards. Preserve
+  migrator TEMPORARY permission and deny direct runtime graph or unrestricted restore access.
+- Exclude transient email requests and cancel related unfinished claims. Reset monitoring and
+  runtime state, cancel unfinished tasks, disable schedules/configurations, force signing and
+  revoke restored keys. Keep signing master material outside backups.
 
-- `apps/api/internal/platform/config` alone discovers YAML/environment inputs and exports typed runtime
-  configuration. Inject it into other packages. Secrets and service bindings stay in environment
-  inputs; non-sensitive policy belongs in YAML. Preserve executable-relative discovery/fallback,
-  strict decoding, mode/default handling and production validation in
-  `apps/api/internal/platform/config/loader.go` and `apps/api/internal/platform/config/validation_test.go`.
-  Loading must not create or rewrite configuration files; OAuth callbacks use the Web origin.
-- Startup reports all invalid environment bindings together, sorted by variable name. Errors identify
-  the failing variable and rule without logging its value or raw parser errors. OAuth client IDs
-  and secrets must be paired, as must each Edge endpoint and its token. COS credentials must
-  always be paired and are required when `backup_cos.enabled` is true. SES accepts the AWS SDK
-  default credential chain. Explicit session credentials require both static key fields.
-- Mail delivery uses the typed Sender/Message boundary and purpose-specific templates. Preserve
-  address/subject/body validation, cancellation, timeouts and delivery-unavailable errors in
-  `apps/api/internal/infrastructure/mail/message.go`. SMTP/SES selection belongs to
-  `apps/api/internal/platform/config/mail_config.go`, not callers. Tests use injected clients or isolated
-  Mailpit, never live credentials or real mail delivery.
-- Cached icons retain bounded decoding, ICO safety, aspect ratio, alpha and no upscaling; emit PNG
-  and expose only the profile hash, not bytes. Formats/limits are defined in
-  `apps/api/internal/infrastructure/siteicon/normalize.go` and `apps/api/internal/infrastructure/siteicon/ico.go`.
-  Preserve cached reads, digest ETags, no-store and safe failure mapping in
-  `apps/api/internal/features/publicview/routes_icon_test.go`.
+## Public reads and execution
 
-## Data Access and Lifecycle
+- `publicview` composes narrow query interfaces. Preserve per-operation error and cache rules.
+  Random selection includes warned VISIBLE sites, validates classification names and returns
+  null for no match. Sitemap pages use bounded ascending UUID cursors, public visibility and
+  source timestamps. Web owns URLs, XML and caching. Keep icon decoding bounded, ICO-safe and
+  aspect/alpha preserving. Never upscale. Serve cached PNGs with digest ETags and safe failures.
+- `sitestats` records primary retrievals before assembly and successful responses separately.
+  Exclude metadata, auxiliary, management, import and outbound-resolution reads. Preserve
+  atomic click/impression deduplication, bounded weighted batching and persistence of accepted
+  writes despite cancellation. Metric failures cannot block public reads or outbound resolution.
+  Never alter site profiles for counters.
+- Only `monitoring` writes nullable health and scope. Reset sampling on address changes.
+  Monitoring leaves content revision and update time intact. Approved content changes advance
+  revision even for association-only edits. Preserve matching feed identities/history and
+  update defaults atomically.
+- `taskcenter` owns schedules, fenced leases, per-dispatch authorization and current signing
+  policy. Disable worker routes without the shared bearer. Keep DTOs and pure scheduling in
+  `packages/go/taskprotocol`. Require `task.manage` for task settings and SYS_ADMIN for keys
+  or signing policy. Fail closed when required endpoints or keys are missing.
+- Keep ES256 signing and encrypted keys in the API. Persist attempt identity and reauthorize
+  every hop. `packages/go/edgerequest` owns public-target checks, redirects and byte-preserving
+  headers with `apps/edge`. Never forward service tokens. Queue HTTP FILE/META checks with
+  applicant-only progress. DNS TXT remains synchronous.
 
-- `features/databasebackup` owns full-database export and staged import under
-  `/api/web/management/database-backup`. Every route requires the Web token and an active SYS_ADMIN.
-  `/uploads` creates a 512 MiB maximum immutable SHA-256 manifest. COS uses browser-only presigned
-  UploadPart requests; development direct uploads use authenticated octet-stream
-  `PUT /uploads/{id}/parts/{number}` with a 4 MiB route-specific limit and at most two writers.
-  The API alone reconciles and completes uploads. The official COS Go SDK
-  owns signing, XML contracts, conditional version downloads and exact-key resource deletion.
-  `/inspect` receives JSON `{upload_id}`; `/restore` receives `{upload_id,sha256,confirmation:"RESTORE"}`.
-  Export and inspection remain request-bound with 30-minute deadlines; accepted restores remain
-  detached, mutually exclusive with inspection, cancellable before commit, and joined before the
-  database pool closes. Restore jobs include `upload_id`; restart marks an interrupted restore unknown
-  and never automatically executes it again.
-- Backup COS is disabled by default. With API `mode: development`, disabled COS selects local
-  server upload; in production it disables import while preserving export. `/uploads/current`
-  reports `transport: cos|direct|disabled`; `enabled` describes upload capability, not the COS flag.
-  YAML `backup_cos` in the default and scenario examples owns `enabled`, `bucket`, `region`,
-  and `prefix` (default `heyblog-database-uploads/`); only
-  `API_BACKUP_COS_SECRET_ID` and `API_BACKUP_COS_SECRET_KEY` supply credentials. Use a private standard
-  storage bucket in the API server's region. Browser uploads and backend traffic use the regional
-  endpoint; `/uploads/current` returns that upload origin. Keep exactly
-  one API instance per staging namespace. Redis AOF and its volume must persist upload metadata;
-  changing transport/bucket/region/prefix while unresolved resources remain fails closed.
-- Upload sessions idle-expire after one hour and hard-expire after six hours. Preparation downloads
-  the fixed COS version/ETag into private API-container `/tmp/heyblog-database-uploads/*.partial`,
-  verifies every part digest and size, then atomically publishes the complete file. Inspection and
-  restoration lease that file; they never upload it again. Startup revalidates the local cache against
-  COS before allowing inspection. Retain COS until terminal/expiry so the cache can be recovered.
-  Cancellation joins preparation before deleting its resources. Cleanup removes only the session's
-  exact key, unfinished UploadIds, versions, delete markers and local files, retries every minute,
-  retains unresolved intent without Redis expiry, and retains completed tombstones for seven days.
-  Uncertain remote calls keep a grace deadline across retries before cleanup can be confirmed.
-  Direct parts are verified before atomic publication and assembled in order with full verification.
-  Their private part directories and complete files survive ordinary process restart. Startup and
-  resume reconcile actual validated local bytes; missing files reset to uploading and clear stale
-  inspection/hash. Container recreation may lose `/tmp`, requiring file re-selection and reupload.
-  Cancellation waits for tracked part writes before cleanup. Terminal/expiry cleanup removes parts,
-  partial files and assembled files; direct mode never signs URLs or contacts COS.
-  Restore results and cleanup status are independent. Deployment must also apply a dedicated-prefix
-  COS lifecycle: delete current/noncurrent versions and delete markers after one day and abort
-  incomplete multipart uploads after one day. Never log backup content, signed URLs, credentials,
-  temporary paths or raw upstream errors; lifecycle workers receive the structured bootstrap logger.
-- Backup protocol version 1 exports schema version 10 with 53 datasets and the complete AGE graph.
-  It accepts main schema versions 3–9 using frozen source inventories. Legacy restores backfill
-  annotation stages and archive excluded sites' friend links before removing them from the graph.
-  Transient email change requests stay out of backups, and their unfinished site claims are
-  cancelled on restore.
-  Restore clears monitoring conclusions and runtime state, cancels unfinished tasks, disables
-  schedules and request configurations, forces signing on, and revokes restored signing keys.
-  Binary columns use Base64 and bigint columns use decimal strings.
-  Never decode row JSON through floating-point numbers.
-- Backup export deliberately requires exactly one source `SYS_ADMIN` so no additional system
-  administrator authentication can enter a portable backup. Do not relax that invariant without a
-  new backup contract that excludes and maps every system administrator safely.
-- Restore preserves business identifiers and data, excludes source SYS_ADMIN authentication,
-  and maps structured actor references to the retained target administrator. It accepts only
-  untouched initialization seeds plus that administrator's authentication records. Migration 13 owns narrow SECURITY DEFINER entry points and a protected transaction-local guard; runtime
-  never receives direct graph privileges or unrestricted restore privileges. Migrator requires
-  database TEMPORARY permission for transaction-local guards. Graph and all table writes are
-  locked, verified and committed atomically; ordinary database constraints remain active.
+## Verification
 
-- Internal data import accepts paired version-3 `blogs`/`graph` bundles. The default `initial`
-  mode requires an empty directory. Explicit multipart `mode=incremental` accepts `nodes`/`edges`
-  provenance, preserves registered profiles and existing edges, and inserts missing sites,
-  new-site feeds, provenance, and edges in one transaction. Incremental input sites must be
-  VISIBLE and have no resources, taxonomy, or components. Its all-status edge reader is a
-  runtime-granted database function; do not reconcile through visibility-filtered public reads.
-
-- The migration session lock checks `migration.baseline` before changing Goose history. Only a fresh database or the marked current baseline may initialize or resume. The clean-seeds baseline uses versions 1–14, followed by additive migrations; databases initialized with previous numbering or seeds require export and restore into a fresh database. Migration 14 installs cross-feature foreign keys and logical initialization seeds after their dependencies exist.
-- Fresh seeds contain 71 tags, 142 classification paths and 81 TAG import identities with only `id` and `name` in their snapshots. LABEL mappings are created only for real historical data, not synthesized on initialization. Preserve import system keys, merged-tag UUID resolution and historical LABEL lookup. Schema-version-3 backups retain their original historical JSON, including obsolete fields; the clean seed contract does not restrict restored snapshots.
-- Apply Goose migrations before opening runtime PostgreSQL/Redis connections. Initialize one
-  application pool, inject it, and close it during graceful shutdown; runtime connections disable
-  PostgreSQL JIT to avoid compilation stalls on parameterized OLTP queries; never create per-request or
-  per-feature pools.
-- `features/deploymentstatus` owns the SYS_ADMIN-only management status response. PostgreSQL health
-  uses a direct pool connection probe and never depends on migration-schema visibility. Its optional
-  backup timestamp is operator-maintained only after an off-host backup is downloaded and verified;
-  application export must not mark an operational backup as verified. Runtime receives read-only
-  access to that singleton status row.
-- Keep SQL behind data-access boundaries, not handlers or application orchestration. The owning
-  operation defines the complete write transaction and failure/rollback lifecycle.
-- Preserve the pgx/Goose/sqlc stack and database constraints. Do not edit generated sqlc files;
-  change sources and use the declared generation/vet/diff tasks when a schema change is requested.
-- Keep each cache's initialization, invalidation, and shutdown lifecycle explicit. Other modules
-  must not bypass the API's data ownership.
-- Global graph snapshots, encoded JSON and gzip bytes are cached by the committed revision in
-  `runtime_cache.public_graph_revision`. Site/SQL graph triggers and the Cypher mutation/restore
-  wrappers invalidate atomically (AGE bypasses ordinary triggers); failed refreshes never serve stale snapshots. This derived
-  schema is excluded from business backup tables and starts fresh on rebuild.
-- Taxonomy list catalogs are cached by `runtime_cache.taxonomy_revision`; source-table triggers invalidate all catalog/revision inputs in the writing transaction. Preview and mutations still load the full graph under the existing taxonomy advisory lock. Cached lists retain that lock and return independent DTO slices.
-- Public directory tag counts and classification rows reuse the same committed taxonomy generation.
-  Only refreshes serialize; each response builds independent DTOs and reads software counts afresh.
-- Graph displays combine query/response increments into synchronous weighted batches. One coordinator
-  serializes batches, each with a one-second database deadline and at most eight disjoint partition writes; accepted calls wait for persistence
-  even after cancellation. Bootstrap drains the recorder before closing its pool. Ordinary metric
-  write failures remain best-effort and do not prevent public reads. Counter-table fillfactor and
-  autovacuum settings support repeated HOT updates without changing profile timestamps.
-- Bootstrap separates cluster administration, non-superuser migrator ownership and explicit
-  api_runtime grants. AGE installation/preloading, roles and migration schema are prerequisites;
-  Goose migrations must not require superuser or role-management privileges. Sources:
-  `infra/docker/initdb` and `apps/api/internal/infrastructure/database/migrations/sql/00002_age_runtime.sql`.
-- Keep identity/directory/content ownership and migration-owned constraints/comments. Site friend
-  links use authoritative directory_graph through typed directory wrappers; triggers synchronize
-  SiteRef. Do not add relational mirrors, Go dual writes or deleted legacy schemas. Graph sources:
-  `apps/api/internal/infrastructure/database/migrations/sql/00005_directory_graph.sql` and
-  `apps/api/internal/infrastructure/database/migrations/sql/00014_initialization.sql`.
-- The annotation desk tracks quick classification and URL validity independently of basic and
-  friend review. Blog and hybrid sites qualify for friend review, and only blogs qualify for basic
-  review. Transitioning to NON_BLOG captures one reference snapshot and deletes both directions of
-  AGE edges in the classification transaction. Graph writers lock and check endpoint eligibility
-  before writing. Use the snapshot for manual review on reclassification.
-- Document every migration-owned schema, table, column, function and trigger with matching
-  PostgreSQL comments. Document AGE properties at their typed wrapper functions.
-- Preserve account deletion scheduling/cancellation, terminal anonymization, OAuth removal and
-  authentication-version monotonicity in `apps/api/internal/infrastructure/database/migrations/sql/00003_identity.sql`
-  and `apps/api/internal/infrastructure/database/migrations/sql/00007_authentication.sql`. Preserve site visibility
-  lifecycle, address/base-path and component/tag cycle invariants in
-  `apps/api/internal/infrastructure/database/migrations/sql/00004_directory.sql` and
-  `apps/api/internal/domain/site/address.go`; do not replace visibility transitions with hard deletion.
-- Announcement publication windows, allowed transitions, revision history, actor deletion and
-  draft-only physical deletion remain database-enforced in
-  `apps/api/internal/infrastructure/database/migrations/sql/00006_content_announcements.sql`.
-- Internal imports retain the INTERNAL/data_import.write guard, bounded input/deadline, strict
-  JSON/duplicate-key rejection, validation/error ordering, mapping order and random-ID calls.
-  Blogs plus graph import requires one transaction, advisory lock, empty-directory and lock-capacity
-  checks; taxonomy replacement is atomic but uses a narrower scope without those lock checks.
-  Sources: `apps/api/internal/features/dataimport/route.go`, `apps/api/internal/features/dataimport`,
-  `apps/api/internal/features/dataimport/repository.go`, and `apps/api/internal/features/dataimport/import_test.go`.
-
-## Validation
-
-Use commands from `apps/api/mise.toml`, invoked from the repository root:
-
-- `mise run //apps/api:test`: ordinary Go tests; use focused package tests while iterating.
-- `mise run //apps/api:verify`: sqlc checks, formatting, lint, race-enabled tests, and build.
-- `mise run //apps/api:test:integration`: isolated PostgreSQL/AGE, Redis, and Mailpit infrastructure
-  plus import transaction tests. Testcontainers owns created resources and cleanup; do not disturb
-  developer-owned Compose services.
-- `mise run //apps/api:security`: network-backed vulnerability checks when required by task scope.
-
-HTTP tests cover guards, methods, status, headers, and DTOs. Domain/application tests stay narrow;
-database semantics require isolated integration tests. Preserve integration runner order and
-cleanup during test-file splits. Consult the affected package's source contracts and focused tests;
-report any required gate that could not run instead of treating build-tag compilation as a real
-container integration pass.
-
-Schema version 3 backups are
-verified against their original manifest before shared inspect/restore conversion initializes account
-profile confirmation from OAuth bindings and grants one optional username change. New backups
-preserve confirmation and usage state. The consolidated baseline owns these identity fields.
-
-The account email change requires new mailbox verification and proof of the old mailbox or
-reauthentication. Site claims for a change are scoped to the request and the ownership generation.
-Existing ownership remains in force until the final email change transaction rechecks all current
-registered addresses and installs the new proofs. Scoped claims cannot authorize address changes.
-
-OAuth authentication shares provider adapters, one-use Redis state and account mutations for
-GitHub and BlogsClub. BlogsClub credentials use `API_BLOGSCLUB_CLIENT_ID` and
-`API_BLOGSCLUB_CLIENT_SECRET`. Both providers share the public callback template
-`{auth.web_base_url}/auth/{provider}/callback` for authorization and token exchange. Web forwards
-callbacks to the private API's `/api/web/auth/{provider}/callback` endpoints.
-JSON OAuth start/callback responses support the Web popup bridge.
-BlogsClub site claims require fresh server-fetched verified profiles and exact normalized addresses,
-with no stored access tokens or challenge regeneration.
-OAuth callback completion separates the public result from server-only failures. Routes report
-those failures once through `httpapi.LogError` while preserving JSON/popup or redirect delivery.
-BlogsClub upstream failures, malformed responses and identity mismatches map to stable business
-error codes; raw upstream bodies, URLs, authorization codes and tokens never enter diagnostics or
-user-facing responses.
-
-- `features/monitoring` exclusively updates site health and access scope from dual-region rounds.
-  Content writes omit these fields; address changes reset their sampling generation. Monitoring-only
-  updates preserve content revision and update time. Public health and access scope are nullable.
-  Reviewed snapshots explicitly advance the content revision, including association-only changes.
-  Annotation reads monitoring scope as CN, GL, ALL or null and never writes it into patches or new history.
-  Feed reconciliation retains existing source IDs and RSS history for unchanged URL keys and origins;
-  removed sources are deleted, and default changes remain atomic.
-
-- `features/taskcenter` owns persisted schedules, reusable request configurations, task lifecycle,
-  fenced leases, request authorization, current signing policy and cumulative statistics.
-  `apps/worker` calls its bearer-protected version-two HTTP endpoints; it never opens a database
-  connection. Pure Cron/interval calculations and DTOs belong to `packages/go/taskprotocol`.
-  Worker configuration uses `TASK_WORKER_API_URL` and
-  `API_TASK_WORKER_TOKEN`; the API uses the same token and disables worker routes when it is absent.
-- API-only `API_REQUEST_SIGNING_MASTER_KEY` is base64-encoded 32-byte AES key material and must
-  be managed separately from database backups. `API_EDGE_CF_URL/TOKEN` and `API_EDGE_EO_URL/TOKEN`
-  configure independent service credentials and HTTPS executor endpoints. These optional settings
-  allow initial setup with disabled schedules; missing endpoint/key blocks outbound
-  signed requests. Signing changes and key lifecycle operations require SYS_ADMIN; ordinary task settings
-  require `task.manage`. Runtime configuration parsing remains in `platform/config/edge_config.go`.
-- `domain/proof` owns ES256 proof claims and encrypted key storage; `packages/go/edgerequest`
-  owns DNS/public-target validation and bounded manual redirects. The API reads current signing
-  policy before each dispatch, persists attempt identity and never forwards service tokens.
-  HTTP FILE/META ownership checks enqueue tasks and expose applicant-only progress; DNS TXT
-  continues synchronously through Go Resolver. Deployment
-  prerequisites and provider limitations are documented in `apps/edge/README.md`.
-- Edge request headers use `headerEncoding: latin1`: each HTTP byte is carried as a JSON
-  Unicode code point 0–255. Response headers use the same byte convention. Preserve the
-  conversion in `packages/go/edgerequest/wire_headers.go` so Unicode configuration and opaque RSS validators
-  round-trip without replacement; coordinate protocol changes with `apps/edge/src/protocol.ts`.
+- Use `:test` for ordinary Go tests. `:verify` includes sqlc checks, formatting, lint,
+  race-enabled tests and build. Use `:security` for affected vulnerability checks.
+- Run `:test:integration` for database semantics and affected infrastructure, including import
+  transactions. Preserve isolation, ordering and cleanup. Compilation alone cannot verify them.
+  Exercise HTTP guards, methods, statuses, headers and DTOs at their real boundary.
+- Demo seeds target only the fixed local development Compose project after migration.
+  Preserve repeat-import edits and atomic collision rollback. Validate dataset changes with
+  `TestDemoSeed` in integration and importer changes with ShellCheck.

@@ -55,6 +55,6 @@ available, use the official documentation and the repository's existing checks i
 
 ## Validate
 
-Run focused tests for changed behavior, then `mise run //apps/web:check`. Use
-`mise run //apps/web:verify` when the change affects runtime behavior, rendering, or the production
-build. Report any advisory autofixer finding that was intentionally not applied.
+Use the root verification matrix and `apps/web/AGENTS.md`. For behavior changes,
+exercise the affected cases before `mise run //apps/web:verify`, which includes
+static checks and build. Explain intentionally skipped advisory autofixer findings.

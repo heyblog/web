@@ -5,36 +5,17 @@ description: Use when developing or changing Astro routes, pages, layouts, middl
 
 # Astro Project
 
-Apply current Astro APIs without weakening this repository's module, rendering, or design boundaries.
+Check the applicable Web instructions. For adapter, integration or rendering changes,
+use `apps/web/package.json` and `apps/web/astro.config.ts` to identify the installed
+version and deployment constraints. Verify unfamiliar or version-sensitive behavior
+against that version and official Astro docs. Use the Astro Docs MCP if available
+or consult `https://docs.astro.build` directly.
 
-## Establish Current Context
-
-1. Read every applicable `AGENTS.md`, including `apps/web/AGENTS.md`.
-2. For dependency, integration, adapter, rendering-mode, or build work, read `apps/web/package.json`
-   and `apps/web/astro.config.ts` and treat them as dependency and runtime truth.
-3. Read the relevant module `mise.toml` when selecting commands, then use its narrowest applicable
-   task.
-
-## Resolve Astro APIs
-
-Use the official Astro Docs MCP for version-sensitive or unfamiliar API behavior when it is
-available. Its endpoint is `https://mcp.docs.astro.build/mcp`.
-
-If that MCP is unavailable, consult `https://docs.astro.build`. Do not substitute stale remembered APIs or third-party summaries.
-
-## Preserve Project Boundaries
-
-- Use Astro for filesystem routing, pages, layouts, middleware, endpoints, server rendering, prerendering, content, integrations, configuration, and same-origin web boundaries.
-- Svelte components may be SSR-only or hydrated islands. Add a client directive only for browser
-  state or user interaction; preserve existing server-only composition without hydration.
-- Use `svelte-project` for Svelte component semantics, runes, reactivity, context, hydration details,
-  and Svelte-specific review.
-- Follow the ownership, HTTP, security, rendering, migration, and validation rules in `apps/web/AGENTS.md`.
-- Keep route files thin and preserve the repository's server-only and browser-only boundaries.
-- Use the existing Tailwind setup. UI and motion work must use `aria-design-system` as the highest
-  design authority.
-- Do not let generic Astro, Svelte, Tailwind, UI, or animation guidance override repository instructions or Aria design rules.
-
-## Validate
-
-Run the focused web checks required by `apps/web/AGENTS.md` and its mise configuration. Confirm SSR versus prerender decisions, browser/server separation, same-origin data flow, and hydration necessity for the affected behavior.
+- Keep route files thin. Astro owns routing, rendering, middleware and island placement.
+- Decide server rendering, prerendering and cache policy per route. Preserve same-origin
+  calls and separation of server-only and browser-only code.
+- Keep SSR-only components unhydrated. Use the narrowest client directive that supports
+  the interaction. Follow `svelte-project` for Svelte semantics and `aria-design-system`
+  for UI and motion.
+- Follow the root verification matrix and `apps/web/AGENTS.md`. Check affected rendering,
+  data flow and island fallbacks. Use the module's mise tasks for executable checks.
