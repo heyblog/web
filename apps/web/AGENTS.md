@@ -19,7 +19,8 @@ Paths are relative to `apps/web` except repository `skills/`, `packages/` and `s
 - Preserve client prebundling for icons, inline markup and graph Worker imports. Avoid SSR
   prebundling that splits Astro's dev registry. Keep QR CommonJS interop in development
   and bundle it for production. Check `astro.config.ts` and `tests/dev-server.test.ts`.
-- `scripts/sync-web-content.mjs` generates the content snapshot. Offline checks consume it.
+- Astro loads the repository's root `contents/` directory. Verify the committed member
+  snapshot against `members.ref` offline and validate editor references against the roster.
   Preserve source dates, shared indexing policy and generated crawler files. Sitemaps use
   bounded public reads, complete XML snapshots and no incoming credentials.
 
@@ -100,7 +101,7 @@ Paths are relative to `apps/web` except repository `skills/`, `packages/` and `s
 
 - Follow the root matrix. `:test` runs Node tests serially because dev tests share Astro
   state. `:check` covers formatting, lint and Astro/TypeScript. `:verify` runs tests,
-  checks and build. `:prepare` explicitly refreshes generated content.
+  checks and build.
 - Preserve markup, classes, events, hydration, content, assets and motion during structural
   changes. Check affected rendering, caching, forwarding and browser import boundaries.
   Compare browser states where focused tests cannot establish equivalence.

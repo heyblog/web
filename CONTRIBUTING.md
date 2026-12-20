@@ -18,11 +18,11 @@ mise install --locked
 mise run setup
 ```
 
-该命令安装 Node.js 和 Go 依赖、Git hooks，并同步 Web 内容。需要分别执行时使用：
+该命令安装 Node.js 和 Go 依赖及 Git hooks。需要分别执行时使用：
 
 ```bash
 mise run install
-mise run prepare
+mise run hooks:install
 ```
 
 不要提交真实凭据、生产数据、本地环境文件或应用生成物。
@@ -141,13 +141,30 @@ docker compose -f infra/docker/docker-compose.env.yaml up -d --wait
 应用环境变量由各模块专用配置入口读取。新增变量前先确认现有变量不能表达同一语义，并同步更新对应模板和测试。不要在 Web 浏览器代码中暴露服务地址、数据库概念或私密令牌。
 API 和 Web 必须位于同一私有容器网络，只发布 Web 的 `10101` 端口。API 的 `10201` 仅在内部网络开放，不配置主机端口映射。入口代理也只能转发到 Web，不能为 API 创建公网路由。
 
-`apps/web/contents` 是由远端内容仓库同步生成的快照，不要直接编辑。需要更新时执行：
+新增、删除或升级依赖时，使用所属模块的包管理器更新清单与锁文件；不要手动修改锁文件或生成文件。
+
+## 网站内容与成员资料
+
+在仓库根目录的 `contents/blogs/`、`contents/docs/` 和 `contents/pages/` 中直接编辑项目博客、文档和独立页面。保留文档首页 `contents/docs/index.md`。博客和文档的 `editors` 使用成员的 GitHub 用户名。未跟踪的正文也会出现在本地预览和构建中，CI 只使用已提交的正文。
+
+加入项目或修改成员资料时，只在 `heyblog/.github` 的 `contents/members.json` 提交 PR。Web 直接读取随代码提交的成员快照，日常开发和构建无需访问组织仓库。
+
+成员 PR 合并后，由维护者更新本地组织仓库的 `main`，再从 Web 仓库根目录导出已提交的成员表。将下面的路径替换为本地组织仓库的路径：
 
 ```bash
-mise run //apps/web:prepare
+(
+  set -e
+  org_repo=/path/to/heyblog/.github
+  commit=$(git -C "$org_repo" rev-parse --verify 'main^{commit}')
+  blob=$(git -C "$org_repo" rev-parse --verify "$commit:contents/members.json")
+  git -C "$org_repo" cat-file blob "$blob" > contents/members.json
+  digest=$(sha256sum contents/members.json)
+  printf 'commit=%s\nsha256=%s\n' "$commit" "${digest%% *}" > contents/members.ref
+)
+mise run //apps/web:check
 ```
 
-新增、删除或升级依赖时，使用所属模块的包管理器更新清单与锁文件；不要手动修改锁文件或生成文件。
+核对差异后，一起提交 `contents/members.json` 和 `contents/members.ref`。不要手动修改快照。构建会离线检查摘要、成员字段、重复 ID 和正文作者引用。摘要不匹配时，从同一次提交恢复两个文件，或按上述步骤重新导出。更新成员表后重启正在运行的开发服务器。
 
 ## 数据库变更
 
@@ -211,17 +228,17 @@ docs: clarify local setup
 
 每个提交保持单一目的，不混入无关格式化、本地配置或生成物。提交前检查暂存差异，并确认相关模块验证及 `mise run verify` 已通过。
 
-提交 PR 到 GitHub 后，确认 `CI gate`、CodeQL 和 `dependency-review` 检查通过，再请求评审。`CI gate` 汇总内容准备、静态检查、API race/integration、Web test 和依赖安全检查，任何失败、取消或跳过都会使门禁失败。增量依赖审查会阻止引入高危及以上漏洞的依赖变更。
+提交 PR 到 GitHub 后，确认 `CI gate`、CodeQL 和 `dependency-review` 检查通过，再请求评审。`CI gate` 汇总静态检查、API race、API integration、Web test 和依赖安全检查。任一任务失败、取消或跳过都会使门禁失败。增量依赖审查会阻止引入高危及以上漏洞的依赖变更。
 
 CI 中的 `Dependency security` 每次运行全量依赖安全扫描。作者为 `renovate[bot]` 的 PR、main push 和所有手动 CI 运行保持严格检查，扫描失败会使 job 和 `CI gate` 失败。其他 PR 的扫描失败仍显示告警及日志入口，但不阻断 CI；依赖安装等前置步骤失败仍会阻断。
 
 独立的 `security` 工作流仍每周或手动执行全量扫描，发现漏洞或扫描失败时工作流失败；本地可运行 `mise run security`。
 
-镜像构建、扫描和发布由独立的 `Container` 工作流执行，不属于 `CI gate`。它在 main CI 成功后检查同一次运行的 `CI gate`，并使用该运行的提交 SHA 和 `web-content` 产物。PR、非 main 分支、失败或缺少门禁的 CI 不进入构建。
+镜像构建、扫描和发布由独立的 `Container` 工作流执行，不属于 `CI gate`。它在 main CI 成功后检查同一次运行的 `CI gate`，从该运行的提交读取代码、网站正文和成员快照。PR、非 main 分支、失败或缺少门禁的 CI 不进入构建。
 
 main push 对应的已合并 PR 作者均为 `renovate[bot]` 时，自动跳过镜像构建和发布；判断依据是 GitHub API 返回的关联 PR 作者和合并 SHA，不是标题、标签或合并操作者。普通 main 更新在构建和扫描通过后发布 SHA 标签，提交仍是 main 最新 SHA 时才发布 `latest`。手动 main CI 成功后仅构建和扫描，不发布。
 
-也可在 main 上手动触发 `Container`，提供本仓库成功的 main `CI` 运行编号 `ci_run_id`；`publish` 默认为 `false`，设为 `true` 才发布。这是显式构建入口，可用于重新构建 Renovate 更新后的 main。其他仓库后续可在满足自身条件后，通过 GitHub API 调用同一个 workflow dispatch 接口，但必须提供有权触发本仓库 Actions 的凭据；调用方的 `GITHUB_TOKEN` 不自动获得跨仓库权限。本仓库仍验证所提供的 CI 运行和门禁，不接受任意源码 ref 或外部产物。外部内容更新后，应先重新运行本仓库 CI，使用新生成并通过检查的内容产物，而不是复用更新前的 CI 运行。Web 产物保留一天，过期后也须重新运行 CI。
+也可在 main 上手动触发 `Container`，提供本仓库成功的 main `CI` 运行编号 `ci_run_id`；`publish` 默认为 `false`，设为 `true` 才发布。这是显式构建入口，可用于重新构建 Renovate 更新后的 main。其他仓库后续可在满足自身条件后，通过 GitHub API 调用同一个 workflow dispatch 接口，但必须提供有权触发本仓库 Actions 的凭据；调用方的 `GITHUB_TOKEN` 不自动获得跨仓库权限。本仓库仍验证所提供的 CI 运行和门禁，不接受任意源码 ref 或外部产物。请选择包含所需成员快照的提交，内容迁移前的 CI 运行无法用于重建。
 
 例如，先查询 main 的成功 CI，将示例运行编号替换为实际编号，再按需触发构建：
 

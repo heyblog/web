@@ -18,6 +18,10 @@
 - `apps/api` owns business rules, authorization and data. `apps/web` owns rendering, browser
   state and same-origin forwarding. `apps/worker` schedules and executes work over HTTP.
   `apps/edge` executes bounded requests through provider adapters.
+- Edit site Markdown and MDX in the repository's `contents/{blogs,docs,pages}` directories.
+  Edit member records only in `heyblog/.github`. Export the committed `contents/members.json`
+  as described in `CONTRIBUTING.md`. Commit `contents/members.json` and its source commit
+  and SHA-256 digest in `contents/members.ref` together.
 - Share transport in `packages/go/edgerequest`, internal task contracts in
   `packages/go/taskprotocol` and framework-neutral tooling in `packages/node/configs`.
   Introduce shared abstractions only for real cross-owner needs. Keep changes with their owner.
@@ -50,7 +54,7 @@
   scenario files. Templates list required values and intentional overrides only.
 - Preserve staged dependency checks in Git hooks and independent CI gates. Production dependency
   failures block, development findings warn. Container publication requires a successful verified
-  main SHA and its matching Web artifact. Update `latest` only for the current main head.
+  main SHA and builds all Web content from that commit. Update `latest` only for the current main head.
   Keep manual builds unpublished by default. Do not add publication queues, standalone workflow
   validators or actionlint suppressions.
 
@@ -58,8 +62,8 @@
 
 Use `mise tasks ls --all` and inspect `mise/tasks/*.toml` and module `mise.toml` for exact coverage.
 Run module tasks as `mise run //<module-path>:<task>` from the root or `mise run :<task>` locally.
-`mise run install` installs dependencies. `prepare` refreshes Web content. `setup` also installs
-dependencies and Git hooks. Avoid refreshing content as part of offline checks.
+`mise run install` installs dependencies. `setup` also installs Git hooks.
+Keep offline checks independent of network refreshes.
 
 | Affected behavior | Required checks |
 | --- | --- |
@@ -74,7 +78,7 @@ dependencies and Git hooks. Avoid refreshing content as part of offline checks.
   Never weaken a test or gate to pass.
 - Root `verify` runs checks, ordinary tests and builds. API race and integration tests are
   separate. Use `verify:full` when explicitly required or extended coverage is needed.
-  It omits `//apps/edge:test` and `content-sync:test`, so run those separately when affected.
+  It omits `//apps/edge:test`, so run it separately when affected.
 - Investigate failures before relying on a gate. Fix task-caused failures and rerun affected
   checks. Report pre-existing or blocked checks with the command and first actionable cause.
   Continue independent work without claiming the failed gate passed. Summarize changed files,

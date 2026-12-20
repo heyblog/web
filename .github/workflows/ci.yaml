@@ -11,44 +11,14 @@ permissions:
   contents: read
 
 jobs:
-  content:
-    name: Prepare content
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up repository
-        uses: ./.github/actions/setup
-        with:
-          go: 'false'
-      - name: Prepare Web content
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: mise run prepare
-      - name: Upload Web content
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-content
-          path: apps/web/contents
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
   check:
     name: Check
-    needs: content
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download Web content
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-content
-          path: apps/web/contents
       - name: Set up repository
         uses: ./.github/actions/setup
         with:
@@ -59,7 +29,6 @@ jobs:
       - name: Test repository scripts
         run: |
           mise run version:test
-          mise run content-sync:test
           mise run hooks:test
   api-race:
     name: API race test
@@ -93,18 +62,12 @@ jobs:
         run: mise run test:integration
   web-test:
     name: Web test
-    needs: content
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download Web content
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-content
-          path: apps/web/contents
       - name: Set up repository
         uses: ./.github/actions/setup
         with:
@@ -147,14 +110,14 @@ jobs:
   ci-gate:
     name: CI gate
     if: ${{ always() }}
-    needs: [content, check, api-race, api-integration, web-test, dependency-security]
+    needs: [check, api-race, api-integration, web-test, dependency-security]
     runs-on: ubuntu-latest
     steps:
       - name: Verify required jobs
         env:
           JOB_RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          if [ "${JOB_RESULTS}" != 'success success success success success success' ]; then
-            printf '::error title=CI gate::All six required jobs must succeed. Results: %s\n' "${JOB_RESULTS}"
+          if [ "${JOB_RESULTS}" != 'success success success success success' ]; then
+            printf '::error title=CI gate::All five required jobs must succeed. Results: %s\n' "${JOB_RESULTS}"
             exit 1
           fi

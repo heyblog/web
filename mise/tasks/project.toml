@@ -16,10 +16,6 @@ run = "node ./scripts/version.mjs check"
 description = "Test project version management"
 run = "node --test ./scripts/version.test.mjs"
 
-["content-sync:test"]
-description = "Test Web content synchronization"
-run = "node --test ./scripts/sync-web-content.test.mjs"
-
 ["version:set"]
 description = "Set the project version"
 usage = 'arg "<version>"'
@@ -68,13 +64,9 @@ run = [
   { task = "//packages/go/taskprotocol:install" },
 ]
 
-[prepare]
-description = "Prepare generated project inputs"
-run = [{ task = "//apps/web:prepare" }]
-
 [setup]
-description = "Install dependencies, Git hooks, and generated inputs"
-run = [{ task = "install" }, { task = "hooks:install" }, { task = "prepare" }]
+description = "Install dependencies and Git hooks"
+run = [{ task = "install" }, { task = "hooks:install" }]
 
 [format]
 alias = "fmt"
@@ -173,7 +165,6 @@ GOWORK=off go tool actionlint -shellcheck "${shellcheck}"
 description = "Run all configured tests"
 run = [
   { task = "version:test" },
-  { task = "content-sync:test" },
   { task = "hooks:test" },
   { task = "//apps/api:test" },
   { task = "//apps/worker:test" },

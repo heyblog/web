@@ -11,7 +11,6 @@ const ignoredDirectories = new Set([
   '.astro',
   '.cache',
   '.git',
-  'contents',
   'coverage',
   'dist',
   'node_modules',
