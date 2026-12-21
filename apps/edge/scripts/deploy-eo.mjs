@@ -51,5 +51,5 @@ if (!response.ok || !result.success || result.data.Response.Error)
     `EdgeOne deployment rejected (HTTP ${response.status}); inspect the provider dashboard.`,
   );
 console.log(
-  `Updated EdgeOne function ${env.EDGEONE_FUNCTION_ID}. Verify its encrypted token, HTTPS trigger and mainland execution before enabling tasks.`,
+  'Updated EdgeOne function. Verify its encrypted token, HTTPS trigger and mainland execution before enabling tasks.',
 );
