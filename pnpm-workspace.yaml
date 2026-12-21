@@ -4,7 +4,6 @@ packages:
   - packages/node/*
 
 overrides:
-  '@emnapi/runtime': 1.11.3
   'css-what@>=7.0.0 <8.1.0': 8.1.0
   devalue@<5.9.3: ^6.0.4
   http-cache-semantics@<4.3.0: 4.3.0
