@@ -9,6 +9,7 @@ import {
   IconExternalLink,
   IconMail,
   IconNotebook,
+  IconPlanet,
   IconShieldCheck,
   IconTopologyStar3,
   IconUsers,
@@ -73,12 +74,12 @@ const legacyHeyblogTimelineEvents: readonly TimelineEvent[] = [
   {
     date: '2026-02-28',
     title: '原 HeyBlog 成立',
-    detail: '想找到互联网上所有博客的HeyBlog项目正式成立',
+    detail: '想找到互联网上所有博客的 HeyBlog 项目正式成立。',
   },
   {
     date: '2026-04-18',
     title: '原 HeyBlog 首次部署上线',
-    detail: '原HeyBlog项目一期版本部署上线，陆续推出博客网络关系可视化、站点详情、随机漫游',
+    detail: '原 HeyBlog 项目一期版本部署上线，陆续推出博客网络关系可视化、站点详情、随机漫游。',
   },
 ];
 
@@ -86,7 +87,7 @@ const mergedTimelineEvents: readonly TimelineEvent[] = [
   {
     date: '2026-06-14',
     title: '原 HeyBlog 与集博栈达成合并',
-    detail: '原HeyBlog与集博栈（zhblogs）项目正式合并并保留HeyBlog名称',
+    detail: '原 HeyBlog 与集博栈（zhblogs）项目正式合并并保留 HeyBlog 名称。',
     highlight: true,
   },
 ];
@@ -143,7 +144,7 @@ const socialLinks: readonly {
     name: '小宇宙',
     description: '播客节目与深度对谈',
     href: 'https://www.xiaoyuzhoufm.com/podcast/6ae8b2d891a2fe79a21e3915?s=eyJ1IjoiNmFlOGIxOGY1MzcwYWQxMjBkMmMyMDc1In0%3D',
-    iconSrc: '/icons/about/xiaoyuzhou.ico',
+    iconComponent: IconPlanet,
   },
 ];
 
@@ -192,8 +193,8 @@ const secondaryButtonClass =
         </h1>
 
         <p class="mt-5 text-base/7 text-fg-muted sm:text-lg/8">
-          HeyBlog
-          是面向个人独立博客的发现与导航项目。让我们在高效冰冷的ai时代维持更加张扬温暖的内心世界与人际关系
+          HeyBlog 是面向个人独立博客的发现与导航项目。让我们在高效冰冷的 AI
+          时代维持更加张扬温暖的内心世界与人际关系。
         </p>
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
@@ -716,12 +717,8 @@ const secondaryButtonClass =
             id="about-section-06"
             class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
           >
-            致敬独立博客社区
+            致谢
           </h2>
-          <p class="mt-2.5 text-sm/6 text-fg-muted">
-            感谢原 HeyBlog
-            与集博栈（zhblogs）的历史贡献者，以及所有持续维护独立博客与公开目录的社区项目。
-          </p>
         </div>
 
         <ul class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
