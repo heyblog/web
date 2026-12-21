@@ -5,6 +5,7 @@
   import ClassificationPicker from '@/components/site-submission/ClassificationPicker.svelte';
   import FeedEditor from '@/components/site-submission/FeedEditor.svelte';
   import ProgramPicker from '@/components/site-submission/ProgramPicker.svelte';
+  import SiteAiCheckbox from '@/components/site-submission/SiteAiCheckbox.svelte';
   import SiteDetailsFields from '@/components/site-submission/SiteDetailsFields.svelte';
   import TertiaryTagPicker from '@/components/site-submission/TertiaryTagPicker.svelte';
 
@@ -39,6 +40,7 @@
         {/if}
       {/snippet}
     </SiteDetailsFields>
+    <SiteAiCheckbox bind:checked={draft.is_ai_operated} />
     <div class={fieldClass}>
       <span>检测访问范围</span>
       <p>{detail.access_scope === null ? '暂无检测结论' : scopeLabels[detail.access_scope]}</p>

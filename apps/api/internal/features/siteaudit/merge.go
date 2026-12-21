@@ -6,6 +6,10 @@ import (
 
 func MergeRequestedSnapshot(base, proposed, current Snapshot) (Snapshot, []DiffItem) {
 	merged := current
+	// A missing value in a historical request never clears a newer annotation.
+	if proposed.IsAIOperated != nil && (current.IsAIOperated == nil || proposed.aiOperated() != base.aiOperated()) {
+		merged.IsAIOperated = proposed.IsAIOperated
+	}
 	conflicts := make([]DiffItem, 0)
 	mergeString := func(field string, baseValue, proposedValue, currentValue string, destination *string) {
 		if baseValue == proposedValue {

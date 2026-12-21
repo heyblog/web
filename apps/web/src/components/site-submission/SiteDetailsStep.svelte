@@ -3,6 +3,7 @@
   import type { EditableSubmission } from '@/application/site-submission/site-submission.browser';
 
   import SiteAddressAvailability from './SiteAddressAvailability.svelte';
+  import SiteAiCheckbox from './SiteAiCheckbox.svelte';
   import SiteDetailsFields from './SiteDetailsFields.svelte';
 
   interface Props {
@@ -39,4 +40,5 @@
       />
     {/snippet}
   </SiteDetailsFields>
+  <SiteAiCheckbox bind:checked={form.isAiOperated} />
 </div>

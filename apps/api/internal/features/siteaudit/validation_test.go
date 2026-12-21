@@ -112,7 +112,7 @@ func TestNormalizeFeedsKeepsDuplicateURLsAsInvalidSubmission(t *testing.T) {
 	}
 }
 
-func TestNormalizeResourcesRejectsHomepageAndDuplicateURLs(t *testing.T) {
+func TestNormalizeResourcesRejectsHomepageSitemapAndDuplicateURLs(t *testing.T) {
 	t.Parallel()
 
 	address := site.Address{Scheme: "https", NormalizedHost: "example.test", BasePath: "/blog"}
@@ -279,5 +279,26 @@ func TestBuildProposedSnapshotRejectsRuntimeDependencyFromPublicSubmission(t *te
 
 	if !errors.Is(err, ErrInvalidSubmission) {
 		t.Fatalf("BuildProposedSnapshot() error = %v, want ErrInvalidSubmission", err)
+	}
+}
+
+func TestLinkPageMayReuseHomepage(t *testing.T) {
+	t.Parallel()
+	input := SiteInput{
+		Name: "Example", URL: "https://example.test/blog", Tags: validTagInputs(),
+		Components: []ComponentInput{{ID: "program", Role: "SITE_PROGRAM"}},
+	}
+	for _, url := range []string{input.URL, "/blog", "http://example.test/blog#friends"} {
+		input.Resources = []ResourceInput{{Kind: "LINK_PAGE", URL: url}}
+		snapshot, err := BuildProposedSnapshot(input, Snapshot{IsAIOperated: boolPointer(true)})
+		if err != nil {
+			t.Fatalf("link page %q: %v", url, err)
+		}
+		if len(snapshot.Resources) != 1 || snapshot.Resources[0].URL != url {
+			t.Fatalf("lost link page %q: %#v", url, snapshot.Resources)
+		}
+		if !snapshot.aiOperated() {
+			t.Fatal("editing links without an AI field cleared the flag")
+		}
 	}
 }

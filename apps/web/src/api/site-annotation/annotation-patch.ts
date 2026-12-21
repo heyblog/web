@@ -49,6 +49,7 @@ function parseSections(
     ...(input.name === undefined ? {} : { name: text(input.name) }),
     ...(input.url === undefined ? {} : { url: text(input.url) }),
     ...(input.url_invalid === undefined ? {} : { url_invalid: bool(input.url_invalid) }),
+    ...(input.is_ai_operated === undefined ? {} : { is_ai_operated: bool(input.is_ai_operated) }),
     ...(input.summary === undefined ? {} : { summary: text(input.summary) }),
     ...(input.blog_status === undefined
       ? {}

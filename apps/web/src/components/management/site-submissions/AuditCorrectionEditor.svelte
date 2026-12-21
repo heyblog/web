@@ -17,6 +17,7 @@
   import FeedEditor from '@/components/site-submission/FeedEditor.svelte';
   import ProgramPicker from '@/components/site-submission/ProgramPicker.svelte';
   import SiteAddressAvailability from '@/components/site-submission/SiteAddressAvailability.svelte';
+  import SiteAiCheckbox from '@/components/site-submission/SiteAiCheckbox.svelte';
   import TagPicker from '@/components/site-submission/TagPicker.svelte';
 
   interface Props {
@@ -170,6 +171,7 @@
           选填，最多 2000 字节，中文和表情占多个字节。
         </span>
       </label>
+      <SiteAiCheckbox bind:checked={form.isAiOperated} />
     </section>
 
     <section class="min-w-0 rounded-md border border-line bg-surface p-5 sm:p-6">

@@ -9,8 +9,9 @@ INSERT INTO directory.sites (
     summary,
     tag_cascade_id,
     blog_status,
-    basic_annotated
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'BLOG', true)
+    basic_annotated,
+    is_ai_operated
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'BLOG', true, $9)
 RETURNING *;
 
 -- name: GetSiteByID :one
@@ -357,13 +358,14 @@ UPDATE directory.sites
        normalized_host = $4,
        base_path = $5,
        summary = $6,
+       is_ai_operated = sqlc.arg(is_ai_operated),
        visibility = $7,
        visibility_reason = $8,
        tag_cascade_id = $9,
        revision = revision + 1,
        blog_status = CASE WHEN sqlc.arg(approve_blog)::boolean THEN 'BLOG' ELSE blog_status END,
        basic_annotated = basic_annotated OR sqlc.arg(approve_blog)::boolean,
-       url_invalid = CASE WHEN (scheme, normalized_host, base_path) IS DISTINCT FROM ($4, $5, $6)
+       url_invalid = CASE WHEN (scheme, normalized_host, base_path) IS DISTINCT FROM ($3, $4, $5)
                           THEN false ELSE url_invalid END
  WHERE id = $1 AND revision = $10
 RETURNING *;

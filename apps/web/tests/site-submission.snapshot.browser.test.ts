@@ -35,6 +35,7 @@ test('applies a complete aggregate snapshot to editable state', () => {
       normalized_host: 'example.test',
       base_path: '/blog',
       summary: 'Summary',
+      is_ai_operated: true,
       access_scope: 'CN_ONLY',
       visibility: 'VISIBLE',
       feeds: [{ name: 'Main', url: '/feed.xml', format: 'RSS', is_default: true }],
@@ -65,6 +66,9 @@ test('applies a complete aggregate snapshot to editable state', () => {
     options,
   );
   assert.equal(form.siteShortId, 'A1b2C3d4E');
+  assert.equal(form.isAiOperated, true);
+  form.isAiOperated = false;
+  assert.equal(buildSubmissionPayload(form).site.is_ai_operated, false);
   assert.equal(Object.hasOwn(form, 'accessScope'), false);
   assert.equal(Object.hasOwn(buildSubmissionPayload(form).site, 'access_scope'), false);
   assert.equal(form.url, 'https://example.test/blog');
@@ -77,6 +81,32 @@ test('applies a complete aggregate snapshot to editable state', () => {
     name: 'Astro',
     dependencies: [],
   });
+});
+
+test('does not clear an existing AI flag when correcting a legacy snapshot', () => {
+  const form = emptySubmission();
+  form.isAiOperated = true;
+  assert.equal(buildSubmissionPayload(form, 'CREATE').site.is_ai_operated, true);
+  assert.equal(Object.hasOwn(buildSubmissionPayload(form, 'DELETE').site, 'is_ai_operated'), false);
+  applySnapshot(
+    form,
+    {
+      name: 'Legacy',
+      scheme: 'https',
+      normalized_host: 'legacy.test',
+      base_path: '/',
+      summary: '',
+      access_scope: 'ALL',
+      visibility: 'VISIBLE',
+      feeds: [],
+      resources: [],
+      tags: [],
+      components: [],
+      program_dependencies: [],
+    },
+    options,
+  );
+  assert.equal(Object.hasOwn(buildSubmissionPayload(form).site, 'is_ai_operated'), false);
 });
 
 test('restores a custom program and its dependencies from an audit snapshot', () => {

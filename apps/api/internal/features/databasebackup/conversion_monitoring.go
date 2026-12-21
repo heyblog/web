@@ -40,7 +40,10 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 	}
 	switch name {
 	case "directory.sites":
-		if version < schemaVersion {
+		if version < aiOperatedSchemaVersion {
+			row["is_ai_operated"] = json.RawMessage(`false`)
+		}
+		if version < annotationStagesSchemaVersion {
 			row["url_invalid"] = json.RawMessage(`false`)
 			row["basic_annotated"] = json.RawMessage(`false`)
 			row["friends_annotated"] = json.RawMessage(`false`)

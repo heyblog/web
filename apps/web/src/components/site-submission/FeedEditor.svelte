@@ -168,7 +168,7 @@
           aria-describedby="link-page-url-help"
         />
         <span id="link-page-url-help" class="text-xs text-fg-muted">
-          填写展示友情链接的页面地址；没有时留空。
+          友链展示在主页时，可填写主页地址。
         </span>
       </label>{/if}
   </div>

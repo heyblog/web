@@ -5,6 +5,7 @@
   import { type HomeSiteCard } from '@/api/sites/site-card.types';
   import { siteOutboundAttributes } from '@/application/site-outbound/site-outbound.shared';
   import { formatSiteUpdatedAt } from '@/application/site-profile/site-card.shared';
+  import SiteAiIndicator from '@/components/site-profile/SiteAiIndicator.svelte';
 
   import {
     type BlogCardPlannedFields,
@@ -91,15 +92,18 @@
 <div class="relative min-w-0" data-blog-card-content data-expanded={expanded}>
   <header class="relative min-h-12">
     <div class="min-w-0">
-      <h3 class="min-w-0 text-xl/snug font-semibold" id={titleId}>
-        <a
-          class="pointer-events-auto relative z-10 flex max-w-full min-w-0 items-center gap-1.5 rounded-sm outline-none hover:text-tint-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-          {...siteOutboundAttributes({ shortId: site.shortId })}
-        >
-          <span class="truncate">{site.name}</span>
-          <IconExternalLink class="shrink-0" aria-hidden="true" size={15} stroke={1.8} />
-        </a>
-      </h3>
+      <div class="relative flex min-w-0 items-center">
+        {#if site.isAiOperated}<SiteAiIndicator />{/if}
+        <h3 class="min-w-0 flex-1 text-xl/snug font-semibold" id={titleId}>
+          <a
+            class="pointer-events-auto relative z-10 flex max-w-full min-w-0 items-center gap-1.5 rounded-sm outline-none hover:text-tint-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            {...siteOutboundAttributes({ shortId: site.shortId })}
+          >
+            <span class="truncate">{site.name}</span>
+            <IconExternalLink class="shrink-0" aria-hidden="true" size={15} stroke={1.8} />
+          </a>
+        </h3>
+      </div>
       <p class="mt-1 truncate font-mono text-xs text-fg-muted">
         {site.host}
       </p>

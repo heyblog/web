@@ -68,6 +68,7 @@ function annotationItem(value: unknown): AnnotationItem {
     url: text(item.url),
     blog_status: oneOf(item.blog_status, blogStatuses),
     url_invalid: bool(item.url_invalid),
+    is_ai_operated: bool(item.is_ai_operated),
     quick_annotated: bool(item.quick_annotated),
     friends_annotated: bool(item.friends_annotated),
     basic_annotated: bool(item.basic_annotated),

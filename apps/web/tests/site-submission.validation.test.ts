@@ -3,7 +3,10 @@ import test from 'node:test';
 
 import { emptySubmission } from '../src/application/site-submission/site-submission.browser.ts';
 import { selectClassificationTag } from '../src/application/site-submission/site-submission.tags.browser.ts';
-import { validateSubmissionStep } from '../src/application/site-submission/site-submission.validation.ts';
+import {
+  validateAuxiliaryURLs,
+  validateSubmissionStep,
+} from '../src/application/site-submission/site-submission.validation.ts';
 
 test('requires one linked first- and second-level classification', () => {
   const form = emptySubmission();
@@ -88,58 +91,40 @@ test('reports malformed feed addresses without throwing', () => {
   });
 });
 
-test('rejects every auxiliary URL when it resolves to the homepage', () => {
-  const cases = [
-    {
-      name: 'feed',
-      update: (form: ReturnType<typeof emptySubmission>) => {
-        form.feeds.push({
-          id: 'feed',
-          name: '默认订阅',
-          url: 'https://example.test/blog#latest',
-          format: 'RSS',
-          isDefault: true,
-        });
-      },
-      message: 'Feed 地址不能与主页地址相同。',
-    },
-    {
-      name: 'sitemap',
-      update: (form: ReturnType<typeof emptySubmission>) => {
-        form.sitemap = '/blog';
-      },
-      message: 'Sitemap 地址不能与主页地址相同。',
-      field: 'sitemap',
-    },
-    {
-      name: 'link page',
-      update: (form: ReturnType<typeof emptySubmission>) => {
-        form.linkPage = 'http://example.test/blog';
-      },
-      message: '友链页地址不能与主页地址相同。',
-    },
-  ] as const;
-
-  for (const testCase of cases) {
-    const form = emptySubmission();
-    form.url = 'https://example.test/blog';
-    testCase.update(form);
-
-    assert.deepEqual(
-      validateSubmissionStep('CREATE', form, 1),
-      {
-        valid: false,
-        message: testCase.message,
-        field:
-          testCase.name === 'feed'
-            ? 'feed-url-feed'
-            : testCase.name === 'sitemap'
-              ? 'sitemap'
-              : 'linkPage',
-      },
-      testCase.name,
-    );
+test('allows the link page to share a normalized homepage in submissions and annotations', () => {
+  const form = emptySubmission();
+  form.url = 'https://example.test/blog';
+  for (const url of [form.url, 'http://example.test/blog#friends', '/blog']) {
+    form.linkPage = url;
+    assert.equal(validateSubmissionStep('CREATE', form, 1).valid, true);
+    assert.equal(validateSubmissionStep('UPDATE', form, 1).valid, true);
+    assert.equal(validateAuxiliaryURLs(form, true).linkPageMessage, '');
   }
+});
+
+test('still rejects feed and sitemap URLs that resolve to the homepage', () => {
+  const form = emptySubmission();
+  form.url = 'https://example.test/blog';
+  form.linkPage = form.url;
+  form.sitemap = '/blog';
+  assert.deepEqual(validateSubmissionStep('CREATE', form, 1), {
+    valid: false,
+    message: 'Sitemap 地址不能与主页地址相同。',
+    field: 'sitemap',
+  });
+  form.sitemap = '';
+  form.feeds.push({
+    id: 'feed',
+    name: '默认订阅',
+    url: 'https://example.test/blog#latest',
+    format: 'RSS',
+    isDefault: true,
+  });
+  assert.deepEqual(validateSubmissionStep('CREATE', form, 1), {
+    valid: false,
+    message: 'Feed 地址不能与主页地址相同。',
+    field: 'feed-url-feed',
+  });
 });
 
 test('rejects sitemap and link-page URLs that normalize to the same resource', () => {

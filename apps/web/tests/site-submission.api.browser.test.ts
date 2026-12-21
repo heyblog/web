@@ -28,7 +28,7 @@ test('maps URL purpose conflicts to actionable form guidance', async () => {
 
   assert.equal(
     await problemDetail(response),
-    '主页、Feed、Sitemap 和友链页不能使用同一地址，请修改地址或清空可选项。',
+    '地址重复，请修改地址或清空可选项。友链页可以与主页共用地址。',
   );
 });
 

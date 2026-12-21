@@ -5,6 +5,7 @@ import (
 )
 
 type SiteCard struct {
+	IsAIOperated    bool            `json:"isAiOperated"`
 	ShortID         string          `json:"shortId"`
 	CustomID        *string         `json:"customId"`
 	Name            string          `json:"name"`

@@ -28,7 +28,7 @@ func mapSiteCard(row dbgen.DirectorySite) (SiteCard, error) {
 		checkedAt = &row.LastCheckedAt.Time
 	}
 	return SiteCard{
-		ShortID: row.ShortID, CustomID: row.CustomID, Name: row.Name, Summary: row.Summary,
+		ShortID: row.ShortID, CustomID: row.CustomID, Name: row.Name, Summary: row.Summary, IsAIOperated: row.IsAiOperated,
 		Host: row.NormalizedHost, HomepageURL: homepageURL, AccessScope: row.AccessScope, HealthStatus: row.Status, LastCheckedAt: checkedAt,
 		DirectoryStatus: directoryStatus, JoinedAt: row.JoinedAt.Time, UpdatedAt: row.UpdatedAt.Time,
 	}, nil

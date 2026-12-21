@@ -259,7 +259,7 @@ func mapServiceError(err error, operation string) error {
 		return apperror.Wrap(err, kind, serviceError.Code, serviceError.Detail, operation)
 	}
 	if errors.Is(err, ErrSiteURLPurposeConflict) {
-		return apperror.Wrap(err, apperror.KindValidation, "site_url_purpose_conflict", "a site URL cannot be reused for a different purpose", operation)
+		return apperror.Wrap(err, apperror.KindValidation, "site_url_purpose_conflict", "the site has conflicting feed or resource addresses", operation)
 	}
 	if errors.Is(err, ErrInvalidSubmission) {
 		return apperror.Wrap(err, apperror.KindValidation, "invalid_submission", "the site submission is invalid", operation)

@@ -67,6 +67,7 @@ export function annotationDraft(detail: AnnotationDetail, options?: AnnotationOp
     summary: detail.summary,
     blog_status: detail.blog_status,
     url_invalid: detail.url_invalid,
+    is_ai_operated: detail.is_ai_operated,
     complete: { friends: false, basic: false },
     tags,
     program: storedProgram(detail, options?.private_program_id ?? ''),
@@ -112,6 +113,7 @@ function fields(draft: AnnotationDraft, detail: AnnotationDetail, cascade: strin
     summary: draft.summary.trim(),
     blog_status: draft.blog_status,
     url_invalid: draft.url_invalid,
+    is_ai_operated: draft.is_ai_operated,
     tag_cascade_id: cascade,
     tags: [
       ...draft.tags.flatMap<AnnotationFields['tags'][number]>((tag) =>

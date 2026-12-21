@@ -131,16 +131,17 @@ export function validateAuxiliaryURLs(
     feedIDsByKey.set(key, feed.id);
   }
 
-  const resourceMessage = (value: string, label: 'Sitemap' | '友链页'): string => {
+  const resourceMessage = (field: 'sitemap' | 'linkPage'): string => {
+    const value = form[field];
     if (!value.trim()) return '';
-    const fieldName = label === 'Sitemap' ? 'Sitemap 地址' : '友链页地址';
+    const fieldName = field === 'sitemap' ? 'Sitemap 地址' : '友链页地址';
     const key = normalizedLocationKey(value, form.url);
     if (key === null) return `请填写有效的 HTTP、HTTPS 或站内相对${fieldName}。`;
-    if (key === homepageKey) return `${fieldName}不能与主页地址相同。`;
+    if (field === 'sitemap' && key === homepageKey) return 'Sitemap 地址不能与主页地址相同。';
     return '';
   };
-  let sitemapMessage = resourceMessage(form.sitemap, 'Sitemap');
-  let linkPageMessage = resourceMessage(form.linkPage, '友链页');
+  let sitemapMessage = resourceMessage('sitemap');
+  let linkPageMessage = resourceMessage('linkPage');
   const sitemapKey = normalizedLocationKey(form.sitemap, form.url);
   const linkPageKey = normalizedLocationKey(form.linkPage, form.url);
   if (

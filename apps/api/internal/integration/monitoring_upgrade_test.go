@@ -24,18 +24,20 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	// When the remaining migrations are applied.
 	results, err := upgraded.provider.Up(t.Context())
 	require.NoError(t, err)
-	require.Len(t, results, 7)
+	require.Len(t, results, 9)
 	var name string
 	var scope, status *string
+	var isAIOperated bool
 	var actualRevision int64
 	var actualUpdated time.Time
-	require.NoError(t, upgraded.pool.QueryRow(t.Context(), `SELECT name,access_scope,status,revision,updated_at
-		FROM directory.sites WHERE id=$1`, id).Scan(&name, &scope, &status, &actualRevision, &actualUpdated))
+	require.NoError(t, upgraded.pool.QueryRow(t.Context(), `SELECT name,access_scope,status,revision,updated_at,is_ai_operated
+		FROM directory.sites WHERE id=$1`, id).Scan(&name, &scope, &status, &actualRevision, &actualUpdated, &isAIOperated))
 	require.Equal(t, "Deployed content", name)
 	require.Nil(t, scope)
 	require.Nil(t, status)
 	require.Equal(t, revision, actualRevision)
 	require.Equal(t, updated, actualUpdated)
+	require.False(t, isAIOperated)
 	var datasets, addedColumns int
 	require.NoError(t, upgraded.pool.QueryRow(t.Context(), `SELECT count(DISTINCT dataset),
 		count(*) FILTER (WHERE dataset LIKE 'operations.%' OR column_name IN ('monitoring_generation','last_checked_at'))
@@ -52,7 +54,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	require.Empty(t, results)
 	version, err := upgraded.provider.GetDBVersion(t.Context())
 	require.NoError(t, err)
-	require.EqualValues(t, 27, version)
+	require.EqualValues(t, 29, version)
 }
 
 func monitoringSchemaSnapshot(t *testing.T, fixture auditMigrationFixture) string {

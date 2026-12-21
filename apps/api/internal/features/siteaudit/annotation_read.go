@@ -56,7 +56,7 @@ func annotationSite(row dbgen.DirectorySite, pending string) AnnotationSite {
 	return AnnotationSite{
 		ShortID: row.ShortID, Name: row.Name, URL: annotationURL(row),
 		BlogStatus: site.BlogStatus(row.BlogStatus), Revision: row.Revision, UpdatedAt: row.UpdatedAt.Time, PendingAuditID: pending,
-		URLInvalid: row.UrlInvalid, QuickAnnotated: row.UrlInvalid || row.BlogStatus != string(site.BlogUnreviewed),
+		IsAIOperated: row.IsAiOperated, URLInvalid: row.UrlInvalid, QuickAnnotated: row.UrlInvalid || row.BlogStatus != string(site.BlogUnreviewed),
 		FriendsAnnotated: row.FriendsAnnotated, BasicAnnotated: row.BasicAnnotated,
 	}
 }

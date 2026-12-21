@@ -15,6 +15,7 @@ import {
   annotationDraft,
 } from '../src/application/site-annotation/annotation-draft.ts';
 import { validateBasicAnnotation } from '../src/application/site-annotation/annotation-validation.ts';
+import { annotationValues } from '../src/application/site-annotation/annotation-values.ts';
 
 test('an administrator can have annotation access without management workspace access', () => {
   const user: Pick<SessionUser, 'role' | 'permissions'> = {
@@ -36,6 +37,7 @@ const detail = parseAnnotationDetail({
   basic_annotated: false,
   friends_annotated: false,
   url_invalid: false,
+  is_ai_operated: false,
   non_blog_reference: null,
   access_scope: 'ALL',
   revision: 7,
@@ -82,6 +84,28 @@ const detail = parseAnnotationDetail({
       link_status: 'ACTIVE',
     },
   ],
+});
+
+test('AI operation can be set and cleared independently of classification and stage progress', () => {
+  const pending = { ...detail, blog_status: 'UNREVIEWED' as const, quick_annotated: false };
+  const draft = annotationDraft(pending);
+  draft.is_ai_operated = true;
+  const version = { expected_revision: detail.revision, friend_version: detail.friend_version };
+  assert.deepEqual(annotationChanges(draft, pending, '').patch, {
+    ...version,
+    is_ai_operated: true,
+  });
+
+  const annotated = parseAnnotationDetail({ ...detail, is_ai_operated: true });
+  const basic = annotationDraft(annotated);
+  assert.equal(basic.is_ai_operated, true);
+  basic.is_ai_operated = false;
+  const { patch } = annotationChanges(basic, annotated, '');
+  assert.deepEqual(parseAnnotationPatch(patch), { ...version, is_ai_operated: false });
+  assert.throws(() => parseAnnotationPatch({ ...version, is_ai_operated: 'false' }));
+  assert.deepEqual(annotationValues({ is_ai_operated: false }), [
+    { name: '全站由 AI 或机器人运营', entries: ['否'] },
+  ]);
 });
 
 test('partial annotation requests preserve saved versions and send explicit removals', () => {

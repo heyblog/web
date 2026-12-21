@@ -174,6 +174,9 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 			return dbgen.DirectorySite{}, invalidAnnotationField("annotation_invalid_summary", "the site summary must not exceed 2000 bytes")
 		}
 	}
+	if patch.IsAIOperated != nil {
+		row.IsAiOperated = *patch.IsAIOperated
+	}
 	if patch.BlogStatus != nil {
 		if !patch.BlogStatus.IsValid() {
 			return dbgen.DirectorySite{}, invalidAnnotation("the blog classification is invalid")
@@ -201,7 +204,7 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 	updated, err := write.q.UpdateSiteAnnotation(ctx, dbgen.UpdateSiteAnnotationParams{
 		SiteID: row.ID, Name: row.Name, Scheme: address.Scheme, NormalizedHost: address.NormalizedHost, BasePath: address.BasePath,
 		Summary: row.Summary, BlogStatus: row.BlogStatus, TagCascadeID: cascadeID, Revision: row.Revision,
-		UrlInvalid: row.UrlInvalid, BasicAnnotated: row.BasicAnnotated, FriendsAnnotated: row.FriendsAnnotated,
+		IsAiOperated: row.IsAiOperated, UrlInvalid: row.UrlInvalid, BasicAnnotated: row.BasicAnnotated, FriendsAnnotated: row.FriendsAnnotated,
 	})
 	if isNotFound(err) {
 		return dbgen.DirectorySite{}, annotationConflict()

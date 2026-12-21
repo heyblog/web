@@ -5,6 +5,7 @@ import type { SiteProfile } from '@/api/sites/site-profile.types';
 import { siteOgImagePath } from '@/application/site-og/site-og.metadata.server';
 import { siteOutboundAttributes } from '@/application/site-outbound/site-outbound.shared';
 
+import SiteAiIndicator from './SiteAiIndicator.svelte';
 import SiteCardPreview from './SiteCardPreview.svelte';
 import SiteClickCount from './SiteClickCount.svelte';
 interface Props {
@@ -39,10 +40,16 @@ const badgeClass =
         >
           {shortCode}
         </span>
-        <div class="min-w-0">
-          <h1 class="text-3xl/tight font-bold wrap-anywhere sm:text-4xl" id="site-profile-title">
-            {profile.name}
-          </h1>
+        <div class="min-w-0 flex-1">
+          <div class="relative flex min-w-0 items-center">
+            {profile.isAiOperated && <SiteAiIndicator />}
+            <h1
+              class="min-w-0 text-3xl/tight font-bold wrap-anywhere sm:text-4xl"
+              id="site-profile-title"
+            >
+              {profile.name}
+            </h1>
+          </div>
           <p class="mt-2 font-mono text-sm wrap-anywhere text-fg-muted">{profile.host}</p>
         </div>
       </div>

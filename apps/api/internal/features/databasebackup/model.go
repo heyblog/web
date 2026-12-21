@@ -7,15 +7,17 @@ import (
 )
 
 const (
-	Path                           = "/api/web/management/database-backup"
-	FileLimit                int64 = 512 << 20
-	BodyLimit                      = FileLimit + 1<<20
-	Timeout                        = 30 * time.Minute
-	Format                         = "heyblog.database-backup"
-	annotationSchemaVersion        = 7
-	emailChangeSchemaVersion       = 8
-	monitoringSchemaVersion        = 9
-	schemaVersion                  = 10
+	Path                                = "/api/web/management/database-backup"
+	FileLimit                     int64 = 512 << 20
+	BodyLimit                           = FileLimit + 1<<20
+	Timeout                             = 30 * time.Minute
+	Format                              = "heyblog.database-backup"
+	annotationSchemaVersion             = 7
+	emailChangeSchemaVersion            = 8
+	monitoringSchemaVersion             = 9
+	annotationStagesSchemaVersion       = 10
+	aiOperatedSchemaVersion             = 11
+	schemaVersion                       = aiOperatedSchemaVersion
 )
 
 var (

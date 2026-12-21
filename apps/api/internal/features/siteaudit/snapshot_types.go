@@ -45,6 +45,7 @@ type ComponentSnapshot struct {
 }
 
 type Snapshot struct {
+	IsAIOperated        *bool `json:"is_ai_operated,omitempty"`
 	lastNonBlogRevision int64
 	basicAnnotated      bool
 	resubmission        bool
@@ -68,4 +69,8 @@ type Snapshot struct {
 	Tags                []TagSnapshot       `json:"tags"`
 	Components          []ComponentSnapshot `json:"components"`
 	ProgramDependencies []ComponentSnapshot `json:"program_dependencies"`
+}
+
+func (s Snapshot) aiOperated() bool {
+	return s.IsAIOperated != nil && *s.IsAIOperated
 }

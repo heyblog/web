@@ -25,6 +25,9 @@ func (service *Service) AuditDetail(ctx context.Context, auditID string) (Audit,
 		correction = &audit.FinalSnapshot
 	} else if audit.ReviewDraftSnapshot != nil {
 		correction = audit.ReviewDraftSnapshot
+		if audit.Status == StatusPending && correction.IsAIOperated == nil {
+			correction.IsAIOperated = audit.EffectiveSnapshot.IsAIOperated
+		}
 	}
 	audit.Diff = BuildDiffViews(audit.BaseSnapshot, audit.ProposedSnapshot, current, correction)
 	return audit, nil

@@ -40,7 +40,7 @@ func (transaction *auditTransaction) applySnapshot(
 		cascadeID := rowCascadeID(current, final)
 		row, err = queries.ApplySiteSnapshot(ctx, dbgen.ApplySiteSnapshotParams{
 			ID: siteID, Name: final.Name, Scheme: final.Scheme, NormalizedHost: final.NormalizedHost,
-			BasePath: final.BasePath, Summary: final.Summary,
+			BasePath: final.BasePath, Summary: final.Summary, IsAiOperated: final.aiOperated(),
 			Visibility: final.Visibility, VisibilityReason: stringPointer(final.VisibilityReason), TagCascadeID: cascadeID, Revision: current.Revision, ApproveBlog: action == ActionUpdate,
 		})
 	}
@@ -64,10 +64,11 @@ func (transaction *auditTransaction) applySnapshot(
 			return pgtype.UUID{}, 0, err
 		}
 	}
-	if (action == ActionCreate || action == ActionUpdate) && (current.BlogStatus != site.BlogConfirmed || !current.basicAnnotated) {
+	if (action == ActionCreate || action == ActionUpdate) && (current.BlogStatus != site.BlogConfirmed || !current.basicAnnotated || current.aiOperated() != row.IsAiOperated) {
 		if err := recordAuditAnnotation(ctx, queries, auditAnnotationChange{
 			SiteID: siteID, ReviewerID: reviewerID, AuditID: transaction.locked.ID,
 			Revision: row.Revision, Previous: current.BlogStatus, PreviousBasic: current.basicAnnotated,
+			PreviousAI: current.aiOperated(), CurrentAI: row.IsAiOperated,
 		}); err != nil {
 			return pgtype.UUID{}, 0, err
 		}
@@ -82,7 +83,7 @@ func (transaction *auditTransaction) createSite(ctx context.Context, queries *db
 		if err != nil {
 			return dbgen.DirectorySite{}, fmt.Errorf("generate site short ID: %w", err)
 		}
-		row, err := queries.CreateSite(ctx, dbgen.CreateSiteParams{ShortID: shortID, Name: snapshot.Name, Scheme: snapshot.Scheme, NormalizedHost: snapshot.NormalizedHost, BasePath: snapshot.BasePath, Summary: snapshot.Summary, TagCascadeID: cascadeID})
+		row, err := queries.CreateSite(ctx, dbgen.CreateSiteParams{ShortID: shortID, Name: snapshot.Name, Scheme: snapshot.Scheme, NormalizedHost: snapshot.NormalizedHost, BasePath: snapshot.BasePath, Summary: snapshot.Summary, IsAiOperated: snapshot.aiOperated(), TagCascadeID: cascadeID})
 		if err == nil {
 			return row, nil
 		}

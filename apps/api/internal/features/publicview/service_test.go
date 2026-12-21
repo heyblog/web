@@ -18,6 +18,7 @@ func TestHomeLoadsFreshRandomCardsWithPublicResources(t *testing.T) {
 	t.Parallel()
 
 	first := testSite("A1b2C3d4E")
+	first.IsAiOperated = true
 	second := testSite("B1b2C3d4E")
 	feedRef := "/blog/feed.xml"
 	sitemapRef := "/blog/sitemap.xml"
@@ -61,7 +62,7 @@ func TestHomeLoadsFreshRandomCardsWithPublicResources(t *testing.T) {
 		t.Fatalf("ListRandomVisibleSites() calls = %d, want 2", randomCalls)
 	}
 	card := view.Sites[0]
-	if card.HomepageURL != "https://example.com/blog" || card.Classification == nil ||
+	if !card.IsAIOperated || view.Sites[1].IsAIOperated || card.HomepageURL != "https://example.com/blog" || card.Classification == nil ||
 		card.Classification.Level1.Name != "技术" || card.Classification.Level2.Name != "生活" || len(card.Warnings) != 1 {
 		t.Fatalf("card profile = %#v", card)
 	}
@@ -294,6 +295,7 @@ func TestSiteProfileMapsOnlyPublicReadModel(t *testing.T) {
 	t.Parallel()
 
 	row := testSite("A1b2C3d4E")
+	row.IsAiOperated = true
 	feedRef := "/feed.xml"
 	resourceURL := "https://resources.example.net/sitemap.xml"
 	homepage := "https://astro.build"
@@ -324,6 +326,9 @@ func TestSiteProfileMapsOnlyPublicReadModel(t *testing.T) {
 	}
 	if profile.HomepageURL != "https://example.com/blog" || profile.Feeds[0].URL != "https://example.com/feed.xml" {
 		t.Fatalf("profile URLs = homepage:%q feed:%#v", profile.HomepageURL, profile.Feeds)
+	}
+	if !profile.IsAIOperated {
+		t.Fatal("missing AI operation flag in public profile")
 	}
 	if !profile.IsIndexable {
 		t.Fatal("visible site is not indexable")

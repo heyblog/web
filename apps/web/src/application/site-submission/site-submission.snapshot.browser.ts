@@ -17,6 +17,7 @@ export function applySnapshot(
   form.name = snapshot.name;
   form.url = `${snapshot.scheme}://${snapshot.normalized_host}${snapshot.base_path}`;
   form.summary = snapshot.summary;
+  form.isAiOperated = snapshot.is_ai_operated;
   form.feeds = snapshot.feeds.map((feed) => ({
     id: nextDraftID('feed'),
     name: feed.name,

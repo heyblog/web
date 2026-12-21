@@ -160,6 +160,8 @@ type DirectorySite struct {
 	FriendsAnnotated bool
 	// One pre-exclusion annotation snapshot for manual review; it never restores graph edges automatically.
 	NonBlogReference []byte
+	// Whether the entire site is operated autonomously by AI or a bot.
+	IsAiOperated bool
 }
 
 // Anonymous site lifecycle requests with immutable aggregate evidence and reviewed outcomes.

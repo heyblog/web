@@ -21,6 +21,14 @@ func (service *Service) SaveReviewDraft(ctx context.Context, reviewer auth.User,
 		if buildErr != nil {
 			return buildErr
 		}
+		// Older clients cannot express a correction to the AI flag. Leave an
+		// omitted value to the three-way merge unless a previous draft set it.
+		if input.Site.IsAIOperated == nil {
+			draft.IsAIOperated = nil
+			if row.ReviewDraftSnapshot != nil {
+				draft.IsAIOperated = row.ReviewDraftSnapshot.IsAIOperated
+			}
+		}
 		draft, buildErr = transaction.PrepareSubmission(ctx, draft, current)
 		if buildErr != nil {
 			return buildErr

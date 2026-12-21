@@ -31,6 +31,7 @@ type ComponentInput struct {
 }
 
 type SiteInput struct {
+	IsAIOperated        *bool            `json:"is_ai_operated,omitempty"`
 	Name                string           `json:"name"`
 	URL                 string           `json:"url"`
 	Summary             string           `json:"summary"`
