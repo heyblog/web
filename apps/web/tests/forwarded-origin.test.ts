@@ -17,7 +17,8 @@ const { astroConfig: config } = await resolveConfig(
   'build',
 );
 const publicOrigin = 'https://www.heyblog.net';
-const manifest: SSRManifest = {
+// Astro 7.5 requires the route prefix that 7.4 used implicitly.
+const manifest: SSRManifest & { serverIslandRoutePrefix: string } = {
   adapterName: '@astrojs/node',
   allowedDomains: config.security.allowedDomains,
   base: config.base,
@@ -51,6 +52,7 @@ const manifest: SSRManifest = {
   shouldInjectCspMetaTags: false,
   actionBodySizeLimit: config.security.actionBodySizeLimit,
   serverIslandBodySizeLimit: config.security.serverIslandBodySizeLimit,
+  serverIslandRoutePrefix: '/_server-islands/',
   devToolbar: {
     enabled: false,
     latestAstroVersion: undefined,
