@@ -19,6 +19,7 @@ export interface SiteConfig {
   locale: string;
   robots: string;
   themeStorageKey: string;
+  readonly projectMemberCount: number;
   openGraph: {
     type: 'website' | 'article';
     imagePath: string;

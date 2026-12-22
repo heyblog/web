@@ -72,6 +72,20 @@ test('sorts current members before inactive and alumni entries', () => {
   );
 });
 
+test('sorts members with same status and sort by missing joinTime first then earliest joinTime', () => {
+  const items = sortMemberSummaries([
+    member({ id: 'GeonasZ', joinTime: '2026-08-03' }),
+    member({ id: 'stcheng', joinTime: '2026-06-28' }),
+    member({ id: 'ligeaaa', joinTime: '2026-06-14' }),
+    member({ id: 'MYXXTS' }),
+  ]);
+
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ['MYXXTS', 'ligeaaa', 'stcheng', 'GeonasZ'],
+  );
+});
+
 test('maps the docs index to its canonical route', () => {
   assert.equal(getDocRoutePath('index'), '/docs');
   assert.equal(getDocRoutePath('guides/start'), '/docs/guides/start');

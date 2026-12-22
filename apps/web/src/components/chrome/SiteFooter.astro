@@ -34,13 +34,13 @@ const copyrightYears =
 
     <nav class="min-w-0" aria-labelledby="footer-statements">
       <h2 class="mb-2 font-mono text-xs font-semibold text-fg sm:mb-4" id="footer-statements">
-        站点声明
+        站点信息
       </h2>
       <ul class="m-0 grid list-none gap-0 p-0">
         {siteConfig.footer.statementLinks.map((item) => (
           <li>
             <a
-              class="inline-flex min-h-10 max-w-full items-center gap-1.5 wrap-break-word transition-colors duration-(--motion-color) ease-standard hover:text-tint-fg sm:min-h-10"
+              class="inline-flex min-h-11 max-w-full items-center gap-1.5 wrap-break-word transition-colors duration-(--motion-color) ease-standard hover:text-tint-fg sm:min-h-10"
               href={item.href}
             >
               {item.label}

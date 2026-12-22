@@ -1,0 +1,10 @@
+---
+import ProjectIntroduction from '@/components/about/ProjectIntroduction.astro';
+import PublicLayout from '@/layouts/PublicLayout.astro';
+
+export const prerender = true;
+---
+
+<PublicLayout title="项目介绍" canonicalPath="/about">
+  <ProjectIntroduction />
+</PublicLayout>

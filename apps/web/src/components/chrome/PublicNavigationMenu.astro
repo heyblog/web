@@ -3,6 +3,7 @@ import {
   IconArticle,
   IconChevronDown,
   IconDice,
+  IconInfoCircle,
   IconList,
   IconMenu2,
   IconSpeakerphone,
@@ -30,12 +31,14 @@ const activeTriggerClasses = [
   'text-fg after:opacity-100 md:text-fg-muted md:after:opacity-0',
   'text-fg after:opacity-100',
   'text-fg after:opacity-100',
+  'text-fg after:opacity-100',
 ][activeIndex];
 const navigationIcons: Readonly<Record<string, typeof IconList>> = {
   '/site': IconList,
   '/graph': IconTopologyStar3,
   '/site/go': IconDice,
   '/blog': IconArticle,
+  '/about': IconInfoCircle,
   '/announcements': IconSpeakerphone,
   '/members': IconUsers,
 };

@@ -9,6 +9,7 @@ export const siteConfig: SiteConfig = {
   locale: 'zh_CN',
   robots: 'index, follow',
   themeStorageKey: 'heyblog-theme',
+  projectMemberCount: 4,
   openGraph: {
     type: 'website',
     imagePath: '/og-default.png',
@@ -27,6 +28,7 @@ export const siteConfig: SiteConfig = {
         prefetch: false,
       },
       { label: '项目动态', href: '/blog', match: 'prefix', sort: 20 },
+      { label: '关于', href: '/about', match: 'exact', sort: 22 },
       { label: '公告', href: '/announcements', match: 'prefix', sort: 25 },
       { label: '成员', href: '/members', match: 'prefix', sort: 30 },
     ],
@@ -54,6 +56,7 @@ export const siteConfig: SiteConfig = {
       external: true,
     },
     statementLinks: [
+      { label: '关于 HeyBlog', href: '/about' },
       { label: '免责声明', href: '/disclaimer' },
       { label: '版权声明', href: '/copyright' },
       { label: '隐私说明', href: '/privacy' },
