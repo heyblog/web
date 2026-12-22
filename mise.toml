@@ -1,4 +1,4 @@
-min_version = "2026.12.5"
+min_version = "2026.12.14"
 monorepo_root = true
 
 [monorepo]
@@ -18,10 +18,10 @@ cascade = true
 shell = "bash -o errexit -o pipefail -c"
 
 [tools]
-go = "1.27.4"
-golangci-lint = "2.15.0"
-node = "26.14.0"
-pnpm = "12.25.1"
+go = "1.27.5"
+golangci-lint = "2.16.0"
+node = "26.15.1"
+pnpm = "12.29.0"
 shellcheck = "0.12.0"
 
 [vars]

@@ -198,6 +198,17 @@ test('clamps an expanded card to the viewport inset when its source is near an e
   });
 });
 
+test('home refresh only accepts boolean AI operation flags', () => {
+  const view = (isAiOperated: unknown) => ({
+    siteCount: 1,
+    announcements: [],
+    sites: [{ ...profile, defaultFeed: null, sitemapUrl: null, isAiOperated }],
+  });
+  assert.equal(parseHomeView(view(true))?.sites[0]?.isAiOperated, true);
+  assert.equal(parseHomeView(view(false))?.sites[0]?.isAiOperated, false);
+  assert.equal(parseHomeView(view('false')), null);
+});
+
 test('home refresh rejects missing, negative, and unsafe metric counts', () => {
   const card = { ...profile, defaultFeed: null, sitemapUrl: null };
   const view = { siteCount: 1, announcements: [], sites: [card] };

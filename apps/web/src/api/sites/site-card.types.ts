@@ -5,6 +5,7 @@ export interface SiteCardBase {
   customId: string | null;
   name: string;
   summary: string;
+  isAiOperated: boolean;
   host: string;
   homepageUrl: string;
   accessScope: 'CN' | 'GL' | 'ALL' | null;

@@ -1,0 +1,51 @@
+[
+  {
+    "id": "MYXXTS",
+    "nickname": "沐云湘夕",
+    "url": "https://www.myxxts.com",
+    "title": "项目负责人",
+    "description": "负责项目开发、运维、数据流程维护和项目管理工作。",
+    "tags": ["开发", "运维", "数据维护", "文档维护", "项目管理"],
+    "status": "ACTIVE"
+  },
+  {
+    "id": "ligeaaa",
+    "nickname": "lige",
+    "url": "https://ligeaaa.github.io/",
+    "title": "项目负责人",
+    "description": "平平无奇blog爱好者",
+    "tags": ["开发", "项目管理"],
+    "status": "ACTIVE",
+    "join_time": "2026-06-14"
+  },
+  {
+    "id": "stcheng",
+    "nickname": "stcheng",
+    "url": "https://cheng.st",
+    "title": "核心贡献者",
+    "description": "参与项目开发与项目维护工作。",
+    "tags": ["项目开发", "项目维护"],
+    "status": "ACTIVE",
+    "join_time": "2026-06-28"
+  },
+  {
+    "id": "GeonasZ",
+    "nickname": "Geonas",
+    "url": "https://geonas.ink",
+    "title": "核心贡献者",
+    "description": "写写代码，跑跑模型，并期待邂逅奇迹。",
+    "tags": ["开发", "项目管理"],
+    "status": "ACTIVE",
+    "join_time": "2026-08-03"
+  },
+  {
+    "id": "linlinzzo",
+    "nickname": "林林",
+    "url": "https://www.xiaozonglin.cn",
+    "title": "贡献者",
+    "description": "如果每个人的心中都有一盏灯，世界将不会黑暗。",
+    "tags": ["运维", "项目维护"],
+    "status": "ACTIVE",
+    "join_time": "2026-12-15"
+  }
+]

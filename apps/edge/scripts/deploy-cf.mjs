@@ -61,6 +61,4 @@ if (!response.ok || !result.success || !result.data.success)
   throw new Error(
     `Cloudflare deployment rejected (HTTP ${response.status}); inspect the provider dashboard.`,
   );
-console.log(
-  `Updated Cloudflare worker ${env.CLOUDFLARE_WORKER_NAME}. Verify its Custom Domain before enabling tasks.`,
-);
+console.log('Updated Cloudflare worker. Verify its Custom Domain before enabling tasks.');

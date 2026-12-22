@@ -397,7 +397,7 @@
                   (detail.resources.find((item) => item.kind === 'SITEMAP')?.url ?? '')
                 ? 'sitemap'
                 : null;
-        const issue = '主页、Feed、Sitemap 和友链页需要使用不同的地址。';
+        const issue = '地址重复。除友链页可与主页共用地址外，请使用不同的地址。';
         if (field) saveIssue = { field, message: issue };
         else error = issue;
       } else if (result.code === 'friend_endpoint_excluded') {

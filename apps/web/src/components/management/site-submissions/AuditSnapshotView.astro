@@ -41,6 +41,12 @@ const roleLabels: Readonly<Record<string, string>> = {
         {snapshot.summary || '—'}
       </dd>
     </div>
+    <div class="bg-surface p-4 sm:col-span-2">
+      <dt class="text-xs text-fg-muted">全站由 AI 或机器人运营</dt>
+      <dd class="mt-1">
+        {snapshot.is_ai_operated === undefined ? '未填写' : snapshot.is_ai_operated ? '是' : '否'}
+      </dd>
+    </div>
   </dl>
 
   <section>

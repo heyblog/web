@@ -53,6 +53,11 @@ func BuildProposedSnapshot(input SiteInput, base Snapshot) (Snapshot, error) {
 	base.NormalizedHost = address.NormalizedHost
 	base.BasePath = address.BasePath
 	base.Summary = summary
+	if input.IsAIOperated != nil {
+		base.IsAIOperated = boolPointer(*input.IsAIOperated)
+	} else if base.IsAIOperated == nil {
+		base.IsAIOperated = boolPointer(false)
+	}
 	base.Feeds = feeds
 	base.Resources = resources
 	base.Tags = tags
@@ -146,8 +151,8 @@ func normalizeResources(inputs []ResourceInput, address site.Address) ([]Resourc
 		if err != nil {
 			return nil, fmt.Errorf("%w: resource address: %w", ErrInvalidSubmission, err)
 		}
-		if location.URLKey == address.BasePath {
-			return nil, siteURLPurposeConflict("resource address must differ from the site homepage")
+		if kind != "LINK_PAGE" && location.URLKey == address.BasePath {
+			return nil, siteURLPurposeConflict("sitemap address must differ from the site homepage")
 		}
 		if _, exists := seenURLs[location.URLKey]; exists {
 			return nil, siteURLPurposeConflict("resource addresses must be unique")

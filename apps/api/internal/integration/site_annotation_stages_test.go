@@ -60,6 +60,17 @@ func TestSiteAnnotationStageQueues(t *testing.T) {
 
 	checkQueue("quick", "pending", true)
 	checkQueue("friends", "all", false)
+	ai := true
+	save(siteaudit.AnnotationPatch{IsAIOperated: &ai})
+	if !detail.IsAIOperated || detail.QuickAnnotated || detail.BasicAnnotated || detail.FriendsAnnotated || detail.URLInvalid {
+		t.Fatalf("AI flag changed annotation stages: %#v", detail.AnnotationSite)
+	}
+	revision := detail.Revision
+	save(siteaudit.AnnotationPatch{IsAIOperated: &ai})
+	if detail.Revision != revision {
+		t.Fatal("unchanged flag created an annotation revision")
+	}
+	checkQueue("quick", "pending", true)
 	invalid := true
 	save(siteaudit.AnnotationPatch{URLInvalid: &invalid})
 	if !detail.QuickAnnotated || !detail.URLInvalid || detail.BlogStatus != site.BlogUnreviewed {
@@ -82,6 +93,14 @@ func TestSiteAnnotationStageQueues(t *testing.T) {
 		t.Fatalf("next pending basic = %q", next.ShortID)
 	}
 
+	if !detail.IsAIOperated {
+		t.Fatal("classification change cleared AI flag")
+	}
+	ai = false
+	save(siteaudit.AnnotationPatch{IsAIOperated: &ai, Resources: []siteaudit.ResourceInput{{Kind: "LINK_PAGE", URL: newURL}}})
+	if detail.IsAIOperated || len(detail.Resources) != 1 || detail.Resources[0].URL != detail.URL || detail.FriendsAnnotated {
+		t.Fatalf("unexpected link page or AI annotation: %#v", detail.AnnotationSite)
+	}
 	save(siteaudit.AnnotationPatch{CompleteStages: []string{"friends"}})
 	checkQueue("friends", "done", true)
 	checkQueue("basic", "pending", true)
@@ -151,8 +170,16 @@ func TestSiteAnnotationRepeatedExclusion(t *testing.T) {
 		}
 	}
 	excluded, blog := site.BlogExcluded, site.BlogConfirmed
+	marked := true
+	save(siteaudit.AnnotationPatch{IsAIOperated: &marked})
 	save(siteaudit.AnnotationPatch{BlogStatus: &excluded})
 	checkReference(1)
+	var archived struct {
+		IsAIOperated bool `json:"is_ai_operated"`
+	}
+	if err := json.Unmarshal(detail.NonBlogReference.Site, &archived); err != nil || !archived.IsAIOperated {
+		t.Fatalf("archived profile lost the AI flag: %v", err)
+	}
 	for _, link := range []dbgen.UpsertFriendLinkParams{
 		edge,
 		{PSourceSiteID: friendID, PTargetUrl: "https://" + host + "/", PTargetHost: host, PStatus: "INACTIVE"},

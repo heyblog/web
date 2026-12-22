@@ -190,7 +190,7 @@ func (q *Queries) LatestNonBlogClassificationRevision(ctx context.Context, siteI
 }
 
 const listAnnotationSites = `-- name: ListAnnotationSites :many
-SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.url_invalid, site.basic_annotated, site.friends_annotated, site.non_blog_reference, COALESCE(pending.id::text, '')::text AS pending_audit_id
+SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.url_invalid, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated, COALESCE(pending.id::text, '')::text AS pending_audit_id
   FROM directory.sites AS site
   LEFT JOIN LATERAL (
       SELECT audit.id
@@ -272,6 +272,7 @@ func (q *Queries) ListAnnotationSites(ctx context.Context, arg ListAnnotationSit
 			&i.DirectorySite.BasicAnnotated,
 			&i.DirectorySite.FriendsAnnotated,
 			&i.DirectorySite.NonBlogReference,
+			&i.DirectorySite.IsAiOperated,
 			&i.PendingAuditID,
 		); err != nil {
 			return nil, err
@@ -471,13 +472,14 @@ UPDATE directory.sites
        base_path = $4,
        summary = $5,
        blog_status = $6,
-       url_invalid = $7,
-       basic_annotated = $8,
-       friends_annotated = $9,
-       tag_cascade_id = $10,
+       is_ai_operated = $7,
+       url_invalid = $8,
+       basic_annotated = $9,
+       friends_annotated = $10,
+       tag_cascade_id = $11,
        revision = revision + 1
- WHERE id = $11 AND revision = $12
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference
+ WHERE id = $12 AND revision = $13
+RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
 `
 
 type UpdateSiteAnnotationParams struct {
@@ -487,6 +489,7 @@ type UpdateSiteAnnotationParams struct {
 	BasePath         string
 	Summary          string
 	BlogStatus       string
+	IsAiOperated     bool
 	UrlInvalid       bool
 	BasicAnnotated   bool
 	FriendsAnnotated bool
@@ -503,6 +506,7 @@ func (q *Queries) UpdateSiteAnnotation(ctx context.Context, arg UpdateSiteAnnota
 		arg.BasePath,
 		arg.Summary,
 		arg.BlogStatus,
+		arg.IsAiOperated,
 		arg.UrlInvalid,
 		arg.BasicAnnotated,
 		arg.FriendsAnnotated,
@@ -535,6 +539,7 @@ func (q *Queries) UpdateSiteAnnotation(ctx context.Context, arg UpdateSiteAnnota
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
+		&i.IsAiOperated,
 	)
 	return i, err
 }

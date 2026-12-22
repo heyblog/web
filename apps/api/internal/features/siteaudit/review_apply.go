@@ -39,7 +39,14 @@ func (service *Service) approve(ctx context.Context, transaction AuditTransactio
 	}
 	final, conflicts := MergeRequestedSnapshot(audit.BaseSnapshot, audit.ProposedSnapshot, current)
 	if audit.ReviewDraftSnapshot != nil {
-		final = *audit.ReviewDraftSnapshot
+		draft := *audit.ReviewDraftSnapshot
+		if draft.IsAIOperated == nil {
+			draft.IsAIOperated = final.IsAIOperated
+		}
+		final = draft
+	}
+	if final.IsAIOperated == nil {
+		final.IsAIOperated = boolPointer(false)
 	}
 	if len(conflicts) > 0 && audit.ReviewDraftSnapshot == nil {
 		return Audit{}, newServiceError("audit_conflicts_unresolved", http.StatusConflict, "the three-way diff contains unresolved conflicts")

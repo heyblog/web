@@ -67,13 +67,19 @@ export function annotationDraft(detail: AnnotationDetail, options?: AnnotationOp
     summary: detail.summary,
     blog_status: detail.blog_status,
     url_invalid: detail.url_invalid,
+    is_ai_operated: detail.is_ai_operated,
     complete: { friends: false, basic: false },
     tags,
     program: storedProgram(detail, options?.private_program_id ?? ''),
     feeds,
     sitemap: detail.resources.find((resource) => resource.kind === 'SITEMAP')?.url ?? '',
     resources: rows(detail.resources.filter((resource) => resource.kind !== 'SITEMAP')),
-    outgoing: rows<AnnotationOutgoingDraftRow>(detail.outgoing),
+    // 未完成友链标注时不预填默认已有的友链，全部由用户手动标注；已完成标注的站点仅展示已启用的友链
+    outgoing: detail.friends_annotated
+      ? rows<AnnotationOutgoingDraftRow>(
+          detail.outgoing.filter((link) => link.link_status === 'ACTIVE'),
+        )
+      : [],
   };
 }
 
@@ -107,6 +113,7 @@ function fields(draft: AnnotationDraft, detail: AnnotationDetail, cascade: strin
     summary: draft.summary.trim(),
     blog_status: draft.blog_status,
     url_invalid: draft.url_invalid,
+    is_ai_operated: draft.is_ai_operated,
     tag_cascade_id: cascade,
     tags: [
       ...draft.tags.flatMap<AnnotationFields['tags'][number]>((tag) =>
@@ -212,6 +219,13 @@ export function annotationChanges(
   if (!friendsEligible) {
     hasIneligibleChanges ||= Object.hasOwn(changes, 'outgoing');
     delete changes.outgoing;
+  } else if (
+    pending.includes('friends') &&
+    !Object.hasOwn(changes, 'outgoing') &&
+    detail.outgoing.some((link) => link.link_status === 'ACTIVE')
+  ) {
+    // 首次完成友链标注且用户未添加任何友链时，显式提交空列表以停用原有默认友链
+    changes.outgoing = [];
   }
   if (changes.resources) {
     const saved = new Map(detail.resources.map((resource) => [resource.kind, resource]));

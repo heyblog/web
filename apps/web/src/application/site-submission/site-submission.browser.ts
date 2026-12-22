@@ -66,6 +66,7 @@ export interface SiteLocationsDraft {
 }
 export interface EditableSubmission extends SiteDetailsDraft, SiteLocationsDraft {
   siteShortId: string;
+  isAiOperated: boolean | undefined;
   tags: SelectedTag[];
   program: ProgramDraft;
   reason: string;
@@ -88,6 +89,7 @@ export function emptySubmission(options?: {
 }): EditableSubmission {
   return {
     siteShortId: '',
+    isAiOperated: false,
     name: '',
     url: 'https://',
     summary: '',
@@ -192,6 +194,9 @@ export function buildSubmissionPayload(
     name: form.name.trim(),
     url: form.url.trim(),
     summary: form.summary.trim(),
+    ...((action === 'CREATE' || action === 'UPDATE') && form.isAiOperated !== undefined
+      ? { is_ai_operated: form.isAiOperated }
+      : {}),
     feeds: form.feeds
       .filter((feed) => feed.url.trim())
       .map((feed) => ({

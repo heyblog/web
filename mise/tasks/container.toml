@@ -20,7 +20,7 @@ ${docker_command} build --provenance=false --platform linux/amd64 -f infra/docke
 ]
 
 ["container:build"]
-description = "Build local API, worker and Web container images from prepared inputs"
+description = "Build local API, worker and Web container images"
 run = [
   { task = "container:command:check" },
   { task = "container:base" },
@@ -97,9 +97,7 @@ ${docker_command} run --rm \
 
 ["container:smoke"]
 description = "Smoke test API runtime files as the configured non-root user"
-run = [
-  { task = "container:command:check" },
-  '''
+run = [{ task = "container:command:check" }, '''
 docker_command=${DOCKER_COMMAND:-docker}
 ${docker_command} run --rm \
   --entrypoint /bin/sh \
@@ -109,8 +107,7 @@ ${docker_command} run --rm \
     test -x /app/heyblog-api
     test -r /app/config/default.yaml
   '
-''',
-]
+''']
 
 ["container:publish"]
 description = "Tag and publish previously verified local images"

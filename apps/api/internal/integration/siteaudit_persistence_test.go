@@ -3,9 +3,12 @@
 package integration_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"heyblog-api/internal/features/auth"
 	"heyblog-api/internal/features/monitoring"
@@ -160,4 +163,61 @@ func TestSiteAuditAssociationOnlyUpdatesFenceStaleRevisions(t *testing.T) {
 	if err != nil || monitored.Revision != current.Revision || !monitored.UpdatedAt.Time.Equal(current.UpdatedAt.Time) {
 		t.Fatalf("monitoring changed content metadata: %v / %v", monitored, err)
 	}
+}
+
+func TestSiteAuditAIOperationReview(t *testing.T) {
+	f := newAuditPersistenceFixture(t)
+	ctx := t.Context()
+	q := dbgen.New(f.pool)
+	var revision int64
+	require.NoError(t, f.pool.QueryRow(ctx, "UPDATE directory.sites SET url_invalid=true WHERE id=$1 RETURNING revision", f.site.ID).Scan(&revision))
+	marked, unmarked := true, false
+	f.input.Site.IsAIOperated = &marked
+	pending, err := f.service.Submit(ctx, siteaudit.ActionUpdate, f.site.ShortID, f.input)
+	require.NoError(t, err)
+	_, err = f.service.Review(ctx, f.reviewer, siteaudit.ReviewInput{AuditID: pending.AuditID, Decision: siteaudit.DecisionReject, ReviewerComment: "Not confirmed"})
+	require.NoError(t, err)
+	row, err := q.GetSiteByID(ctx, f.site.ID)
+	require.NoError(t, err)
+	require.False(t, row.IsAiOperated)
+	require.Equal(t, revision, row.Revision)
+
+	pending, err = f.service.Submit(ctx, siteaudit.ActionUpdate, f.site.ShortID, f.input)
+	require.NoError(t, err)
+	_, err = f.service.Review(ctx, f.reviewer, siteaudit.ReviewInput{AuditID: pending.AuditID, Decision: siteaudit.DecisionApprove, ExpectedSiteRevision: revision})
+	require.NoError(t, err)
+	row, err = q.GetSiteByID(ctx, f.site.ID)
+	require.NoError(t, err)
+	require.True(t, row.IsAiOperated)
+	require.True(t, row.UrlInvalid)
+	require.Equal(t, revision+1, row.Revision)
+	history, err := q.ListSiteAnnotationHistory(ctx, dbgen.ListSiteAnnotationHistoryParams{SiteID: row.ID, PageSize: 1})
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	require.Equal(t, "AUDIT", history[0].Source)
+	var recorded struct {
+		IsAIOperated bool `json:"is_ai_operated"`
+	}
+	require.NoError(t, json.Unmarshal(history[0].AfterSnapshot, &recorded))
+	require.True(t, recorded.IsAIOperated)
+
+	// A reviewer can explicitly unmark a site while correcting an unrelated edit.
+	f.input.Site.Summary = "Revised"
+	f.input.Site.Resources = []siteaudit.ResourceInput{{Kind: "LINK_PAGE", URL: f.input.Site.URL}}
+	pending, err = f.service.Submit(ctx, siteaudit.ActionUpdate, f.site.ShortID, f.input)
+	require.NoError(t, err)
+	correction := siteaudit.ReviewSiteInput{SiteInput: f.input.Site}
+	correction.IsAIOperated = &unmarked
+	draft, err := f.service.SaveReviewDraft(ctx, f.reviewer, siteaudit.ReviewDraftInput{AuditID: pending.AuditID, Site: correction, ExpectedSiteRevision: row.Revision})
+	require.NoError(t, err)
+	require.Equal(t, &marked, draft.ProposedSnapshot.IsAIOperated)
+	require.Equal(t, &unmarked, draft.ReviewDraftSnapshot.IsAIOperated)
+	approved, err := f.service.Review(ctx, f.reviewer, siteaudit.ReviewInput{AuditID: pending.AuditID, Decision: siteaudit.DecisionApprove, ExpectedSiteRevision: row.Revision, ExpectedReviewDraftRevision: draft.ReviewDraftRevision})
+	require.NoError(t, err)
+	require.Equal(t, &unmarked, approved.FinalSnapshot.IsAIOperated)
+	profile, err := f.service.ResolveSite(ctx, row.ShortID)
+	require.NoError(t, err)
+	require.Equal(t, &unmarked, profile.IsAIOperated)
+	require.Len(t, profile.Resources, 1)
+	require.Equal(t, f.input.Site.URL+"/", profile.Resources[0].URL)
 }

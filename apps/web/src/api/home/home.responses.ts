@@ -16,6 +16,7 @@ function isSite(value: unknown): value is HomeSiteCard {
     (value.customId === null || typeof value.customId === 'string') &&
     typeof value.name === 'string' &&
     typeof value.summary === 'string' &&
+    typeof value.isAiOperated === 'boolean' &&
     typeof value.host === 'string' &&
     typeof value.homepageUrl === 'string' &&
     (value.accessScope === null ||

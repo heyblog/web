@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SiteCardView } from '@/api/sites/site-card.types';
+  import SiteAiIndicator from '@/components/site-profile/SiteAiIndicator.svelte';
   import SiteClickCount from '@/components/site-profile/SiteClickCount.svelte';
 
   let { site }: { site: SiteCardView } = $props();
@@ -11,7 +12,10 @@
 </script>
 
 <article aria-label="随机博客预览" class="min-w-0" data-site-impression={site.shortId}>
-  <h2 class="text-2xl/tight font-bold wrap-break-word sm:text-3xl/tight">{site.name}</h2>
+  <div class="relative flex min-w-0 items-center">
+    {#if site.isAiOperated}<SiteAiIndicator />{/if}
+    <h2 class="min-w-0 text-2xl/tight font-bold wrap-break-word sm:text-3xl/tight">{site.name}</h2>
+  </div>
   <p class="mt-3 font-mono text-sm/6 break-all text-fg-muted">{site.homepageUrl}</p>
   <div class="mt-3"><SiteClickCount count={site.metrics.clickCount} /></div>
   <p class="mt-5 text-base/7 wrap-break-word text-fg-muted">

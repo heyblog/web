@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"heyblog-api/internal/platform/config"
@@ -57,6 +58,35 @@ func TestEvidenceStorage_promotesValidatedBytesToPrivateKey(t *testing.T) {
 	require.NotEqual(t, content, saved)
 	require.Equal(t, evidenceStoragePrefix+id, object.Key)
 	require.Equal(t, hex.EncodeToString(digest[:]), object.SHA256)
+}
+
+func TestEvidenceStorage_archivesInPlace(t *testing.T) {
+	key := evidenceStoragePrefix + "00000000-0000-4000-8000-000000000001"
+	var requests atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Method != http.MethodPut || r.URL.Path != "/"+key ||
+			r.Header.Get("x-cos-copy-source") != r.Host+"/"+key ||
+			r.Header.Get("x-cos-storage-class") != "STANDARD_IA" {
+			t.Error("expected a same-key copy to infrequent-access storage")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, "<CopyObjectResult><ETag>test</ETag></CopyObjectResult>")
+	}))
+	defer server.Close()
+	endpoint, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	storage := &EvidenceStorage{
+		enabled: true,
+		prefix:  evidenceStoragePrefix,
+		origin:  server.URL,
+		client:  cos.NewClient(&cos.BaseURL{BucketURL: endpoint}, server.Client()),
+	}
+
+	require.NoError(t, storage.Archive(t.Context(), key))
+	require.EqualValues(t, 1, requests.Load())
+	require.Equal(t, server.URL, storage.origin)
 }
 
 type deniedEvidenceMetadata struct{}

@@ -91,7 +91,9 @@ func (storage *EvidenceStorage) Archive(ctx context.Context, key string) error {
 	if !storage.validKey(key) {
 		return errors.New("invalid evidence storage key")
 	}
-	_, _, err := storage.client.Object.Copy(ctx, key, storage.origin+"/"+key, &cos.ObjectCopyOptions{
+	// COS expects a bucket host and key without the URL scheme.
+	source := storage.client.BaseURL.BucketURL.Host + "/" + key
+	_, _, err := storage.client.Object.Copy(ctx, key, source, &cos.ObjectCopyOptions{
 		ObjectCopyHeaderOptions: &cos.ObjectCopyHeaderOptions{XCosStorageClass: "STANDARD_IA"},
 	})
 	if err != nil {

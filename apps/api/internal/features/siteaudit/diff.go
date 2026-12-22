@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 )
 
 func BuildDiffViews(base, proposed, current Snapshot, final *Snapshot) DiffViews {
@@ -26,6 +27,9 @@ func buildSnapshotDiff(before, after Snapshot) []DiffItem {
 	appendScalarDiff(&items, "name", before.Name, after.Name)
 	appendScalarDiff(&items, "address", snapshotAddress(before), snapshotAddress(after))
 	appendScalarDiff(&items, "summary", before.Summary, after.Summary)
+	if after.IsAIOperated != nil {
+		appendScalarDiff(&items, "is_ai_operated", strconv.FormatBool(before.aiOperated()), strconv.FormatBool(after.aiOperated()))
+	}
 	appendScalarDiff(&items, "access_scope", before.AccessScope, after.AccessScope)
 	appendScalarDiff(&items, "visibility", before.Visibility, after.Visibility)
 	appendScalarDiff(&items, "visibility_reason", before.VisibilityReason, after.VisibilityReason)

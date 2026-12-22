@@ -46,7 +46,11 @@ func fixtureDocumentForSchema(t *testing.T, schema int, budgets ...json.RawMessa
 
 func TestDocumentRejectsIntermediateFormats(t *testing.T) {
 	quota := json.RawMessage(`{"platform":"CF","limit_requests":"100","used_requests":"2","period_seconds":3600,"period_start":"2026-01-01T00:00:00Z"}`)
-	for _, data := range [][]byte{fixtureDocumentForSchema(t, schemaVersion, quota), bytes.Replace(fixtureDocumentForSchema(t, schemaVersion), []byte(`"schema_version":10`), []byte(`"schema_version":7`), 1), fixtureDocumentForSchema(t, 11)} {
+	for _, data := range [][]byte{
+		fixtureDocumentForSchema(t, schemaVersion, quota),
+		bytes.Replace(fixtureDocumentForSchema(t, 9), []byte(`"schema_version":9`), []byte(`"schema_version":7`), 1),
+		fixtureDocumentForSchema(t, schemaVersion+1),
+	} {
 		if _, err := readDocument(bytes.NewReader(data), nil); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("intermediate format accepted: %v", err)
 		}
@@ -112,9 +116,19 @@ func TestRowContractRejectsUnknownFieldsAndUnsafeBigints(t *testing.T) {
 	}
 }
 
+func TestBackupSiteRequiresBooleanAIOperationFlag(t *testing.T) {
+	t.Parallel()
+	inventory := columnInventory{"directory.sites": {"is_ai_operated": "boolean"}}
+	for _, row := range []string{`{}`, `{"is_ai_operated":null}`, `{"is_ai_operated":"false"}`} {
+		if err := validateRow("directory.sites", []byte(row), inventory); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid site flag accepted: %s", row)
+		}
+	}
+}
+
 func TestDocumentAcceptsSupportedSchemaVersions(t *testing.T) {
 	// Given a valid transfer with no schema-specific rows.
-	for _, version := range []int{3, 4, 5, 6, 7, 8, 9} {
+	for version := 3; version <= schemaVersion; version++ {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			// When its source schema is a supported version.
 			data := fixtureDocumentForSchema(t, version)

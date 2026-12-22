@@ -58,6 +58,7 @@ UPDATE directory.sites
        base_path = sqlc.arg(base_path),
        summary = sqlc.arg(summary),
        blog_status = sqlc.arg(blog_status),
+       is_ai_operated = sqlc.arg(is_ai_operated),
        url_invalid = sqlc.arg(url_invalid),
        basic_annotated = sqlc.arg(basic_annotated),
        friends_annotated = sqlc.arg(friends_annotated),

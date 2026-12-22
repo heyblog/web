@@ -52,7 +52,3 @@ run = [{ task = ":format:check" }]
 [tasks.verify]
 description = "Run offline checks for web app"
 run = [{ task = ":test" }, { task = ":check" }, { task = ":build" }]
-
-[tasks.prepare]
-description = "Sync web content from heyblog/.github main"
-run = "node ../../scripts/sync-web-content.mjs"

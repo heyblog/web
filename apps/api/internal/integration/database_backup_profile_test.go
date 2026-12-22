@@ -112,6 +112,7 @@ func legacyBackupFile(t *testing.T, exported *os.File, version int) *os.File {
 		}
 	}
 	for _, row := range archive.Tables["directory.sites"] {
+		delete(row, "is_ai_operated")
 		delete(row, "url_invalid")
 		delete(row, "basic_annotated")
 		delete(row, "friends_annotated")

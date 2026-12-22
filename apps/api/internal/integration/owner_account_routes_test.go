@@ -103,6 +103,9 @@ func TestOwnerAccountHTTPWorkflow(t *testing.T) {
 	}
 	input := siteauditConflictSubmission("https://http-owner.example.test/", siteauditConflictTaxonomy{Level1ID: integrationUUIDText(t, cascades[0].Level1ID), Level2ID: integrationUUIDText(t, cascades[0].Level2ID)}, integrationUUIDText(t, program.ID))
 	input.Site.Name = "Updated HTTP owner"
+	ai := true
+	input.Site.IsAIOperated = &ai
+	input.Site.Resources = []siteaudit.ResourceInput{{Kind: "LINK_PAGE", URL: input.Site.URL}}
 	// RSS history must not prevent the review path from replacing feed associations.
 	if _, err := fixture.pool.Exec(ctx, `INSERT INTO directory.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) SELECT id,'Review RSS','RELATIVE',path,path,path='/a.xml' FROM directory.sites CROSS JOIN (VALUES('/a.xml'),('/b.xml')) AS feeds(path) WHERE short_id='HTTPown01'`); err != nil {
 		t.Fatal(err)
@@ -158,6 +161,11 @@ func TestOwnerAccountHTTPWorkflow(t *testing.T) {
 	if err := json.Unmarshal(canonical.Body.Bytes(), &snapshot); err != nil {
 		t.Fatal(err)
 	}
+	if snapshot.IsAIOperated == nil || *snapshot.IsAIOperated {
+		t.Fatal("pending AI flag was not isolated from the canonical profile")
+	}
+	// An older review client sends no AI field when correcting other details.
+	input.Site.IsAIOperated = nil
 	draftBody, err := json.Marshal(siteaudit.ReviewDraftInput{Site: siteaudit.ReviewSiteInput{SiteInput: input.Site}, ExpectedSiteRevision: snapshot.Revision})
 	if err != nil {
 		t.Fatal(err)
@@ -177,6 +185,9 @@ func TestOwnerAccountHTTPWorkflow(t *testing.T) {
 	}
 	if approved.Code != http.StatusOK || audit.FinalSnapshot.AccessScope != "CN" {
 		t.Fatalf("admin scope approval = %d / %s", approved.Code, approved.Body.String())
+	}
+	if audit.FinalSnapshot.IsAIOperated == nil || !*audit.FinalSnapshot.IsAIOperated {
+		t.Fatal("a correction without the AI field lost the submitted flag")
 	}
 	if _, err := tasks.Claim(ctx, worker); err != nil {
 		t.Fatal(err)

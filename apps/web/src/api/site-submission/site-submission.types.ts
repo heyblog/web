@@ -61,6 +61,7 @@ export interface SiteInput {
   readonly name: string;
   readonly url: string;
   readonly summary: string;
+  readonly is_ai_operated?: boolean;
   readonly feeds: readonly FeedInput[];
   readonly resources: readonly ResourceInput[];
   readonly tags: readonly TagInput[];

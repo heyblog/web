@@ -4,10 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"heyblog-api/internal/platform/httpapi"
+	"heyblog-api/internal/platform/ratelimit"
 )
 
 func registerSessionRoutes(api huma.API, service *Service, limiter mailRateLimiter, build authOperationBuilder) {
@@ -156,7 +158,10 @@ func registerNoContentBodyRoute(
 	setPasswordOperation := operation("set-password", http.MethodPost, "/api/web/auth/password", "Set or change the password")
 	setPasswordOperation.Security = []map[string][]string{{"webToken": {}, "accessCookie": {}}}
 	httpapi.Register(api, setPasswordOperation, func(ctx context.Context, input *bodyInput[setPasswordRequest]) (*userOutput, error) {
-		user, cookies, err := service.SetPassword(ctx, httpapi.Request(ctx), input.Body.CurrentPassword, input.Body.NextPassword)
+		policy := ratelimit.Policy{Name: "auth-set-password-account", Capacity: 5, RefillTokens: 5, RefillInterval: 10 * time.Minute}
+		user, cookies, err := service.SetPassword(ctx, httpapi.Request(ctx), input.Body.CurrentPassword, input.Body.NextPassword, func(account string) error {
+			return enforceAccountRate(ctx, limiter, account, policy)
+		})
 		if err != nil {
 			return nil, mapError(err)
 		}

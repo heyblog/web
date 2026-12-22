@@ -141,7 +141,11 @@ func verifySiteAuditAddressConflicts(ctx context.Context, t *testing.T, pool *pg
 	}
 
 	// Given a unique CREATE request.
-	successResult, err := service.Submit(ctx, siteaudit.ActionCreate, "", siteauditConflictSubmission("https://review-success.example.com", taxonomy, programID))
+	input := siteauditConflictSubmission("https://review-success.example.com", taxonomy, programID)
+	ai := true
+	input.Site.IsAIOperated = &ai
+	input.Site.Resources = []siteaudit.ResourceInput{{Kind: "LINK_PAGE", URL: input.Site.URL}}
+	successResult, err := service.Submit(ctx, siteaudit.ActionCreate, "", input)
 	if err != nil {
 		t.Fatalf("submit successful site creation: %v", err)
 	}
@@ -150,6 +154,10 @@ func verifySiteAuditAddressConflicts(ctx context.Context, t *testing.T, pool *pg
 	reviewed, err := service.Review(ctx, reviewActor, siteaudit.ReviewInput{AuditID: successResult.AuditID, Decision: siteaudit.DecisionApprove})
 	if err != nil {
 		t.Fatalf("approve successful site creation: %v", err)
+	}
+	profile, err := service.ResolveSite(ctx, "7Pq8Rs9Tu")
+	if err != nil || profile.IsAIOperated == nil || !*profile.IsAIOperated || len(profile.Resources) != 1 || profile.Resources[0].URL != input.Site.URL+"/" {
+		t.Fatalf("approved site lost AI flag or homepage link page: %#v / %v", profile, err)
 	}
 	if reviewed.Status != siteaudit.StatusApproved || reviewed.SiteID == "" {
 		t.Fatalf("reviewed creation = (status:%q site:%q), want approved with site ID", reviewed.Status, reviewed.SiteID)

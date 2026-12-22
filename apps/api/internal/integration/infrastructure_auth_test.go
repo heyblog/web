@@ -211,8 +211,22 @@ func verifyAuthenticationFlows(ctx context.Context, t *testing.T, pool *pgxpool.
 	setPasswordRequest, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://api.example.test/api/web/auth/password", nil)
 	githubTokens = verifyOAuthProfileChanges(ctx, t, service, githubUser, githubTokens)
 	setPasswordRequest.AddCookie(&http.Cookie{Name: "heyblog_access_token", Value: githubTokens[0]})
-	if _, _, err := service.SetPassword(ctx, setPasswordRequest, "", "github-local-password"); err != nil {
+	_, setPasswordCookies, err := service.SetPassword(ctx, setPasswordRequest, "", "github-local-password", func(string) error { return nil })
+	if err != nil {
 		t.Fatalf("set GitHub user password: %v", err)
+	}
+	deniedAttempt := errors.New("attempt denied")
+	attempts := 0
+	changePasswordRequest, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://api.example.test/api/web/auth/password", nil)
+	changePasswordRequest.AddCookie(&http.Cookie{Name: "heyblog_access_token", Value: setPasswordCookies[0]})
+	if _, _, err := service.SetPassword(ctx, changePasswordRequest, "wrong-current-password", "another-local-password", func(account string) error {
+		attempts++
+		if account != githubUser.ID {
+			t.Errorf("set password attempt account = %q, want %q", account, githubUser.ID)
+		}
+		return deniedAttempt
+	}); !errors.Is(err, deniedAttempt) || attempts != 1 {
+		t.Fatalf("denied set password attempt = (%v, %d attempts), want denied after one account check", err, attempts)
 	}
 	messageCount := len(recorder.messages)
 	if _, err := service.ForgotPassword(ctx, "github-integration@example.test"); err != nil {

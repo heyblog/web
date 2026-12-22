@@ -3,6 +3,52 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
+test('successful deployments report the provider without exposing deployment settings', () => {
+  const cases = [
+    {
+      script: 'deploy-cf.mjs',
+      provider: 'Cloudflare',
+      env: {
+        CLOUDFLARE_ACCOUNT_ID: 'testaccount',
+        CLOUDFLARE_API_TOKEN: 'test-api-token',
+        CLOUDFLARE_WORKER_NAME: 'test-worker',
+        EDGE_SERVICE_TOKEN: 'test-service-token'.repeat(2),
+      },
+    },
+    {
+      script: 'deploy-eo.mjs',
+      provider: 'EdgeOne',
+      env: {
+        TENCENT_SECRET_ID: 'test-secret-id',
+        TENCENT_SECRET_KEY: 'test-secret-key',
+        EDGEONE_ZONE_ID: 'test-zone',
+        EDGEONE_FUNCTION_ID: 'test-function',
+      },
+    },
+  ];
+  const simulateDeployment = `
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const readFile = fs.readFile;
+    fs.readFile = async (path, options) => path.startsWith('dist/') ? '' : readFile(path, options);
+    syncBuiltinESMExports();
+    globalThis.fetch = async () => Response.json({ success: true, Response: {} });
+    await import('./scripts/' + process.argv[1]);
+  `;
+  for (const { script, provider, env } of cases) {
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '--eval', simulateDeployment, script],
+      { cwd: new URL('../', import.meta.url), env, encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes(provider));
+    for (const value of Object.values(env)) {
+      assert.ok(!result.stdout.includes(value) && !result.stderr.includes(value));
+    }
+  }
+});
+
 test('deployment commands report all invalid inputs before reading bundles or contacting a provider', () => {
   const cases = [
     {

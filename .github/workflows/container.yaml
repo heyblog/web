@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       ci_run_id:
-        description: Successful main CI run whose commit and Web content will be built
+        description: Successful main CI run whose commit will be built
         required: true
         type: string
       publish:
@@ -39,7 +39,6 @@ jobs:
     outputs:
       build: ${{ steps.source.outputs.build }}
       sha: ${{ steps.source.outputs.sha }}
-      run-id: ${{ steps.source.outputs.run-id }}
       publish: ${{ steps.source.outputs.publish }}
       pull-request: ${{ steps.source.outputs.pull-request }}
     steps:
@@ -90,8 +89,8 @@ jobs:
             { [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ] && [ "${REQUEST_PUBLISH}" = true ]; }; then
             publish=true
           fi
-          printf 'build=true\nsha=%s\nrun-id=%s\npublish=%s\npull-request=%s\n' \
-            "${source_sha}" "${CI_RUN_ID}" "${publish}" "${pull_request}" >>"${GITHUB_OUTPUT}"
+          printf 'build=true\nsha=%s\npublish=%s\npull-request=%s\n' \
+            "${source_sha}" "${publish}" "${pull_request}" >>"${GITHUB_OUTPUT}"
   container:
     name: Build and scan images
     needs: source
@@ -103,13 +102,12 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      - name: Download verified Web content
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-content
-          path: apps/web/contents
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.source.outputs.run-id }}
+      - name: Check that the verified commit includes Web content
+        run: |
+          if [ ! -f contents/members.json ] || [ ! -f contents/members.ref ]; then
+            printf '::error::Select a successful main CI run from after the Web content migration. This commit lacks the member snapshot.\n'
+            exit 1
+          fi
       - name: Set up repository
         uses: ./.github/actions/setup
         with:

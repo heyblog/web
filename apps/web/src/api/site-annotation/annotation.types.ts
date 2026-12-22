@@ -35,6 +35,7 @@ export interface AnnotationItem {
   readonly url: string;
   readonly blog_status: (typeof blogStatuses)[number];
   readonly url_invalid: boolean;
+  readonly is_ai_operated: boolean;
   readonly quick_annotated: boolean;
   readonly friends_annotated: boolean;
   readonly basic_annotated: boolean;
@@ -143,6 +144,7 @@ export interface AnnotationFields {
   readonly summary: string;
   readonly blog_status: AnnotationItem['blog_status'];
   readonly url_invalid: boolean;
+  readonly is_ai_operated: boolean;
   readonly tag_cascade_id: string;
   readonly tags: readonly AnnotationTagInput[];
   readonly additional_components: readonly Pick<AdditionalComponent, 'id' | 'role'>[];

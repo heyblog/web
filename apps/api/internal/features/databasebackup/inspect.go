@@ -182,6 +182,8 @@ func backupSourceInventory(ctx context.Context, tx pgx.Tx, version int, live col
 	switch version {
 	case schemaVersion:
 		return live, nil
+	case annotationStagesSchemaVersion:
+		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema10_columns()")
 	case monitoringSchemaVersion:
 		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema9_columns()")
 	default:
@@ -200,7 +202,7 @@ func validateSiteAnnotationField(field string, value json.RawMessage) error {
 		if json.Unmarshal(value, &status) != nil || !status.IsValid() {
 			return ErrInvalid
 		}
-	case "url_invalid", "basic_annotated", "friends_annotated":
+	case "url_invalid", "basic_annotated", "friends_annotated", "is_ai_operated":
 		if string(value) != "true" && string(value) != "false" {
 			return ErrInvalid
 		}

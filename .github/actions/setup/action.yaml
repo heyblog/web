@@ -48,9 +48,9 @@ runs:
         echo "install_args=${tools[*]}" >>"${GITHUB_OUTPUT}"
         echo 'MISE_AUTO_INSTALL=0' >>"${GITHUB_ENV}"
     - name: Set up mise
-      uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       with:
-        version: 2026.12.5
+        version: 2026.12.14
         install: ${{ steps.tools.outputs.install_args != '' }}
         install_args: ${{ steps.tools.outputs.install_args }}
         cache: ${{ steps.tools.outputs.install_args != '' }}

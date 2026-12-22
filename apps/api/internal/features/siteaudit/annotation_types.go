@@ -8,6 +8,7 @@ import (
 )
 
 type AnnotationSite struct {
+	IsAIOperated     bool            `json:"is_ai_operated"`
 	ShortID          string          `json:"short_id"`
 	Name             string          `json:"name"`
 	URL              string          `json:"url"`
@@ -105,6 +106,7 @@ type AnnotationDetail struct {
 }
 
 type AnnotationPatch struct {
+	IsAIOperated         *bool                   `json:"is_ai_operated,omitempty"`
 	ExpectedRevision     int64                   `json:"expected_revision" minimum:"1"`
 	FriendVersion        string                  `json:"friend_version" minLength:"64" maxLength:"64"`
 	Reason               string                  `json:"reason,omitempty" maxLength:"2000"`

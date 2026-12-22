@@ -36,8 +36,8 @@ func TestDatabaseBackupRestoresOriginalIdentifiers(t *testing.T) {
 		t.Fatal(err)
 	}
 	var siteID pgtype.UUID
-	if err := source.pool.QueryRow(t.Context(), `INSERT INTO directory.sites(short_id,name,normalized_host,revision)
-		VALUES('Backup123','Backup site','backup.example.test',9007199254740992) RETURNING id`).Scan(&siteID); err != nil {
+	if err := source.pool.QueryRow(t.Context(), `INSERT INTO directory.sites(short_id,name,normalized_host,revision,is_ai_operated)
+		VALUES('Backup123','Backup site','backup.example.test',9007199254740992,true) RETURNING id`).Scan(&siteID); err != nil {
 		t.Fatal(err)
 	}
 	credential := seedDatabaseBackup(t, source, actor, siteID)
@@ -69,7 +69,7 @@ func TestDatabaseBackupRestoresOriginalIdentifiers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !preview.CanRestore || preview.SchemaVersion != 10 {
+	if !preview.CanRestore || preview.SchemaVersion != 11 {
 		t.Fatalf("unexpected inspection: %+v", preview)
 	}
 	verifyBackupRestoreLocks(t, target, retained)

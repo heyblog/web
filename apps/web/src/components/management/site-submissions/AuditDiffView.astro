@@ -11,6 +11,7 @@ const fieldLabels: Readonly<Record<string, string>> = {
   name: '站点名称',
   address: '站点地址',
   summary: '站点简介',
+  is_ai_operated: '全站由 AI 或机器人运营',
   access_scope: '访问范围',
   visibility: '目录状态',
   visibility_reason: '状态原因',
@@ -20,6 +21,12 @@ const fieldLabels: Readonly<Record<string, string>> = {
   components: '站点程序',
   program_dependencies: '程序技术栈',
 };
+function displayValue(field: string, value?: string): string {
+  if (field === 'is_ai_operated')
+    return value === 'true' ? '是' : value === 'false' ? '否' : '未填写';
+  return value || '—';
+}
+
 const allSections: ReadonlyArray<{
   title: string;
   description: string;
@@ -82,14 +89,14 @@ const sections = allSections.filter(
                   <p class="text-xs text-fg-muted">变更前</p>
                   <pre
                     class="mt-2 overflow-x-auto text-xs whitespace-pre-wrap"
-                    set:text={item.before || '—'}
+                    set:text={displayValue(item.field, item.before)}
                   />
                 </div>
                 <div class="p-3">
                   <p class="text-xs text-fg-muted">变更后</p>
                   <pre
                     class="mt-2 overflow-x-auto text-xs whitespace-pre-wrap"
-                    set:text={item.after || '—'}
+                    set:text={displayValue(item.field, item.after)}
                   />
                 </div>
               </div>

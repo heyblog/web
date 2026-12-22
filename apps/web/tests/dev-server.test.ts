@@ -128,7 +128,14 @@ test('development keeps page scripts and QR images working after graph workers l
       );
     } else if (request.url === '/api/web/public/home') {
       homeRequests++;
-      response.end(JSON.stringify({ siteCount: 0, announcements: [], sites: [] }));
+      const card = { ...profile, defaultFeed: null, sitemapUrl: null };
+      response.end(
+        JSON.stringify({
+          siteCount: 2,
+          announcements: [],
+          sites: [card, { ...card, shortId: 'Human0001', isAiOperated: false }],
+        }),
+      );
     } else {
       response.statusCode = 401;
       response.end(JSON.stringify({ code: 'unauthorized' }));
@@ -329,6 +336,7 @@ test('development keeps page scripts and QR images working after graph workers l
       assert.match(html, /PublicHeader\.astro/u, path);
       if (path === '/') {
         assert.match(html, /换一批/);
+        assert.equal(html.match(/aria-label="AI 运营"/gu)?.length, 1);
         assert.match(html, /<a[^>]*href="\/site"[^>]*>\s*<span>查看全部博客<\/span>/);
       }
     }
@@ -351,6 +359,9 @@ test('development keeps page scripts and QR images working after graph workers l
     const detail = await get(`/site/${profile.shortId}`);
     const detailHtml = await detail.text();
     assert.equal(detail.status, 200);
+    const hintId = detailHtml.match(/aria-label="AI 运营"[^>]*aria-describedby="([^"]+)"/u)?.[1];
+    assert.ok(hintId && detailHtml.includes(`id="${hintId}" role="tooltip"`));
+    assert.ok(detailHtml.includes('该博客由 AI 或机器人全自动运营'));
     assert.ok(detailHtml.includes(`href="https://www.heyblog.net/site/${profile.shortId}"`));
     assert.ok(detailHtml.includes('property="og:site_name" content="HeyBlog"'));
     const json = detailHtml.match(
