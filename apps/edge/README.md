@@ -1,140 +1,89 @@
-# Dual Edge executors
+# HeyBlog Edge
 
-Build and verify from the repository root:
+Edge 为 [Worker](../worker/README.md) 提供 Cloudflare 和 EdgeOne 两种请求执行器。每次调用最多向目标博客发送一次 GET 或 HEAD 请求。收到重定向时，执行器返回状态码和地址，由 [Go 请求库](../../packages/go/edgerequest/README.md)校验下一跳并申请新的授权。
 
-```sh
-mise run //apps/edge:verify
+## 本地开发
+
+按[贡献指南](../../CONTRIBUTING.md#开发环境)安装工具和依赖，然后在仓库根目录运行以下命令。本地测试和构建无需平台凭据。
+
+```bash
+mise run //apps/edge:test
+mise run //apps/edge:build
 ```
 
-The resulting `dist/cloudflare.mjs` and `dist/edgeone.js` accept authenticated
-`POST /v1/execute` requests from the independent worker. They perform one GET or HEAD, return a
-bounded base64 body and selected response headers, and never follow redirects.
-The shared Go request library resolves and checks every hop; the API issues a fresh
-proof and durably authorizes each dispatch. Edge responses separate target HTTP status from execution
-errors. A valid 304 has an empty body and remains a successful transport result.
+### 连接配置
 
-## Deployment
+每个平台通过加密的运行时变量 `EDGE_SERVICE_TOKEN` 提供服务令牌。令牌至少 32 个字符，不含空白字符。两个平台使用不同的令牌。
 
-Deployment changes remote state. Run these tasks only for an explicitly authorized
-deployment, with credentials supplied through the deployment environment:
+API 和 Worker 按启用的平台填写对应的地址和令牌。地址使用完整的 HTTPS 接口地址，路径为 `/v1/execute`。
 
-1. For Cloudflare, set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
-   `CLOUDFLARE_WORKER_NAME`, and an `EDGE_SERVICE_TOKEN` of at least 32 characters.
-   Run `mise run //apps/edge:deploy:cf` to upload the module and its secret binding.
-   In the Worker dashboard, open **Settings → Domains & Routes** and add a
-   Custom Domain, such as `edge-cf.example.com`, in an active zone you own.
-   Choose a hostname without an existing CNAME. Cloudflare provisions the DNS
-   record and TLS certificate. Once HTTPS works, use
-   `https://edge-cf.example.com/v1/execute` as the API and worker URL.
-   See [Cloudflare Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
-2. For EdgeOne, create an edge function in the intended zone and add an accelerated
-   hostname, such as `edge-eo.example.com`. Complete its DNS access setup and HTTPS
-   certificate configuration. Set a function trigger that matches that hostname and
-   the exact path `/v1/execute`, pointing to the function. In the EdgeOne console,
-   add an encrypted function environment variable named `EDGE_SERVICE_TOKEN`
-   with at least 32 characters. Set `TENCENT_SECRET_ID`, `TENCENT_SECRET_KEY`,
-   `EDGEONE_ZONE_ID`, and `EDGEONE_FUNCTION_ID` in the deployment environment and run
-   `mise run //apps/edge:deploy:eo` to update the existing function. It uploads
-   only the bundle. Rotate any token previously embedded in function source.
-   Use `https://edge-eo.example.com/v1/execute` as the API and worker URL.
-   See [EdgeOne environment variables](https://cloud.tencent.com/document/product/1552/109151).
-   See [EdgeOne function trigger rules](https://cloud.tencent.com/document/product/1552/111380).
+| 平台       | 地址              | 令牌                |
+| ---------- | ----------------- | ------------------- |
+| Cloudflare | `API_EDGE_CF_URL` | `API_EDGE_CF_TOKEN` |
+| EdgeOne    | `API_EDGE_EO_URL` | `API_EDGE_EO_TOKEN` |
 
-Use a different service token for each executor. Configure the API and worker with
-each full URL and the corresponding token as shown below. Request-proof signing
-keys remain exclusively in the API.
+## 目录结构
 
-Deploy the matching Edge bundles before updating the API when the executor wire
-protocol changes. The worker sends `headerEncoding: latin1` to preserve HTTP header
-bytes, including Unicode UA text and opaque RSS validators; older strict executors
-reject this field. Local verification does not deploy either service.
+```text
+apps/edge/
+├── src/
+│   ├── app.ts             # Hono 路由与认证
+│   ├── protocol.ts        # 请求与响应结构
+│   ├── target.ts          # 地址和请求头校验
+│   ├── execute.ts         # 单次请求与正文读取
+│   ├── cloudflare.ts      # Cloudflare 入口
+│   ├── edgeone.ts         # EdgeOne 入口
+│   └── edgeone-fetch.ts   # EdgeOne 请求适配
+├── scripts/               # 构建脚本
+└── tests/                 # 协议和平台测试
+```
 
-## Network isolation and acceptance
+## 请求与响应
 
-Cloudflare uses its [documented egress isolation](https://developers.cloudflare.com/workers/reference/security-model/)
-and `global_fetch_strictly_public`, with no private network bindings. This does not
-pin a socket to Go's DNS answer. EdgeOne uses `resolveOverride` with the validated
-public address through the documented [`RequestInit.eo.resolveOverride`](https://edgeone.ai/document/52690#RequestInitEoProperties)
-extension. Fetches to the executor's own hostname can enter EdgeOne CDN routing,
-where the override has no effect, so the adapter rejects them before Fetch.
-See [EdgeOne Fetch](https://edgeone.ai/document/52687). EdgeOne's native timeouts
-supplement the shared abort deadline. Both adapters set outbound no-cache headers,
-preserve manual redirects and bound response size and duration. Cloudflare also
-sets the Fetch `cache: 'no-store'` option. The Go
-caller checks DNS and every redirect; neither adapter treats a probe error or quota
-failure as evidence that the target is down.
+[执行接口](./src/app.ts)接收 `POST /v1/execute`。调用方使用 `Authorization: Bearer <服务令牌>` 认证。目标站点只接收校验过的请求头，不会收到服务令牌。
 
-Local tests cover the shared handler and Go wire contract. They do not establish
-provider deployment, geographic placement, DNS-rebinding behavior, or the actual
-platform implementation of isolation and timeouts. Before enabling schedules,
-perform authenticated provider requests against controlled public redirect,
-private-target, maximum-size binary response, oversized-response and slow-response
-fixtures. Inspect request counts and node metadata in the task records. Confirm the
-EdgeOne same-host request returns `unsafe_target`, and use repeated requests to a
-controlled public origin to verify cache and timeout behavior. Measure Cloudflare
-CPU usage with the largest supported response on the intended Workers plan.
-Workers Free has a 10 ms CPU limit.
-See [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time).
+以下示例取自[本地测试](./tests/app.test.ts)，使用模拟请求展示 JSON 结构。实际请求中的 `resolvedIP` 应来自对目标域名的解析和校验。
 
-Cloudflare records its serving `colo`. Its country field and EdgeOne's `request.eo.geo`
-describe the caller, so they are not reported as serving-node location. EdgeOne currently
-returns an empty node object because the documented request interface does not expose
-a serving-node identifier. To use mainland China nodes, choose an acceleration
-region that includes mainland China and complete the site's required
-[ICP filing](https://cloud.tencent.com/document/product/1552/111007). Use provider
-evidence to confirm where requests execute. The region match in a function trigger
-describes the caller's IP region.
+```json
+{
+  "url": "https://example.com/",
+  "method": "GET",
+  "platform": "CF",
+  "headers": { "User-Agent": "Configured-UA" },
+  "resolvedIP": "1.1.1.1",
+  "maxBytes": 512,
+  "timeoutMs": 1000
+}
+```
 
-## API and worker setup
+[协议](./src/protocol.ts)允许的最大超时为 60 秒。`maxBytes` 限制目标响应在 Base64 编码前的正文大小，上限为 4 MiB。Go 客户端使用 `headerEncoding: "latin1"` 保留请求头的原始字节。
 
-Run `mise run build` for the API, standalone worker, Web application and both Edge bundles.
-The API and worker executables are `apps/api/dist/heyblog-api` and
-`apps/worker/dist/heyblog-worker`. The worker calls the API directly on the private
-service network; the public reverse proxy does not expose its internal routes.
+先检查执行器的 HTTP 状态，再读取 JSON。
 
-Supply `API_TASK_WORKER_TOKEN` (at least 32 non-whitespace characters) to both services.
-Supply `TASK_WORKER_API_URL` (API origin, without a path) to the worker.
-Supply these executor settings to the API and worker:
+| HTTP 状态     | 含义                                                             |
+| ------------- | ---------------------------------------------------------------- |
+| `200`         | 返回[执行结果](./src/execute.ts)。检查 `error` 和目标的 `status` |
+| `400` / `401` | 请求格式或字段无效 / 认证失败                                    |
+| `413`         | 调用方的请求体超过 256 KiB                                       |
+| `500`         | 执行器内部异常，JSON 中只有 `error` 字段                         |
 
-- Set `API_EDGE_CF_URL` and `API_EDGE_EO_URL` to the full HTTPS `/v1/execute` endpoints.
-- Set `API_EDGE_CF_TOKEN` to the Cloudflare service token and `API_EDGE_EO_TOKEN` to the
-  EdgeOne service token.
-- API-only `API_REQUEST_SIGNING_MASTER_KEY`: base64-encoded 32-byte encryption key, stored separately
-  from database backups. Losing this key prevents decryption of stored private signing keys.
+目标站点有响应时，`status` 是目标 HTTP 状态码，`headers` 包含选定的响应头，`body` 是 Base64 正文。目标返回 `304` 且正文为空是有效结果。请求执行失败时，`status` 为 `0`，`error` 说明原因。平台错误本身无法说明目标站点是否可用。
 
-Start the worker under a process supervisor after the API is ready. It checks schedules
-every five seconds, renews leases while executing and stops on SIGINT/SIGTERM. Multiple
-workers share API-owned transactional dispatch and lease fencing.
+## 测试与构建
 
-As SYS_ADMIN, generate and publish one signing key per platform before activating it.
-The hourly monitoring/RSS templates start disabled in Asia/Shanghai.
-Configure request settings and enable schedules only after platform acceptance. Key rotation
-publishes a new key before activation; revoked keys cannot sign queued work. A restored
-database disables schedules and request configurations, cancels unfinished tasks and revokes every restored signing key;
-generate and activate fresh keys before resuming dispatch.
+在仓库根目录运行 `mise run //apps/edge:verify`，执行格式、类型和 lint 检查，再测试并构建。两个产物由[构建脚本](./scripts/build.mjs)生成，路径相对于本模块。
 
-Request statistics record authorization, reported sends, results and unknown delivery,
-including redirects, retries, fallback and HTTP verification. Platform rate-limit responses
-trigger shared backoff; target HTTP 429 does not pause a whole platform. These
-counts do not replace provider billing reports. The public verification page distinguishes valid, expired, revoked and missing
-proofs; proof platform claims attest HeyBlog authorization, not physical node location.
-See [worker operations](../worker/README.md) for protocol upgrades, draining and recovery.
+| 平台               | 产物                  | 请求行为                                                          |
+| ------------------ | --------------------- | ----------------------------------------------------------------- |
+| Cloudflare Workers | `dist/cloudflare.mjs` | 禁用缓存，依赖平台的公网访问限制，记录节点 `colo`                 |
+| 腾讯云 EdgeOne     | `dist/edgeone.js`     | 用 `resolveOverride` 指定地址，拒绝入口同主机请求，返回空节点信息 |
 
-Statistics count each request hop for `authorized`, `sent`, `received`, `succeeded`,
-`failed` and `unknown`; `duration_ms` sums hop durations. `retries` counts distinct
-`(target_id, platform, logical_retry)` values greater than zero, `redirects` counts
-hops greater than zero, and `fallbacks` counts targets using an alternate platform.
-These are observed system requests and do not represent provider billing or quotas.
+### 平台差异与验收
 
-Before enabling production traffic, verify both META and FILE ownership checks
-create a verification run, target and attempt before a worker result can establish
-ownership. DNS TXT checks must complete through the API resolver without an Edge
-endpoint or worker. For monitoring, an authorization alone must leave sampling
-unstarted; the first confirmed send starts the five-minute window. A second
-platform, retry, redirect or lease recovery must preserve that time and round ID.
+Cloudflare 无法保证实际连接地址与 Go 侧解析结果完全相同。EdgeOne 调用方的地理位置也不能代表执行节点位置。对接已配置的平台时，分别使用受控测试源检查以下行为。
 
-Run the API integration task (`mise run //apps/api:test:integration`) with working
-Docker/testcontainers and available ports. Local tests cover backup normalization,
-first-send sampling, worker-only HTTP verification, and retry/redirect/fallback
-aggregation. Provider acceptance uses the controlled public fixtures described
-above on both deployed platforms.
+1. 检查重定向只返回一跳，下一跳经过新的校验和授权。确认非公网目标在发出请求前被拒绝，EdgeOne 同主机请求返回 `unsafe_target`。
+2. 比对上限内的二进制内容，确认超出限制时返回 `response_limit`。使用慢响应验证超时也覆盖正文读取阶段。
+3. 重复读取可变内容，对照源站记录检查缓存和请求次数。核对平台给出的节点信息、实际耗时和资源用量，尤其是最大响应下的 CPU 开销。
+
+修改协议时，同步检查 [Go 端的传输实现](../../packages/go/edgerequest/dispatch.go)，并按[跨模块验证要求](../../CONTRIBUTING.md#检查与测试)运行检查。

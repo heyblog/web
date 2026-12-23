@@ -1,68 +1,104 @@
-# HeyBlog
+<p align="center">
+  <img src="./apps/web/public/favicon.svg" width="80" height="80" alt="">
+</p>
 
-HeyBlog 是一个收集、整理并链接个人博客站点的工作区。后端由 Go API 负责业务、数据库与权限，前端由 Astro 和 Svelte 提供服务端渲染页面与交互界面。
+<h1 align="center">HeyBlog</h1>
 
-## 工作区
+<p align="center">HeyBlog 是一个独立博客目录。你可以按主题浏览，也可以顺着友链发现更多博主。</p>
 
-- `apps/api`：Gin API、PostgreSQL/AGE 数据库迁移、sqlc 查询和 Redis 接入。
-- `apps/web`：Astro SSR 前端和 Svelte 交互组件。
-- `apps/worker`：通过内部 HTTP 调度和执行任务，不连接数据库。
-- `apps/edge`：Cloudflare 和 EdgeOne 单跳请求执行器。
-- `packages/go`：共享请求库与 API 拥有的任务协议。
-- `packages/node/configs`：共享 Node.js 工具配置。
-- `infra`：开发依赖和部署基础设施。
+<p align="center">
+  <a href="https://github.com/heyblog/web/actions/workflows/ci.yaml"><img src="https://github.com/heyblog/web/actions/workflows/ci.yaml/badge.svg?branch=main" alt="main 分支 CI 状态"></a>
+  <a href="https://github.com/heyblog/web"><img src="https://img.shields.io/github/stars/heyblog/web?style=flat" alt="GitHub Stars"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/heyblog/web?style=flat" alt="代码许可证 AGPL-3.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.heyblog.net/">访问官网</a> ·
+  <a href="https://www.heyblog.net/site">博客列表</a> ·
+  <a href="https://www.heyblog.net/graph">友链图谱</a><br>
+  <a href="https://www.heyblog.net/site/submissions/new">提交博客</a> ·
+  <a href="https://github.com/heyblog/web/issues">问题反馈</a>
+</p>
+
+## 项目介绍
+
+HeyBlog 收录独立博客，整理站点资料、订阅源和友链关系。博主可以提交自己的博客，也可以认领已收录的站点并更新资料。
+
+这个仓库包含 HeyBlog 网站、后端服务、后台任务和共享工具。你可以在本地运行网站，用演示数据浏览博客列表和友链图谱。
 
 ## 快速开始
 
-准备好 [mise](https://mise.jdx.dev/) 和 Docker Compose 后执行：
+安装 [mise](https://mise.jdx.dev/) 和带 Compose 的 Docker。启动 Docker，进入刚克隆的仓库根目录，执行以下命令：
 
 ```bash
-mise install --locked go golangci-lint node pnpm
+mise install --locked
 mise run setup
 cp .env.development.example .env.development
-cp apps/api/config/conf.development.example.yaml apps/api/config/conf.yaml
 docker compose -f infra/docker/docker-compose.env.yaml up -d --wait
+mise run //:app:dev
 ```
 
-分别启动 API、Web 和 worker：
+打开 [HeyBlog 本地首页](http://127.0.0.1:10101)。首次启动时，API 会自动创建数据库表。
+
+**可选：导入演示数据。** 等 API 启动完成后，在另一个终端执行：
 
 ```bash
-mise run //apps/api:dev
-mise run //apps/web:dev
-mise run //apps/worker:dev
+mise run //apps/api:seed:demo
 ```
 
-开发依赖的启停由开发者直接使用 Docker Compose 管理；如果本机 Docker 需要提权，在上述
-Docker 命令前使用 `sudo --`，不要以 root 身份运行 mise。
+刷新[博客列表](http://127.0.0.1:10101/site)或[友链图谱](http://127.0.0.1:10101/graph)即可查看示例。单独启动模块、修改配置和停止服务的方法见[本地开发指南](./CONTRIBUTING.md#本地开发)。
 
-Web 默认访问 `http://127.0.0.1:10101`。浏览器数据请求通过 Web 同源 `/api/*` 端点转发，
-不直接访问 Go API。API 就绪检查为
-`http://127.0.0.1:10201/health/ready`，请求必须携带
-`Authorization: Bearer <API_HEALTHCHECK_TOKEN>`。
-开发邮件由 Mailpit 捕获，可在 `http://127.0.0.1:8025` 查看验证码和密码重置链接。
-OAuth 公开回调统一使用 `/auth/{provider}/callback`。本地应用后台应配置为：
+## 项目架构
 
-- GitHub：`http://127.0.0.1:10101/auth/github/callback`
-- BlogsClub：`http://127.0.0.1:10101/auth/blogsclub/callback`
+浏览器通过 Web 访问 API。Worker 从 API 领取任务，经 Edge 访问外部博客，再把结果交回 API。
 
-升级后需同步更新已有 GitHub OAuth App 的 callback URL。Web 收到回调后转发给私有 API 的
-`/api/web/auth/{provider}/callback`。
+```mermaid
+flowchart TD
+    Browser["浏览器"] --> Web["Web"]
+    Web --> API["API"]
+    Worker["Worker"] -->|领取任务、上报结果| API
+    Worker -->|发起请求| Edge["Edge"]
+    Edge --> Blog["外部博客"]
+    API --> DB[("PostgreSQL + AGE")]
+    API --> Cache[("Redis")]
+```
 
-## 管理中心
+| 模块 | 技术栈 | 职责 |
+| --- | --- | --- |
+| Web | Astro、Svelte | 页面渲染与交互 |
+| API | Go、Gin、Huma | 业务逻辑、权限与数据读写 |
+| Worker | Go | 调度与执行后台任务 |
+| Edge | TypeScript、Hono | 在 Cloudflare 或 EdgeOne 上执行单次请求 |
 
-拥有对应模块权限的管理员可从个人工作区进入管理中心。站点管理支持按名称、域名、站点 ID
-与收录状态检索全部站点，并从现有申请审核流程发起更新、移除或恢复，保留完整的审核记录。
-生命周期操作不会直接改写数据库；“移除”采用可恢复的归档语义，不会物理删除站点。
+## 目录结构
 
-系统管理员还可在管理首页查看部署状态，包括 Web/API/Worker commit、Worker 心跳、PostgreSQL
-连接状态与最近一次已验证的异地备份时间、API 启动时间及应用级健康状态。数据库备份时间由运维人员
-在异地备份完成下载、校验并确认可读后记录；应用内导出不会自动把文件生成时间当作已验证备份。
-该状态来自服务探针、Redis 检查和 Worker 心跳，不向 Web/API 暴露 Docker socket。
+```text
+.
+├── apps/
+│   ├── web/               # 网站前端
+│   ├── api/               # 后端服务
+│   ├── worker/            # 后台任务
+│   └── edge/              # 边缘请求
+├── packages/
+│   ├── go/
+│   │   ├── edgerequest/   # 请求库
+│   │   └── taskprotocol/  # 任务协议
+│   └── node/
+│       └── configs/       # 工具配置
+├── contents/              # 网站内容
+├── infra/                 # 基础设施
+├── mise/                  # 开发任务
+└── scripts/               # 仓库脚本
+```
 
-开发环境准备、数据库变更和提交要求参见 [贡献指南](./CONTRIBUTING.md)。
-任务配置、升级步骤和平台验收参见 [worker 操作说明](./apps/worker/README.md)及
-[Edge 操作说明](./apps/edge/README.md)。
+**应用** · [Web](./apps/web/README.md) · [API](./apps/api/README.md) · [Worker](./apps/worker/README.md) · [Edge](./apps/edge/README.md)
 
-## 数据库备份与恢复
+**共享包** · [edgerequest](./packages/go/edgerequest/README.md) · [taskprotocol](./packages/go/taskprotocol/README.md) · [@heyblog/configs](./packages/node/configs/README.md)
 
-系统管理员可在“数据备份”页面导出备份。导入时，浏览器将文件分块上传到私有 COS，API 下载并校验后再检查文件；恢复需要管理员确认。Web/API 只转发操作请求，不转发备份文件上传数据。COS 未配置时仍可导出。
+## 参与贡献
+
+欢迎在 [Issues](https://github.com/heyblog/web/issues) 报告问题或提出建议。提交代码或文档前，请阅读[贡献指南](./CONTRIBUTING.md)。
+
+## 开源许可
+
+源代码采用 [GNU AGPL v3.0](./LICENSE)。网站内容的许可见[版权声明](https://www.heyblog.net/copyright)，第三方资源遵循各自的许可。
