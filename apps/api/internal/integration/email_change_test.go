@@ -26,7 +26,7 @@ func TestEmailChangeCredentials(t *testing.T) {
 		password = "correct-password"
 	)
 	resetToken := fixture.resetToken(t, oldEmail)
-	_, otherSession, err := fixture.auth.Login(t.Context(), oldEmail, password)
+	_, otherSession, err := fixture.auth.Login(t.Context(), oldEmail, password, allowLoginAttempt)
 	require.NoError(t, err)
 	request := func(method, suffix, id, body string) *httptest.ResponseRecorder {
 		return emailChangeRequest(fixture, method, path+suffix, id, body, &http.Cookie{Name: "heyblog_access_token", Value: fixture.access})
@@ -75,9 +75,9 @@ func TestEmailChangeCredentials(t *testing.T) {
 	requireEmailChangeProblem(t, oldRefresh, http.StatusUnauthorized, "session_expired")
 	reset := emailChangeRequest(fixture, http.MethodPost, "/api/web/auth/password/reset", "", fmt.Sprintf(`{"token":%q,"password":"replacement-password"}`, resetToken))
 	requireEmailChangeProblem(t, reset, http.StatusBadRequest, "invalid_password_reset_token")
-	_, _, err = fixture.auth.Login(t.Context(), oldEmail, password)
+	_, _, err = fixture.auth.Login(t.Context(), oldEmail, password, allowLoginAttempt)
 	require.Error(t, err)
-	_, newSession, err := fixture.auth.Login(t.Context(), newEmail, password)
+	_, newSession, err := fixture.auth.Login(t.Context(), newEmail, password, allowLoginAttempt)
 	require.NoError(t, err)
 	fixture.access = newSession[0]
 	start = request(http.MethodPost, "", "", `{"email":"another@example.test"}`)

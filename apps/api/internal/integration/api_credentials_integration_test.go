@@ -217,7 +217,7 @@ func testIssuanceAuthorization(t *testing.T, fixture credentialFixture) {
 	if _, err := fixture.pool.Exec(t.Context(), "UPDATE identity.users SET role = 'ADMIN' WHERE id = $1", fixture.actor); err != nil {
 		t.Fatal(err)
 	}
-	_, tokens, err := fixture.auth.Login(t.Context(), "credential_admin", "correct-password")
+	_, tokens, err := fixture.auth.Login(t.Context(), "credential_admin", "correct-password", allowLoginAttempt)
 	if err != nil {
 		t.Fatal(err)
 	}
