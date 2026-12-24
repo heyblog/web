@@ -25,6 +25,8 @@ import (
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 )
 
+func allowLoginAttempt(string) error { return nil }
+
 type authMailRecorder struct {
 	messages []mail.Message
 	failure  error
@@ -95,7 +97,7 @@ func verifyAuthenticationFlows(ctx context.Context, t *testing.T, pool *pgxpool.
 	if code == "" {
 		t.Fatal("verification email did not contain a six-digit code")
 	}
-	if _, _, err := service.Login(ctx, email, "correct-password"); err == nil {
+	if _, _, err := service.Login(ctx, email, "correct-password", allowLoginAttempt); err == nil {
 		t.Fatal("unverified user unexpectedly logged in")
 	}
 	if err := service.VerifyEmail(ctx, email, code); err != nil {
@@ -105,9 +107,24 @@ func verifyAuthenticationFlows(ctx context.Context, t *testing.T, pool *pgxpool.
 		t.Fatal("verification code was accepted twice")
 	}
 
-	user, tokens, err := service.Login(ctx, email, "correct-password")
+	user, tokens, err := service.Login(ctx, email, "correct-password", allowLoginAttempt)
 	if err != nil {
 		t.Fatalf("login verified user: %v", err)
+	}
+	rateLimited := errors.New("login attempt rate limited")
+	if _, _, err := service.Login(ctx, email, "wrong-password", func(account string) error {
+		if account != user.ID {
+			t.Fatalf("login rate limit account = %q, want %q", account, user.ID)
+		}
+		return rateLimited
+	}); !errors.Is(err, rateLimited) {
+		t.Fatalf("rate-limited login with wrong password error = %v, want rate limit rejection before password verification", err)
+	}
+	if _, _, err := service.Login(ctx, "missing-user@example.test", "wrong-password", func(string) error {
+		t.Fatal("login rate limit consumed for unknown user")
+		return nil
+	}); err == nil {
+		t.Fatal("unknown user unexpectedly logged in")
 	}
 	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://api.example.test/api/web/auth/me", nil)
 	request.AddCookie(&http.Cookie{Name: "heyblog_access_token", Value: tokens[0]})
@@ -170,10 +187,10 @@ func verifyAuthenticationFlows(ctx context.Context, t *testing.T, pool *pgxpool.
 	if err := service.ResetPassword(ctx, resetToken, "another-password"); err == nil {
 		t.Fatal("password reset token was accepted twice")
 	}
-	if _, _, err := service.Login(ctx, email, "correct-password"); err == nil {
+	if _, _, err := service.Login(ctx, email, "correct-password", allowLoginAttempt); err == nil {
 		t.Fatal("old password remained valid after reset")
 	}
-	user, _, err = service.Login(ctx, email, "new-correct-password")
+	user, _, err = service.Login(ctx, email, "new-correct-password", allowLoginAttempt)
 	if err != nil {
 		t.Fatalf("login with reset password: %v", err)
 	}

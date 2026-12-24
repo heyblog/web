@@ -58,7 +58,7 @@ func TestSiteAnnotationBasicCatalogPermissionAndRollback(t *testing.T) {
 	require.NoError(t, err)
 	_, err = fixture.pool.Exec(ctx, "INSERT INTO identity.user_management_permissions(user_id,permission_key) VALUES($1,'site_annotation.manage')", fixture.actor)
 	require.NoError(t, err)
-	_, tokens, err := fixture.auth.Login(ctx, "credential_admin", "correct-password")
+	_, tokens, err := fixture.auth.Login(ctx, "credential_admin", "correct-password", allowLoginAttempt)
 	require.NoError(t, err)
 	fixture.access = tokens[0]
 	edit := newBasicAnnotationEditor(t, fixture, shortID)

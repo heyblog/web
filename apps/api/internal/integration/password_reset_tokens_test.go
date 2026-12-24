@@ -14,9 +14,9 @@ func TestPasswordResetTokenLifecycle(t *testing.T) {
 		const email = "credential_admin@example.test"
 		token := fixture.resetToken(t, email)
 		require.NoError(t, fixture.auth.ResetPassword(t.Context(), token, "updated-local-password"))
-		_, _, err := fixture.auth.Login(t.Context(), email, "correct-password")
+		_, _, err := fixture.auth.Login(t.Context(), email, "correct-password", allowLoginAttempt)
 		require.Error(t, err, "password reset must replace the existing password")
-		user, _, err := fixture.auth.Login(t.Context(), email, "updated-local-password")
+		user, _, err := fixture.auth.Login(t.Context(), email, "updated-local-password", allowLoginAttempt)
 		require.NoError(t, err)
 		require.True(t, user.HasPassword)
 	})
@@ -37,7 +37,7 @@ func TestPasswordResetTokenLifecycle(t *testing.T) {
 				require.Error(t, fixture.auth.ResetPassword(ctx, token, "old-reset-password"))
 				require.NoError(t, fixture.auth.ResetPassword(ctx, replacement, "replacement-password"))
 				require.Error(t, fixture.auth.ResetPassword(ctx, replacement, "reused-password"))
-				_, _, err := fixture.auth.Login(ctx, email, "replacement-password")
+				_, _, err := fixture.auth.Login(ctx, email, "replacement-password", allowLoginAttempt)
 				require.NoError(t, err)
 				return
 			case "expiry":

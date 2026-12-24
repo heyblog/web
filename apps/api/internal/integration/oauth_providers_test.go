@@ -217,7 +217,7 @@ func TestOAuthProvidersAndSiteClaims(t *testing.T) {
 		state := start(auth.ProviderBlogsClub, "bind", "")
 		_, err := fixture.pool.Exec(ctx, `INSERT INTO identity.users(email,username,display_name,password_hash,email_verified_at) SELECT 'other-oauth@example.test','oauth_other','Other',password_hash,clock_timestamp() FROM identity.users WHERE id=$1::uuid`, fixture.actor)
 		require.NoError(t, err)
-		_, tokens, err := service.Login(ctx, "oauth_other", "correct-password")
+		_, tokens, err := service.Login(ctx, "oauth_other", "correct-password", allowLoginAttempt)
 		require.NoError(t, err)
 		other := httptest.NewRequest("GET", "/", nil)
 		other.AddCookie(&http.Cookie{Name: "heyblog_access_token", Value: tokens[0]})
@@ -236,7 +236,7 @@ func TestOAuthProvidersAndSiteClaims(t *testing.T) {
 		require.NoError(t, err)
 		_, err = fixture.pool.Exec(ctx, `UPDATE identity.users SET email_verified_at=clock_timestamp() WHERE id=$1::uuid`, fixture.actor)
 		require.NoError(t, err)
-		_, tokens, err := service.Login(ctx, "changed-oauth@example.test", "correct-password")
+		_, tokens, err := service.Login(ctx, "changed-oauth@example.test", "correct-password", allowLoginAttempt)
 		require.NoError(t, err)
 		fixture.access = tokens[0]
 		status, err := service.StartEmailChange(ctx, request(), "next-oauth@example.test")

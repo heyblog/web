@@ -46,7 +46,7 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	}
 	login := func() {
 		t.Helper()
-		_, tokens, err := fixture.auth.Login(ctx, "credential_admin", "correct-password")
+		_, tokens, err := fixture.auth.Login(ctx, "credential_admin", "correct-password", allowLoginAttempt)
 		if err != nil {
 			t.Fatal(err)
 		}

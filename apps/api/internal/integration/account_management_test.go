@@ -37,7 +37,7 @@ func TestAccountManagementLifecycle(t *testing.T) {
 	if err := service.ResetPassword(ctx, token, "managed-password"); err != nil {
 		t.Fatal(err)
 	}
-	user, tokens, err := service.Login(ctx, "managed_user", "managed-password")
+	user, tokens, err := service.Login(ctx, "managed_user", "managed-password", allowLoginAttempt)
 	if err != nil || !user.EmailVerified || !user.HasPassword || user.UsernameChangesRemaining != 1 {
 		t.Fatalf("setup %+v / %v", user, err)
 	}
@@ -90,7 +90,7 @@ func TestAccountManagementLifecycle(t *testing.T) {
 	if err := service.VerifyEmail(ctx, "updated@example.test", code); err != nil {
 		t.Fatal(err)
 	}
-	user, tokens, err = service.Login(ctx, "managed_user", "managed-password")
+	user, tokens, err = service.Login(ctx, "managed_user", "managed-password", allowLoginAttempt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestAccountManagementLifecycle(t *testing.T) {
 	if activated.Code != 200 {
 		t.Fatal(activated.Body.String())
 	}
-	user, tokens, err = service.Login(ctx, "managed_user", "managed-password")
+	user, tokens, err = service.Login(ctx, "managed_user", "managed-password", allowLoginAttempt)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -114,7 +114,7 @@ func newCredentialFixture(t *testing.T) credentialFixture {
 	if _, err := pool.Exec(ctx, "UPDATE identity.users SET role = 'SYS_ADMIN' WHERE username = 'credential_admin'"); err != nil {
 		t.Fatal(err)
 	}
-	actor, tokens, err := authService.Login(ctx, "credential_admin", "correct-password")
+	actor, tokens, err := authService.Login(ctx, "credential_admin", "correct-password", allowLoginAttempt)
 	if err != nil {
 		t.Fatal(err)
 	}

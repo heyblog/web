@@ -135,7 +135,7 @@ func (service *Service) sendVerificationCode(ctx context.Context, user dbUser) e
 	return nil
 }
 
-func (service *Service) Login(ctx context.Context, identifier, password string) (User, []string, error) {
+func (service *Service) Login(ctx context.Context, identifier, password string, allowAttempt func(string) error) (User, []string, error) {
 	identifier = strings.TrimSpace(identifier)
 	var user dbUser
 	var err error
@@ -143,6 +143,11 @@ func (service *Service) Login(ctx context.Context, identifier, password string) 
 		user, err = service.repo.userByEmail(ctx, normalizeEmail(identifier))
 	} else {
 		user, err = service.repo.userByUsername(ctx, strings.ToLower(identifier))
+	}
+	if err == nil && user.PasswordHash != nil && isActive(user) {
+		if err := allowAttempt(user.ID); err != nil {
+			return User{}, nil, err
+		}
 	}
 	if err != nil || user.PasswordHash == nil || !isActive(user) || !verifyPassword(password, *user.PasswordHash) {
 		return User{}, nil, newAuthError("invalid_credentials", 401, "invalid credentials")

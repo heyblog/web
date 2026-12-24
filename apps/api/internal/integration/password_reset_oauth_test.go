@@ -69,7 +69,7 @@ func TestPasswordResetSetsFirstPasswordForOAuthAccounts(t *testing.T) {
 			require.Error(t, service.ResetPassword(ctx, token[1], "reused-local-password"))
 			_, err = service.CurrentSession(ctx, request)
 			require.Error(t, err, "setting a password must invalidate the pre-reset OAuth session")
-			user, _, err = service.Login(ctx, email, "first-local-password")
+			user, _, err = service.Login(ctx, email, "first-local-password", allowLoginAttempt)
 			require.NoError(t, err)
 			require.True(t, user.HasPassword)
 			require.Contains(t, user.OAuthProviders, provider)
