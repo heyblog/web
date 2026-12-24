@@ -181,6 +181,15 @@ UPDATE identity.users
  WHERE id = sqlc.arg(id)::uuid
    AND deleted_at IS NULL;
 
+-- name: ClaimUnverifiedUserEmail :exec
+UPDATE identity.users
+   SET email_verified_at = clock_timestamp(),
+       password_hash = NULL,
+       auth_version = auth_version + 1
+ WHERE id = sqlc.arg(id)::uuid
+   AND email_verified_at IS NULL
+   AND deleted_at IS NULL;
+
 -- name: SetUserPassword :exec
 UPDATE identity.users
    SET password_hash = sqlc.arg(password_hash)::text,

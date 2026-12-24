@@ -29,6 +29,7 @@ type Querier interface {
 	CancelUserDeletion(ctx context.Context, id pgtype.UUID) (IdentityUser, error)
 	ChangeUserEmail(ctx context.Context, requestID pgtype.UUID) (int64, error)
 	ClaimSite(ctx context.Context, shortID string) (ClaimSiteRow, error)
+	ClaimUnverifiedUserEmail(ctx context.Context, id pgtype.UUID) error
 	ClearRestoreTargetEmailChange(ctx context.Context, adminID pgtype.UUID) error
 	ClearSiteFeedDefaults(ctx context.Context, siteID pgtype.UUID) error
 	CloseEmailChangeSiteClaims(ctx context.Context, requestID pgtype.UUID) error
