@@ -73,7 +73,7 @@ func TestOAuthClaimOfUnverifiedAccountClearsPresetPassword(t *testing.T) {
 	require.False(t, passwordSet, "preset password must be cleared when an unverified account is claimed")
 	require.True(t, verified)
 	require.Greater(t, claimedVersion, victimVersion)
-	_, _, err = service.Login(ctx, "victim@example.test", "correct-password")
+	_, _, err = service.Login(ctx, "victim@example.test", "correct-password", allowLoginAttempt)
 	require.Error(t, err, "preset password must not log in after the claim")
 
 	_, _, verifiedVersion := accountState("verified@example.test")
@@ -82,6 +82,6 @@ func TestOAuthClaimOfUnverifiedAccountClearsPresetPassword(t *testing.T) {
 	require.True(t, passwordSet, "verified account keeps its password")
 	require.True(t, verified)
 	require.Equal(t, verifiedVersion, associatedVersion)
-	_, _, err = service.Login(ctx, "verified@example.test", "correct-password")
+	_, _, err = service.Login(ctx, "verified@example.test", "correct-password", allowLoginAttempt)
 	require.NoError(t, err)
 }
