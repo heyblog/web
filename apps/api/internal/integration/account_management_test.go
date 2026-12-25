@@ -175,7 +175,34 @@ func TestAccountManagementLifecycle(t *testing.T) {
 		t.Fatalf("pending deletion profile %d: %s", blocked.Code, blocked.Body.String())
 	}
 	verifyOtherSystemRoleManagement(t, fixture)
+	verifySystemKeepsReservedFeedbackPermission(t, fixture)
+}
 
+func verifySystemKeepsReservedFeedbackPermission(t *testing.T, fixture credentialFixture) {
+	t.Helper()
+	var target string
+	if err := fixture.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name,role,email_verified_at) VALUES ('feedback-admin@example.test','feedback_admin','Feedback admin','ADMIN',now()) RETURNING id::text`).Scan(&target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.pool.Exec(t.Context(), `INSERT INTO identity.user_management_permissions(user_id,permission_key,granted_by) VALUES ($1,'feedback.review',$2)`, target, fixture.actor); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/web/management/users/" + target
+	detail := fixture.request("GET", path, "")
+	var output struct {
+		User auth.User `json:"user"`
+	}
+	if err := json.Unmarshal(detail.Body.Bytes(), &output); err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"permissions": []string{"feedback.review", "user.manage"}, "updated_at": output.User.UpdatedAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := fixture.request("PATCH", path+"/permissions", string(body))
+	if response.Code != 200 {
+		t.Fatalf("system keeps feedback.review %d: %s", response.Code, response.Body.String())
+	}
 }
 
 func verifyOtherSystemRoleManagement(t *testing.T, fixture credentialFixture) {

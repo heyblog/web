@@ -121,7 +121,7 @@ func (repo *repository) mutateManagedUser(ctx context.Context, change managedMut
 		return dbUser{}, newAuthError("user_conflict", 409, "account changed; reload its current details")
 	}
 	var existing []Permission
-	if change.Kind == "permissions" && actor.Role != RoleSysAdmin {
+	if change.Kind == "permissions" {
 		existing, err = userPermissions(ctx, q, id)
 		if err != nil {
 			return dbUser{}, err
