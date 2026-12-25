@@ -199,6 +199,35 @@ run = "pnpm audit --prod --audit-level high"
 description = "Scan development Node dependencies for advisory warnings"
 run = "pnpm audit --dev --audit-level high"
 
+["security:osv"]
+description = "Scan the pnpm lockfile and Go modules with OSV-Scanner"
+env.OSV_IMAGE = "ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612"
+run = [{ task = "container:command:check" }, '''
+docker_command=${DOCKER_COMMAND:-docker}
+targets=(
+  pnpm-lock.yaml go.mod
+  apps/api/go.mod apps/worker/go.mod
+  packages/go/edgerequest/go.mod packages/go/taskprotocol/go.mod
+)
+mounts=()
+lockfiles=()
+for target in "${targets[@]}"; do
+  mounts+=(--mount "type=bind,src=${PWD}/${target},dst=/src/${target},readonly")
+  lockfiles+=(--lockfile "${target}")
+done
+
+status=0
+${docker_command} run --rm --workdir /src "${mounts[@]}" \
+  "${OSV_IMAGE}" scan source "${lockfiles[@]}" || status=$?
+
+# Preserve the scanner's exit code before mise or the runner can reinterpret it.
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+  printf 'exit_code=%s\n' "${status}" >>"${GITHUB_OUTPUT}"
+else
+  exit "${status}"
+fi
+''']
+
 [verify]
 description = "Run all offline checks"
 run = [{ task = "check" }, { task = "test" }, { task = "build" }]

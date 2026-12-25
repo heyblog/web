@@ -52,9 +52,17 @@
   Read runtime values only at each application's typed configuration boundary and inject them.
   Keep build inputs out of browser code and runtime secrets. Task and Compose definitions select
   scenario files. Templates list required values and intentional overrides only.
-- Preserve staged dependency checks in Git hooks and independent CI gates. Production dependency
-  failures block, development findings warn. Container publication requires a successful verified
-  main SHA and builds all Web content from that commit. Update `latest` only for the current main head.
+- Keep routine updates and toolchain synchronization in Renovate. Require dashboard approval
+  for routine majors. Reserve Dependabot for security fixes, grouping patches and minors by
+  ecosystem. Review security PRs first and check remaining changes before closing duplicates.
+  Keep merges manual. Follow `CONTRIBUTING.md` for indirect fixes and reviewed, exact-version
+  exceptions to the seven-day npm release age.
+- Preserve staged dependency checks and independent CI gates. Production scan failures block
+  both dependency bots, main pushes and scheduled or manual runs. They warn on human PRs.
+  Development and OSV scans only warn in CI. Keep `mise run security:osv` independent of offline
+  verification and hooks. Update its targets and Dependabot directories when adding modules.
+- Container publication requires a successful verified main SHA and builds all Web content
+  from that commit. Update `latest` only for the current main head.
   Keep manual builds unpublished by default. Do not add publication queues, standalone workflow
   validators or actionlint suppressions.
 

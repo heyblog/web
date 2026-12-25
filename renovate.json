@@ -37,18 +37,9 @@
   "platformAutomerge": true,
   "automergeStrategy": "squash",
   "rebaseWhen": "behind-base-branch",
-  "osvVulnerabilityAlerts": true,
-  "toolSettings": {
-    "minimumReleaseAgeExcludeSecurityUpdates": true
-  },
+  "osvVulnerabilityAlerts": false,
   "vulnerabilityAlerts": {
-    "enabled": true,
-    "addLabels": ["security"],
-    "automerge": false,
-    "groupName": null,
-    "rebaseWhen": "behind-base-branch",
-    "dependencyDashboardApproval": false,
-    "vulnerabilityFixStrategy": "lowest"
+    "enabled": false
   },
   "lockFileMaintenance": {
     "enabled": true,
@@ -93,10 +84,10 @@
     },
     {
       "customType": "regex",
-      "description": "Update the pinned Trivy container scanner",
-      "managerFilePatterns": ["/^mise\\/tasks\\/container\\.toml$/"],
+      "description": "Update the pinned Trivy and OSV scanner images",
+      "managerFilePatterns": ["/^mise\\/tasks\\/(?:container|project)\\.toml$/"],
       "matchStrings": [
-        "TRIVY_IMAGE\\s*=\\s*\"(?<depName>[^\\s:\"]+):(?<currentValue>[^\\s@\"]+)@(?<currentDigest>sha256:[a-f0-9]+)\""
+        "(?:TRIVY|OSV)_IMAGE\\s*=\\s*\"(?<depName>[^\\s:\"]+):(?<currentValue>[^\\s@\"]+)@(?<currentDigest>sha256:[a-f0-9]+)\""
       ],
       "datasourceTemplate": "docker"
     }

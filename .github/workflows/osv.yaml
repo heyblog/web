@@ -1,0 +1,41 @@
+name: OSV
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: OSV dependency scan
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up mise
+        uses: ./.github/actions/setup
+        with:
+          node: 'false'
+          go: 'false'
+      - name: Scan dependency manifests
+        id: scan
+        run: mise run security:osv
+      - name: Report OSV scan
+        if: ${{ !cancelled() }}
+        env:
+          SCAN_STATUS: ${{ steps.scan.outputs.exit_code }}
+        run: |
+          case "${SCAN_STATUS}" in
+            0) message='未发现已知漏洞。' ;;
+            1) message='发现已知漏洞，请查看扫描日志并核对受影响的依赖版本。' ;;
+            128) message='未找到可扫描的依赖，请检查锁文件和 Go 模块清单。' ;;
+            *) message='扫描未完成，请检查任务日志并重试。' ;;
+          esac
+          if [[ "${SCAN_STATUS}" != 0 ]]; then
+            printf '::warning title=OSV-Scanner::%s\n' "${message}"
+          fi
+          printf '### OSV-Scanner\n\n%s\n' "${message}" >>"${GITHUB_STEP_SUMMARY}"

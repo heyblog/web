@@ -11,6 +11,8 @@ permissions:
   contents: read
 
 jobs:
+  osv:
+    uses: ./.github/workflows/osv.yaml
   check:
     name: Check
     runs-on: ubuntu-latest
@@ -86,7 +88,7 @@ jobs:
         uses: ./.github/actions/setup
       - name: Scan production dependencies
         id: scan
-        continue-on-error: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login != 'renovate[bot]' }}
+        continue-on-error: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login != 'renovate[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
         run: mise run security
       - name: Report production scan failure
         if: ${{ !cancelled() && steps.scan.outcome == 'failure' }}

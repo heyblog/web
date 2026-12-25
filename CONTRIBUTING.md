@@ -122,6 +122,16 @@ mise run //apps/api:seed:demo
 - **Go**：各模块分别维护 `go.mod`，由 [go.work](./go.work) 关联。根 `go.mod` 用于仓库工具。依赖和生成代码通过对应工具更新。
 - **项目版本**：统一读取 `mise.toml` 的 `vars.project_version`。用 `mise run version:show` 查看版本，工作区内的 `package.json` 省略版本号。
 
+### 依赖更新与安全修复
+
+[Renovate](./renovate.json) 负责常规更新、锁文件维护和跨文件工具链版本同步。每周一北京时间 00:00 至 05:59 批量更新非主版本依赖，Go 工具链补丁可随时优先更新。常规主版本升级需先在「依赖更新控制台」审批。容器镜像固定摘要，外部 GitHub Actions 固定完整提交 SHA。
+
+[Dependabot](./.github/dependabot.yaml) 只提交安全修复。维护者需在 GitHub 仓库设置中保留 Dependabot alerts 并启用 Dependabot security updates。配置中的周一调度不限制安全修复时间。npm、Go 和 GitHub Actions 各自合并兼容的补丁与次版本修复，主版本修复单独审核。两个机器人都不自动合并。
+
+- 优先审核安全 PR。合并后等 Renovate 基于最新的 `main` 重新计算，再逐项核对重叠 PR。仅手动关闭已完全覆盖的 PR，保留批量 PR 中的其他更新。
+- 间接依赖受上游版本约束时，保留告警并沿依赖链评估上游升级。npm 暂时无法升级时，可在 [pnpm 工作区配置](./pnpm-workspace.yaml) 中限定受影响范围并设置 `overrides`。用 pnpm 更新锁文件，验证兼容性并重跑扫描。上游修复后移除临时覆盖。
+- npm 默认等待新版本发布满 7 天。紧急补丁需人工核对公告、来源和修复版本，审批后才能将精确的 `包名@版本` 加入 `minimumReleaseAgeExclude`。保留信任降级保护、安装脚本白名单和锁文件完整性检查。
+
 ### 配置管理
 
 在各应用的配置入口读取并校验环境变量，向业务代码传入校验后的配置。新增变量时同步更新示例文件，服务令牌和内部地址只在服务端使用。YAML 文件统一使用 `.yaml` 后缀。
@@ -188,7 +198,7 @@ mise run //apps/api:test:integration
 | 共享配置、跨模块接口或多个应用 | 验证受影响模块，执行 `mise run verify` |
 | 数据库、Redis、认证或并发 | 按影响范围补充 `mise run test:integration` 和 `mise run test:race` |
 | Compose 或容器配置 | 运行 `mise run compose:check`，必要时运行 `mise run container:verify` |
-| 依赖和安全 | 联网运行 `mise run security`，开发依赖使用 `mise run security:dev` |
+| 依赖和安全 | 联网运行 `mise run security`、`mise run security:dev` 和 `mise run security:osv` |
 
 提交代码前运行仓库检查，依次执行静态检查、常规测试和构建。
 
@@ -198,6 +208,17 @@ mise run verify
 
 > [!NOTE]
 > 需要竞态检测、集成测试、安全扫描和容器验证时，准备好 Docker 和网络连接，再运行 `mise run verify:full`。这项扩展检查不包含 Edge 测试，涉及 Edge 时另运行 `mise run //apps/edge:test`。
+
+### 处理安全扫描结果
+
+生产依赖扫描失败会阻断 Renovate 和 Dependabot 的 PR、推送到 `main` 的 CI 以及定时或手动扫描。人工 PR 的该项检查和所有开发依赖扫描仅告警。PR 仍需通过独立的依赖审查。
+
+`mise run security:osv` 通过 Docker 联网扫描根目录的 `pnpm-lock.yaml` 和全部五个 `go.mod`。它独立于生产扫描，不加入离线验证或提交钩子。CI 和每周或手动触发的安全工作流将结果写入 GitHub Actions 运行摘要，仅告警，不创建 Issue 或 PR。
+
+- 发现漏洞时，查看扫描日志中的公告和依赖路径，核对 Dependabot 告警与已有修复 PR。
+- 未找到可扫描的依赖时，核对清单路径、格式和内容。扫描未完成时，检查 Docker、网络和失败步骤日志后重试。
+
+OSV 只检查当前提交中的依赖。关闭 Renovate 的 OSV 检查后，此扫描无法在创建 PR 前过滤恶意版本。
 
 ## 提交与 Pull Request
 

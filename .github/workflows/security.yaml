@@ -9,6 +9,8 @@ permissions:
   contents: read
 
 jobs:
+  osv:
+    uses: ./.github/workflows/osv.yaml
   security:
     runs-on: ubuntu-latest
     steps:

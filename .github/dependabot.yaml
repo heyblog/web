@@ -1,0 +1,57 @@
+version: 2
+# Renovate handles version updates. Enable Dependabot security updates in GitHub.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 0
+    labels: [dependencies, security]
+    commit-message:
+      prefix: fix(deps)
+    rebase-strategy: auto
+    groups:
+      npm-security:
+        applies-to: security-updates
+        update-types: [patch, minor]
+
+  - package-ecosystem: gomod
+    directories:
+      - /
+      - /apps/api
+      - /apps/worker
+      - /packages/go/edgerequest
+      - /packages/go/taskprotocol
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 0
+    labels: [dependencies, security]
+    commit-message:
+      prefix: fix(deps)
+    rebase-strategy: auto
+    groups:
+      go-security:
+        applies-to: security-updates
+        update-types: [patch, minor]
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 0
+    labels: [dependencies, security]
+    commit-message:
+      prefix: fix(deps)
+    rebase-strategy: auto
+    groups:
+      actions-security:
+        applies-to: security-updates
+        update-types: [patch, minor]
