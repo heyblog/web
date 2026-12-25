@@ -102,6 +102,21 @@ func (q *Queries) CancelUserDeletion(ctx context.Context, id pgtype.UUID) (Ident
 	return i, err
 }
 
+const claimUnverifiedUserEmail = `-- name: ClaimUnverifiedUserEmail :exec
+UPDATE identity.users
+   SET email_verified_at = clock_timestamp(),
+       password_hash = NULL,
+       auth_version = auth_version + 1
+ WHERE id = $1::uuid
+   AND email_verified_at IS NULL
+   AND deleted_at IS NULL
+`
+
+func (q *Queries) ClaimUnverifiedUserEmail(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, claimUnverifiedUserEmail, id)
+	return err
+}
+
 const completeUserDeletion = `-- name: CompleteUserDeletion :one
 UPDATE identity.users
    SET deleted_at = clock_timestamp()

@@ -51,7 +51,16 @@ func (repo *repository) loginOAuth(ctx context.Context, provider OAuthProvider, 
 		return dbUser{}, newAuthError("account_unavailable", 409, "Account is unavailable")
 	}
 	if user.VerifiedAt == nil && user.Email != nil && normalizeEmail(*user.Email) == identity.Email {
-		if err := q.SetUserEmailVerified(ctx, record.ID); err != nil {
+		// The pre-existing account never proved mailbox ownership, so its
+		// password may have been preset by someone else. Claiming it through
+		// a verified provider email must not activate that password.
+		if err := q.ClaimUnverifiedUserEmail(ctx, record.ID); err != nil {
+			return dbUser{}, err
+		}
+		if err := q.DeleteEmailVerificationCodes(ctx, record.ID); err != nil {
+			return dbUser{}, err
+		}
+		if err := q.DeletePasswordResetTokens(ctx, record.ID); err != nil {
 			return dbUser{}, err
 		}
 	}
