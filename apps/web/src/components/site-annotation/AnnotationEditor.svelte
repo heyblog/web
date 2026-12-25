@@ -20,13 +20,7 @@
     type AnnotationDraft,
     annotationDraft,
   } from '@/application/site-annotation/annotation-draft';
-  import {
-    closePreviewWindow,
-    isPreviewWindowOpen,
-    openPreviewWindow,
-    readPreviewLinkedPreference,
-    writePreviewLinkedPreference,
-  } from '@/application/site-annotation/annotation-preview.browser';
+  import { createAnnotationPreview } from '@/application/site-annotation/annotation-preview.browser';
   import {
     basicAnnotationIssue,
     validateBasicAnnotation,
@@ -84,6 +78,7 @@
   let loading = $state(false);
   let navigatingNext = $state(false);
   let ready = $state(false);
+  const preview = createAnnotationPreview();
   let previewLinked = $state(false);
   let previewNotice = $state('');
   let prefetched = $state.raw<AnnotationDetail | null>(null);
@@ -119,17 +114,25 @@
     if (historyLink) historyLink.href = `${annotationDetailPath(shortId)}/history`;
   }
 
-  function openInPreview(url: string | null, options?: { focus?: boolean; enableLink?: boolean }) {
-    if (!url) return;
-    const opened = openPreviewWindow(url, { focus: options?.focus });
-    if (!opened) {
-      previewNotice = '浏览器拦截了右侧预览窗，请允许本站弹窗后重试。';
+  function closePreview() {
+    preview.close();
+    previewLinked = false;
+    previewNotice = '';
+  }
+
+  function openInPreview(url: string | null, trigger: 'manual' | 'linked' = 'manual') {
+    if (!url) {
+      closePreview();
       return;
     }
-    previewNotice = '';
-    if (options?.enableLink !== false) {
-      previewLinked = true;
-      writePreviewLinkedPreference(true);
+    const result = preview.open(url, trigger);
+    previewLinked = result === 'opened';
+    if (result === 'disconnected') {
+      previewNotice = '右侧预览窗已断开联动。请关闭残留窗口，点击「右侧预览窗」重新开启。';
+    } else if (result === 'blocked') {
+      previewNotice = '浏览器拦截了右侧预览窗，请允许本站弹窗后重试。';
+    } else {
+      previewNotice = result === 'invalid' ? '预览地址无效，请检查网址。' : '';
     }
   }
 
@@ -151,17 +154,7 @@
     return canAnnotateMode(queue, value.blog_status) && !annotationCompleted(value, queue);
   }
 
-  /**
-   * 切换到目标博客详情，并同步关闭上一个博客的右侧预览窗后按需联动打开新站点。
-   *
-   * @param nextDetail 下一个博客的标注详情。
-   * @param options 切换选项，控制是否写入浏览器历史记录。
-   */
   function switchToDetail(nextDetail: AnnotationDetail, options?: { pushHistory?: boolean }) {
-    const shouldRelinkPreview = previewLinked || isPreviewWindowOpen();
-    // 切换博客时先关闭上一个博客的右侧预览窗，避免新站点无有效链接或弹窗被拦截时旧页面残留
-    closePreviewWindow({ preserveLinked: true });
-
     replaceDraft(nextDetail);
     message = '';
     previewNotice = '';
@@ -173,17 +166,13 @@
         annotationDetailPath(nextDetail.short_id, mode),
       );
     }
-    if (shouldRelinkPreview) {
-      const targetUrl = externalHref(nextDetail.url);
-      if (targetUrl) openInPreview(targetUrl, { focus: false, enableLink: true });
-    }
+    if (previewLinked) openInPreview(externalHref(nextDetail.url), 'linked');
     window.scrollTo({ top: 0, behavior: 'auto' });
     void prefetchNext(nextDetail.short_id);
   }
 
   onMount(() => {
     ready = true;
-    previewLinked = readPreviewLinkedPreference() || isPreviewWindowOpen();
     syncHistoryLink(detail.short_id);
     window.history.replaceState({ shortId: detail.short_id }, '', window.location.href);
     void prefetchNext(detail.short_id);
@@ -200,24 +189,21 @@
         if (result.kind === 'ready') {
           switchToDetail(result.detail, { pushHistory: false });
         } else {
-          closePreviewWindow({ preserveLinked: true });
+          closePreview();
           window.location.reload();
         }
       });
     };
-    const onPageHide = () => {
-      closePreviewWindow({ preserveLinked: true });
-    };
     window.addEventListener('popstate', onPopState);
-    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pagehide', closePreview);
     const cleanupGuard = protectFormDraft(() => ({
       dirty: dirty || Boolean(reason.trim()),
       busy: saving,
     }));
     return () => {
       window.removeEventListener('popstate', onPopState);
-      window.removeEventListener('pagehide', onPageHide);
-      closePreviewWindow({ preserveLinked: true });
+      window.removeEventListener('pagehide', closePreview);
+      closePreview();
       cleanupGuard();
     };
   });
@@ -242,7 +228,7 @@
       if (!window.confirm('有未保存的改动。要放弃改动并切换站点吗？')) return;
     }
 
-    // 预加载已就绪时同步瞬切，并在同一点击手势内联动右侧预览窗
+    // 预加载已就绪时直接切换站点。
     if (prefetched && prefetched.short_id !== detail.short_id) {
       const nextDetail = prefetched;
       prefetched = null;
@@ -470,7 +456,7 @@
                 class={buttonClass}
                 type="button"
                 disabled={!ready}
-                onclick={() => openInPreview(siteHref, { focus: true, enableLink: true })}
+                onclick={() => openInPreview(siteHref)}
               >
                 {previewLinked ? '右窗联动中 · 打开站点' : '右侧预览窗 ↗'}
               </button>
@@ -517,12 +503,7 @@
             {:else if stage === 'quick'}
               <AnnotationQuick bind:draft />
             {:else if stage === 'friends'}
-              <AnnotationFriends
-                bind:draft
-                {detail}
-                {allocateKey}
-                onPreview={(url) => openInPreview(url, { focus: true, enableLink: true })}
-              />
+              <AnnotationFriends bind:draft {detail} {allocateKey} onPreview={openInPreview} />
             {:else}
               <AnnotationBasic bind:draft {detail} {options} {unsavedClassification} />
             {/if}

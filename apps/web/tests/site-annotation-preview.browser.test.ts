@@ -1,154 +1,115 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
-import {
-  closePreviewWindow,
-  isPreviewWindowOpen,
-  openPreviewWindow,
-  readPreviewLinkedPreference,
-  writePreviewLinkedPreference,
-} from '../src/application/site-annotation/annotation-preview.browser.ts';
+import { createAnnotationPreview } from '../src/application/site-annotation/annotation-preview.browser.ts';
 
-interface FakePopup {
-  closed: boolean;
-  closeCalls: number;
-  focusCalls: number;
-  close(): void;
-  focus(): void;
-}
-
-/**
- * 创建可追踪关闭与聚焦调用的假弹窗对象。
- *
- * @returns 假弹窗实例。
- */
-function createFakePopup(): FakePopup {
-  return {
+function setup(t: TestContext) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const urls: string[] = [];
+  const popup = {
     closed: false,
-    closeCalls: 0,
-    focusCalls: 0,
-    close() {
-      this.closeCalls += 1;
-      this.closed = true;
-    },
-    focus() {
-      this.focusCalls += 1;
+    close: t.mock.fn(() => {
+      popup.closed = true;
+    }),
+    focus: t.mock.fn(),
+    location: {
+      replace: t.mock.fn((url: string) => {
+        urls.push(url);
+      }),
     },
   };
-}
-
-/**
- * 为预览窗口单测安装模拟的全局 window 对象，并在结束时恢复。
- *
- * @param onOpen 拦截 window.open 调用并返回假弹窗或 null。
- * @returns 恢复全局 window 的清理函数。
- */
-function stubBrowserWindow(
-  onOpen: (url: string, target: string, features: string) => FakePopup | null,
-): () => void {
-  const previousWindow = globalThis.window;
-  const storage = new Map<string, string>();
-  const fakeWindow = {
-    screen: { availLeft: 0, availTop: 0, availWidth: 1600, availHeight: 900 },
-    outerWidth: 1600,
-    outerHeight: 900,
-    sessionStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        storage.set(key, value);
-      },
-      removeItem: (key: string) => {
-        storage.delete(key);
-      },
+  const launcher = {
+    hidden: false,
+    contentWindow: {
+      open: t.mock.fn((url: string): typeof popup | null => {
+        popup.closed = false;
+        urls.push(url);
+        return popup;
+      }),
     },
-    open: (url: string, target: string, features: string) =>
-      onOpen(url, target, features) as unknown as Window | null,
+    remove: t.mock.fn(),
   };
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    writable: true,
-    value: fakeWindow,
+    value: {
+      screen: { availLeft: 0, availTop: 0, availWidth: 1600, availHeight: 900 },
+      document: { createElement: () => launcher, body: { append: t.mock.fn() } },
+    },
   });
-  return () => {
-    closePreviewWindow();
-    Object.defineProperty(globalThis, 'window', {
-      configurable: true,
-      writable: true,
-      value: previousWindow,
-    });
-  };
+  const preview = createAnnotationPreview();
+  t.after(() => {
+    preview.close();
+    if (previous) Object.defineProperty(globalThis, 'window', previous);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+  return { preview, popup, urls, launcher, open: launcher.contentWindow.open };
 }
 
-test('opening a next blog closes the previous preview window and uses a fresh window name', () => {
-  const popups: FakePopup[] = [];
-  const calls: Array<{ url: string; target: string }> = [];
-  const restore = stubBrowserWindow((url, target) => {
-    calls.push({ url, target });
-    const popup = createFakePopup();
-    popups.push(popup);
-    return popup;
-  });
-  try {
-    writePreviewLinkedPreference(true);
-    assert.equal(openPreviewWindow('https://first.example', { focus: true }), true);
-    assert.equal(isPreviewWindowOpen(), true);
-    assert.equal(popups[0]?.closed, false);
-    assert.equal(popups[0]?.focusCalls, 1);
-
-    assert.equal(openPreviewWindow('https://second.example', { focus: false }), true);
-    assert.equal(popups[0]?.closeCalls, 1);
-    assert.equal(popups[0]?.closed, true);
-    assert.equal(popups[1]?.closed, false);
-    assert.equal(popups[1]?.focusCalls, 0);
-    assert.notEqual(calls[0]?.target, calls[1]?.target);
-    assert.equal(readPreviewLinkedPreference(), true);
-  } finally {
-    restore();
-  }
+test('linked navigation and manual friend previews reuse one popup and only manual actions focus it', (t) => {
+  const { preview, popup, urls, launcher, open } = setup(t);
+  assert.equal(preview.open('https://first.example', 'manual'), 'opened');
+  assert.equal(launcher.hidden, true);
+  assert.equal(preview.open('https://second.example', 'linked'), 'opened');
+  assert.equal(popup.focus.mock.callCount(), 1);
+  assert.equal(preview.open('https://second.example/links', 'manual'), 'opened');
+  assert.equal(popup.focus.mock.callCount(), 2);
+  assert.equal(open.mock.callCount(), 1);
+  assert.deepEqual(urls, [
+    'https://first.example/',
+    'https://second.example/',
+    'https://second.example/links',
+  ]);
+  assert.equal(popup.closed, false);
+  preview.close();
+  preview.close();
+  assert.equal(popup.close.mock.callCount(), 1);
+  assert.equal(launcher.remove.mock.callCount(), 1);
+  assert.equal(preview.open('https://third.example', 'linked'), 'disconnected');
+  assert.equal(open.mock.callCount(), 1);
 });
 
-test('closing preview window on switch preserves linked preference while default close clears it', () => {
-  const popups: FakePopup[] = [];
-  const restore = stubBrowserWindow(() => {
-    const popup = createFakePopup();
-    popups.push(popup);
-    return popup;
-  });
-  try {
-    writePreviewLinkedPreference(true);
-    assert.equal(openPreviewWindow('https://first.example'), true);
-
-    closePreviewWindow({ preserveLinked: true });
-    assert.equal(popups[0]?.closeCalls, 1);
-    assert.equal(isPreviewWindowOpen(), false);
-    assert.equal(readPreviewLinkedPreference(), true);
-
-    assert.equal(openPreviewWindow('https://second.example'), true);
-    closePreviewWindow();
-    assert.equal(popups[1]?.closeCalls, 1);
-    assert.equal(isPreviewWindowOpen(), false);
-    assert.equal(readPreviewLinkedPreference(), false);
-  } finally {
-    restore();
-  }
+test('a closed or COOP-detached window pauses automatic navigation until a manual reopen', (t) => {
+  const { preview, popup, launcher, open } = setup(t);
+  assert.equal(preview.open('https://first.example', 'linked'), 'disconnected');
+  preview.open('https://first.example', 'manual');
+  popup.closed = true;
+  assert.equal(preview.open('https://second.example', 'linked'), 'disconnected');
+  assert.equal(preview.open('https://third.example', 'linked'), 'disconnected');
+  assert.equal(launcher.remove.mock.callCount(), 1);
+  assert.equal(open.mock.callCount(), 1);
+  assert.equal(preview.open('https://third.example', 'manual'), 'opened');
+  assert.equal(preview.open('https://fourth.example', 'linked'), 'opened');
+  assert.equal(open.mock.callCount(), 2);
 });
 
-test('popup blocker failure after closing previous window does not leave the previous blog open', () => {
-  let attempt = 0;
-  const firstPopup = createFakePopup();
-  const restore = stubBrowserWindow(() => {
-    attempt += 1;
-    return attempt === 1 ? firstPopup : null;
-  });
-  try {
-    writePreviewLinkedPreference(true);
-    assert.equal(openPreviewWindow('https://first.example'), true);
-    assert.equal(openPreviewWindow('https://second.example'), false);
-    assert.equal(firstPopup.closeCalls, 1);
-    assert.equal(firstPopup.closed, true);
-    assert.equal(isPreviewWindowOpen(), false);
-    assert.equal(readPreviewLinkedPreference(), true);
-  } finally {
-    restore();
-  }
+test('a failed cross-origin navigation stops linking even if close also fails', (t) => {
+  const { preview, popup, launcher, open } = setup(t);
+  preview.open('https://first.example', 'manual');
+  const denied = () => {
+    throw new DOMException('Denied', 'SecurityError');
+  };
+  popup.location.replace.mock.mockImplementation(denied);
+  popup.close.mock.mockImplementation(denied);
+  assert.equal(preview.open('https://second.example', 'linked'), 'disconnected');
+  assert.equal(preview.open('https://third.example', 'linked'), 'disconnected');
+  assert.equal(open.mock.callCount(), 1);
+  assert.equal(launcher.remove.mock.callCount(), 1);
+});
+
+test('blocked popup removes its launcher and does not retry automatically', (t) => {
+  const { preview, launcher, open } = setup(t);
+  open.mock.mockImplementationOnce(() => null);
+  assert.equal(preview.open('https://first.example', 'manual'), 'blocked');
+  assert.equal(launcher.remove.mock.callCount(), 1);
+  assert.equal(preview.open('https://second.example', 'linked'), 'disconnected');
+  assert.equal(open.mock.callCount(), 1);
+});
+
+test('invalid or unsupported destinations close the stale preview', (t) => {
+  const { preview, popup, open } = setup(t);
+  preview.open('https://first.example', 'manual');
+  assert.equal(preview.open('https://', 'linked'), 'invalid');
+  assert.equal(popup.closed, true);
+  assert.equal(preview.open('ftp://files.example/', 'manual'), 'invalid');
+  assert.equal(open.mock.callCount(), 1);
 });
