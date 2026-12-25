@@ -241,6 +241,7 @@ run = [
   { task = "test:race" },
   { task = "test:integration" },
   { task = "//apps/web:test" },
+  { task = "//apps/edge:test" },
   { task = "build" },
   { task = "security" },
   { task = "container:verify" },
