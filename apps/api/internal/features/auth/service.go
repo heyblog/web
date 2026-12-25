@@ -135,6 +135,10 @@ func (service *Service) sendVerificationCode(ctx context.Context, user dbUser) e
 	return nil
 }
 
+func invalidCredentials() *AuthError {
+	return newAuthError("invalid_credentials", http.StatusUnauthorized, "invalid credentials")
+}
+
 func (service *Service) Login(ctx context.Context, identifier, password string, allowAttempt func(string) error) (User, []string, error) {
 	identifier = strings.TrimSpace(identifier)
 	var user dbUser
@@ -150,7 +154,7 @@ func (service *Service) Login(ctx context.Context, identifier, password string, 
 		}
 	}
 	if err != nil || user.PasswordHash == nil || !isActive(user) || !verifyPassword(password, *user.PasswordHash) {
-		return User{}, nil, newAuthError("invalid_credentials", 401, "invalid credentials")
+		return User{}, nil, invalidCredentials()
 	}
 	if user.VerifiedAt == nil {
 		return User{}, nil, newAuthError("email_not_verified", 403, "email verification is required")

@@ -71,7 +71,7 @@ func (repo *repository) recordPasswordLogin(ctx context.Context, id string, vers
 	}
 	row, err := repo.queries.RecordPasswordLogin(ctx, dbgen.RecordPasswordLoginParams{ID: parsed, AuthVersion: version})
 	if isNotFound(err) {
-		return dbUser{}, newAuthError("invalid_credentials", 401, "invalid credentials")
+		return dbUser{}, invalidCredentials()
 	}
 	return mapUser(row), err
 }

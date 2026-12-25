@@ -48,7 +48,15 @@ func registerSessionRoutes(api huma.API, service *Service, limiter mailRateLimit
 	httpapi.Register(api, operation("login-user", http.MethodPost, "/api/web/auth/login", "Log in"), func(ctx context.Context, input *bodyInput[loginRequest]) (*userOutput, error) {
 		policy := ratelimit.Policy{Name: "auth-login-account", Capacity: 10, RefillTokens: 10, RefillInterval: 10 * time.Minute}
 		user, cookies, err := service.Login(ctx, input.Body.Identifier, input.Body.Password, func(account string) error {
-			return enforceAccountRate(ctx, limiter, account, policy)
+			decision, err := limiter.Allow(ctx, account, policy)
+			if err != nil {
+				return httpapi.EnforceRateLimitDecisionForRequest(ctx, decision, err)
+			}
+			// Only expose IP limits. Account quotas would reveal password-enabled accounts.
+			if !decision.Allowed {
+				return invalidCredentials()
+			}
+			return nil
 		})
 		if err != nil {
 			return nil, mapError(err)
