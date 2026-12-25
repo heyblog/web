@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { ProtocolError } from '../src/api/task-center/parse.ts';
 import { parseProof } from '../src/api/task-center/signing.types.ts';
-import { taskAPI } from '../src/api/task-center/task-center.browser.ts';
+import { createTaskMutations } from '../src/api/task-center/task-center.browser.ts';
 import { forwardTask } from '../src/api/task-center/task-center.proxy.server.ts';
 import { parseTarget } from '../src/api/task-center/tasks.types.ts';
 import { managementNavigation } from '../src/application/management/navigation.ts';
@@ -21,8 +21,18 @@ test('schedule edits serialize only writable fields while preserving revision', 
     assert.deepEqual(JSON.parse(String(init.body)), input);
     return Response.json(schedule);
   });
-  assert.deepEqual(await taskAPI.save(schedule, id), schedule);
+  assert.deepEqual(await createTaskMutations().save(schedule, id), schedule);
   assert.equal(calls, 1);
+});
+test('schedule creation never requests immediate activation', async (t) => {
+  const input = { ...newSchedule(), name: 'hourly', enabled: true };
+  let body: unknown;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    body = JSON.parse(String(init.body));
+    return Response.json({ ...input, enabled: false, id, revision: 1, next_at: null });
+  });
+  await createTaskMutations().save(input);
+  assert.deepEqual(body, { ...input, enabled: false });
 });
 function mutation(body = '{}', origin = 'https://web.example.test') {
   return new Request('https://web.example.test/api/web/management/tasks/schedules', {

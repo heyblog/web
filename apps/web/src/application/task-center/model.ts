@@ -1,3 +1,4 @@
+import type { RequestConfigInput } from '../../api/task-center/configuration.types.ts';
 import { TaskTransportError } from '../../api/task-center/task-center.browser.ts';
 import type { Configuration, ScheduleInput } from '../../api/task-center/tasks.types.ts';
 export function newSchedule(): ScheduleInput {
@@ -30,6 +31,18 @@ export function newSchedule(): ScheduleInput {
     },
   };
 }
+export function copyRequestConfig(source: RequestConfigInput, system: boolean): RequestConfigInput {
+  const { signed, carrier, ttl_seconds } = newSchedule().configuration;
+  return {
+    name: `${source.name} 副本`,
+    purpose: source.purpose,
+    enabled: false,
+    archived: false,
+    revision: 0,
+    parameters: { ...source.parameters, ...(system ? {} : { signed, carrier, ttl_seconds }) },
+  };
+}
+
 export function message(error: unknown): string {
   if (!(error instanceof Error)) throw error;
   if (error instanceof TaskTransportError) {
@@ -40,7 +53,7 @@ export function message(error: unknown): string {
         ? `操作未执行，运行当前为「${state(error.currentState)}」。`
         : '状态已变化，请刷新后重新操作。';
     if (error.status === 422) return '配置无效，请检查时间表达式、时区和请求参数。';
-    if (error.status === 0) return '未能确认操作结果，请先刷新列表，不要重复提交。';
+    if (error.uncertain) return '未能确认操作结果，请先刷新列表。若需重试，请保持提交内容不变。';
   }
   return '操作暂时无法完成，请稍后刷新重试。';
 }

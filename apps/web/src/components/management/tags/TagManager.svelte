@@ -6,6 +6,7 @@
   import { taxonomyMessage } from '@/application/taxonomy/taxonomy.messages';
 
   import CascadeManager from './CascadeManager.svelte';
+  import TagActionToast from './TagActionToast.svelte';
   import TagEditor from './TagEditor.svelte';
   import { fadeDialogOut } from './tags.dialog.browser';
   import { inputClass, outlineClass, primaryClass } from './tags.styles';
@@ -18,7 +19,13 @@
   let { initialData, initialError }: Props = $props();
   let data = $state<TaxonomyData | null>(untrack(() => initialData));
   let error = $state(untrack(() => initialError ?? ''));
-  let message = $state('');
+  const messages = {
+    created: '标签已创建。',
+    updated: '标签已更新。',
+    deleted: '标签已删除。',
+    merged: '标签已合并。',
+  } as const;
+  let notices = $state<{ message: string }[]>([]);
   let loading = $state(false);
   let search = $state('');
   let view = $state<'tags' | 'paths'>('tags');
@@ -105,9 +112,8 @@
     }
   }
 
-  function saved(value: TaxonomyData, retainedID?: string): void {
+  function saved(value: TaxonomyData, action: keyof typeof messages, retainedID?: string): void {
     data = value;
-    message = retainedID ? '标签已合并。' : '标签已更新。';
     if (retainedID) {
       search = '';
       roleFilter = '';
@@ -117,6 +123,7 @@
     busy = false;
     void completeNavigation('close').then(() => {
       if (retainedID) document.getElementById(`tag-${retainedID}`)?.focus();
+      notices.push({ message: messages[action] });
     });
   }
 </script>
@@ -154,7 +161,17 @@
     >
       {error}
     </p>{/if}
-  {#if message}<p class="text-sm text-success-fg" role="status">{message}</p>{/if}
+  <div
+    class="fixed right-4 bottom-4 z-50 grid w-[min(22.5rem,calc(100%-2rem))] gap-2"
+    aria-live="polite"
+  >
+    {#each notices as notice (notice)}
+      <TagActionToast
+        message={notice.message}
+        ondismiss={() => (notices = notices.filter((item) => item !== notice))}
+      />
+    {/each}
+  </div>
   {#if data}
     <nav class="flex flex-wrap gap-3" aria-label="标签管理视图">
       <button
@@ -386,7 +403,7 @@
             {#if panel === 'change' && selected}<TaxonomyChange
                 tag={selected}
                 {data}
-                onsaved={saved}
+                onsaved={(value, retainedID) => saved(value, 'merged', retainedID)}
                 onbusy={(value) => (busy = value)}
                 ondirty={(value) => (dirty = value)}
               />

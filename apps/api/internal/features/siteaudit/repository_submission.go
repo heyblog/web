@@ -38,27 +38,16 @@ func (repository *Repository) siteSnapshot(ctx context.Context, shortID string, 
 	if isNotFound(err) || (err == nil && (snapshot.BlogStatus == site.BlogConfirmed) == resubmission) {
 		return Snapshot{}, newServiceError("site_not_found", http.StatusNotFound, "the target site was not found")
 	}
+	if err == nil {
+		control, e := repository.queries.SiteControl(ctx, row.ID)
+		if e != nil {
+			return Snapshot{}, e
+		}
+		snapshot.Owned = control.Owned
+		snapshot.Former = control.Former && row.Visibility == "REMOVED"
+		snapshot.Blocker = control.Blocker
+	}
 	return snapshot, err
-}
-
-func (repository *Repository) CreateSubmission(ctx context.Context, record submissionRecord) (string, error) {
-	if record.Provenance.UserID != "" {
-		return repository.createAccountSubmission(ctx, record)
-	}
-	if record.Action == ActionCreate {
-		return repository.insertSubmission(ctx, record)
-	}
-	tx, err := repository.pool.Begin(ctx)
-	if err != nil {
-		return "", fmt.Errorf("begin site submission: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	bound := &Repository{pool: repository.pool, queries: repository.queries.WithTx(tx)}
-	auditID, err := bound.insertSubmission(ctx, record)
-	if err != nil {
-		return "", err
-	}
-	return auditID, tx.Commit(ctx)
 }
 
 func (repository *Repository) insertSubmission(ctx context.Context, record submissionRecord) (string, error) {
@@ -78,6 +67,9 @@ func (repository *Repository) insertSubmission(ctx context.Context, record submi
 		row, lockErr := repository.queries.LockSiteByID(ctx, siteID)
 		if lockErr != nil {
 			return "", lockErr
+		}
+		if err := validateSubmissionAuthority(ctx, repository.queries, row, record.Provenance); err != nil {
+			return "", err
 		}
 		if row.Revision != record.Base.Revision || site.BlogStatus(row.BlogStatus) != record.Base.BlogStatus {
 			return "", newServiceError("site_revision_changed", http.StatusConflict, "the site changed; resubmit the application")
@@ -125,5 +117,31 @@ func (repository *Repository) LookupAudit(ctx context.Context, hash []byte) (Aud
 		}
 		return Audit{}, fmt.Errorf("query site audit by lookup credential: %w", err)
 	}
-	return auditFromRow(row)
+	audit, err := auditFromRow(row)
+	if err != nil {
+		return Audit{}, err
+	}
+	err = repository.resolveReceiptSite(ctx, &audit)
+	return audit, err
+}
+
+// Only link an approved inclusion to a site that is still listed. The original
+// application snapshots are historical evidence, not proof of public visibility.
+func (repository *Repository) resolveReceiptSite(ctx context.Context, audit *Audit) error {
+	if audit.Status != StatusApproved || submittedAction(audit.Action, audit.BaseSnapshot) != ActionCreate || audit.SiteID == "" {
+		return nil
+	}
+	id, err := parseUUID(audit.SiteID)
+	if err != nil {
+		return err
+	}
+	target, err := repository.queries.GetSiteByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	audit.FinalSnapshot.ShortID = ""
+	if target.Visibility == "VISIBLE" && site.BlogStatus(target.BlogStatus) == site.BlogConfirmed {
+		audit.FinalSnapshot.ShortID = target.ShortID
+	}
+	return nil
 }

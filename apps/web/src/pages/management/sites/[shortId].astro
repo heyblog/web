@@ -1,0 +1,205 @@
+---
+import { readSiteWorkspace } from '@/api/managed-sites/site-detail.server';
+import { canManageSites, managementNavigation } from '@/application/management/navigation';
+import {
+  managedSitesPath,
+  managedSitesQuery,
+  managedSiteSummary,
+  siteVisibilityLabels,
+} from '@/application/management/sites.model';
+import { roleLabels } from '@/application/management/users.model';
+import {
+  canAnnotateSites,
+  canReviewSiteAudits,
+} from '@/application/site-annotation/annotation-access';
+import SiteOperation from '@/components/site-management/SiteOperation.svelte';
+import SiteOwnership from '@/components/site-management/SiteOwnership.svelte';
+import SiteSubmissionForm from '@/components/site-submission/SiteSubmissionForm.svelte';
+import ManagementLayout from '@/layouts/ManagementLayout.astro';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const user = Astro.locals.sessionUser;
+const login = '/login?next=' + encodeURIComponent(Astro.url.pathname + Astro.url.search);
+if (!user) return Astro.redirect(login);
+const manage = canManageSites(user);
+const review = canReviewSiteAudits(user);
+const annotate = canAnnotateSites(user);
+if (!manage && !review && !annotate) return Astro.redirect('/forbidden');
+const shortId = Astro.params.shortId ?? '';
+if (!/^[a-zA-Z0-9]{9}$/u.test(shortId)) return new Response(null, { status: 404 });
+const { detail, history, ownership } = await readSiteWorkspace(
+  Astro.request,
+  shortId,
+  manage,
+  review,
+  Astro.response.headers,
+);
+if (history.status === 401) return Astro.redirect(login);
+if (history.status === 403) return Astro.redirect('/forbidden');
+if (!history.data) Astro.response.status = history.status === 404 ? 404 : 502;
+const data = detail?.data;
+const site = data?.site;
+const removed = site?.visibility === 'REMOVED';
+const back = manage
+  ? managedSitesPath(managedSitesQuery(Astro.url.searchParams))
+  : review
+    ? '/management/site-claims'
+    : '/annotation/sites';
+const names: Record<string, string> = {
+  DELETE: '下架',
+  RESTORE: '恢复上架',
+  UPDATE: '编辑站点',
+  REVERT: '回滚',
+  ANNOTATION: '标注',
+  REVOKE: '撤销认证',
+  AUTO_REVOKE: '下架自动撤权',
+  TAXONOMY: '标签治理',
+};
+const linkClass = 'text-sm text-tint-fg underline underline-offset-4';
+---
+
+<ManagementLayout
+  title="站点详情 | HeyBlog"
+  heading={site?.name ?? '站点详情'}
+  currentPath={Astro.url.pathname}
+  identity={{
+    displayName: user.display_name,
+    email: user.email ?? '',
+    roleLabel: roleLabels[user.role],
+  }}
+  navigation={[...managementNavigation(user)]}
+>
+  <div class="grid min-w-0 gap-6">
+    <nav class="flex flex-wrap gap-4" aria-label="站点管理">
+      <a href={back} class={linkClass}>
+        返回列表
+      </a>
+      {annotate && (
+        <a href={'/annotation/' + shortId} class={linkClass}>
+          打开标注台
+        </a>
+      )}
+      <a class={linkClass} href="#history">
+        变更记录
+      </a>
+    </nav>
+    <p class="text-sm break-all text-fg-muted">
+      {shortId}{' '}
+      {site &&
+        ` · ${site.scheme}://${site.normalized_host}${site.base_path} · ${siteVisibilityLabels[site.visibility as keyof typeof siteVisibilityLabels]} · 修订 ${site.revision}`}
+    </p>
+    {detail && !data && (
+      <p role="alert">
+        {detail.status === 404 ? '此站点不在收录管理范围内。' : '站点资料加载失败，请刷新重试。'}
+      </p>
+    )}
+    {data?.blocker === 'pending' ? (
+      <p class="rounded-md bg-warning-bg p-4 text-sm text-warning-fg">
+        此站点有申请待审核，处理完成前不能修改资料、上下架或撤销认证。{' '}
+        {review && data.pending_id && (
+          <a href={'/management/site-submissions/' + data.pending_id} class={linkClass}>
+            查看申请
+          </a>
+        )}
+      </p>
+    ) : data?.owned ? (
+      <p class="rounded-md bg-tint p-4 text-sm text-tint-fg">
+        站点已认证，请由站长提交修改或下架申请。确需后台处理时，请先由审核员核实并撤销认证。
+        {review && ownership?.data && (
+          <a class={linkClass} href="#ownership-title">
+            查看认证记录
+          </a>
+        )}
+      </p>
+    ) : (
+      site && (
+        <>
+          {!removed && (
+            <section>
+              <h2 class="mb-4 text-lg font-semibold">编辑资料</h2>
+              <SiteSubmissionForm
+                action="UPDATE"
+                management={site}
+                initialShortId={shortId}
+                client:load
+              />
+            </section>
+          )}
+          {removed && (
+            <p class="text-sm text-fg-muted">
+              站点已下架，不再公开展示。恢复上架不会恢复原站长的管理权限。
+            </p>
+          )}
+          <SiteOperation
+            subject={managedSiteSummary(site)}
+            {shortId}
+            revision={site.revision}
+            restore={removed}
+            client:load
+          />
+        </>
+      )
+    )}
+    {ownership?.data ? (
+      <SiteOwnership
+        client:load
+        {shortId}
+        ownership={ownership.data}
+        locked={data?.blocker === 'pending'}
+      />
+    ) : (
+      ownership && <p>暂时无法读取认证记录，请刷新后再试。</p>
+    )}
+    <section class="grid gap-4 border-t border-line pt-6" id="history">
+      <h2 class="text-lg font-semibold">变更记录</h2>
+      {!history.data ? (
+        <p role="alert">
+          {history.status === 404 ? '站点不存在。' : '暂时无法加载记录，请刷新重试。'}
+        </p>
+      ) : !history.data.items.length ? (
+        <p class="text-sm text-fg-muted">暂无可查看的变更。</p>
+      ) : (
+        history.data.items.map((item) => (
+          <article class="grid gap-2 rounded-md border border-line p-4 text-sm wrap-break-word">
+            <h3 class="font-semibold">
+              {names[item.kind] ?? '审核通过'} · 修订 {item.revision}
+            </h3>
+            <time datetime={item.at} class="text-fg-muted">
+              {new Date(item.at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}（北京时间）
+            </time>
+            {item.before !== item.after && (
+              <p>
+                {item.before || '未收录'} → {item.after}
+              </p>
+            )}
+            <p>{item.reason}</p>
+            {item.actor && <p class="text-xs text-fg-muted">操作账号：{item.actor}</p>}
+            {item.batch_id && <p>批次：{item.batch_id}</p>}
+            {item.reverts && <p>原记录：{item.reverts}</p>}
+            {review && item.audit_id && (
+              <a class={linkClass} href={'/management/site-submissions/' + item.audit_id}>
+                查看审核记录
+              </a>
+            )}
+            {item.can_revert && history.data && !data?.blocker && (
+              <SiteOperation
+                client:load
+                {shortId}
+                revision={history.data.revision}
+                subject={
+                  site
+                    ? managedSiteSummary(site)
+                    : ownership?.data
+                      ? ownership.data.site.name + ' · ' + ownership.data.site.address
+                      : shortId
+                }
+                changeId={item.id}
+                reinstate={item.kind === 'REVOKE'}
+              />
+            )}
+          </article>
+        ))
+      )}
+    </section>
+  </div>
+</ManagementLayout>

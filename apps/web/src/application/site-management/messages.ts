@@ -1,3 +1,5 @@
+import type { AuditAction, AuditIntent } from '../../api/site-submission/site-submission.types.ts';
+
 export const claimMethodLabels = {
   BLOGSCLUB: 'BlogsClub 快速认证',
   DNS_TXT: 'DNS TXT',
@@ -14,14 +16,25 @@ export const claimStatusLabels = {
 export const auditStatusLabels = {
   PENDING: '待审核',
   APPROVED: '已通过',
+  CLOSED: '已自动关闭',
   REJECTED: '未通过',
 } as const;
-export const auditActionLabels = {
-  CREATE: '新增站点',
-  UPDATE: '资料变更',
-  DELETE: '删除站点',
-  RESTORE: '恢复站点',
-} as const;
+export const auditIntentLabels = {
+  CREATE: '新增收录',
+  UPDATE: '资料修改',
+  DELETE: '下架站点',
+  RESTORE: '恢复上架',
+  RELIST: '重新收录',
+  RECLASSIFY: '收录为博客',
+} as const satisfies Record<AuditIntent, string>;
+
+export function auditLabel(request: {
+  readonly action: AuditAction;
+  readonly intent?: AuditIntent;
+}): string {
+  return auditIntentLabels[request.intent ?? request.action];
+}
+
 export class SiteManagementProblem extends Error {}
 export async function managementError(response: Response): Promise<string> {
   if (response.status === 401) return '登录已过期，请重新登录。';

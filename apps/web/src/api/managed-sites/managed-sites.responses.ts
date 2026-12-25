@@ -1,4 +1,9 @@
-import { type AuditAction, auditActions } from '../site-submission/site-submission.types.ts';
+import {
+  type AuditAction,
+  auditActions,
+  type AuditIntent,
+  auditIntents,
+} from '../site-submission/site-submission.types.ts';
 
 import {
   type ManagedSite,
@@ -38,10 +43,24 @@ function isAuditAction(value: unknown): value is AuditAction {
   return auditActions.some((action) => action === value);
 }
 
+function isAuditIntent(value: unknown): value is AuditIntent {
+  return auditIntents.some((intent) => intent === value);
+}
+
 function parsePendingAudit(value: unknown): ManagedSiteAudit | null {
-  if (!isRecord(value) || typeof value.id !== 'string' || !value.id || !isAuditAction(value.action))
+  if (
+    !isRecord(value) ||
+    !isOptionalString(value.id) ||
+    value.id === '' ||
+    !isAuditAction(value.action) ||
+    (value.intent !== undefined && !isAuditIntent(value.intent))
+  )
     return null;
-  return { id: value.id, action: value.action };
+  return {
+    ...(value.id ? { id: value.id } : {}),
+    action: value.action,
+    ...(value.intent ? { intent: value.intent } : {}),
+  };
 }
 
 export function parseManagedSite(value: unknown): ManagedSite | null {
@@ -71,6 +90,7 @@ export function parseManagedSite(value: unknown): ManagedSite | null {
   if (pendingAudit !== undefined && parsedPendingAudit === null) return null;
   return {
     short_id: value.short_id,
+    ...(value.owned === true ? { owned: true } : {}),
     ...(value.custom_id ? { custom_id: value.custom_id } : {}),
     name: value.name,
     url: value.url,

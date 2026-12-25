@@ -80,6 +80,19 @@ func TestTaxonomyManagement(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// An owner proposal locks individual edits but not a reviewed global batch.
+	user, err := dbgen.New(f.pool).CreateUser(ctx, dbgen.CreateUserParams{Email: "taxonomy-owner@example.test", Username: "taxonomy_owner", DisplayName: "Taxonomy owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.pool.Exec(ctx, `WITH o AS (
+	  INSERT INTO directory.site_ownerships(site_id,user_id,address)
+	  VALUES($1,$2,'https://taxonomy.example.test/') RETURNING *
+	)
+	INSERT INTO directory.site_audits(lookup_secret_hash,action,site_id,base_revision,base_snapshot,proposed_snapshot,request_reason,submitter_user_id,source_channel,source_site_id,ownership_id)
+	SELECT decode(repeat('ad',32),'hex'),'DELETE',o.site_id,s.revision,'{}','{}','pending owner removal',o.user_id,'OWNER_DELETE',o.site_id,o.id FROM o JOIN directory.sites s ON s.id=o.site_id`, siteID, user.ID); err != nil {
+		t.Fatal(err)
+	}
 	apply := func(input taxonomy.ChangeInput) taxonomy.Preview {
 		t.Helper()
 		catalog, err = service.List(ctx)
@@ -101,6 +114,17 @@ func TestTaxonomyManagement(t *testing.T) {
 	preview := apply(taxonomy.ChangeInput{Kind: "merge", SourceID: tertiary.ID, TargetID: canonical.ID})
 	if preview.SiteCount != 1 || preview.ArticleCount != 1 || preview.RemovedDuplicates != 2 {
 		t.Fatalf("merge effects: %#v", preview)
+	}
+	if preview.OwnedSites != 1 || preview.PendingSites != 1 {
+		t.Fatalf("missing site protection flags in preview: %#v", preview)
+	}
+	var logged bool
+	if err := f.pool.QueryRow(ctx, `SELECT EXISTS(
+	  SELECT FROM directory.site_changes c JOIN directory.sites s ON s.id=c.site_id
+	  WHERE s.id=$1 AND c.batch_id IS NOT NULL AND c.kind='TAXONOMY' AND c.site_revision=s.revision
+	   AND c.before_state->'tags'<>c.after_state->'tags' AND directory.site_blocker(s.id,s.normalized_host)='pending'
+	)`, siteID).Scan(&logged); err != nil || !logged {
+		t.Fatalf("missing taxonomy batch audit or pending application: %v", err)
 	}
 	var count int
 	var position int

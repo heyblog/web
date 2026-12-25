@@ -6,7 +6,7 @@ import {
   parseOAuthCompletion,
 } from '../../api/auth/oauth.types.ts';
 
-import { safeNext } from './auth-routing.ts';
+import { loginLocation, safeNext } from './auth-routing.ts';
 
 export async function startOAuth(request: Request, provider: OAuthProvider): Promise<Response> {
   const incoming = new URL(request.url);
@@ -21,11 +21,12 @@ export async function startOAuth(request: Request, provider: OAuthProvider): Pro
   const wantsJSON = request.headers.get('accept')?.includes('application/json');
   if (!response.ok) {
     if (!wantsJSON) {
-      const next =
-        incoming.searchParams.get('intent') === 'login' || !incoming.searchParams.has('intent')
-          ? '/login'
-          : safeNext(incoming.searchParams.get('next'));
-      const target = new URL(next, incoming.origin);
+      const intent = incoming.searchParams.get('intent') || 'login';
+      const next = incoming.searchParams.get('next');
+      const target = new URL(
+        intent === 'login' ? (next ? loginLocation(next) : '/login') : safeNext(next),
+        incoming.origin,
+      );
       target.searchParams.set('error', await readProblemCode(response));
       headers.set('Location', target.href);
       return new Response(null, { status: 302, headers });
@@ -113,7 +114,10 @@ export async function completeOAuth(
       error_code: code,
     };
   }
-  const next = safeNext(result.next);
+  const next =
+    result.intent === 'login' && result.outcome === 'error'
+      ? loginLocation(result.next)
+      : safeNext(result.next);
   if (result.mode === 'redirect') {
     const target = new URL(next, incoming.origin);
     if (result.outcome === 'error')

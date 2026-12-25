@@ -17,19 +17,38 @@ type auditTransaction struct {
 	queries    *dbgen.Queries
 	locked     dbgen.DirectorySiteAudit
 	newShortID func() (string, error)
+	before     []byte
 }
 
-func (transaction *auditTransaction) LockAudit(ctx context.Context, auditID string) (Audit, error) {
+func (transaction *auditTransaction) LockAudit(ctx context.Context, auditID, actorID string) (Audit, error) {
 	id, err := parseUUID(auditID)
 	if err != nil {
 		return Audit{}, err
 	}
-	row, err := transaction.queries.LockSiteAuditByID(ctx, id)
+	q := transaction.queries
+	initial, err := q.GetSiteAuditByID(ctx, id)
+	if err == nil && initial.SiteID.Valid {
+		if _, err = q.LockSiteByID(ctx, initial.SiteID); err != nil {
+			return Audit{}, err
+		}
+	}
+	row, err := q.LockSiteAuditByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Audit{}, newServiceError("audit_not_found", http.StatusNotFound, "the audit was not found")
 		}
 		return Audit{}, fmt.Errorf("lock site audit: %w", err)
+	}
+	actor, err := parseUUID(actorID)
+	if err != nil {
+		return Audit{}, err
+	}
+	participant, err := q.IsReviewParticipant(ctx, dbgen.IsReviewParticipantParams{ID: id, ActorID: actor})
+	if err != nil {
+		return Audit{}, err
+	}
+	if participant {
+		return Audit{}, newServiceError("self_review", 403, "independent review required")
 	}
 	transaction.locked = row
 	// Decode snapshots only after the service checks status and draft revision.
@@ -83,6 +102,41 @@ func (transaction *auditTransaction) ApplySite(ctx context.Context, change revie
 	if err != nil {
 		return Snapshot{}, err
 	}
+	// Acquire endpoints before the graph lock, like interactive friend edits.
+	if transaction.locked.Action == "CREATE" {
+		if err = transaction.queries.LockRecommendationSources(ctx, transaction.locked.ID); err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if err = transaction.queries.LockFriendGraphWrite(ctx); err != nil {
+		return Snapshot{}, err
+	}
+	if siteID.Valid {
+		row, e := transaction.queries.GetSiteByID(ctx, siteID)
+		if e != nil {
+			return Snapshot{}, e
+		}
+		a := transaction.locked
+		if (a.Action == "RESTORE" || a.RemovalCycle.Valid) && (!a.RemovalCycle.Valid || row.RemovalCycle != a.RemovalCycle) {
+			return Snapshot{}, newServiceError("site_revision_changed", 409, "the removal cycle changed")
+		}
+		if e = validateSubmissionAuthority(ctx, transaction.queries, row, submissionProvenance{Channel: a.SourceChannel, UserID: uuidText(a.SubmitterUserID), OwnershipID: uuidText(a.OwnershipID)}); e != nil {
+			return Snapshot{}, e
+		}
+		if a.Action == "RESTORE" && a.SourceChannel != "FORMER_OWNER_RESTORE" {
+			control, e := transaction.queries.SiteControl(ctx, row.ID)
+			if e != nil {
+				return Snapshot{}, e
+			}
+			if control.Former {
+				return Snapshot{}, newServiceError("former_owner_required", 409, "former owner required")
+			}
+		}
+		transaction.before, err = transaction.queries.CaptureSiteChange(ctx, siteID)
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
 	transaction.newShortID = newShortID
 	id, revision, err := transaction.applySnapshot(ctx, transaction.queries, change.Action, change.Current, change.Final, siteID, reviewerID, change.CreatesProgramDependencies)
 	if err != nil {
@@ -91,6 +145,13 @@ func (transaction *auditTransaction) ApplySite(ctx context.Context, change revie
 	final := change.Final
 	final.SiteID, _ = uuidString(id)
 	final.Revision = revision
+	if change.Action == ActionCreate {
+		created, e := transaction.queries.GetSiteByID(ctx, id)
+		if e != nil {
+			return Snapshot{}, e
+		}
+		final.ShortID = created.ShortID
+	}
 	return final, nil
 }
 
@@ -115,6 +176,9 @@ func (transaction *auditTransaction) Approve(ctx context.Context, record decisio
 	if err != nil {
 		return Audit{}, err
 	}
+	if err = transaction.queries.RecordSiteChange(ctx, dbgen.RecordSiteChangeParams{SiteID: siteID, ActorID: reviewerID, AuditID: auditID, Kind: "AUDIT_" + updated.Action, Reason: record.ReviewerComment, BeforeState: transaction.before}); err != nil {
+		return Audit{}, err
+	}
 	return projectAuditTaxonomy(ctx, transaction.queries, audit, true)
 }
 
@@ -131,5 +195,6 @@ func (transaction *auditTransaction) Reject(ctx context.Context, record decision
 	if err != nil {
 		return Audit{}, err
 	}
+
 	return projectAuditTaxonomy(ctx, transaction.queries, audit, true)
 }

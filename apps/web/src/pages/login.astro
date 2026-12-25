@@ -1,21 +1,20 @@
 ---
 import { IconLogin2 } from '@tabler/icons-svelte';
 
-import { safeNext } from '@/application/auth/auth.server';
 import { authErrorField } from '@/application/auth/auth-fields';
 import { authErrorMessage, authStatusMessage } from '@/application/auth/auth-page';
-import { confirmationLocation } from '@/application/auth/profile-routing';
+import { loginDestination } from '@/application/auth/auth-routing';
+import { afterLogin } from '@/application/auth/profile-routing';
 import AuthField from '@/components/auth/AuthField.astro';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
 import OAuthButton from '@/components/auth/OAuthButton.svelte';
 import AuthLayout from '@/layouts/AuthLayout.astro';
 
 export const prerender = false;
-const next = safeNext(Astro.url.searchParams.get('next'));
+const next = loginDestination(Astro.url.searchParams.get('next'));
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const user = Astro.locals.sessionUser;
-if (user)
-  return Astro.redirect(user.profile_confirmation_required ? confirmationLocation(next) : next);
+if (user) return Astro.redirect(afterLogin(next, user));
 const error = authErrorMessage(Astro.url.searchParams.get('error'));
 const status = authStatusMessage(Astro.url.searchParams.get('status'));
 ---
@@ -45,7 +44,10 @@ const status = authStatusMessage(Astro.url.searchParams.get('status'));
     <a class="text-tint-fg hover:underline" href={`/register?next=${encodeURIComponent(next)}`}>
       创建账号
     </a>
-    <a class="text-tint-fg hover:underline" href="/forgot-password">
+    <a
+      class="text-tint-fg hover:underline"
+      href={`/forgot-password?next=${encodeURIComponent(next)}`}
+    >
       忘记密码
     </a>
   </nav>

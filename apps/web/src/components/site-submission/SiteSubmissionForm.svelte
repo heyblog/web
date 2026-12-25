@@ -2,6 +2,8 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
 
+  import { accountRequest } from '@/api/site-management/site-management.browser';
+  import { parseEditableSite } from '@/api/site-submission/site-snapshot';
   import {
     requestSubmissionOptions,
     requestSubmissionSnapshot,
@@ -19,7 +21,10 @@
     SiteSubmissionProblem,
     submitForm,
   } from '@/application/site-submission/site-submission.api.browser';
-  import { emptySubmission } from '@/application/site-submission/site-submission.browser';
+  import {
+    buildSubmissionPayload,
+    emptySubmission,
+  } from '@/application/site-submission/site-submission.browser';
   import { applySnapshot } from '@/application/site-submission/site-submission.snapshot.browser';
   import {
     type AccountSubmissionContact,
@@ -41,6 +46,8 @@
   import TagPicker from './TagPicker.svelte';
   interface Props {
     action: AuditAction;
+    onsubmitted?: () => void;
+    management?: PublicSnapshot & { revision: number; short_id: string };
     initialShortId?: string;
     accountEndpoint?: string;
     initialVerifiedAddress?: string;
@@ -48,20 +55,26 @@
   }
   let {
     action,
+    onsubmitted,
+    management,
     initialShortId = '',
     accountEndpoint = '',
     accountContact,
     initialVerifiedAddress,
   }: Props = $props();
   const contact = $derived(
-    accountEndpoint ? (accountContact ?? { name: '', email: null }) : undefined,
+    management
+      ? { name: '', email: null }
+      : accountEndpoint
+        ? (accountContact ?? { name: '', email: null })
+        : undefined,
   );
   let form = $state({
     ...emptySubmission({
       // 已登录账号未绑定邮箱时复选框禁用，默认关闭邮件通知避免阻塞提交。
-      notifyByEmail: untrack(() => (contact ? Boolean(contact.email) : true)),
+      notifyByEmail: untrack(() => Boolean(contact?.email)),
     }),
-    siteShortId: untrack(() => initialShortId),
+    siteShortId: '',
   });
   let options = $state.raw<SubmissionOptions>({
     tags: [],
@@ -86,17 +99,33 @@
     controller.abort();
     availability.dispose();
   });
-  let resolving = $state(untrack(() => Boolean(accountEndpoint)));
+  let resolving = $state(true);
+  let loaded = $state(false);
+  let saved = $state(false);
+  let alternative = $state('');
+  let loadedSite = $state.raw<PublicSnapshot>();
+  const allowRelist = $derived(
+    action === 'CREATE' && (!accountEndpoint || accountEndpoint === 'site-submissions'),
+  );
+  const relist = $derived(allowRelist && availability.relist);
+
   let error = $state('');
   let showFinalValidation = $state(false);
   let result = $state.raw<SubmissionResult | null>(null);
   let detailAction = $derived(action === 'CREATE' || action === 'UPDATE');
   let labels = $derived(
-    detailAction ? ['站点资料', '订阅资源', '分类程序', '确认提交'] : ['选择站点', '确认提交'],
+    detailAction
+      ? ['站点资料', '订阅资源', '分类程序', management ? '确认保存' : '确认提交']
+      : ['选择站点', '确认提交'],
   );
   let stepCount = $derived(submissionStepCount(action));
 
-  onMount(async () => {
+  onMount(() => {
+    void loadOptions();
+  });
+  async function loadOptions() {
+    resolving = true;
+    error = '';
     try {
       const response = await requestSubmissionOptions();
       if (!response.ok) {
@@ -104,31 +133,64 @@
         return;
       }
       options = (await response.json()) as SubmissionOptions;
-      if (action === 'CREATE') resolving = false;
-      if (initialShortId && action !== 'CREATE') await resolveSite(initialShortId);
+      loaded = true;
+      if (management) {
+        applySnapshot(form, management, options);
+        baseline = JSON.stringify(form);
+      } else if (initialShortId && action !== 'CREATE') await resolveSite(initialShortId);
     } catch {
-      error = '资料加载失败，请刷新页面后重试。';
-      resolving = Boolean(accountEndpoint);
+      loaded = false;
+      error = '资料加载失败，请重试。';
+    } finally {
+      resolving = false;
     }
-  });
-  async function resolveSite(siteShortID: string): Promise<void> {
+  }
+  async function resolveSite(siteShortID: string) {
     availability.clear();
     resolving = true;
     error = '';
-    const response = await requestSubmissionSnapshot(siteShortID, {
-      account: Boolean(accountEndpoint),
-      signal: controller.signal,
-    });
-    resolving = Boolean(accountEndpoint) && !response.ok;
-    if (!response.ok) {
-      error = await problemDetail(response);
-      resolving = Boolean(accountEndpoint);
-      return;
+    form.siteShortId = '';
+    alternative = '';
+    loadedSite = undefined;
+    furthestStep = 0;
+    try {
+      const response = await requestSubmissionSnapshot(siteShortID, {
+        account: Boolean(accountEndpoint),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        error = await problemDetail(response);
+        return;
+      }
+      const snapshot = parseEditableSite(await response.json(), siteShortID);
+      if (!accountEndpoint && snapshot.owned) {
+        error = '站点已认证，仅站长可在个人区提交变更。';
+        return;
+      }
+      if (snapshot.blocker === 'pending') {
+        error = '该站点已有申请待审，请在处理完成后再提交。';
+        return;
+      }
+      if (action === 'RESTORE' && snapshot.visibility !== 'REMOVED') {
+        error = '站点未下架，无需申请恢复。';
+        return;
+      }
+      if ((action !== 'RESTORE' || snapshot.former) && snapshot.visibility === 'REMOVED') {
+        error = '站点已下架。访客可在新增收录中申请重新收录，原站长可在个人区申请恢复。';
+        alternative = '/site/submissions/new';
+        return;
+      }
+      applySnapshot(form, snapshot, options);
+      loadedSite = snapshot;
+      baseline = JSON.stringify(form);
+      if (accountEndpoint && initialVerifiedAddress && siteShortID === initialShortId)
+        form.url = initialVerifiedAddress;
+    } catch {
+      error = '无法读取站点，请重试。';
+      form.siteShortId = '';
+    } finally {
+      resolving = false;
     }
-    applySnapshot(form, (await response.json()) as PublicSnapshot, options);
-    baseline = JSON.stringify(form);
-    if (accountEndpoint && initialVerifiedAddress && siteShortID === initialShortId)
-      form.url = initialVerifiedAddress;
   }
   function clearError(): void {
     error = '';
@@ -139,14 +201,14 @@
     finalValidation = false,
     field?: string,
   ): Promise<void> {
-    error = message;
+    error = management && field === 'reason' ? message.replace('申请原因', '修改原因') : message;
     showFinalValidation = finalValidation;
     await tick();
-    if (field && showFieldIssue(formElement, field, message)) return;
+    if (field && showFieldIssue(formElement, field, error)) return;
     document.querySelector<HTMLElement>('[data-submission-alert]')?.focus();
   }
   async function nextStep(): Promise<void> {
-    if (pending || availability.checking || resolving) return;
+    if (!loaded || pending || availability.checking || resolving) return;
     const validation = validateSubmissionStep(action, form, currentStep, contact);
     if (!validation.valid) {
       await presentError(validation.message, false, validation.field);
@@ -162,6 +224,7 @@
   }
   async function confirmAvailability(force = false): Promise<boolean> {
     const available = await availability.check(addressContext, force);
+    if (!available && relist) return true;
     if (!available) {
       currentStep = 0;
       await tick();
@@ -171,7 +234,7 @@
   }
   async function handleSubmit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (pending || availability.checking || resolving) return;
+    if (!loaded || pending || availability.checking || resolving) return;
     for (let step = 0; step < stepCount; step += 1) {
       const validation = validateSubmissionStep(action, form, step, contact);
       if (!validation.valid) {
@@ -181,11 +244,43 @@
         return;
       }
     }
+    if (management && currentStep !== stepCount - 1) {
+      currentStep = stepCount - 1;
+      furthestStep = currentStep;
+      return;
+    }
+    if (
+      management &&
+      !window.confirm(
+        `立即保存「${form.name}」的修改？\n${form.url}\n修改将直接生效，不会提交审核。`,
+      )
+    )
+      return;
     pending = true;
     clearError();
     try {
       if (detailAction && !(await confirmAvailability(true))) return;
-      result = await submitForm(action, form, { accountEndpoint, signal: controller.signal });
+      if (management) {
+        const { site, reason } = buildSubmissionPayload(form, action);
+        const response = await accountRequest('sites/' + management.short_id, {
+          method: 'PATCH',
+          management: true,
+          body: { site, reason, expected_revision: management.revision },
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          await presentError(await problemDetail(response));
+          return;
+        }
+        saved = true;
+        return;
+      }
+      result = await submitForm(action, form, {
+        accountEndpoint,
+        relist,
+        signal: controller.signal,
+      });
+      onsubmitted?.();
     } catch (caught) {
       if (
         detailAction &&
@@ -196,9 +291,11 @@
         if (!(await confirmAvailability(true))) return;
       }
       await presentError(
-        caught instanceof SiteSubmissionProblem || (!accountEndpoint && caught instanceof Error)
+        caught instanceof SiteSubmissionProblem
           ? caught.message
-          : '提交失败，请稍后重试。',
+          : management
+            ? '无法确认保存结果，请先查看变更记录。'
+            : '无法确认提交结果，请先查看申请记录。',
       );
     } finally {
       pending = false;
@@ -208,12 +305,22 @@
 
 <svelte:window
   onbeforeunload={(event) => {
-    if (accountEndpoint && dirty && !result) event.preventDefault();
+    if ((accountEndpoint || management) && dirty && !result && !saved) event.preventDefault();
   }}
 />
 
-{#if result && accountEndpoint}
-  <SubmissionReceipt auditId={result.audit_id} />
+{#if saved}<p role="status" class="text-sm text-success-fg">
+    修改已生效。<button type="button" class="underline" onclick={() => location.reload()}>
+      刷新查看最新资料
+    </button>
+  </p>
+{:else if !loaded || ((accountEndpoint || management) && action !== 'CREATE' && !form.siteShortId)}
+  {#if error}<p role="alert" class="text-sm text-danger-fg">{error}</p>
+    <button type="button" class="text-tint-fg underline" onclick={loadOptions}>
+      重新加载
+    </button>{:else}<p role="status">正在读取资料…</p>{/if}
+{:else if result && accountEndpoint}
+  <SubmissionReceipt {result} />
 {:else if result}<SubmissionSuccess {result} />{:else}
   <form bind:this={formElement} use:formFeedback class="grid min-w-0 gap-6" onsubmit={handleSubmit}>
     {#if accountEndpoint && initialVerifiedAddress}<p
@@ -226,7 +333,7 @@
       current={currentStep}
       furthest={furthestStep}
       onchange={(step) => {
-        if (pending || availability.checking || resolving) return;
+        if (!loaded || pending || availability.checking || resolving) return;
         currentStep = step;
         clearError();
       }}
@@ -239,24 +346,33 @@
         tabindex="-1"
         data-submission-workspace
       >
-        <legend class="sr-only">站点申请</legend>
+        <legend class="sr-only">{management ? '编辑站点' : '站点申请'}</legend>
         {#if currentStep === 0}
-          {#if action !== 'CREATE' && !accountEndpoint}<div data-field-group="siteShortId">
+          {#if action !== 'CREATE' && !accountEndpoint && !management}<div
+              data-field-group="siteShortId"
+            >
               <SiteResolver
                 initialQuery={initialShortId}
                 {resolving}
                 onresolve={resolveSite}
                 onclear={() => {
                   availability.clear();
+                  loadedSite = undefined;
+                  alternative = '';
+                  clearError();
                   form.siteShortId = '';
                   furthestStep = 0;
                 }}
               />
             </div>{/if}
+          {#if loadedSite && !detailAction}<p class="text-sm break-all">
+              已选择：{loadedSite.name} · {loadedSite.normalized_host}{loadedSite.base_path}
+            </p>{/if}
           {#if detailAction && (action === 'CREATE' || form.siteShortId)}
             <SiteDetailsStep
               bind:form
               {availability}
+              {allowRelist}
               purpose={action === 'CREATE' ? 'CREATE' : 'UPDATE'}
               oncheck={() => confirmAvailability(true)}
             />
@@ -278,16 +394,64 @@
             />
           </div>
         {:else}
-          <SubmissionConfirmation
-            {action}
-            accountContact={contact}
-            bind:form
-            validationVisible={showFinalValidation}
-            onchange={clearError}
-          />
+          {#if management}
+            <h2 class="text-lg font-semibold">核对修改</h2>
+            <p class="text-sm text-warning-fg">
+              保存后立即生效，不会创建申请。修改会记入变更记录，后续变更可能导致无法回滚。当前修订：{management.revision}
+            </p>
+            <dl class="grid gap-2 text-sm break-all">
+              {#each [['站名', management.name, form.name], ['主页', management.scheme + '://' + management.normalized_host + management.base_path, form.url], ['简介', management.summary, form.summary], ['AI 运营', management.is_ai_operated ? '是' : '否', form.isAiOperated ? '是' : '否'], ['标签', management.tags
+                    .map((t) => t.name)
+                    .join('、'), form.tags
+                    .map((t) => t.name)
+                    .join('、')], ['订阅源', management.feeds
+                    .map((t) => t.url)
+                    .join('、'), form.feeds
+                    .map((t) => t.url)
+                    .join('、')], ['资源', management.resources
+                    .map((t) => t.url)
+                    .join('、'), [form.sitemap, form.linkPage]
+                    .filter(Boolean)
+                    .join('、')], ['站点程序', management.components.find((t) => t.role === 'SITE_PROGRAM')?.name, form.program.kind === 'none' ? '' : form.program.name]] as row (row[0])}
+                <div>
+                  <dt class="font-medium">{row[0]}</dt>
+                  <dd>
+                    {row[1] || '无'}{#if row[1] !== row[2]}
+                      → {row[2] || '无'}{/if}
+                  </dd>
+                </div>
+              {/each}
+            </dl>
+            <label>
+              修改原因<textarea
+                class="mt-2 min-h-24 w-full rounded-md border border-line-strong p-3"
+                bind:value={form.reason}
+                name="reason"
+                required
+                data-max-bytes="2000"></textarea>
+            </label>
+          {:else}
+            {#if relist}<p class="text-sm text-tint-fg">
+                重新收录将沿用原站点，不恢复原站长权限。
+              </p>{/if}
+            <SubmissionConfirmation
+              {action}
+              accountContact={contact}
+              bind:form
+              validationVisible={showFinalValidation}
+              onchange={clearError}
+            />{/if}
         {/if}
         {#if error}<InlineAlert tone="danger">
             {error}
+            {#if alternative}<a class="underline" href={alternative}>新增收录</a>{/if}
+            {#if management}<button
+                type="button"
+                class="underline"
+                onclick={() => location.reload()}
+              >
+                重新加载（放弃当前草稿）
+              </button>{/if}
           </InlineAlert>{:else if resolving && accountEndpoint}<p
             class="text-sm text-fg-muted"
             role="status"
@@ -298,7 +462,10 @@
           {currentStep}
           {stepCount}
           {pending}
-          checking={availability.checking}
+          submitLabel={management ? '立即保存' : relist ? '申请重新收录' : '提交申请'}
+          checking={availability.checking ||
+            resolving ||
+            (action !== 'CREATE' && !form.siteShortId)}
           onnext={nextStep}
           onback={() => {
             currentStep -= 1;

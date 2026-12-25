@@ -49,13 +49,22 @@ func (repo *Repository) saveAnnotation(ctx context.Context, change annotationCha
 	if err != nil {
 		return AnnotationDetail{}, err
 	}
+	control, err := q.SiteControl(ctx, row.ID)
+	if err != nil {
+		return AnnotationDetail{}, err
+	}
+	if err = checkDirect(blocker(control.Blocker, row.Visibility)); err != nil {
+		return AnnotationDetail{}, err
+	}
 	if row.Revision != change.Patch.ExpectedRevision {
 		return AnnotationDetail{}, annotationConflict()
 	}
-	if change.Patch.checksFriendVersion() {
-		if err := q.LockFriendGraphWrite(ctx); err != nil {
-			return AnnotationDetail{}, err
-		}
+	if err := q.LockFriendGraphWrite(ctx); err != nil {
+		return AnnotationDetail{}, err
+	}
+	state, err := q.CaptureSiteChange(ctx, row.ID)
+	if err != nil {
+		return AnnotationDetail{}, err
 	}
 	before, err := loadAnnotation(ctx, q, row)
 	if err != nil {
@@ -92,6 +101,9 @@ func (repo *Repository) saveAnnotation(ctx context.Context, change annotationCha
 		SiteID: row.ID, ActorID: actorID, SiteRevision: updated.Revision, Source: "ANNOTATION",
 		Reason: stringPointer(strings.TrimSpace(change.Patch.Reason)), BeforeSnapshot: beforeJSON, AfterSnapshot: afterJSON,
 	}); err != nil {
+		return AnnotationDetail{}, err
+	}
+	if err = q.RecordSiteChange(ctx, dbgen.RecordSiteChangeParams{SiteID: row.ID, ActorID: actorID, Kind: "ANNOTATION", Reason: strings.TrimSpace(change.Patch.Reason), BeforeState: state}); err != nil {
 		return AnnotationDetail{}, err
 	}
 	return after, tx.Commit(ctx)

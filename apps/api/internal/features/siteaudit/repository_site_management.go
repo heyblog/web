@@ -49,7 +49,7 @@ func (repository *Repository) ListManagedSites(ctx context.Context, query, visib
 			return ManagedSitePage{}, fmt.Errorf("map managed site address: %w", mapErr)
 		}
 		item := ManagedSite{
-			ShortID: row.ShortID, CustomID: stringValue(row.CustomID), Name: row.Name, URL: urlValue,
+			Owned: row.Owned, ShortID: row.ShortID, CustomID: stringValue(row.CustomID), Name: row.Name, URL: urlValue,
 			AccessScope: stringValue(row.AccessScope), Visibility: row.Visibility,
 			VisibilityReason: stringValue(row.VisibilityReason), Revision: row.Revision,
 			JoinedAt: row.JoinedAt.Time, UpdatedAt: row.UpdatedAt.Time,
@@ -59,7 +59,7 @@ func (repository *Repository) ListManagedSites(ctx context.Context, query, visib
 			if idErr != nil {
 				return ManagedSitePage{}, fmt.Errorf("map managed site pending audit: %w", idErr)
 			}
-			item.PendingAudit = &ManagedSiteAudit{ID: pendingAuditID, Action: Action(stringValue(row.PendingAuditAction))}
+			item.PendingAudit = &ManagedSiteAudit{ID: pendingAuditID, Action: Action(row.PendingAuditAction), Intent: Intent(row.PendingAuditIntent)}
 		}
 		items = append(items, item)
 	}

@@ -36,6 +36,14 @@ export function setupClaimsWorkspace(root: HTMLElement): void {
   }
 
   function select(view: ClaimView, keyboard: boolean): void {
+    if (
+      view === 'records' &&
+      window.location.pathname.startsWith('/dashboard/claims/') &&
+      window.location.pathname !== '/dashboard/claims/'
+    ) {
+      window.location.assign('/dashboard/claims?view=records');
+      return;
+    }
     selected = view;
     indicator?.classList.toggle('transition-transform', !keyboard);
     indicator?.classList.toggle('duration-(--motion-base)', !keyboard);

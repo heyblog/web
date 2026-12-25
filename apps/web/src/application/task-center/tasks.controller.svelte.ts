@@ -4,7 +4,11 @@ import type {
   RequestConfigInput,
 } from '../../api/task-center/configuration.types.ts';
 import type { Overview, Statistics, Worker } from '../../api/task-center/observability.types.ts';
-import { taskAPI, TaskTransportError } from '../../api/task-center/task-center.browser.ts';
+import {
+  createTaskMutations,
+  taskAPI,
+  TaskTransportError,
+} from '../../api/task-center/task-center.browser.ts';
 import type {
   BatchItem,
   Control,
@@ -37,6 +41,7 @@ export class TasksController {
   refreshError = $state('');
   notice = $state('');
   loaded = $state(false);
+  private readonly mutations = createTaskMutations();
   private disposed = false;
   private polling: Promise<void> | null = null;
   get shouldPoll() {
@@ -47,7 +52,7 @@ export class TasksController {
     );
   }
   async refresh() {
-    return this.perform(() => this.load(), '');
+    return this.perform();
   }
   private async load(polling = false) {
     const [schedules, runs, configs, overview, workers, stats] = await Promise.all([
@@ -69,8 +74,9 @@ export class TasksController {
     this.loaded = true;
     if (this.details.selected && (!polling || active(this.details.selected.state)))
       await this.details.load();
+    this.refreshError = '';
   }
-  private async perform(action: () => Promise<void>, notice: string): Promise<boolean> {
+  private async perform(action?: () => Promise<void | string>, notice = ''): Promise<boolean> {
     if (this.busy || this.disposed) return false;
     this.busy = true;
     try {
@@ -79,35 +85,56 @@ export class TasksController {
       if (this.disposed) return false;
       this.error = '';
       this.refreshError = '';
-      this.notice = '';
-      await action();
-      this.notice = notice;
+      if (action) this.notice = '';
+      const receipt = await (action ? action() : this.load());
+      this.notice = receipt ?? notice;
       return true;
     } catch (error) {
-      this.error = message(error);
+      if (!action && this.notice) this.refreshError = message(error);
+      else this.error = message(error);
       return false;
     } finally {
       this.busy = false;
     }
   }
-  private async acceptedRefresh() {
+  private async acceptedRefresh(selectID?: string) {
     try {
       await this.load();
     } catch (error) {
       this.refreshError = message(error);
     }
+    if (selectID && !this.disposed) {
+      try {
+        await this.details.select(await taskAPI.detail(selectID));
+      } catch (error) {
+        this.refreshError = message(error);
+      }
+    }
   }
   async save(value: ScheduleInput, id?: string) {
-    return this.perform(async () => {
-      const saved = await taskAPI.save(value, id);
-      this.schedules = [...this.schedules.filter((s) => s.id !== saved.id), saved];
-      await this.acceptedRefresh();
-    }, '调度已保存。');
+    return this.perform(
+      async () => {
+        const saved = await this.mutations.save(value, id);
+        this.schedules = [...this.schedules.filter((s) => s.id !== saved.id), saved];
+        await this.acceptedRefresh();
+      },
+      id ? '调度已保存。' : '调度已创建，启用后才会定时运行。',
+    );
   }
   async saveConfig(value: RequestConfigInput, id?: string) {
     return this.perform(async () => {
-      const saved = await taskAPI.saveConfig(value, id);
-      this.configs = [...this.configs.filter((c) => c.id !== saved.id), saved];
+      const saved = await this.mutations.saveConfig(value, id);
+      const previous = this.configs.find((c) => c.id === saved.id);
+      this.configs = [
+        ...this.configs.filter((c) => c.id !== saved.id),
+        previous
+          ? {
+              ...saved,
+              references: previous.references,
+              verification_default: previous.verification_default,
+            }
+          : saved,
+      ];
       await this.acceptedRefresh();
     }, '请求配置已保存。');
   }
@@ -119,21 +146,17 @@ export class TasksController {
   }
   async run(value: Schedule) {
     return this.perform(async () => {
-      const id = await taskAPI.run(value.id);
-      this.notice = `已创建运行 ${id}`;
+      const id = await this.mutations.run(value.id);
       await this.acceptedRefresh();
-    }, '运行已创建。');
+      return `运行已创建：${id}`;
+    });
   }
-  async create(value: ManualInput, key?: string) {
+  async create(value: ManualInput) {
     return this.perform(async () => {
-      const id = await taskAPI.create(value, key);
-      await this.acceptedRefresh();
-      try {
-        await this.details.select(await taskAPI.detail(id));
-      } catch (error) {
-        this.refreshError = message(error);
-      }
-    }, '手动任务已创建。');
+      const id = await this.mutations.create(value);
+      await this.acceptedRefresh(id);
+      return `手动任务已创建：${id}`;
+    });
   }
   async select(value: Run) {
     return this.perform(() => this.details.select(value), '');
@@ -147,7 +170,7 @@ export class TasksController {
     return this.perform(async () => {
       let saved: Run;
       try {
-        saved = await taskAPI.control(value.id, action);
+        saved = await this.mutations.control(value.id, action);
       } catch (error) {
         if (error instanceof TaskTransportError && error.status === 409)
           await this.acceptedRefresh();
@@ -160,37 +183,37 @@ export class TasksController {
   }
   async retry(value: Run, selection: RetrySelection) {
     return this.perform(async () => {
-      const id = await taskAPI.retry(value.id, selection);
-      await this.acceptedRefresh();
-      try {
-        await this.details.select(await taskAPI.detail(id));
-      } catch (error) {
-        this.refreshError = message(error);
-      }
-    }, '已沿用原参数创建新运行。');
+      const id = await this.mutations.retry(value.id, selection);
+      await this.acceptedRefresh(id);
+      return `已沿用原参数创建新运行：${id}`;
+    });
   }
   async batch(action: Control) {
     return this.perform(async () => {
-      this.batchResults = await taskAPI.batch(this.checked, action);
+      this.batchResults = await this.mutations.batch(this.checked, action);
       this.checked = this.batchResults.filter((r) => r.code !== 'accepted').map((r) => r.id);
       await this.acceptedRefresh();
     }, '批量操作已处理，请查看逐项结果。');
   }
   async cleanup(value: Run, confirmation: string) {
     return this.perform(async () => {
-      this.details.selected = await taskAPI.cleanup(value.id, confirmation);
+      this.details.selected = await this.mutations.cleanup(value.id, confirmation);
       await this.acceptedRefresh();
     }, '运行详情已清理。');
   }
   async worker(id: string, action: 'drain' | 'resume') {
     return this.perform(async () => {
-      await taskAPI.worker(id, action);
+      await this.mutations.worker(id, action);
       await this.acceptedRefresh();
     }, '实例操作已受理。');
   }
   async bindVerification(id: string) {
     return this.perform(async () => {
-      await taskAPI.bindVerification(id);
+      await this.mutations.bindVerification(id);
+      this.configs = this.configs.map((config) => ({
+        ...config,
+        verification_default: config.id === id,
+      }));
       await this.acceptedRefresh();
     }, '认证默认配置已更新。');
   }

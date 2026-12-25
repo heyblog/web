@@ -116,16 +116,16 @@ func verifySiteAuditLifecycle(ctx context.Context, t *testing.T, pool *pgxpool.P
 	}
 	for range 2 {
 		found, err := service.Query(ctx, created.LookupToken)
-		if err != nil || found.Status != siteaudit.StatusApproved || found.ShortID != "" {
+		if err != nil || found.Status != siteaudit.StatusApproved || found.ShortID != "Life12345" {
 			t.Fatalf("query approved audit = %#v / %v", found, err)
 		}
 	}
 
-	verifySiteAuditMaintenance(ctx, t, service, reviewer, input, &notifiedAuditID)
+	verifySiteAuditMaintenance(ctx, t, service, reviewer, input, &notifiedAuditID, created.LookupToken)
 	verifySiteAuditAccessScope(ctx, t, pool, reviewer, input.Site)
 }
 
-func verifySiteAuditMaintenance(ctx context.Context, t *testing.T, service *siteaudit.Service, reviewer auth.User, input siteaudit.SubmissionInput, notifiedAuditID *string) {
+func verifySiteAuditMaintenance(ctx context.Context, t *testing.T, service *siteaudit.Service, reviewer auth.User, input siteaudit.SubmissionInput, notifiedAuditID *string, originalToken string) {
 	t.Helper()
 	// Given an approved site, UPDATE, DELETE, RESTORE keep revision and visibility semantics.
 	for _, action := range []siteaudit.Action{siteaudit.ActionUpdate, siteaudit.ActionDelete, siteaudit.ActionRestore} {
@@ -152,6 +152,14 @@ func verifySiteAuditMaintenance(ctx context.Context, t *testing.T, service *site
 		wantVisibility := "VISIBLE"
 		if action == siteaudit.ActionDelete {
 			wantVisibility = "REMOVED"
+		}
+		receipt, err := service.Query(ctx, originalToken)
+		wantShortID := "Life12345"
+		if action == siteaudit.ActionDelete {
+			wantShortID = ""
+		}
+		if err != nil || receipt.ShortID != wantShortID {
+			t.Fatalf("original inclusion receipt after %s: %q, want %q: %v", action, receipt.ShortID, wantShortID, err)
 		}
 		if approved.FinalSnapshot.Visibility != wantVisibility {
 			t.Fatalf("%s visibility = %s", action, approved.FinalSnapshot.Visibility)

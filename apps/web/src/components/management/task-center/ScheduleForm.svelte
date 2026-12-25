@@ -22,7 +22,7 @@
     onsave: (value: ScheduleInput) => Promise<void>;
     oncancel: () => void;
   } = $props();
-  let draft = $state(untrack(() => structuredClone(initial)));
+  let draft = $state(untrack(() => $state.snapshot(initial)));
   let sites = $state(untrack(() => initial.configuration.site_ids.join('\n')));
   let error = $state('');
   const choices = $derived(
@@ -45,6 +45,7 @@
     }
     await onsave({
       ...draft,
+      enabled: Boolean(initial.revision && !initial.archived && draft.enabled),
       configuration: {
         ...draft.configuration,
         user_agent: config.parameters.user_agent,
@@ -160,7 +161,9 @@
         bind:value={draft.configuration.run_timeout_seconds}
       />
     </label>
-    {#if !manual}
+    {#if !manual && !initial.revision}
+      <p class="text-sm text-fg-muted">新调度默认停用，保存后可在列表中启用。</p>
+    {:else if !manual && !initial.archived}
       <label class="flex min-h-11 items-center gap-3 text-sm">
         <input type="checkbox" bind:checked={draft.enabled} />启用调度
       </label>

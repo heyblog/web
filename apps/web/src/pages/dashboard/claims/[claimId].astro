@@ -2,9 +2,15 @@
 import { requestAuthAPI } from '@/api/auth/auth.server';
 import { parseClaim } from '@/api/site-management/claims.types';
 import { authErrorMessage } from '@/application/auth/auth-page';
+import { claimListQuery } from '@/application/site-management/claims-query';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
 import ClaimDetail from '@/components/site-management/ClaimDetail.svelte';
 import DashboardLayout from '@/layouts/DashboardLayout.astro';
+const { query } = claimListQuery(Astro.url.searchParams, { management: false });
+query.set('status', query.get('status') ?? '');
+query.set('method', query.get('method') ?? '');
+query.set('view', 'records');
+const back = '/dashboard/claims?' + query.toString();
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const user = Astro.locals.sessionUser;
@@ -22,6 +28,6 @@ const claim = response.ok ? parseClaim(await response.json()) : null;
   <div class="max-w-4xl">
     <AuthNotice message={authErrorMessage(Astro.url.searchParams.get('error'))} />
     <AuthNotice message={claim ? null : '申请暂时无法加载，请刷新重试。'} />
-    {claim && <ClaimDetail client:load initial={claim} />}
+    {claim && <ClaimDetail client:load {back} initial={claim} />}
   </div>
 </DashboardLayout>

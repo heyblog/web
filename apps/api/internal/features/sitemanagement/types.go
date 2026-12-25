@@ -35,6 +35,8 @@ type Claim struct {
 	OwnershipState         string            `json:"ownership_state"`
 	CanCheck               bool              `json:"can_check"`
 	CanRegenerate          bool              `json:"can_regenerate"`
+	CanApprove             bool              `json:"can_approve"`
+	CanReject              bool              `json:"can_reject"`
 	CanCancel              bool              `json:"can_cancel"`
 	CanManage              bool              `json:"can_manage"`
 	VerifiedAt             *time.Time        `json:"verified_at,omitempty"`
@@ -68,6 +70,7 @@ type Profile struct {
 	DisplayName string `json:"display_name"`
 }
 type Site struct {
+	Pending    bool   `json:"-"`
 	ID         string `json:"-"`
 	ShortID    string `json:"short_id"`
 	Name       string `json:"name"`

@@ -1,7 +1,7 @@
 export async function accountRequest(
   path: string,
   init: Readonly<{
-    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
     signal?: AbortSignal;
     management?: boolean;

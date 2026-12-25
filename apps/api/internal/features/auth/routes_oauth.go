@@ -77,16 +77,8 @@ func registerOAuthRoutes(api huma.API, service *Service, build authOperationBuil
 			result := completion.Result
 			output := &oauthOutput[OAuthResult]{Status: 200, CacheControl: "no-store", Body: result, SetCookie: cookieValues(completion.Cookies, service.config)}
 			if !strings.Contains(input.Accept, "application/json") {
-				next := result.Next
-				if result.Outcome == "error" {
-					parsed, _ := url.Parse(next)
-					query := parsed.Query()
-					query.Set("error", result.ErrorCode)
-					parsed.RawQuery = query.Encode()
-					next = parsed.String()
-				}
 				output.Status = 302
-				output.Location = strings.TrimRight(service.config.WebBaseURL, "/") + next
+				output.Location = strings.TrimRight(service.config.WebBaseURL, "/") + oauthRedirectPath(result)
 			}
 			return output, nil
 		})
@@ -100,4 +92,19 @@ func registerOAuthRoutes(api huma.API, service *Service, build authOperationBuil
 			return &userOutput{CacheControl: "no-store", SetCookie: cookieValues(cookies, service.config), Body: userResponseBody{User: user}}, nil
 		})
 	}
+}
+
+func oauthRedirectPath(result OAuthResult) string {
+	next := safeOAuthNext(result.Next)
+	if result.Outcome != "error" {
+		return next
+	}
+	if result.Intent == "login" {
+		return "/login?" + url.Values{"next": {next}, "error": {result.ErrorCode}}.Encode()
+	}
+	target, _ := url.Parse(next) // safeOAuthNext has validated this path.
+	query := target.Query()
+	query.Set("error", result.ErrorCode)
+	target.RawQuery = query.Encode()
+	return target.String()
 }

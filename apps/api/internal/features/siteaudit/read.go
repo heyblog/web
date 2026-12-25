@@ -20,7 +20,7 @@ func (service *Service) Query(ctx context.Context, lookupToken string) (PublicAu
 	if err != nil {
 		return PublicAuditResult{}, err
 	}
-	return PublicAuditResult{Action: submittedAction(audit.Action, audit.BaseSnapshot), Status: audit.Status, ShortID: publicAuditShortID(audit), ReviewerComment: audit.ReviewerComment, ReviewedAt: audit.ReviewedAt, CreatedAt: audit.CreatedAt}, nil
+	return PublicAuditResult{Action: submittedAction(audit.Action, audit.BaseSnapshot), Intent: audit.Intent, Status: audit.Status, ShortID: publicAuditShortID(audit), ReviewerComment: audit.ReviewerComment, ReviewedAt: audit.ReviewedAt, CreatedAt: audit.CreatedAt}, nil
 }
 
 func (service *Service) ResolveSite(ctx context.Context, shortID string) (Snapshot, error) {
@@ -59,12 +59,16 @@ func (service *Service) CheckSiteAvailability(ctx context.Context, rawURL string
 
 func publicSiteSnapshot(snapshot Snapshot) Snapshot {
 	snapshot.SiteID = ""
+	snapshot.VisibilityReason = ""
 	return snapshot
 }
 
 func publicAuditShortID(audit Audit) string {
-	if audit.BaseSnapshot.resubmission && audit.Status != StatusApproved {
-		return ""
+	if audit.BaseSnapshot.resubmission {
+		if audit.Status != StatusApproved {
+			return ""
+		}
+		return audit.FinalSnapshot.ShortID
 	}
 	if audit.FinalSnapshot.ShortID != "" {
 		return audit.FinalSnapshot.ShortID

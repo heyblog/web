@@ -50,6 +50,7 @@ type ContactInput struct {
 }
 
 type SubmissionInput struct {
+	Relist  bool         `json:"relist,omitempty"`
 	Site    SiteInput    `json:"site"`
 	Reason  string       `json:"reason,omitempty"`
 	Contact ContactInput `json:"contact"`
@@ -60,6 +61,7 @@ type SubmissionResult struct {
 	AuditID     string `json:"audit_id"`
 	LookupToken string `json:"lookup_token"`
 	Action      Action `json:"action"`
+	Intent      Intent `json:"intent" enum:"CREATE,UPDATE,DELETE,RESTORE,RELIST,RECLASSIFY"`
 	Status      Status `json:"status"`
 	ShortID     string `json:"short_id,omitempty"`
 }

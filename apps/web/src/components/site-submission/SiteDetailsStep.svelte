@@ -9,10 +9,11 @@
   interface Props {
     form: EditableSubmission;
     availability: SiteAvailabilityController;
+    allowRelist?: boolean;
     purpose: 'CREATE' | 'UPDATE';
     oncheck: () => Promise<boolean>;
   }
-  let { form = $bindable(), availability, purpose, oncheck }: Props = $props();
+  let { form = $bindable(), availability, allowRelist = false, purpose, oncheck }: Props = $props();
   let addressInput = $state<HTMLInputElement>();
 </script>
 
@@ -26,7 +27,8 @@
     bind:url={form.url}
     bind:summary={form.summary}
     bind:addressInput
-    addressInvalid={availability.state === 'duplicate' || availability.state === 'invalid'}
+    addressInvalid={(availability.state === 'duplicate' && !availability.relist) ||
+      availability.state === 'invalid'}
     addressDescription={availability.state !== 'idle' ? 'site-address-availability' : undefined}
     onAddressInput={() => availability.clear()}
   >
@@ -35,6 +37,7 @@
         id="site-address-availability"
         {availability}
         {purpose}
+        {allowRelist}
         onretry={oncheck}
         onedit={() => addressInput?.focus()}
       />

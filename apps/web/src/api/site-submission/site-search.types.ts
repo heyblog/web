@@ -22,8 +22,17 @@ export function parseSiteSearchResult(item: unknown): SiteSearchResult {
     typeof item.short_id !== 'string' ||
     typeof item.name !== 'string' ||
     typeof item.url !== 'string' ||
+    ('owned' in item && typeof item.owned !== 'boolean') ||
+    ('former' in item && typeof item.former !== 'boolean') ||
     typeof item.visibility !== 'string'
   )
     throw new TypeError('Invalid site search item');
-  return { short_id: item.short_id, name: item.name, url: item.url, visibility: item.visibility };
+  return {
+    ...('owned' in item && item.owned === true ? { owned: true } : {}),
+    ...('former' in item && item.former === true ? { former: true } : {}),
+    short_id: item.short_id,
+    name: item.name,
+    url: item.url,
+    visibility: item.visibility,
+  };
 }

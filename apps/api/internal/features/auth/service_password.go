@@ -107,10 +107,5 @@ func (service *Service) SetPassword(ctx context.Context, request *http.Request, 
 	if err != nil {
 		return User{}, nil, repositoryError("update password", err)
 	}
-	access, refresh, err := service.issueSession(ctx, updated)
-	if err != nil {
-		return User{}, nil, err
-	}
-	authUser, err := service.toUser(ctx, updated)
-	return authUser, []string{access, refresh}, err
+	return service.startSession(ctx, updated)
 }

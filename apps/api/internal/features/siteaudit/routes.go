@@ -91,6 +91,7 @@ func registerAuditManagementRoutes(api huma.API, service *Service, middleware hu
 		value.Security = []map[string][]string{{"webToken": {}, "accessCookie": {}}}
 		return value
 	}
+	registerDirectManagement(api, service, operation)
 	siteListOperation := operation("list-managed-sites", http.MethodGet, "/api/web/management/sites", "List managed sites")
 	siteListOperation.Tags = []string{"site management"}
 	httpapi.Register(api, siteListOperation, managementSiteListHandler(service))

@@ -30,6 +30,7 @@ type Dependencies struct {
 	metrics            *sitestats.Service
 	backupJobs         *databasebackup.Jobs
 	backupUploads      *databasebackup.Uploads
+	stopClosureNotices func()
 	attachmentWorker   *sitemanagement.AttachmentCleanupWorker
 	attachmentManager  *sitemanagement.AttachmentManager
 
@@ -119,8 +120,10 @@ func open(ctx context.Context, configuration config.Config, operations dependenc
 		operations.closeDatabase(pool)
 		return nil, errors.Join(withStage("claim_attachments_open", err), withStage("redis_close", closeErr))
 	}
+	var stopClosureNotices func()
 	var attachmentWorker *sitemanagement.AttachmentCleanupWorker
 	if pool != nil {
+		stopClosureNotices = startClosureNotices(ctx, dbgen.New(pool), mail.NewSubmissionMailer(mailSender, configuration.Mail.Senders.Submission.Address), operations.logger)
 		attachmentWorker = sitemanagement.NewAttachmentCleanupWorker(ctx, claimRepository, attachmentManager.Storage(), operations.logger)
 	}
 	metrics := sitestats.New(pool, nil)
@@ -133,6 +136,7 @@ func open(ctx context.Context, configuration config.Config, operations dependenc
 		metrics:            metrics,
 		backupJobs:         databasebackup.NewJobs(databasebackup.New(pool), nil),
 		backupUploads:      backupUploads,
+		stopClosureNotices: stopClosureNotices,
 		attachmentWorker:   attachmentWorker,
 		attachmentManager:  attachmentManager,
 		pingDatabase: func(ctx context.Context) error {
@@ -212,6 +216,9 @@ func (dependencies *Dependencies) Close() error {
 		}
 		if dependencies.backupUploads != nil {
 			dependencies.backupUploads.Close()
+		}
+		if dependencies.stopClosureNotices != nil {
+			dependencies.stopClosureNotices()
 		}
 		if dependencies.attachmentWorker != nil {
 			dependencies.attachmentWorker.Close()

@@ -34,20 +34,28 @@ SELECT *
  FOR UPDATE;
 
 -- name: ListSiteAuditsForManagement :many
-SELECT id, action, status, site_id, submitter_name, submitter_email,
+SELECT id, action, status, site_id, intent, submitter_name, submitter_email,
        submitter_user_id, source_channel, source_site_id,
        proposed_snapshot,
        reviewed_by, reviewed_at, created_at, updated_at
   FROM directory.site_audits
- WHERE (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
+ CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
+            THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
+            ELSE action END)::text AS intent) AS request
+ WHERE (sqlc.arg(intent)::text = '' OR request.intent = sqlc.arg(intent))
+   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
    AND (sqlc.narg(action)::text IS NULL OR action = sqlc.narg(action))
- ORDER BY created_at DESC, id DESC
+ ORDER BY (status='PENDING' AND source_channel IN ('OWNER_UPDATE','OWNER_DELETE','FORMER_OWNER_RESTORE')) DESC, created_at DESC, id DESC
  LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset);
 
 -- name: CountSiteAuditsForManagement :one
 SELECT count(*)::bigint
   FROM directory.site_audits
- WHERE (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
+ CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
+            THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
+            ELSE action END)::text AS intent) AS request
+ WHERE (sqlc.arg(intent)::text = '' OR request.intent = sqlc.arg(intent))
+   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
    AND (sqlc.narg(action)::text IS NULL OR action = sqlc.narg(action));
 
 -- name: ListSitesForManagement :many
@@ -63,11 +71,14 @@ SELECT site.short_id,
        site.revision,
        site.joined_at,
        site.updated_at,
+       EXISTS(SELECT FROM directory.site_ownerships own WHERE own.site_id=site.id) AS owned,
        pending.id AS pending_audit_id,
-       pending.action AS pending_audit_action
+       COALESCE(pending.action,'')::text AS pending_audit_action,
+       COALESCE((CASE WHEN pending.action = 'UPDATE' AND pending.base_snapshot @> '{"resubmission":true}'::jsonb
+            THEN CASE WHEN pending.base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
+            ELSE pending.action END),'')::text AS pending_audit_intent
   FROM directory.sites AS site
-  LEFT JOIN directory.site_audits AS pending
-    ON pending.site_id = site.id AND pending.status = 'PENDING'
+  LEFT JOIN LATERAL (SELECT a.id,a.action,a.base_snapshot FROM directory.site_audits a WHERE a.status='PENDING' AND (a.site_id=site.id OR (a.action='CREATE' AND a.proposed_snapshot->>'normalized_host'=site.normalized_host)) ORDER BY a.id LIMIT 1) pending ON true
  WHERE site.blog_status = 'BLOG'
    AND (sqlc.arg(visibility)::text = '' OR site.visibility = sqlc.arg(visibility))
    AND (

@@ -174,5 +174,5 @@
     </div>
   </div>
 
-  <BlogCardFooter {site} expanded={expandedShell} feedback={plannedFields?.feedback} />
+  <BlogCardFooter {site} expanded={expandedShell} />
 </div>

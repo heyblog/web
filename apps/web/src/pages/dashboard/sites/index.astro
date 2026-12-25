@@ -36,13 +36,21 @@ const payload: { items: readonly Snapshot[] } = response.ok ? await response.jso
             {site.scheme}://{site.normalized_host}
             {site.base_path}
           </p>
-          <p class="mt-2 text-sm text-success-fg">已认证</p>
+          <p class="mt-2 text-sm text-fg-muted">
+            {site.former
+              ? '已下架 · 认证已撤销'
+              : site.blocker === 'address'
+                ? '需重新认证'
+                : site.blocker === 'pending'
+                  ? '已认证 · 申请待审'
+                  : '已认证'}
+          </p>
         </div>
         <a
           class="inline-flex min-h-11 items-center rounded-sm border border-line-strong px-4 text-sm"
           href={`/dashboard/sites/${site.short_id}`}
         >
-          管理站点
+          {site.former ? '查看恢复选项' : '管理站点'}
         </a>
       </li>
     ))}

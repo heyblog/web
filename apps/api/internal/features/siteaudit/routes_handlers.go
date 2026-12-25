@@ -44,7 +44,8 @@ type availabilityInput struct {
 }
 
 type managementListInput struct {
-	Status   string `query:"status" enum:"PENDING,APPROVED,REJECTED"`
+	Status   string `query:"status" enum:"PENDING,APPROVED,REJECTED,CLOSED"`
+	Intent   string `query:"intent" enum:"CREATE,UPDATE,DELETE,RESTORE,RELIST,RECLASSIFY"`
 	Action   string `query:"action" enum:"CREATE,UPDATE,DELETE,RESTORE"`
 	Page     string `query:"page"`
 	PageSize string `query:"page_size"`
@@ -156,6 +157,7 @@ func managementListHandler(service *Service) func(context.Context, *managementLi
 			ctx,
 			status,
 			action,
+			Intent(input.Intent),
 			boundedInteger(input.Page, 1, 1, 1_000_000),
 			boundedInteger(input.PageSize, 20, 1, 50),
 		)
@@ -168,7 +170,8 @@ func managementListHandler(service *Service) func(context.Context, *managementLi
 
 func managementSiteListHandler(service *Service) func(context.Context, *managementSiteListInput) (*bodyOutput[ManagedSitePage], error) {
 	return func(ctx context.Context, input *managementSiteListInput) (*bodyOutput[ManagedSitePage], error) {
-		if _, err := service.CurrentSiteManager(ctx, httpapi.Request(ctx)); err != nil {
+		actor, err := service.CurrentSiteManager(ctx, httpapi.Request(ctx))
+		if err != nil {
 			return nil, mapServiceError(err, "authorize site management listing")
 		}
 		query := strings.TrimSpace(input.Query)
@@ -188,18 +191,32 @@ func managementSiteListHandler(service *Service) func(context.Context, *manageme
 		if err != nil {
 			return nil, mapServiceError(err, "list sites for management")
 		}
+		if !canReview(actor) {
+			for i := range result.Items {
+				if a := result.Items[i].PendingAudit; a != nil {
+					a.ID = ""
+				}
+			}
+		}
 		return &bodyOutput[ManagedSitePage]{Body: result}, nil
 	}
 }
 
 func managementDetailHandler(service *Service) func(context.Context, *auditIDInput) (*bodyOutput[Audit], error) {
 	return func(ctx context.Context, input *auditIDInput) (*bodyOutput[Audit], error) {
-		if _, err := service.CurrentReviewer(ctx, httpapi.Request(ctx)); err != nil {
+		reviewer, err := service.CurrentReviewer(ctx, httpapi.Request(ctx))
+		if err != nil {
 			return nil, mapServiceError(err, "authorize site audit detail")
 		}
 		audit, err := service.AuditDetail(ctx, input.AuditID)
 		if err != nil {
 			return nil, mapServiceError(err, "get site audit detail")
+		}
+		if audit.Status == StatusPending {
+			audit.ReviewParticipant, err = service.repository.ReviewParticipant(ctx, input.AuditID, reviewer.ID)
+			if err != nil {
+				return nil, mapServiceError(err, "check review participation")
+			}
 		}
 		return &bodyOutput[Audit]{Body: audit}, nil
 	}
@@ -209,7 +226,7 @@ func parseFilters(rawStatus, rawAction string) (*Status, *Action, error) {
 	var status *Status
 	if rawStatus != "" {
 		value := Status(rawStatus)
-		if value != StatusPending && value != StatusApproved && value != StatusRejected {
+		if value != StatusPending && value != StatusApproved && value != StatusRejected && value != StatusClosed {
 			return nil, nil, apperror.New(apperror.KindValidation, "invalid_status", "the audit status filter is invalid")
 		}
 		status = &value

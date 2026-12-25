@@ -97,7 +97,7 @@ UPDATE directory.sites
        url_invalid = CASE WHEN (scheme, normalized_host, base_path) IS DISTINCT FROM ($3, $4, $5)
                           THEN false ELSE url_invalid END
  WHERE id = $1 AND revision = $10
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
+RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
 `
 
 type ApplySiteSnapshotParams struct {
@@ -156,6 +156,7 @@ func (q *Queries) ApplySiteSnapshot(ctx context.Context, arg ApplySiteSnapshotPa
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -413,7 +414,7 @@ INSERT INTO directory.sites (
     basic_annotated,
     is_ai_operated
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'BLOG', true, $9)
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
+RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
 `
 
 type CreateSiteParams struct {
@@ -466,6 +467,7 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Directo
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -639,7 +641,7 @@ func (q *Queries) GetReadableSiteTagCascade(ctx context.Context, id pgtype.UUID)
 }
 
 const getSiteByCustomID = `-- name: GetSiteByCustomID :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated FROM directory.sites WHERE custom_id = $1
+SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE custom_id = $1
 `
 
 func (q *Queries) GetSiteByCustomID(ctx context.Context, customID *string) (DirectorySite, error) {
@@ -670,12 +672,13 @@ func (q *Queries) GetSiteByCustomID(ctx context.Context, customID *string) (Dire
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const getSiteByHost = `-- name: GetSiteByHost :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated FROM directory.sites WHERE normalized_host = $1
+SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE normalized_host = $1
 `
 
 func (q *Queries) GetSiteByHost(ctx context.Context, normalizedHost string) (DirectorySite, error) {
@@ -706,12 +709,13 @@ func (q *Queries) GetSiteByHost(ctx context.Context, normalizedHost string) (Dir
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const getSiteByID = `-- name: GetSiteByID :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated FROM directory.sites WHERE id = $1
+SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE id = $1
 `
 
 func (q *Queries) GetSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySite, error) {
@@ -742,12 +746,13 @@ func (q *Queries) GetSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySit
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const getSiteByShortID = `-- name: GetSiteByShortID :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated FROM directory.sites WHERE short_id = $1
+SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE short_id = $1
 `
 
 func (q *Queries) GetSiteByShortID(ctx context.Context, shortID string) (DirectorySite, error) {
@@ -778,6 +783,7 @@ func (q *Queries) GetSiteByShortID(ctx context.Context, shortID string) (Directo
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -940,7 +946,7 @@ func (q *Queries) ListDefaultPublicSiteFeedsBySiteIDs(ctx context.Context, siteI
 }
 
 const listDirectorySites = `-- name: ListDirectorySites :many
-SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.url_invalid, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated
+SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.url_invalid, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated, site.removal_cycle
   FROM directory.sites AS site
  WHERE site.blog_status = 'BLOG' AND site.visibility = $1::text
    AND (
@@ -1111,6 +1117,7 @@ func (q *Queries) ListDirectorySites(ctx context.Context, arg ListDirectorySites
 			&i.FriendsAnnotated,
 			&i.NonBlogReference,
 			&i.IsAiOperated,
+			&i.RemovalCycle,
 		); err != nil {
 			return nil, err
 		}
@@ -1699,7 +1706,7 @@ func (q *Queries) ListPublicSitemapsBySiteIDs(ctx context.Context, siteIds []pgt
 }
 
 const listRandomVisibleSites = `-- name: ListRandomVisibleSites :many
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
+SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
   FROM directory.sites
  WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
  ORDER BY random()
@@ -1740,6 +1747,7 @@ func (q *Queries) ListRandomVisibleSites(ctx context.Context, limit int32) ([]Di
 			&i.FriendsAnnotated,
 			&i.NonBlogReference,
 			&i.IsAiOperated,
+			&i.RemovalCycle,
 		); err != nil {
 			return nil, err
 		}
@@ -2037,7 +2045,7 @@ func (q *Queries) ListSoftwareComponentDependencies(ctx context.Context, compone
 }
 
 const listVisibleSites = `-- name: ListVisibleSites :many
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
+SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
   FROM directory.sites
  WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
  ORDER BY joined_at DESC, id DESC
@@ -2083,6 +2091,7 @@ func (q *Queries) ListVisibleSites(ctx context.Context, arg ListVisibleSitesPara
 			&i.FriendsAnnotated,
 			&i.NonBlogReference,
 			&i.IsAiOperated,
+			&i.RemovalCycle,
 		); err != nil {
 			return nil, err
 		}
@@ -2095,7 +2104,7 @@ func (q *Queries) ListVisibleSites(ctx context.Context, arg ListVisibleSitesPara
 }
 
 const lockSiteByID = `-- name: LockSiteByID :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated FROM directory.sites WHERE id = $1 FOR UPDATE
+SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySite, error) {
@@ -2126,12 +2135,13 @@ func (q *Queries) LockSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySi
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const pickRandomVisibleSite = `-- name: PickRandomVisibleSite :one
-SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.url_invalid, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated
+SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.url_invalid, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated, site.removal_cycle
   FROM directory.sites AS site
  WHERE site.blog_status = 'BLOG' AND site.visibility = 'VISIBLE'
    AND ($1::text = '' OR EXISTS (
@@ -2183,6 +2193,7 @@ func (q *Queries) PickRandomVisibleSite(ctx context.Context, arg PickRandomVisib
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -2204,8 +2215,9 @@ func (q *Queries) RemoveSoftwareComponentDependency(ctx context.Context, arg Rem
 }
 
 const searchSitesForSubmission = `-- name: SearchSitesForSubmission :many
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
-  FROM directory.sites
+SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.url_invalid, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle, EXISTS(SELECT FROM directory.site_ownerships WHERE site_id=s.id)::boolean AS owned,
+       (s.visibility='REMOVED' AND directory.former_site_owner(s.id) IS NOT NULL)::boolean AS former
+  FROM directory.sites AS s
  WHERE blog_status = 'BLOG'
    AND (name ILIKE '%' || $1::text || '%'
      OR normalized_host ILIKE '%' || $1::text || '%'
@@ -2214,40 +2226,49 @@ SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summar
  LIMIT 12
 `
 
-func (q *Queries) SearchSitesForSubmission(ctx context.Context, query string) ([]DirectorySite, error) {
+type SearchSitesForSubmissionRow struct {
+	DirectorySite DirectorySite
+	Owned         bool
+	Former        bool
+}
+
+func (q *Queries) SearchSitesForSubmission(ctx context.Context, query string) ([]SearchSitesForSubmissionRow, error) {
 	rows, err := q.db.Query(ctx, searchSitesForSubmission, query)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySite{}
+	items := []SearchSitesForSubmissionRow{}
 	for rows.Next() {
-		var i DirectorySite
+		var i SearchSitesForSubmissionRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ShortID,
-			&i.CustomID,
-			&i.Name,
-			&i.Scheme,
-			&i.NormalizedHost,
-			&i.BasePath,
-			&i.Summary,
-			&i.AccessScope,
-			&i.Visibility,
-			&i.VisibilityReason,
-			&i.Revision,
-			&i.JoinedAt,
-			&i.UpdatedAt,
-			&i.TagCascadeID,
-			&i.BlogStatus,
-			&i.Status,
-			&i.MonitoringGeneration,
-			&i.LastCheckedAt,
-			&i.UrlInvalid,
-			&i.BasicAnnotated,
-			&i.FriendsAnnotated,
-			&i.NonBlogReference,
-			&i.IsAiOperated,
+			&i.DirectorySite.ID,
+			&i.DirectorySite.ShortID,
+			&i.DirectorySite.CustomID,
+			&i.DirectorySite.Name,
+			&i.DirectorySite.Scheme,
+			&i.DirectorySite.NormalizedHost,
+			&i.DirectorySite.BasePath,
+			&i.DirectorySite.Summary,
+			&i.DirectorySite.AccessScope,
+			&i.DirectorySite.Visibility,
+			&i.DirectorySite.VisibilityReason,
+			&i.DirectorySite.Revision,
+			&i.DirectorySite.JoinedAt,
+			&i.DirectorySite.UpdatedAt,
+			&i.DirectorySite.TagCascadeID,
+			&i.DirectorySite.BlogStatus,
+			&i.DirectorySite.Status,
+			&i.DirectorySite.MonitoringGeneration,
+			&i.DirectorySite.LastCheckedAt,
+			&i.DirectorySite.UrlInvalid,
+			&i.DirectorySite.BasicAnnotated,
+			&i.DirectorySite.FriendsAnnotated,
+			&i.DirectorySite.NonBlogReference,
+			&i.DirectorySite.IsAiOperated,
+			&i.DirectorySite.RemovalCycle,
+			&i.Owned,
+			&i.Former,
 		); err != nil {
 			return nil, err
 		}
@@ -2264,7 +2285,7 @@ UPDATE directory.sites
    SET visibility = $2,
        visibility_reason = $3
  WHERE id = $1 AND revision = $4
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
+RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
 `
 
 type SetSiteVisibilityParams struct {
@@ -2307,6 +2328,7 @@ func (q *Queries) SetSiteVisibility(ctx context.Context, arg SetSiteVisibilityPa
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -2374,7 +2396,7 @@ UPDATE directory.sites
        normalized_host = $3,
        base_path = $4
  WHERE id = $1 AND revision = $5
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
+RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
 `
 
 type UpdateSiteAddressParams struct {
@@ -2419,6 +2441,7 @@ func (q *Queries) UpdateSiteAddress(ctx context.Context, arg UpdateSiteAddressPa
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -2429,7 +2452,7 @@ UPDATE directory.sites
        name = $3,
        summary = $4
  WHERE id = $1 AND revision = $5
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
+RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
 `
 
 type UpdateSiteDirectoryProfileParams struct {
@@ -2474,6 +2497,7 @@ func (q *Queries) UpdateSiteDirectoryProfile(ctx context.Context, arg UpdateSite
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }

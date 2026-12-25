@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
+
+import { compileModule } from 'svelte/compiler';
 
 import { parseSiteGraph } from '../src/api/sites/site-graph.browser.ts';
 import type { GraphNode, SiteGraph } from '../src/api/sites/site-graph.types.ts';
@@ -126,4 +130,93 @@ test('large complete graph keeps every node and computes paths without sampling'
   assert.equal(path('n0', 'n49999', 'directed')?.length, 50_000);
   assert.equal(path('n49999', 'n0', 'directed'), null);
   assert.equal(path('n49999', 'n0', 'undirected')?.length, 50_000);
+});
+
+test('graph back restores search, framing and focus without adding history entries', async (t) => {
+  const url = new URL(
+    '../src/application/site-graph/site-graph.controller.svelte.ts',
+    import.meta.url,
+  );
+  const source = compileModule(
+    stripTypeScriptTypes(await readFile(url, 'utf8')) +
+      '\nexport function withRoot(fn) {return $effect.root(fn)}',
+    { filename: url.pathname, generate: 'client' },
+  ).js.code;
+  const hooks = registerHooks({
+    load(path, context, next) {
+      return path === url.href
+        ? { source, format: 'module', shortCircuit: true }
+        : next(path, context);
+    },
+  });
+  const module =
+    await import('../src/application/site-graph/site-graph.controller.svelte.ts').finally(() =>
+      hooks.deregister(),
+    );
+  function hasRoot(value: object): value is { withRoot: (setup: () => () => void) => () => void } {
+    return 'withRoot' in value && typeof value.withRoot === 'function';
+  }
+  assert.ok(hasRoot(module));
+  const location = new URL('https://hey.test/graph');
+  const entries: string[] = [];
+  const page = Object.assign(new EventTarget(), {
+    location,
+    history: {
+      pushState(_data: unknown, _title: string, path: string) {
+        entries.push(path);
+        location.href = new URL(path, location).href;
+      },
+    },
+  });
+  const ready = Promise.withResolvers<void>();
+  class GraphWorker {
+    postMessage(message: { type: string }) {
+      if (message.type === 'search') ready.resolve();
+    }
+    terminate() {}
+  }
+  for (const [key, value] of Object.entries({
+    window: page,
+    document: new EventTarget(),
+    Worker: GraphWorker,
+  })) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => {
+      if (before) Object.defineProperty(globalThis, key, before);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+  t.mock.method(globalThis, 'fetch', async () => Response.json(graph));
+  let explorer: ReturnType<typeof module.createGraphExplorer> | undefined;
+  const dispose = module.withRoot(() => {
+    explorer = module.createGraphExplorer(
+      () => undefined,
+      () => true,
+    );
+    return explorer.mount();
+  });
+  try {
+    await ready.promise;
+    assert.ok(explorer);
+    explorer.select('a');
+    explorer.focus('a');
+    assert.equal(entries.length, 1);
+    assert.equal(explorer.searching, false);
+    explorer.setDisplay({ isolated: true, scope: 'neighbors' });
+    const previousFrame = explorer.frameRequest;
+    location.search = '';
+    page.dispatchEvent(new Event('popstate'));
+    assert.equal(explorer.selection.focus, '');
+    assert.equal(explorer.searching, true);
+    assert.deepEqual({ ...explorer.display }, { isolated: false, scope: 'all' });
+    assert.ok(explorer.frameRequest > previousFrame);
+    location.search = '?focus=a';
+    page.dispatchEvent(new Event('popstate'));
+    assert.equal(explorer.locate.id, 'a');
+    assert.equal(explorer.searching, false);
+    assert.equal(entries.length, 2);
+  } finally {
+    dispose();
+  }
 });

@@ -27,6 +27,7 @@
       (c) => c.id === schedule.configuration.request_config_id,
     )}
     {@const permitted = system || config?.parameters.signed === true}
+    {@const available = config?.enabled && !config.archived && config.purpose === schedule.kind}
     <article class="grid gap-4 border-b border-line py-4">
       <div class="flex flex-wrap justify-between gap-3">
         <div class="grid min-w-0 gap-2">
@@ -38,7 +39,9 @@
                 ? '已启用'
                 : '已停用'} · {schedule.configuration.timezone}
           </p>
-          <p class="text-sm">请求配置：{config?.name ?? '配置不可用'}</p>
+          <p class="text-sm">
+            请求配置：{config?.name ?? '配置不可用'}{config && !available ? '（不可用）' : ''}
+          </p>
         </div>
         <div class="flex flex-wrap items-start gap-2">
           <button
@@ -59,14 +62,17 @@
           </button>
           <button
             class={buttonClass}
-            disabled={controller.busy || !permitted || schedule.archived}
+            disabled={controller.busy ||
+              !permitted ||
+              schedule.archived ||
+              (!schedule.enabled && !available)}
             onclick={() => controller.toggle(schedule)}
           >
             {schedule.enabled ? '停用' : '启用'}
           </button>
           <button
             class={buttonClass}
-            disabled={controller.busy || !permitted || schedule.archived}
+            disabled={controller.busy || !permitted || schedule.archived || !available}
             onclick={() => {
               if (window.confirm(`立即运行「${schedule.name}」？`)) void controller.run(schedule);
             }}

@@ -21,9 +21,12 @@ func (service *Service) Submit(
 }
 
 func (service *Service) submit(ctx context.Context, action Action, targetShortID string, input SubmissionInput, provenance submissionProvenance) (SubmissionResult, error) {
-	normalized, err := NormalizeSubmission(action, input)
+	normalized, err := normalizeSubmission(action, input, provenance.UserID != "")
 	if err != nil {
 		return SubmissionResult{}, err
+	}
+	if normalized.Relist && action != ActionCreate {
+		return SubmissionResult{}, ErrInvalidSubmission
 	}
 	base := Snapshot{Visibility: "VISIBLE"}
 	if action == ActionCreate {
@@ -35,7 +38,23 @@ func (service *Service) submit(ctx context.Context, action Action, targetShortID
 		if lookupErr != nil {
 			return SubmissionResult{}, lookupErr
 		}
-		if existing != nil {
+		if normalized.Relist && (existing == nil || existing.Visibility != "REMOVED" || existing.Owned || existing.BlogStatus != site.BlogConfirmed || provenance.Channel == "OWNER_FRIEND_LINK") {
+			return SubmissionResult{}, siteAddressConflictError()
+		}
+		if normalized.Relist {
+			base, err = service.repository.SubmissionSite(ctx, existing.ShortID)
+			if err != nil {
+				return SubmissionResult{}, err
+			}
+			if base.Visibility != "REMOVED" || base.NormalizedHost != address.NormalizedHost || base.BasePath != address.BasePath {
+				return SubmissionResult{}, siteAddressConflictError()
+			}
+			base.resubmission = true
+			action = ActionUpdate
+			if normalized.Reason == "" {
+				normalized.Reason = "申请重新收录"
+			}
+		} else if existing != nil {
 			if !existing.BlogStatus.IsValid() || existing.BlogStatus == site.BlogConfirmed || provenance.Channel == "OWNER_FRIEND_LINK" {
 				return SubmissionResult{}, siteAddressConflictError()
 			}
@@ -62,9 +81,27 @@ func (service *Service) submit(ctx context.Context, action Action, targetShortID
 			return SubmissionResult{}, err
 		}
 	}
+	if action != ActionCreate {
+		if base.Owned && provenance.Channel != "OWNER_UPDATE" && provenance.Channel != "OWNER_DELETE" {
+			return SubmissionResult{}, checkDirect("owned")
+		}
+		if action == ActionRestore && base.Former && provenance.Channel != "FORMER_OWNER_RESTORE" {
+			return SubmissionResult{}, newServiceError("former_owner_required", 409, "request re-listing instead")
+		}
+		if action == ActionUpdate && base.Visibility == "REMOVED" && !normalized.Relist {
+			return SubmissionResult{}, checkDirect("removed")
+		}
+	}
+	base.Owned = false
+	base.Former = false
+	base.Blocker = ""
 	proposed, err := proposedForAction(action, normalized, base)
 	if err != nil {
 		return SubmissionResult{}, err
+	}
+	if normalized.Relist {
+		proposed.Visibility = "VISIBLE"
+		proposed.VisibilityReason = ""
 	}
 	if action == ActionCreate || action == ActionUpdate {
 		proposed, err = service.repository.PrepareSubmission(ctx, proposed, base)
@@ -88,7 +125,7 @@ func (service *Service) submit(ctx context.Context, action Action, targetShortID
 	if provenance.UserID != "" {
 		secret = ""
 	}
-	return SubmissionResult{AuditID: auditID, LookupToken: secret, Action: submittedAction(action, base), Status: StatusPending, ShortID: targetShortID}, nil
+	return SubmissionResult{AuditID: auditID, LookupToken: secret, Action: submittedAction(action, base), Intent: submissionIntent(action, base), Status: StatusPending, ShortID: targetShortID}, nil
 }
 
 func proposedForAction(action Action, input SubmissionInput, base Snapshot) (Snapshot, error) {

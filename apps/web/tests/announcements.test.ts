@@ -16,6 +16,10 @@ import {
   toLocalDateTime,
 } from '../src/application/announcements/announcement-editor.shared.ts';
 import { parseAnnouncementInline } from '../src/application/announcements/announcement-inline.shared.ts';
+import {
+  publicAnnouncementHref,
+  publicAnnouncementPage,
+} from '../src/application/announcements/announcement-navigation.shared.ts';
 import { createAnnouncementPlayback } from '../src/application/announcements/announcement-playback.browser.ts';
 import { validateAnnouncementDraft } from '../src/application/announcements/announcement-validation.shared.ts';
 
@@ -243,4 +247,17 @@ test('transport rejects malformed success and exposes typed conflict without ret
     (error: unknown) => error instanceof AnnouncementTransportError && error.status === 409,
   );
   assert.equal(calls, 1);
+});
+
+test('public announcement links keep the source page without accepting a return URL', () => {
+  const detail = new URL(publicAnnouncementHref(3, 'notice'), 'https://hey.test');
+  assert.equal(detail.pathname, '/announcements/notice');
+  detail.searchParams.set('next', 'https://elsewhere.test');
+  assert.equal(
+    publicAnnouncementHref(publicAnnouncementPage(detail.searchParams) ?? 1),
+    '/announcements?page=3',
+  );
+  for (const query of ['page=0', 'page=3&page=4', 'page=3/4', 'page=9007199254740992']) {
+    assert.equal(publicAnnouncementPage(new URLSearchParams(query)), null);
+  }
 });

@@ -56,15 +56,11 @@ func lockedActor(ctx context.Context, queries *dbgen.Queries, actor User) (User,
 	if !isActive(record) || record.DeletionRequestedAt != nil || record.AuthVersion != actor.AuthVersion || record.ProfileConfirmationStatus == "PENDING" {
 		return User{}, newAuthError("unauthenticated", 401, "authentication is required")
 	}
-	permissions, err := queries.ListUserManagementPermissions(ctx, id)
+	permissions, err := userPermissions(ctx, queries, id)
 	if err != nil {
 		return User{}, err
 	}
-	keys := make([]Permission, len(permissions))
-	for i, p := range permissions {
-		keys[i] = Permission(p)
-	}
-	current := userDTO(record, keys, nil)
+	current := userDTO(record, permissions, nil)
 	if !canManageUsers(current) {
 		return User{}, newAuthError("forbidden", 403, "user management permission is required")
 	}
@@ -89,12 +85,12 @@ func (repo *repository) createManagedUser(ctx context.Context, actor User, profi
 }
 
 func (repo *repository) mutateManagedUser(ctx context.Context, change managedMutation) (dbUser, error) {
-	if change.Actor.ID == change.ID {
-		return dbUser{}, newAuthError("self_management_forbidden", 409, "use personal account settings for your own account")
-	}
 	id, err := parseUUID(change.ID)
 	if err != nil {
 		return dbUser{}, newAuthError("user_not_found", 404, "user was not found")
+	}
+	if change.Actor.ID == id.String() {
+		return dbUser{}, newAuthError("self_management_forbidden", 409, "use personal account settings for your own account")
 	}
 	tx, err := repo.pool.Begin(ctx)
 	if err != nil {
@@ -124,7 +120,14 @@ func (repo *repository) mutateManagedUser(ctx context.Context, change managedMut
 	if change.UpdatedAt != "" && change.UpdatedAt != target.UpdatedAt.UTC().Format(time.RFC3339Nano) {
 		return dbUser{}, newAuthError("user_conflict", 409, "account changed; reload its current details")
 	}
-	if err := authorizeManagedMutation(actor, target, change); err != nil {
+	var existing []Permission
+	if change.Kind == "permissions" && actor.Role != RoleSysAdmin {
+		existing, err = userPermissions(ctx, q, id)
+		if err != nil {
+			return dbUser{}, err
+		}
+	}
+	if err := authorizeManagedMutation(actor, target, change, existing); err != nil {
 		return dbUser{}, err
 	}
 	updated, err := applyManagedMutation(ctx, q, row, change)
@@ -134,7 +137,7 @@ func (repo *repository) mutateManagedUser(ctx context.Context, change managedMut
 	return mapUser(updated), tx.Commit(ctx)
 }
 
-func authorizeManagedMutation(actor User, target dbUser, change managedMutation) error {
+func authorizeManagedMutation(actor User, target dbUser, change managedMutation, existing []Permission) error {
 	if change.Kind == "role" {
 		if actor.Role != RoleSysAdmin {
 			return newAuthError("forbidden", 403, "system administrator role is required")
@@ -145,7 +148,7 @@ func authorizeManagedMutation(actor User, target dbUser, change managedMutation)
 		return nil
 	}
 	if change.Kind == "permissions" {
-		return validatePermissions(actor, target, change.Permissions)
+		return validatePermissions(actor, target, existing, change.Permissions)
 	}
 	if actor.Role != RoleSysAdmin && target.Role != string(RoleUser) {
 		return newAuthError("forbidden", 403, "this account requires a system administrator")

@@ -35,7 +35,7 @@ func readBackupData(t *testing.T, file *os.File) backupData {
 func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, newAdmin string) {
 	t.Helper()
 	want, got := readBackupData(t, source), readBackupData(t, target)
-	if len(want.Tables) != 53 || len(got.Tables) != 53 {
+	if len(want.Tables) != 54 || len(got.Tables) != 54 {
 		t.Fatal("incomplete table inventory")
 	}
 	for table, rows := range want.Tables {
@@ -43,6 +43,13 @@ func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, new
 			t.Errorf("roundtrip fixture has no rows for %s", table)
 		}
 		for _, row := range rows {
+			// The fixture deliberately references an obsolete ownership generation.
+			if table == "directory.owner_friend_link_requests" && row["status"] == "PENDING" {
+				row["status"] = "CANCELLED"
+				if i := slices.IndexFunc(got.Tables[table], func(r map[string]any) bool { return r["id"] == row["id"] }); i >= 0 {
+					row["updated_at"] = got.Tables[table][i]["updated_at"]
+				}
+			}
 			if table == "operations.signing_policy" {
 				row["enabled"] = true
 				revision, err := row["revision"].(json.Number).Int64()

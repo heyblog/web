@@ -3,7 +3,9 @@
 
   import type { ProfileAction } from '../../api/account-profile/profile.types';
   import type { SessionUser } from '../../api/auth/auth.types';
+  import { loginDestination, loginLocation } from '../../application/auth/auth-routing';
   import { createProfileController } from '../../application/auth/profile.controller.svelte';
+  import { confirmationLocation } from '../../application/auth/profile-routing';
   import { formFeedback } from '../../application/forms/field-feedback.browser';
 
   let {
@@ -28,7 +30,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const saved = await form.submit(kind);
-    if (saved && kind === 'confirm') window.location.assign(next);
+    if (saved && kind === 'confirm') window.location.assign(loginDestination(next));
     else if (saved && kind === 'username') window.location.reload();
     else if (form.confirming) {
       await tick();
@@ -54,15 +56,13 @@
       <p>{form.error}</p>
       {#if form.uncertain}<a
           class="mt-2 inline-flex min-h-11 items-center underline sm:min-h-10"
-          href={kind === 'confirm'
-            ? `/complete-profile?next=${encodeURIComponent(next)}`
-            : '/dashboard/profile'}
+          href={kind === 'confirm' ? confirmationLocation(next) : '/dashboard/profile'}
         >
           刷新资料
         </a>{/if}
       {#if form.signIn}<a
           class="mt-2 inline-flex min-h-11 items-center underline sm:min-h-10"
-          href={`/login?next=${encodeURIComponent(kind === 'confirm' ? '/complete-profile' : '/dashboard/profile')}`}
+          href={loginLocation(kind === 'confirm' ? next : '/dashboard/profile')}
         >
           重新登录
         </a>{/if}

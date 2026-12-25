@@ -44,7 +44,12 @@ test('browser errors expose curated text only and distinguish invalid selection 
   );
   assert.equal(invalid.kind, 'error');
   if (invalid.kind === 'error') assert.match(invalid.message, /不属于/u);
-  for (const response of [new Response('private', { status: 500 }), new Response('bad json')]) {
+  for (const response of [
+    new Response('private', { status: 500 }),
+    new Response('bad json'),
+    Response.json({}),
+    Response.json({ site: {} }),
+  ]) {
     const failure = await previewRandomSite('', '', signal, async () => response);
     assert.deepEqual(failure, { kind: 'error', message: '暂时无法获取博客，请稍后重试。' });
   }

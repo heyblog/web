@@ -1,4 +1,5 @@
 import { type ComponentInput, feedFormats } from '../site-submission/site-submission.types.ts';
+import { bool, int, list, oneOf, record, text } from '../sites/site-parsing.ts';
 
 import {
   additionalComponentRoles,
@@ -10,7 +11,6 @@ import {
   resourceKinds,
   tagRoles,
 } from './annotation.types.ts';
-import { bool, int, list, oneOf, record, text } from './annotation-parsing.ts';
 
 export function parseAnnotationPatch(value: unknown): AnnotationPatch {
   const input = record(value);

@@ -11,6 +11,7 @@ import {
 import {
   accountManagementReason,
   authorizationAccess,
+  permissionLabels,
   permissionSummary,
   userMutationNeedsReload,
   usersQuery,
@@ -18,6 +19,39 @@ import {
 } from '../src/application/management/users.model.ts';
 
 import { managedUser, systemActor } from './fixtures/managed-users.ts';
+
+test('unopened modules are labeled without dropping their saved grants', () => {
+  const permissions = ['feedback.review', 'log.read'] as const;
+  for (const permission of permissions) assert.match(permissionLabels[permission], /暂未开放/u);
+  const draft = createUserDraft({ ...managedUser, permissions });
+  const change = prepareAuthorization(
+    systemActor,
+    { ...draft, permissions: [...permissions, 'site.manage'] },
+    'permissions',
+  );
+  assert.deepEqual(change, {
+    kind: 'permissions',
+    permissions: [...permissions, 'site.manage'],
+    updated_at: managedUser.updated_at,
+  });
+});
+
+test('feedback grants cannot be added or dropped through permission drafts', () => {
+  for (const granted of [true, false]) {
+    const draft = createUserDraft({
+      ...managedUser,
+      permissions: granted ? ['feedback.review'] : [],
+    });
+    assert.equal(
+      prepareAuthorization(
+        systemActor,
+        { ...draft, permissions: granted ? ['site.manage'] : ['site.manage', 'feedback.review'] },
+        'permissions',
+      ),
+      null,
+    );
+  }
+});
 
 test('server list query bounds page and preserves accepted search filters', () => {
   assert.equal(

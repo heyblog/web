@@ -150,6 +150,16 @@ if (!data) Astro.response.status = responseStatus;
                 >
                   {statusLabels[site.blog_status]}
                 </span>
+                {site.blocker && (
+                  <span class="text-xs text-fg-muted">
+                    {site.blocker === 'pending'
+                      ? '申请待审'
+                      : site.blocker === 'owned'
+                        ? '站长已认证'
+                        : '已下架'}{' '}
+                    · 只读
+                  </span>
+                )}
                 {site.url_invalid && (
                   <span class="rounded-sm bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning-fg">
                     网址失效

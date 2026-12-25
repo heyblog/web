@@ -223,3 +223,35 @@ for (const scenario of [
     assert.equal(response.status, scenario.status);
   });
 }
+
+test('failed outbound links render safe HTML recovery for manual and random navigation', async () => {
+  const url = 'https://www.heyblog.net/site/out/A1b2C3d4E';
+  for (const status of [404, 503]) {
+    const dependencies = {
+      loadConfig,
+      fetch: async () => new Response('private diagnostic', { status }),
+    };
+    const result = await handleSiteOutbound(
+      new Request(url, { headers: navigationHeaders }),
+      'A1b2C3d4E',
+      dependencies,
+    );
+    assert.equal(result.status, status);
+    assert.match(result.headers.get('Content-Type') ?? '', /^text\/html/u);
+    assert.equal(result.headers.get('Cache-Control'), 'no-store');
+    assert.equal(result.headers.get('Location'), null);
+    assert.equal(result.headers.get('Referrer-Policy'), 'origin');
+    const html = await result.text();
+    assert.match(html, /href="\/site"/u);
+    assert.match(html, /href="\/site\/go"/u);
+    assert.equal(html.includes('href="/site/out/A1b2C3d4E"'), status === 503);
+    assert.doesNotMatch(html, /private diagnostic|api.test/u);
+    const head = await handleSiteOutbound(
+      new Request(url, { method: 'HEAD' }),
+      'A1b2C3d4E',
+      dependencies,
+    );
+    assert.equal(head.status, status);
+    assert.equal(head.body, null);
+  }
+});

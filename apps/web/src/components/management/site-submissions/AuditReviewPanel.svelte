@@ -43,7 +43,16 @@
       approvalSnapshot.program_dependencies.some((component) => !component.id) ||
       approvalSnapshot.tags.some((tag) => !tag.id),
   );
-  let approveBlocked = $derived(hasNewTaxonomy && !canManageTaxonomy);
+  const stale = $derived(
+    detail.action === 'UPDATE' &&
+      detail.review_draft_snapshot &&
+      detail.review_draft_snapshot.revision !== detail.current_snapshot.revision,
+  );
+  let approveBlocked = $derived(
+    stale ||
+      (hasNewTaxonomy && !canManageTaxonomy) ||
+      (!detail.review_draft_snapshot && detail.diff.conflicts.length > 0),
+  );
 
   function requestAction(action: PendingAction): void {
     if (pending || availability.checking || reloadRequired) return;
@@ -140,6 +149,16 @@
     <p class="mt-1 text-sm text-fg-muted">批准会立即写入正式数据，驳回不会修改站点。</p>
   </header>
 
+  {#if stale}<p class="text-sm text-warning-fg">
+      {detail.taxonomy_drift
+        ? '保存修正稿后，批量标签治理更新了此站点。'
+        : '站点在修正后发生变化。'}请对照最新资料重新修正，或丢弃旧修正稿。
+    </p>
+  {:else if detail.diff.conflicts.length && !detail.review_draft_snapshot}<p
+      class="text-sm text-warning-fg"
+    >
+      申请与当前资料冲突，批准前请先修正。
+    </p>{/if}
   {#if detail.review_draft_snapshot}<div
       class="rounded-sm border border-success bg-success-bg p-3 text-sm text-success-fg"
       role="status"

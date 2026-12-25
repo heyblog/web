@@ -3,8 +3,6 @@ import { forwardClientAddress } from '../transport/client-ip.server.ts';
 import { resolveRequestID } from '../transport/request-id.server.ts';
 import { parseRequestID } from '../transport/request-id.ts';
 
-import type { ProblemDetails } from './auth.types.ts';
-
 const forwardResponseHeaders = [
   'content-type',
   'www-authenticate',
@@ -102,11 +100,50 @@ export async function requestAuthAPI(
 
 export async function readProblemCode(response: Response): Promise<string> {
   try {
-    const problem = (await response.json()) as ProblemDetails;
-    return problem.code || 'request_failed';
+    const problem: unknown = await response.json();
+    return problem &&
+      typeof problem === 'object' &&
+      'code' in problem &&
+      typeof problem.code === 'string' &&
+      /^[a-z][a-z0-9_]{0,79}$/u.test(problem.code)
+      ? problem.code
+      : 'request_failed';
   } catch {
     return 'request_failed';
   }
+}
+
+const sessionCookie = /^heyblog_(?:access|refresh)_token=/u;
+
+export function sessionCookies(request: Request) {
+  const cookies = (request.headers.get('Cookie') ?? '')
+    .split(';')
+    .map((pair) => pair.trim())
+    .filter(Boolean);
+  return {
+    access: cookies.some((pair) => /^heyblog_access_token=.+/u.test(pair)),
+    refresh: cookies.some((pair) => /^heyblog_refresh_token=.+/u.test(pair)),
+    other: cookies.filter((pair) => !sessionCookie.test(pair)),
+  };
+}
+
+// Downstream SSR reads use this same request, before the browser receives Set-Cookie.
+export function applySessionRotation(
+  request: Request,
+  response: Response,
+  headers: Headers,
+): boolean {
+  const cookies = response.headers.getSetCookie().filter((value) => sessionCookie.test(value));
+  const pairs = cookies.map((cookie) => cookie.split(';', 1)[0] ?? '');
+  if (
+    pairs.length !== 2 ||
+    !pairs.some((pair) => /^heyblog_access_token=.+/u.test(pair)) ||
+    !pairs.some((pair) => /^heyblog_refresh_token=.+/u.test(pair))
+  )
+    return false;
+  request.headers.set('Cookie', [...sessionCookies(request).other, ...pairs].join('; '));
+  for (const cookie of cookies) headers.append('Set-Cookie', cookie);
+  return true;
 }
 
 export function copySetCookie(source: Response, target: Headers): void {

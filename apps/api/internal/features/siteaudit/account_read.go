@@ -18,6 +18,12 @@ func (service *AccountService) Submission(ctx context.Context, user auth.User, a
 		return Audit{}, newServiceError("audit_not_found", http.StatusNotFound, "the account submission was not found")
 	}
 	audit, err := service.audits.AuditDetail(ctx, auditID)
+	if err != nil {
+		return Audit{}, err
+	}
+	if err = service.repository.resolveReceiptSite(ctx, &audit); err != nil {
+		return Audit{}, err
+	}
 	// A shared target request does not disclose another submitter's private contact data.
 	if audit.SubmitterUserID != user.ID {
 		audit.SubmitterName = ""
@@ -25,7 +31,7 @@ func (service *AccountService) Submission(ctx context.Context, user auth.User, a
 		audit.SubmitterUserID = ""
 		audit.RequestReason = ""
 	}
-	if err == nil && audit.BaseSnapshot.resubmission {
+	if audit.BaseSnapshot.resubmission {
 		audit.Action = ActionCreate
 		audit.SiteID = ""
 		audit.BaseSnapshot = Snapshot{}
@@ -39,7 +45,21 @@ func (service *AccountService) Submission(ctx context.Context, user auth.User, a
 		audit.Diff = DiffViews{}
 		audit.HasCurrentSnapshot = false
 	}
-	return audit, err
+	audit.ReviewDraftSnapshot = nil
+	audit.ReviewDraftRevision = 0
+	audit.ReviewDraftUpdatedAt = nil
+	audit.ReviewDraftUpdatedBy = ""
+	audit.ReviewedBy = ""
+	audit.SourceSiteID = ""
+	audit.SubmitterUserID = ""
+	audit.BaseSnapshot.VisibilityReason = ""
+	audit.ProposedSnapshot.VisibilityReason = ""
+	audit.FinalSnapshot.VisibilityReason = ""
+	audit.Diff = BuildDiffViews(audit.BaseSnapshot, audit.ProposedSnapshot, audit.BaseSnapshot, nil)
+	audit.EffectiveSnapshot = Snapshot{}
+	audit.CurrentSnapshot = audit.BaseSnapshot
+	audit.HasCurrentSnapshot = false
+	return audit, nil
 }
 
 func submittedProgram(components []ComponentSnapshot) []ComponentSnapshot {

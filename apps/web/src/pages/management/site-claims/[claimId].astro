@@ -2,9 +2,15 @@
 import { requestAuthAPI } from '@/api/auth/auth.server';
 import { parseClaim, parseOwnership } from '@/api/site-management/claims.types';
 import { managementNavigation } from '@/application/management/navigation';
+import { claimListQuery } from '@/application/site-management/claims-query';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
 import ClaimReview from '@/components/site-management/ClaimReview.svelte';
 import ManagementLayout from '@/layouts/ManagementLayout.astro';
+const { query } = claimListQuery(Astro.url.searchParams, { management: true });
+query.set('status', query.get('status') ?? '');
+query.set('method', query.get('method') ?? '');
+
+const back = '/management/site-claims?' + query.toString();
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const user = Astro.locals.sessionUser;
@@ -35,5 +41,5 @@ const ownership = ownerResponse?.ok ? parseOwnership(await ownerResponse.json())
   navigation={[...managementNavigation(user)]}
 >
   <AuthNotice message={claim ? null : '认证申请暂时无法加载，请刷新重试。'} />
-  {claim && <ClaimReview client:load initial={claim} {ownership} reviewerId={user.id} />}
+  {claim && <ClaimReview client:load {back} initial={claim} {ownership} reviewerId={user.id} />}
 </ManagementLayout>

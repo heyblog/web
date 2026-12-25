@@ -68,7 +68,7 @@ func TestDatabaseBackupRestoresLegacySiteClassification(t *testing.T) {
 	exported, err := databasebackup.New(source.pool).Export(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = exported.Close(); _ = os.Remove(exported.Name()) })
-	for version := 3; version <= 9; version++ {
+	for version := 3; version <= 12; version++ {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			file := legacyBackupFile(t, exported, version)
 			target := newAuditMigrationFixture(t)
@@ -104,6 +104,17 @@ func legacyBackupFile(t *testing.T, exported *os.File, version int) *os.File {
 	var archive backupArchive
 	require.NoError(t, decoder.Decode(&archive))
 	archive.Metadata.SchemaVersion = version
+	if version < 12 {
+		delete(archive.Tables, "directory.site_changes")
+	}
+	if version < 13 {
+		for _, dataset := range []string{"directory.sites", "directory.site_audits", "directory.site_ownership_events"} {
+			for _, row := range archive.Tables[dataset] {
+				delete(row, "removal_cycle")
+				delete(row, "revoke_kind")
+			}
+		}
+	}
 	if version < 9 {
 		for name := range archive.Tables {
 			if strings.HasPrefix(name, "operations.") || name == "directory.site_monitoring_rounds" {
@@ -112,7 +123,12 @@ func legacyBackupFile(t *testing.T, exported *os.File, version int) *os.File {
 		}
 	}
 	for _, row := range archive.Tables["directory.sites"] {
-		delete(row, "is_ai_operated")
+		if version < 11 {
+			delete(row, "is_ai_operated")
+		}
+		if version >= 10 {
+			continue
+		}
 		delete(row, "url_invalid")
 		delete(row, "basic_annotated")
 		delete(row, "friends_annotated")

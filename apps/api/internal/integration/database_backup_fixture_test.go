@@ -37,6 +37,7 @@ func seedDatabaseBackup(t *testing.T, fixture auditMigrationFixture, actor strin
 		t.Fatal(err)
 	}
 	statements := []string{
+		`INSERT INTO directory.site_changes(site_id,actor_id,kind,reason,site_revision,after_state) SELECT id,$1,'UPDATE','seed',revision,directory.site_change_state(id) FROM directory.sites WHERE id=$2`,
 		`INSERT INTO directory.tag_identity_aliases(alias_kind,alias_id,tag_id,snapshot) SELECT 'LABEL','11111111-1111-4111-8111-111111111111',id,jsonb_build_object('id','11111111-1111-4111-8111-111111111111','tag_id',id::text,'name','Historical computer') FROM directory.tags WHERE name='计算机'`,
 		`INSERT INTO identity.users(email,username,display_name,role,profile,profile_confirmation_status,username_changes_used) VALUES('other@example.test','other_admin','Other','ADMIN',jsonb_build_object('actor_id',$1::text),'CONFIRMED',1)`,
 		`INSERT INTO identity.oauth_identities(user_id,provider,provider_user_id,provider_login) SELECT id,'GITHUB','synthetic-subject','synthetic-login' FROM identity.users WHERE role='ADMIN'`,

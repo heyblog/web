@@ -102,7 +102,7 @@ type DirectoryOwnerFriendLinkRequest struct {
 	UserID pgtype.UUID
 	// Ownership generation required when the link is applied.
 	OwnershipID pgtype.UUID
-	// Request lifecycle: PENDING, APPLIED, CANCELLED, or REJECTED.
+	// DEFERRED means approved target waiting for source review; withdrawal remains possible.
 	Status string
 	// Request submission time.
 	CreatedAt pgtype.Timestamptz
@@ -162,6 +162,8 @@ type DirectorySite struct {
 	NonBlogReference []byte
 	// Whether the entire site is operated autonomously by AI or a bot.
 	IsAiOperated bool
+	// Unique generation of the current formal removal.
+	RemovalCycle pgtype.UUID
 }
 
 // Anonymous site lifecycle requests with immutable aggregate evidence and reviewed outcomes.
@@ -172,7 +174,7 @@ type DirectorySiteAudit struct {
 	LookupSecretHash []byte
 	// Requested lifecycle action: CREATE, UPDATE, DELETE, or RESTORE.
 	Action string
-	// Review state: PENDING, APPROVED, or REJECTED.
+	// PENDING, APPROVED, REJECTED, or CLOSED by system after certification.
 	Status string
 	// Target site; a CREATE request requires a site only after approval.
 	SiteID pgtype.UUID
@@ -212,12 +214,44 @@ type DirectorySiteAudit struct {
 	UpdatedAt pgtype.Timestamptz
 	// Authenticated submitting account; null for anonymous submissions or deleted accounts.
 	SubmitterUserID pgtype.UUID
-	// Server-assigned submission provenance channel.
+	// Server assigned origin including owner removal and former owner restoration.
 	SourceChannel string
 	// Authenticated owner source site for updates and friend recommendations.
 	SourceSiteID pgtype.UUID
 	// Immutable ownership generation captured when the owner submitted the request.
 	OwnershipID pgtype.UUID
+	// Removal generation at submission, checked before relisting.
+	RemovalCycle pgtype.UUID
+}
+
+// Append-only site business changes. Account deletion anonymizes structured principals.
+type DirectorySiteChange struct {
+	// Time ordered change identifier.
+	ID pgtype.UUID
+	// Affected site.
+	SiteID pgtype.UUID
+	// Acting account, null for system actions or deleted accounts.
+	ActorID pgtype.UUID
+	// Origin and action of the change.
+	Kind string
+	// Operator reason or system event description.
+	Reason string
+	// Committed site revision after this operation.
+	SiteRevision int64
+	// Prior business data, null when there is no predecessor.
+	BeforeState []byte
+	// Resulting business data, excluding monitoring and credentials.
+	AfterState []byte
+	// Originating submission, if any.
+	AuditID pgtype.UUID
+	// Shared taxonomy batch identity.
+	BatchID pgtype.UUID
+	// Compensated event; at most one compensation per operation.
+	Reverts pgtype.UUID
+	// Former owner for a revocation or removal; never itself grants authority.
+	OwnerID pgtype.UUID
+	// Time recorded.
+	CreatedAt pgtype.Timestamptz
 }
 
 // Zero or more candidate feeds with one default whenever enabled feeds exist.

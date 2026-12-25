@@ -12,7 +12,7 @@ import (
 )
 
 const claimSite = `-- name: ClaimSite :one
-SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM directory.sites WHERE short_id=$1 AND blog_status = 'BLOG'
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM directory.sites WHERE short_id=$1 AND blog_status = 'BLOG'
 `
 
 type ClaimSiteRow struct {
@@ -21,6 +21,7 @@ type ClaimSiteRow struct {
 	Name       string
 	Address    string
 	Visibility string
+	Pending    bool
 }
 
 func (q *Queries) ClaimSite(ctx context.Context, shortID string) (ClaimSiteRow, error) {
@@ -32,6 +33,7 @@ func (q *Queries) ClaimSite(ctx context.Context, shortID string) (ClaimSiteRow, 
 		&i.Name,
 		&i.Address,
 		&i.Visibility,
+		&i.Pending,
 	)
 	return i, err
 }
@@ -562,7 +564,7 @@ func (q *Queries) ResolveOwnershipUser(ctx context.Context, dollar_1 pgtype.UUID
 }
 
 const siteOwnershipEvent = `-- name: SiteOwnershipEvent :exec
-INSERT INTO directory.site_ownership_events(site_id,user_id,actor_id,action,reason,evidence) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6)
+INSERT INTO directory.site_ownership_events(site_id,user_id,actor_id,action,reason,evidence,revoke_kind) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,CASE WHEN $4::text='REVOKED' THEN 'MANUAL' END)
 `
 
 type SiteOwnershipEventParams struct {

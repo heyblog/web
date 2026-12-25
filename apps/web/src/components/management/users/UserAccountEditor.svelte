@@ -7,6 +7,7 @@
     ManagedUser,
     ManagedUserMutation,
   } from '@/api/managed-users/managed-users.types';
+  import { loginLocation } from '@/application/auth/auth-routing';
   import { formFeedback, showFieldIssue } from '@/application/forms/field-feedback.browser';
   import { authorizationError } from '@/application/management/users.messages';
   import {
@@ -18,6 +19,7 @@
   let {
     user,
     actor,
+    editorPath,
     disabled,
     onsaved,
     onbusy,
@@ -26,6 +28,7 @@
   }: {
     user: ManagedUser;
     actor: ManagedUser;
+    editorPath: string;
     disabled: boolean;
     onsaved: (user: ManagedUser) => void;
     onbusy: (value: boolean) => void;
@@ -39,6 +42,7 @@
   let formElement: HTMLFormElement;
   let notice = $state('');
   let reloadRequired = $state(false);
+  let loginRequired = $state(false);
   let confirmation = $state<AccountOperation | null>(null);
   const dirty = $derived(
     displayName.trim() !== user.display_name || email.trim() !== (user.email ?? ''),
@@ -84,6 +88,7 @@
               : '';
       const message = authorizationError(result.code, result.status);
       if (!field || !showFieldIssue(formElement, field, message)) error = message;
+      loginRequired = result.status === 401;
       reloadRequired =
         userMutationNeedsReload(result.code, result.status) ||
         [401, 403, 404].includes(result.status);
@@ -255,9 +260,9 @@
     </p>{/if}
   {#if reloadRequired}<a
       class="mt-3 inline-flex min-h-11 items-center text-sm text-tint-fg underline"
-      href={`/management/users/${user.id}`}
+      href={loginRequired ? loginLocation(editorPath) : editorPath}
     >
-      重新加载用户资料
+      {loginRequired ? '重新登录' : '重新加载用户资料'}
     </a>{/if}
   {#if notice}<p class="mt-4 text-sm text-success-fg" role="status">{notice}</p>{/if}
 </section>

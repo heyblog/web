@@ -9,6 +9,7 @@ import (
 type SubmissionDecision struct {
 	Recipient       string
 	Action          string
+	Intent          string
 	Status          string
 	ReviewerComment string
 	Account         bool
@@ -28,10 +29,17 @@ func (mailer *SubmissionMailer) SendDecision(ctx context.Context, decision Submi
 		return fmt.Errorf("submission decision recipient is required")
 	}
 	statusLabel := "已通过"
+	if decision.Status == "CLOSED" {
+		statusLabel = "已自动关闭"
+	}
 	if decision.Status == "REJECTED" {
 		statusLabel = "未通过"
 	}
-	text := fmt.Sprintf("您的站点%s申请%s。", actionLabel(decision.Action), statusLabel)
+	label := actionLabel(decision.Intent)
+	if label == "" {
+		label = actionLabel(decision.Action)
+	}
+	text := fmt.Sprintf("您的站点%s申请%s。", label, statusLabel)
 	if comment := strings.TrimSpace(decision.ReviewerComment); comment != "" {
 		text += "\n\n审核意见：\n" + comment
 	}
@@ -40,7 +48,7 @@ func (mailer *SubmissionMailer) SendDecision(ctx context.Context, decision Submi
 		guidance = "请登录 HeyBlog，在“我的提交”中查看完整状态。"
 	}
 	text += "\n\n" + guidance
-	html, err := RenderDefaultEmail(EmailTemplate{Title: "站点申请审核结果", Message: "您的站点申请已完成审核。\n\n" + guidance, Preheader: "HeyBlog 站点申请审核结果", Details: []EmailDetail{{Label: "申请类型", Value: actionLabel(decision.Action)}, {Label: "审核结果", Value: statusLabel}, {Label: "审核意见", Value: strings.TrimSpace(decision.ReviewerComment)}}})
+	html, err := RenderDefaultEmail(EmailTemplate{Title: "站点申请审核结果", Message: guidance, Preheader: "HeyBlog 站点申请审核结果", Details: []EmailDetail{{Label: "申请类型", Value: label}, {Label: "审核结果", Value: statusLabel}, {Label: "审核意见", Value: strings.TrimSpace(decision.ReviewerComment)}}})
 	if err != nil {
 		return fmt.Errorf("render submission email: %w", err)
 	}
@@ -53,13 +61,17 @@ func (mailer *SubmissionMailer) SendDecision(ctx context.Context, decision Submi
 func actionLabel(action string) string {
 	switch action {
 	case "CREATE":
-		return "新增"
+		return "新增收录"
 	case "UPDATE":
-		return "修改"
+		return "资料修改"
 	case "DELETE":
-		return "删除"
+		return "下架"
 	case "RESTORE":
-		return "恢复"
+		return "恢复上架"
+	case "RELIST":
+		return "重新收录"
+	case "RECLASSIFY":
+		return "收录为博客"
 	default:
 		return ""
 	}

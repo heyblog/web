@@ -3,6 +3,10 @@ import { IconArrowLeft, IconExternalLink } from '@tabler/icons-svelte';
 
 import { loadPublicAnnouncement } from '@/api/announcements/announcements.server';
 import { isUUID } from '@/api/announcements/announcements.types';
+import {
+  publicAnnouncementHref,
+  publicAnnouncementPage,
+} from '@/application/announcements/announcement-navigation.shared';
 import AnnouncementInline from '@/components/announcements/AnnouncementInline.svelte';
 import PublicLayout from '@/layouts/PublicLayout.astro';
 import { contentDescription } from '@/shared/content/description';
@@ -10,6 +14,7 @@ import { articleStructuredData, breadcrumbStructuredData } from '@/shared/struct
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
+const page = publicAnnouncementPage(Astro.url.searchParams) ?? 1;
 const id = Astro.params.id ?? '';
 const result = isUUID(id)
   ? await loadPublicAnnouncement(Astro.request, id)
@@ -67,7 +72,7 @@ const modifiedTime =
   <div class="mx-auto w-full max-w-4xl px-4 py-10 sm:px-8 sm:py-16">
     <a
       class="mb-6 inline-flex min-h-11 items-center gap-2 text-sm text-tint-fg"
-      href="/announcements"
+      href={publicAnnouncementHref(page)}
     >
       <IconArrowLeft size={16} aria-hidden="true" />
       全部公告
@@ -107,7 +112,10 @@ const modifiedTime =
           {result.kind === 'not-found' ? '公告不存在' : '公告暂时无法加载'}
         </h1>
         {result.kind !== 'not-found' ? (
-          <a class="mt-4 inline-flex min-h-11 items-center text-tint-fg" href={Astro.url.pathname}>
+          <a
+            class="mt-4 inline-flex min-h-11 items-center text-tint-fg"
+            href={publicAnnouncementHref(page, id)}
+          >
             重新加载
           </a>
         ) : null}

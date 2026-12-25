@@ -19,7 +19,11 @@
 
   import ClaimEvidence from './ClaimEvidence.svelte';
   import ClaimProof from './ClaimProof.svelte';
-  let { initial, challenge }: { initial: Claim; challenge?: ClaimChallenge } = $props();
+  let {
+    initial,
+    challenge,
+    back = '/dashboard/claims?view=records',
+  }: { back?: string; initial: Claim; challenge?: ClaimChallenge } = $props();
   const controller = createClaimDetail(
     () => initial,
     () => challenge,
@@ -203,13 +207,13 @@
       </p>{/if}
     {#if !claim.email_change_id && (claim.status === 'REJECTED' || claim.status === 'CANCELLED')}<a
         class="{buttonClass} w-fit"
-        href={`/dashboard/claims?short_id=${claim.short_id}`}
+        href={`/dashboard/claims?short_id=${claim.short_id}${claim.address !== claim.current_address && claim.can_manage ? '&purpose=address' : ''}`}
       >
         重新发起申请
       </a>{/if}
     <a
       class="inline-flex min-h-11 w-fit items-center text-sm text-tint-fg underline"
-      href={claim.email_change_id ? '/dashboard/profile' : '/dashboard/claims'}
+      href={claim.email_change_id ? '/dashboard/profile' : back}
     >
       {claim.email_change_id ? '返回邮箱换绑' : '返回认领记录'}
     </a>

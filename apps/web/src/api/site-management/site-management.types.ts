@@ -1,3 +1,5 @@
+import { oneOf } from '../sites/site-parsing.ts';
+
 export {
   type Claim,
   type ClaimAttachment,
@@ -21,14 +23,16 @@ export interface FriendLink {
   readonly link_status: string;
   readonly is_reciprocal: boolean;
 }
+const friendStatuses = ['PENDING', 'DEFERRED', 'APPLIED', 'REJECTED', 'CANCELLED'] as const;
 export interface FriendRequest {
   readonly id: string;
   readonly audit_id: string;
   readonly target_name: string;
   readonly target_url: string;
-  readonly status: string;
+  readonly status: (typeof friendStatuses)[number];
 }
 export interface FriendLinks {
+  readonly can_edit: boolean;
   readonly items: readonly FriendLink[];
   readonly pending: readonly FriendRequest[];
 }
@@ -44,9 +48,14 @@ function text(value: unknown): string {
 }
 export function parseFriendLinks(value: unknown): FriendLinks {
   const payload = record(value);
-  if (!Array.isArray(payload.items) || !Array.isArray(payload.pending))
+  if (
+    typeof payload.can_edit !== 'boolean' ||
+    !Array.isArray(payload.items) ||
+    !Array.isArray(payload.pending)
+  )
     throw new Error('响应格式无效');
   return {
+    can_edit: payload.can_edit,
     items: payload.items.map((value: unknown) => {
       const item = record(value);
       if (typeof item.is_reciprocal !== 'boolean') throw new Error('响应格式无效');
@@ -59,14 +68,14 @@ export function parseFriendLinks(value: unknown): FriendLinks {
         is_reciprocal: item.is_reciprocal,
       };
     }),
-    pending: payload.pending.map((value: unknown) => {
+    pending: payload.pending.map((value: unknown): FriendRequest => {
       const item = record(value);
       return {
         id: text(item.id),
         audit_id: text(item.audit_id),
         target_name: text(item.target_name),
         target_url: text(item.target_url),
-        status: text(item.status),
+        status: oneOf(item.status, friendStatuses),
       };
     }),
   };

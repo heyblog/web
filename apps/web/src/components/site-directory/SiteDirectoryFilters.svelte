@@ -99,6 +99,8 @@
         <span class="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
         <span class="shrink-0 font-mono text-xs text-fg-muted">{optionCount(option)}</span>
       </label>
+    {:else}
+      <p class="py-2 text-xs text-fg-muted">暂无可选分类</p>
     {/each}
   </div>
 {/snippet}

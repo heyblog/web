@@ -65,3 +65,20 @@ func TestOAuthCookieNamesIsolateProvidersAndAttempts(t *testing.T) {
 		}
 	}
 }
+
+func TestOAuthRedirectKeepsLoginFailuresOnLoginPage(t *testing.T) {
+	result := OAuthResult{Intent: "login", Outcome: "error", ErrorCode: "oauth_denied", Next: "/management/users?page=2"}
+	if path := oauthRedirectPath(result); path != "/login?error=oauth_denied&next=%2Fmanagement%2Fusers%3Fpage%3D2" {
+		t.Fatalf("login failure redirected to %q", path)
+	}
+	result.Intent = "bind"
+	result.Next = "/dashboard/security?view=providers"
+	if path := oauthRedirectPath(result); path != "/dashboard/security?error=oauth_denied&view=providers" {
+		t.Fatalf("binding failure redirected to %q", path)
+	}
+	result.Outcome = "success"
+	result.Next = "/complete-profile?next=%2Fdashboard"
+	if path := oauthRedirectPath(result); path != result.Next {
+		t.Fatalf("profile confirmation redirected to %q", path)
+	}
+}

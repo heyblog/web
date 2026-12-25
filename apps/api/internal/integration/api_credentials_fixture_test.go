@@ -34,13 +34,14 @@ import (
 const credentialWebToken = "credential-integration-web-token-123456"
 
 type credentialFixture struct {
-	redis   *redis.Client
-	pool    *pgxpool.Pool
-	service *apikey.Service
-	auth    *auth.Service
-	router  *httpapi.Router
-	actor   string
-	access  string
+	recorder *authMailRecorder
+	redis    *redis.Client
+	pool     *pgxpool.Pool
+	service  *apikey.Service
+	auth     *auth.Service
+	router   *httpapi.Router
+	actor    string
+	access   string
 }
 
 func newCredentialFixture(t *testing.T) credentialFixture {
@@ -131,7 +132,7 @@ func newCredentialFixture(t *testing.T) credentialFixture {
 		t.Fatal(err)
 	}
 	exampleapi.RegisterRoutes(router.API, service)
-	return credentialFixture{pool: pool, service: service, auth: authService, router: router, actor: actor.ID, access: tokens[0], redis: redisClient}
+	return credentialFixture{recorder: recorder, pool: pool, service: service, auth: authService, router: router, actor: actor.ID, access: tokens[0], redis: redisClient}
 }
 
 func (fixture credentialFixture) create(t *testing.T, audience apikey.Audience) apikey.Credential {

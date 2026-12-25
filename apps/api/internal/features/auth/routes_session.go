@@ -75,7 +75,7 @@ func registerSessionRoutes(api huma.API, service *Service, limiter mailRateLimit
 		if err != nil {
 			return nil, mapError(err)
 		}
-		return &userOutput{Body: userResponseBody{User: user}}, nil
+		return &userOutput{CacheControl: "no-store", Body: userResponseBody{User: user}}, nil
 	})
 
 	refreshOperation := operation("refresh-session", http.MethodPost, "/api/web/auth/refresh", "Refresh the session")

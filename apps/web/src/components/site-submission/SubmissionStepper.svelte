@@ -8,7 +8,7 @@
   let { labels, current, furthest, onchange }: Props = $props();
 </script>
 
-<nav aria-label="申请步骤">
+<nav aria-label="表单步骤">
   <ol class={['grid grid-cols-2 gap-2', labels.length === 4 && 'md:grid-cols-4']}>
     {#each labels as label, index (label)}
       <li>

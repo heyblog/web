@@ -2,13 +2,16 @@
 import { requestAuthAPI } from '@/api/auth/auth.server';
 import type { AuditDetail, SubmissionOptions } from '@/api/site-submission/site-submission.types';
 import { managementNavigation } from '@/application/management/navigation';
+import { auditLabel } from '@/application/site-management/messages';
 import AuditCorrectionEditor from '@/components/management/site-submissions/AuditCorrectionEditor.svelte';
 import AuditDiffView from '@/components/management/site-submissions/AuditDiffView.astro';
 import ManagementLayout from '@/layouts/ManagementLayout.astro';
 
 export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const login = '/login?next=' + encodeURIComponent(Astro.url.pathname + Astro.url.search);
 const actor = Astro.locals.sessionUser;
-if (!actor) return Astro.redirect(`/login?next=${encodeURIComponent(Astro.url.pathname)}`);
+if (!actor) return Astro.redirect(login);
 const allowed =
   actor.role === 'SYS_ADMIN' ||
   (actor.role === 'ADMIN' && actor.permissions.includes('site_audit.review'));
@@ -19,14 +22,27 @@ const [detailResponse, optionsResponse] = await Promise.all([
   requestAuthAPI(Astro.request, '/api/web/submissions/options'),
 ]);
 if (detailResponse.status === 404) return Astro.redirect('/management/site-submissions');
-if (!detailResponse.ok || !optionsResponse.ok) return Astro.redirect('/forbidden');
+const response = detailResponse.ok ? optionsResponse : detailResponse;
+if (response.status === 401) return Astro.redirect(login);
+if (response.status === 403) return Astro.redirect('/forbidden');
+if (!response.ok) {
+  Astro.response.status = response.status === 404 ? 404 : 502;
+  return new Response('审核服务暂时不可用，请刷新重试。', {
+    status: Astro.response.status,
+    headers: { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
 const detail: AuditDetail = await detailResponse.json();
-if (detail.status !== 'PENDING' || (detail.action !== 'CREATE' && detail.action !== 'UPDATE'))
+if (
+  detail.submitter_user_id === actor.id ||
+  detail.status !== 'PENDING' ||
+  (detail.action !== 'CREATE' && detail.action !== 'UPDATE')
+)
   return Astro.redirect(`/management/site-submissions/${auditID}`);
 const options: SubmissionOptions = await optionsResponse.json();
 const requestedReturn = Astro.url.searchParams.get('returnTo') ?? '';
 const listReturnPath =
-  requestedReturn.startsWith('/management/site-submissions') && !requestedReturn.startsWith('//')
+  requestedReturn.split('?')[0] === '/management/site-submissions'
     ? requestedReturn
     : '/management/site-submissions?status=PENDING';
 const returnPath = `/management/site-submissions/${auditID}?returnTo=${encodeURIComponent(listReturnPath)}`;
@@ -37,7 +53,7 @@ const canManageTaxonomy =
 
 <ManagementLayout
   title="批准前修正"
-  heading="批准前修正"
+  heading={auditLabel(detail) + '申请 · 批准前修正'}
   currentPath="/management/site-submissions"
   identity={{ displayName: actor.display_name, email: actor.email ?? '', roleLabel: actor.role }}
   navigation={[...managementNavigation(actor)]}

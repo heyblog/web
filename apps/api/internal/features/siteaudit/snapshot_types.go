@@ -45,7 +45,10 @@ type ComponentSnapshot struct {
 }
 
 type Snapshot struct {
-	IsAIOperated        *bool `json:"is_ai_operated,omitempty"`
+	IsAIOperated        *bool  `json:"is_ai_operated,omitempty"`
+	Owned               bool   `json:"owned,omitempty"`
+	Former              bool   `json:"former,omitempty"`
+	Blocker             string `json:"blocker,omitempty"`
 	lastNonBlogRevision int64
 	basicAnnotated      bool
 	resubmission        bool

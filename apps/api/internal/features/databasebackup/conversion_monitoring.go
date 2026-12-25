@@ -40,6 +40,9 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 	}
 	switch name {
 	case "directory.sites":
+		if version < 13 {
+			row["removal_cycle"] = json.RawMessage("null")
+		}
 		if version < aiOperatedSchemaVersion {
 			row["is_ai_operated"] = json.RawMessage(`false`)
 		}

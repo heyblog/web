@@ -8,6 +8,7 @@ import (
 
 type PublicAuditResult struct {
 	Action          Action     `json:"action"`
+	Intent          Intent     `json:"intent" enum:"CREATE,UPDATE,DELETE,RESTORE,RELIST,RECLASSIFY"`
 	Status          Status     `json:"status"`
 	ShortID         string     `json:"short_id,omitempty"`
 	ReviewerComment string     `json:"reviewer_comment,omitempty"`
@@ -21,6 +22,7 @@ type AuditListItem struct {
 	SourceSiteID    string     `json:"source_site_id,omitempty"`
 	ID              string     `json:"id"`
 	Action          Action     `json:"action"`
+	Intent          Intent     `json:"intent" enum:"CREATE,UPDATE,DELETE,RESTORE,RELIST,RECLASSIFY"`
 	Status          Status     `json:"status"`
 	SiteID          string     `json:"site_id,omitempty"`
 	SiteName        string     `json:"site_name"`
@@ -45,11 +47,13 @@ type AccountSubmissionPage struct {
 }
 
 type ManagedSiteAudit struct {
-	ID     string `json:"id"`
+	ID     string `json:"id,omitempty"`
 	Action Action `json:"action"`
+	Intent Intent `json:"intent" enum:"CREATE,UPDATE,DELETE,RESTORE,RELIST,RECLASSIFY"`
 }
 
 type ManagedSite struct {
+	Owned            bool              `json:"owned"`
 	ShortID          string            `json:"short_id"`
 	CustomID         string            `json:"custom_id,omitempty"`
 	Name             string            `json:"name"`
@@ -109,6 +113,8 @@ type ProgramDependencyOption struct {
 }
 
 type SiteSearchResult struct {
+	Owned      bool            `json:"owned,omitempty"`
+	Former     bool            `json:"former,omitempty"`
 	BlogStatus site.BlogStatus `json:"-"`
 	ShortID    string          `json:"short_id"`
 	Name       string          `json:"name"`

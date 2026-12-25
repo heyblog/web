@@ -18,6 +18,7 @@ import {
 export function createAnnouncementEditor(
   initial: ManagedAnnouncement | null,
   initialRevisions: readonly AnnouncementRevision[] | null,
+  listQuery = '',
 ) {
   let announcement = $state(initial);
   const initialDraft = announcementDraft(initial);
@@ -151,7 +152,7 @@ export function createAnnouncementEditor(
         notice = '已保存。';
         if (created) {
           busy = false;
-          window.location.assign(`/management/announcements/${next.id}`);
+          window.location.assign(`/management/announcements/${next.id}${listQuery}`);
           return;
         }
         await refreshRevisions(next.id);
@@ -189,7 +190,7 @@ export function createAnnouncementEditor(
         await transport.delete(announcement.id, announcement.rowVersion);
         baseline = JSON.stringify(draft);
         busy = false;
-        window.location.assign('/management/announcements');
+        window.location.assign(`/management/announcements${listQuery}`);
       }),
     reload: () =>
       run(async () => {

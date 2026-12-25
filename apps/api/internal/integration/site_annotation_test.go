@@ -92,7 +92,7 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	res := fixture.request(http.MethodGet, detailPath, "")
 	if res.Code != http.StatusOK || res.Header().Get("Cache-Control") != "private, no-store" ||
 		json.Unmarshal(res.Body.Bytes(), &detail) != nil || detail.BlogStatus != site.BlogUnreviewed ||
-		detail.PendingAuditID != submitted.AuditID || len(detail.Incoming) != 1 || detail.Incoming[0].SourceShortID != "Annot0002" {
+		detail.PendingAuditID != "" || detail.Blocker != "pending" || len(detail.Incoming) != 1 || detail.Incoming[0].SourceShortID != "Annot0002" {
 		t.Fatalf("annotation detail = %d %s", res.Code, res.Body)
 	}
 	name, confirmed, cascadeID := "Annotated directory entry", site.BlogConfirmed, integrationUUIDText(t, cascades[0].ID)
@@ -127,6 +127,18 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 		t.Fatalf("read-only access scope was accepted: %d %s", res.Code, res.Body)
 	}
 	response := save(patch)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusConflict {
+		t.Fatalf("pending annotation status = %d", response.StatusCode)
+	}
+	reviewer := auth.User{ID: fixture.actor, Role: auth.RoleSysAdmin}
+	_, err = audits.Review(ctx, reviewer, siteaudit.ReviewInput{
+		AuditID: submitted.AuditID, Decision: siteaudit.DecisionReject, ReviewerComment: "资料待核实",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response = save(patch)
 	defer func() { _ = response.Body.Close() }()
 	if err := json.NewDecoder(response.Body).Decode(&detail); response.StatusCode != http.StatusOK || err != nil {
 		t.Fatalf("annotation save = %d, %v", response.StatusCode, err)
@@ -182,20 +194,27 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 		t.Fatalf("excluded annotation did not archive and delete edges: %#v, %v", detail, err)
 	}
 
-	reviewer := auth.User{ID: fixture.actor, Role: auth.RoleSysAdmin}
-	_, err = audits.Review(ctx, reviewer, siteaudit.ReviewInput{
-		AuditID: submitted.AuditID, Decision: siteaudit.DecisionApprove, ExpectedSiteRevision: detail.Revision,
-	})
-	assertSiteAuditServiceError(t, err, "site_classified_after_submission", http.StatusConflict)
 	identifier := publicview.SiteIdentifier{Kind: publicview.IdentifierShortID, Value: shortID}
 	if _, err := public.SiteGraphByIdentifier(ctx, identifier); err == nil {
 		t.Fatal("non-blog returned a public graph")
 	}
-	_, err = audits.Review(ctx, reviewer, siteaudit.ReviewInput{
-		AuditID: submitted.AuditID, Decision: siteaudit.DecisionReject, ReviewerComment: "站点已标注",
-	})
-	if err != nil {
+	changes, err := repo.SiteHistory(ctx, reviewer, shortID)
+	if err != nil || len(changes.Items) == 0 || !changes.Items[0].CanRevert {
+		t.Fatalf("annotation history = %v %v", changes, err)
+	}
+	if _, err = repo.Manage(ctx, reviewer, shortID, "", changes.Items[0].ID, siteaudit.ManagementInput{ExpectedRevision: detail.Revision, Reason: "复核站点类型"}); err != nil {
 		t.Fatal(err)
+	}
+	res = fixture.request(http.MethodGet, detailPath, "")
+	detail = siteaudit.AnnotationDetail{}
+	if json.Unmarshal(res.Body.Bytes(), &detail) != nil || detail.BlogStatus != confirmed || len(detail.Incoming) != 1 || len(detail.Outgoing) != 1 {
+		t.Fatalf("annotation rollback = %d %s", res.Code, res.Body)
+	}
+	response = save(siteaudit.AnnotationPatch{ExpectedRevision: detail.Revision, FriendVersion: detail.FriendVersion, BlogStatus: &excluded})
+	err = json.NewDecoder(response.Body).Decode(&detail)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK || err != nil {
+		t.Fatalf("exclude after rollback = %d %v", response.StatusCode, err)
 	}
 	later, err := audits.Submit(ctx, siteaudit.ActionCreate, "", application)
 	if err != nil {

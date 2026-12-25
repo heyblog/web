@@ -74,7 +74,12 @@ export function createGraphExplorer(identifier: () => string | undefined, active
     if (layoutWorker) syncActive();
   });
   function history(): void {
-    if (!local) window.history.pushState(null, '', graphViewHref(selection, display));
+    if (local) return;
+    const params = new SvelteURLSearchParams(window.location.search);
+    const href = graphViewHref(selection, display);
+    if (href !== graphViewHref(readGraphSelection(params), readGraphDisplay(params))) {
+      window.history.pushState(null, '', href);
+    }
   }
   function update(next: GraphSelection, record = true): void {
     invalid = !local && [next.focus, next.from, next.to].some((id) => id && !index?.nodes.has(id));
@@ -103,7 +108,7 @@ export function createGraphExplorer(identifier: () => string | undefined, active
   function select(id: string): void {
     if (local && !visible.has(id)) relation = 'all';
     update({ ...selection, focus: id });
-    searching = false;
+    searching = !selection.focus;
   }
   function focus(id: string): void {
     select(id);
@@ -217,8 +222,13 @@ export function createGraphExplorer(identifier: () => string | undefined, active
     }
   }
   const popstate = () => {
-    display = readGraphDisplay(new SvelteURLSearchParams(window.location.search));
-    update(readGraphSelection(new SvelteURLSearchParams(window.location.search)), false);
+    const params = new SvelteURLSearchParams(window.location.search);
+    const previous = display;
+    display = readGraphDisplay(params);
+    update(readGraphSelection(params), false);
+    searching = !selection.focus;
+    if (searching || previous.scope !== display.scope || previous.isolated !== display.isolated)
+      frameRequest++;
     locate = { id: selection.focus, request: locate.request + 1 };
   };
   return {
@@ -290,7 +300,8 @@ export function createGraphExplorer(identifier: () => string | undefined, active
     more,
     clearInvalid(): void {
       invalid = false;
-      history();
+      if (!local)
+        window.history.replaceState(window.history.state, '', graphViewHref(selection, display));
     },
     setSearching(value: boolean): void {
       searching = value;

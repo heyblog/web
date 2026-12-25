@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { claimListQuery } from '../src/application/site-management/claims-query.ts';
+import { auditLabel } from '../src/application/site-management/messages.ts';
 import { listPageNumber } from '../src/application/site-management/pagination.ts';
 import {
   reviewListPath,
@@ -10,22 +11,29 @@ import {
 
 test('review pagination preserves explicit empty filters across forward and back navigation', () => {
   for (const status of ['', 'PENDING', 'APPROVED', 'REJECTED']) {
-    for (const action of ['', 'CREATE', 'UPDATE', 'DELETE', 'RESTORE']) {
-      const filters = { status, action };
+    for (const intent of ['', 'CREATE', 'UPDATE', 'DELETE', 'RESTORE', 'RELIST', 'RECLASSIFY']) {
+      const filters = { status, intent };
       for (const page of [2, 3, 1]) {
         const destination = new URL(reviewListPath(filters, page), 'https://web.example.test');
         assert.equal(destination.pathname, '/management/site-submissions');
         assert.equal(destination.searchParams.get('status'), status);
-        assert.equal(destination.searchParams.get('action'), action);
+        assert.equal(destination.searchParams.get('intent'), intent);
         const resolved = reviewListQuery(destination.searchParams);
         assert.equal(resolved.status, status);
-        assert.equal(resolved.action, action);
+        assert.equal(resolved.intent, intent);
         assert.equal(resolved.page, page);
         assert.equal(resolved.query.get('status'), status || null);
-        assert.equal(resolved.query.get('action'), action || null);
+        assert.equal(resolved.query.get('intent'), intent || null);
       }
     }
   }
+});
+
+test('legacy review bookmarks select edits without including relists', () => {
+  const resolved = reviewListQuery(new URLSearchParams('action=UPDATE'));
+  assert.equal(resolved.intent, 'UPDATE');
+  assert.equal(resolved.query.get('intent'), 'UPDATE');
+  assert.equal(resolved.query.has('action'), false);
 });
 
 test('review entry defaults to pending only when status is absent', () => {
@@ -54,4 +62,26 @@ test('claim pagination reaches page 1001 for account and management lists', () =
     assert.equal(result.page, 1001);
     assert.equal(result.query.get('page'), '1001');
   }
+});
+
+test('intent filters keep closed relists and ordinary edits separate across pages', () => {
+  for (const intent of ['RELIST', 'RECLASSIFY', 'UPDATE']) {
+    const initial = reviewListQuery(
+      new URLSearchParams({ status: 'CLOSED', intent, action: 'UPDATE' }),
+    );
+    const path = new URL(reviewListPath(initial, 2), 'https://web.example.test');
+    const next = reviewListQuery(path.searchParams);
+    assert.equal(next.page, 2);
+    assert.equal(next.query.get('status'), 'CLOSED');
+    assert.equal(next.query.get('intent'), intent);
+    assert.equal(next.query.has('action'), false);
+  }
+});
+
+test('audit labels reflect the same relist on public and review receipts', () => {
+  assert.equal(auditLabel({ action: 'CREATE', intent: 'RELIST' }), '重新收录');
+  assert.equal(auditLabel({ action: 'UPDATE', intent: 'RELIST' }), '重新收录');
+  assert.equal(auditLabel({ action: 'UPDATE', intent: 'RECLASSIFY' }), '收录为博客');
+  assert.equal(auditLabel({ action: 'UPDATE' }), '资料修改');
+  assert.equal(auditLabel({ action: 'DELETE' }), '下架站点');
 });

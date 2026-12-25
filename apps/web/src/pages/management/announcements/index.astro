@@ -17,12 +17,14 @@ if (!actor) return Astro.redirect('/login?next=%2Fmanagement%2Fannouncements');
 if (!canManageAnnouncements(actor)) return Astro.redirect('/forbidden');
 const filterURL = new URL(Astro.url);
 for (const key of ['kind', 'status'])
-  if (filterURL.searchParams.get(key) === '') filterURL.searchParams.delete(key);
+  if (filterURL.searchParams.getAll(key).length === 1 && filterURL.searchParams.get(key) === '')
+    filterURL.searchParams.delete(key);
 const query = announcementListQuery(filterURL);
 const list = query === null ? null : await loadManagedAnnouncements(Astro.request, query);
 if (!list) Astro.response.status = query === null ? 400 : 503;
 const kind = filterURL.searchParams.get('kind') ?? '';
 const status = filterURL.searchParams.get('status') ?? '';
+const pageSize = query && filterURL.searchParams.get('pageSize');
 const inputClass =
   'min-h-11 rounded-md border border-line-strong bg-surface px-3 text-sm sm:min-h-10';
 function pageHref(page: number) {
@@ -41,6 +43,7 @@ function pageHref(page: number) {
 >
   <div class="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
     <form class="flex flex-wrap items-end gap-3" action="/management/announcements" method="get">
+      {pageSize && <input type="hidden" name="pageSize" value={pageSize} />}
       <label class="grid gap-1.5 text-sm font-medium">
         类型
         <select class={inputClass} name="kind">
@@ -78,7 +81,7 @@ function pageHref(page: number) {
     </form>
     <a
       class="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-fg hover:bg-primary-hover sm:min-h-10"
-      href="/management/announcements/new"
+      href={`/management/announcements/new${query ?? ''}`}
     >
       <IconPlus size={16} aria-hidden="true" />
       新建公告
@@ -89,7 +92,7 @@ function pageHref(page: number) {
       <p>{query === null ? '筛选参数无效。' : '公告暂时无法加载。'}</p>
       <a
         class="mt-4 inline-flex min-h-11 items-center text-tint-fg"
-        href="/management/announcements"
+        href={`/management/announcements${query ?? ''}`}
       >
         重新加载
       </a>
@@ -114,7 +117,7 @@ function pageHref(page: number) {
               <td class="max-w-96 px-4 py-3">
                 <a
                   class="inline-flex min-h-11 items-center font-medium wrap-anywhere text-tint-fg"
-                  href={`/management/announcements/${announcement.id}`}
+                  href={`/management/announcements/${announcement.id}${query}`}
                 >
                   {announcement.title}
                 </a>

@@ -25,11 +25,14 @@ type DiffViews struct {
 }
 
 type Audit struct {
+	TaxonomyDrift        bool       `json:"taxonomy_drift,omitempty"`
+	ReviewParticipant    bool       `json:"review_participant,omitempty"`
 	SourceChannel        string     `json:"source_channel"`
 	SubmitterUserID      string     `json:"submitter_user_id,omitempty"`
 	SourceSiteID         string     `json:"source_site_id,omitempty"`
 	ID                   string     `json:"id"`
 	Action               Action     `json:"action"`
+	Intent               Intent     `json:"intent" enum:"CREATE,UPDATE,DELETE,RESTORE,RELIST,RECLASSIFY"`
 	Status               Status     `json:"status"`
 	SiteID               string     `json:"site_id,omitempty"`
 	BaseRevision         int64      `json:"base_revision,omitempty"`

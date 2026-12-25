@@ -39,6 +39,9 @@ func (service *Service) approve(ctx context.Context, transaction AuditTransactio
 	}
 	final, conflicts := MergeRequestedSnapshot(audit.BaseSnapshot, audit.ProposedSnapshot, current)
 	if audit.ReviewDraftSnapshot != nil {
+		if audit.Action == ActionUpdate && audit.ReviewDraftSnapshot.Revision != current.Revision {
+			return Audit{}, newServiceError("review_draft_stale", 409, "refresh and reconcile the correction")
+		}
 		draft := *audit.ReviewDraftSnapshot
 		if draft.IsAIOperated == nil {
 			draft.IsAIOperated = final.IsAIOperated
@@ -47,6 +50,13 @@ func (service *Service) approve(ctx context.Context, transaction AuditTransactio
 	}
 	if final.IsAIOperated == nil {
 		final.IsAIOperated = boolPointer(false)
+	}
+	if audit.BaseSnapshot.resubmission && audit.BaseSnapshot.Visibility == "REMOVED" {
+		if final.NormalizedHost != current.NormalizedHost || final.BasePath != current.BasePath {
+			return Audit{}, siteAddressConflictError()
+		}
+		final.Visibility = "VISIBLE"
+		final.VisibilityReason = ""
 	}
 	if len(conflicts) > 0 && audit.ReviewDraftSnapshot == nil {
 		return Audit{}, newServiceError("audit_conflicts_unresolved", http.StatusConflict, "the three-way diff contains unresolved conflicts")

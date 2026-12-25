@@ -10,10 +10,32 @@ import {
   parseClaim,
   parseFriendLinks,
 } from '../src/api/site-management/site-management.types.ts';
+import { friendWorkspace } from '../src/application/site-management/friends.model.ts';
 
 import { claimFixture as claim } from './site-claims.fixture.ts';
 
 test('account forwarding permits only purpose-built methods and paths', () => {
+  for (const management of [false, true]) {
+    assert.equal(acceptsSiteManagementRoute('sites/abc123456/deletions', 'POST', management), true);
+    assert.equal(
+      acceptsSiteManagementRoute('sites/abc123456/restorations', 'POST', management),
+      true,
+    );
+    assert.equal(acceptsSiteManagementRoute('sites/abc123456', 'PATCH', management), management);
+    assert.equal(
+      acceptsSiteManagementRoute('sites/abc123456/changes', 'GET', management),
+      management,
+    );
+    assert.equal(
+      acceptsSiteManagementRoute(
+        'sites/abc123456/changes/11111111-1111-4111-8111-111111111111/revert',
+        'POST',
+        management,
+      ),
+      management,
+    );
+    assert.equal(acceptsSiteManagementRoute('sites/abc123456', 'DELETE', management), false);
+  }
   assert.equal(acceptsSiteManagementRoute('sites/abc123456/updates', 'POST'), true);
   assert.equal(acceptsSiteManagementRoute('sites/abc123456/friend-links/def123456', 'PUT'), true);
   assert.equal(
@@ -161,9 +183,68 @@ test('claim parser accepts all methods and rejects invalid discriminants', () =>
   );
 });
 test('friend parser rejects malformed success payloads', () => {
-  assert.deepEqual(parseFriendLinks({ items: [], pending: [] }), { items: [], pending: [] });
+  const pending = [
+    {
+      id: '1',
+      audit_id: 'a',
+      target_name: 'Name',
+      target_url: 'https://example.test',
+      status: 'DEFERRED',
+    },
+  ];
+  for (const can_edit of [true, false]) {
+    const links = { can_edit, items: [], pending };
+    assert.deepEqual(parseFriendLinks(links), links);
+  }
+  assert.throws(() => parseFriendLinks({ items: [], pending }));
+  assert.throws(() => parseFriendLinks({ can_edit: 'false', items: [], pending }));
   assert.throws(() =>
-    parseFriendLinks({ items: [{ target_short_id: 'id', is_reciprocal: 'true' }], pending: [] }),
+    parseFriendLinks({
+      can_edit: true,
+      items: [],
+      pending: [{ ...pending[0], status: 'unknown' }],
+    }),
   );
-  assert.throws(() => parseFriendLinks({ items: [], pending: [{ id: 'id' }] }));
+  assert.throws(() =>
+    parseFriendLinks({
+      can_edit: true,
+      items: [{ target_short_id: 'id', is_reciprocal: 'true' }],
+      pending: [],
+    }),
+  );
+  assert.throws(() => parseFriendLinks({ can_edit: true, items: [], pending: [{ id: 'id' }] }));
+});
+
+test('pending owners can see existing links and withdraw pending or deferred recommendations only', () => {
+  const links = parseFriendLinks({
+    can_edit: false,
+    items: ['ACTIVE', 'ARCHIVED'].map((link_status) => ({
+      link_status,
+      target_host: 'example.test',
+      target_url: 'https://example.test',
+      target_name: 'Example',
+      target_short_id: 'example',
+      is_reciprocal: false,
+    })),
+    pending: ['PENDING', 'DEFERRED', 'CANCELLED', 'APPLIED', 'REJECTED'].map((status) => ({
+      id: status,
+      status,
+      audit_id: 'audit',
+      target_name: 'Target',
+      target_url: 'https://target.test',
+    })),
+  });
+  const view = friendWorkspace(links, false);
+  assert.equal(view.editable, false);
+  assert.deepEqual(
+    view.active.map((link) => link.link_status),
+    ['ACTIVE'],
+  );
+  assert.deepEqual(
+    view.withdrawable.map((request) => request.status),
+    ['PENDING', 'DEFERRED'],
+  );
+  const unlocked = { ...links, can_edit: true };
+  assert.equal(friendWorkspace(unlocked, true).editable, false);
+  assert.equal(friendWorkspace(unlocked, false).editable, true);
 });

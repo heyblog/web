@@ -9,6 +9,7 @@ import (
 
 type AnnotationSite struct {
 	IsAIOperated     bool            `json:"is_ai_operated"`
+	Blocker          string          `json:"blocker,omitempty"`
 	ShortID          string          `json:"short_id"`
 	Name             string          `json:"name"`
 	URL              string          `json:"url"`
@@ -159,6 +160,7 @@ type AnnotationStats struct {
 }
 
 type AnnotationStageCount struct {
+	Blocked   int64 `json:"blocked"`
 	Pending   int64 `json:"pending"`
 	Completed int64 `json:"completed"`
 }

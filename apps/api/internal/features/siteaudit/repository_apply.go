@@ -41,7 +41,7 @@ func (transaction *auditTransaction) applySnapshot(
 		row, err = queries.ApplySiteSnapshot(ctx, dbgen.ApplySiteSnapshotParams{
 			ID: siteID, Name: final.Name, Scheme: final.Scheme, NormalizedHost: final.NormalizedHost,
 			BasePath: final.BasePath, Summary: final.Summary, IsAiOperated: final.aiOperated(),
-			Visibility: final.Visibility, VisibilityReason: stringPointer(final.VisibilityReason), TagCascadeID: cascadeID, Revision: current.Revision, ApproveBlog: action == ActionUpdate,
+			Visibility: final.Visibility, VisibilityReason: stringPointer(final.VisibilityReason), TagCascadeID: cascadeID, Revision: current.Revision, ApproveBlog: action == ActionUpdate && transaction.locked.ID.Valid,
 		})
 	}
 	if err != nil {
@@ -64,7 +64,7 @@ func (transaction *auditTransaction) applySnapshot(
 			return pgtype.UUID{}, 0, err
 		}
 	}
-	if (action == ActionCreate || action == ActionUpdate) && (current.BlogStatus != site.BlogConfirmed || !current.basicAnnotated || current.aiOperated() != row.IsAiOperated) {
+	if transaction.locked.ID.Valid && (action == ActionCreate || action == ActionUpdate) && (current.BlogStatus != site.BlogConfirmed || !current.basicAnnotated || current.aiOperated() != row.IsAiOperated) {
 		if err := recordAuditAnnotation(ctx, queries, auditAnnotationChange{
 			SiteID: siteID, ReviewerID: reviewerID, AuditID: transaction.locked.ID,
 			Revision: row.Revision, Previous: current.BlogStatus, PreviousBasic: current.basicAnnotated,

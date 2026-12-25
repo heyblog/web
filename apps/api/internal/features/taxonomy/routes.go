@@ -71,9 +71,11 @@ func RegisterRoutes(api huma.API, s *Service, webToken string) error {
 		return &output[Preview]{CacheControl: "no-store", Body: body}, err
 	})
 	httpapi.Register(api, operation("apply-taxonomy-change", http.MethodPost, "/changes/apply"), func(ctx context.Context, input *bodyInput[ChangeInput]) (*output[Catalog], error) {
-		if err := s.authorize(ctx, httpapi.Request(ctx)); err != nil {
+		actor, err := s.authorizedActor(ctx, httpapi.Request(ctx))
+		if err != nil {
 			return nil, err
 		}
+		input.Body.actorID = actor
 		body, err := s.Apply(ctx, input.Body)
 		return &output[Catalog]{CacheControl: "no-store", Body: body}, err
 	})

@@ -12,15 +12,24 @@ import (
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 )
 
-func (repository *Repository) createAccountSubmission(ctx context.Context, record submissionRecord) (string, error) {
+func (repository *Repository) CreateSubmission(ctx context.Context, record submissionRecord) (string, error) {
 	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
-		return "", fmt.Errorf("begin account submission: %w", err)
+		return "", fmt.Errorf("begin site submission: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	bound := &Repository{pool: repository.pool, queries: repository.queries.WithTx(tx)}
-	// Serialize owner create requests so simultaneous recommendations share one audit.
+	// Take the same transaction lock as site creation and address changes.
+	// A site may have been approved or certified since the initial lookup.
 	if record.Action == ActionCreate {
+		if err := bound.queries.LockTaxonomy(ctx); err != nil {
+			return "", err
+		}
+		if _, err := bound.queries.GetSiteByHost(ctx, record.Proposed.NormalizedHost); err == nil {
+			return "", siteAddressConflictError()
+		} else if !isNotFound(err) {
+			return "", err
+		}
 		if err := bound.queries.LockOwnerSubmissionHost(ctx, record.Proposed.NormalizedHost); err != nil {
 			return "", err
 		}
@@ -80,6 +89,9 @@ func (repository *Repository) addFriendRequest(ctx context.Context, auditID stri
 	owner, err := repository.queries.LockCurrentSiteOwner(ctx, dbgen.LockCurrentSiteOwnerParams{ShortID: source.ShortID, UserID: userID})
 	if err != nil || owner.ID != ownerID {
 		return newServiceError("site_ownership_changed", http.StatusConflict, "site ownership changed; refresh the site")
+	}
+	if err = checkFriendWrite(ctx, repository.queries, sourceID); err != nil {
+		return err
 	}
 	id, err := parseUUID(auditID)
 	if err != nil {

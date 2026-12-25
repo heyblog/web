@@ -43,6 +43,7 @@ SELECT count(*)::bigint
   ) AS stage(completed)
  WHERE ($2::text = 'ALL' OR site.blog_status = $2)
    AND stage.completed IS NOT NULL
+   AND ($3::text <> 'pending' OR (site.visibility<>'REMOVED' AND directory.site_blocker(site.id,site.normalized_host)=''))
    AND ($3::text = 'all' OR stage.completed = ($3 = 'done'))
    AND ($4::text = '' OR site.url_invalid = ($4 = 'true'))
    AND ($5::text = ''
@@ -112,7 +113,10 @@ SELECT count(*)::bigint AS total,
        count(*) FILTER (WHERE blog_status = 'NON_BLOG')::bigint AS non_blog,
        count(*) FILTER (WHERE blog_status <> 'UNREVIEWED' OR url_invalid)::bigint AS quick_completed,
        count(*) FILTER (WHERE basic_annotated)::bigint AS basic_completed,
-       count(*) FILTER (WHERE friends_annotated)::bigint AS friends_completed
+       count(*) FILTER (WHERE friends_annotated)::bigint AS friends_completed,
+       count(*) FILTER (WHERE blog_status='UNREVIEWED' AND NOT url_invalid AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS quick_blocked,
+       count(*) FILTER (WHERE blog_status='BLOG' AND NOT basic_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS basic_blocked,
+       count(*) FILTER (WHERE blog_status IN ('BLOG','HYBRID') AND NOT friends_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS friends_blocked
   FROM directory.sites
 `
 
@@ -125,6 +129,9 @@ type GetAnnotationStatusCountsRow struct {
 	QuickCompleted   int64
 	BasicCompleted   int64
 	FriendsCompleted int64
+	QuickBlocked     int64
+	BasicBlocked     int64
+	FriendsBlocked   int64
 }
 
 func (q *Queries) GetAnnotationStatusCounts(ctx context.Context) (GetAnnotationStatusCountsRow, error) {
@@ -139,6 +146,9 @@ func (q *Queries) GetAnnotationStatusCounts(ctx context.Context) (GetAnnotationS
 		&i.QuickCompleted,
 		&i.BasicCompleted,
 		&i.FriendsCompleted,
+		&i.QuickBlocked,
+		&i.BasicBlocked,
+		&i.FriendsBlocked,
 	)
 	return i, err
 }
@@ -190,7 +200,7 @@ func (q *Queries) LatestNonBlogClassificationRevision(ctx context.Context, siteI
 }
 
 const listAnnotationSites = `-- name: ListAnnotationSites :many
-SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.url_invalid, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated, COALESCE(pending.id::text, '')::text AS pending_audit_id
+SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.url_invalid, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated, site.removal_cycle, directory.site_blocker(site.id,site.normalized_host)::text AS blocker, COALESCE(pending.id::text, '')::text AS pending_audit_id
   FROM directory.sites AS site
   LEFT JOIN LATERAL (
       SELECT audit.id
@@ -206,6 +216,7 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
   ) AS stage(completed)
  WHERE ($2::text = 'ALL' OR site.blog_status = $2)
    AND stage.completed IS NOT NULL
+   AND ($3::text <> 'pending' OR (site.visibility<>'REMOVED' AND directory.site_blocker(site.id,site.normalized_host)=''))
    AND ($3::text = 'all' OR stage.completed = ($3 = 'done'))
    AND ($4::text = '' OR site.url_invalid = ($4 = 'true'))
    AND ($5::text = ''
@@ -228,6 +239,7 @@ type ListAnnotationSitesParams struct {
 
 type ListAnnotationSitesRow struct {
 	DirectorySite  DirectorySite
+	Blocker        string
 	PendingAuditID string
 }
 
@@ -273,6 +285,8 @@ func (q *Queries) ListAnnotationSites(ctx context.Context, arg ListAnnotationSit
 			&i.DirectorySite.FriendsAnnotated,
 			&i.DirectorySite.NonBlogReference,
 			&i.DirectorySite.IsAiOperated,
+			&i.DirectorySite.RemovalCycle,
+			&i.Blocker,
 			&i.PendingAuditID,
 		); err != nil {
 			return nil, err
@@ -447,6 +461,7 @@ SELECT short_id
  WHERE directory.annotation_stage_complete(
            $1::text, blog_status, url_invalid, basic_annotated, friends_annotated
        ) = false
+   AND directory.site_blocker(id,normalized_host)='' AND visibility<>'REMOVED'
    AND ($2::text = '' OR short_id <> $2)
  ORDER BY random()
  LIMIT 1
@@ -479,7 +494,7 @@ UPDATE directory.sites
        tag_cascade_id = $11,
        revision = revision + 1
  WHERE id = $12 AND revision = $13
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated
+RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, url_invalid, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
 `
 
 type UpdateSiteAnnotationParams struct {
@@ -540,6 +555,7 @@ func (q *Queries) UpdateSiteAnnotation(ctx context.Context, arg UpdateSiteAnnota
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
 		&i.IsAiOperated,
+		&i.RemovalCycle,
 	)
 	return i, err
 }

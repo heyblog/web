@@ -87,9 +87,10 @@
       void onrevoke({ reason, evidence });
     }}
   >
-    <h2 id="revoke-title" class="text-xl font-semibold">撤销站点归属？</h2>
+    <h2 id="revoke-title" class="text-xl font-semibold">撤销站长认证？</h2>
     <p id="revoke-description" class="text-sm/relaxed text-fg-muted">
-      {ownership.current?.owner.display_name} 将失去此站点的管理权限。站点资料和历史记录将保留。
+      <span class="block break-all">{ownership.site.name} · {ownership.site.address}</span>
+      {ownership.current?.owner.display_name} 将失去管理权限，未生效的友链推荐将取消。站点不会下架。此后若由管理员下架，原站长不会获得专属恢复资格。
     </p>
     <label class="grid gap-2 text-sm">
       处理理由<textarea

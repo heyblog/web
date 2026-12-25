@@ -72,6 +72,8 @@ func RegisterAccountRoutes(api huma.API, service *AccountService, webToken strin
 		return service.Submit(ctx, user, "", "ACCOUNT_SUBMISSION", input.Body)
 	})
 	for _, item := range []struct{ channel, path, id string }{
+		{channel: "OWNER_DELETE", path: "/api/web/account/sites/{shortId}/deletions", id: "account-remove-site"},
+		{channel: "FORMER_OWNER_RESTORE", path: "/api/web/account/sites/{shortId}/restorations", id: "account-restore-site"},
 		{channel: "OWNER_UPDATE", path: "/api/web/account/sites/{shortId}/updates", id: "account-update-site"},
 		{channel: "OWNER_FRIEND_LINK", path: "/api/web/account/sites/{shortId}/friend-link-submissions", id: "account-create-friend"},
 	} {

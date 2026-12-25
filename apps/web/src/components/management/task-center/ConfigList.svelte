@@ -51,7 +51,7 @@
           </button>
           <button
             class={buttonClass}
-            disabled={controller.busy || !permitted}
+            disabled={controller.busy}
             title="复制配置"
             aria-label={`复制 ${config.name}`}
             onclick={() => onedit(config, true)}

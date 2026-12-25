@@ -21,6 +21,27 @@ class SiteAddressCheck {
   message = $state('');
   checking = $derived(this.state === 'checking');
   private key = '';
+  private checkedURL = $state('');
+  private relistId = $state('');
+  get canRelist() {
+    const site = this.existingSite;
+    if (!site || site.visibility !== 'REMOVED' || site.owned) return false;
+    const input = URL.parse(this.checkedURL);
+    const target = URL.parse(site.url);
+    return Boolean(
+      input &&
+      target &&
+      input.hostname === target.hostname &&
+      input.pathname.replace(/\/+$/u, '') === target.pathname.replace(/\/+$/u, ''),
+    );
+  }
+  get relist() {
+    return this.canRelist && this.relistId === this.existingSite?.short_id;
+  }
+  set relist(value: boolean) {
+    this.relistId = value && this.canRelist ? (this.existingSite?.short_id ?? '') : '';
+  }
+
   private sequence = 0;
   private operation: AbortController | null = null;
   private readonly request: typeof checkSiteAvailability;
@@ -37,6 +58,8 @@ class SiteAddressCheck {
   }
 
   clear(): void {
+    this.relistId = '';
+    this.checkedURL = '';
     this.sequence += 1;
     this.operation?.abort();
     this.state = 'idle';
@@ -73,7 +96,16 @@ class SiteAddressCheck {
         currentSiteShortID: context.currentSiteShortID,
       });
       if (sequence !== this.sequence || operation.signal.aborted) return false;
+      this.checkedURL = url;
       this.existingSite = result.existing_site ?? null;
+      if (this.relistId && !this.relist) {
+        this.relistId = '';
+        if (result.available) {
+          this.state = 'failed';
+          this.message = '原站点记录已变化。若要改为新增收录，请核对地址后重新检查。';
+          return false;
+        }
+      }
       this.state = result.available ? 'available' : 'duplicate';
       return result.available;
     } catch (error) {

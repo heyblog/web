@@ -1,4 +1,5 @@
 ---
+import { announcementListQuery } from '@/api/announcements/announcements.proxy.server';
 import {
   loadAnnouncementRevisions,
   loadManagedAnnouncement,
@@ -11,6 +12,7 @@ import ManagementLayout from '@/layouts/ManagementLayout.astro';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
+const listQuery = announcementListQuery(Astro.url) ?? '';
 const actor = Astro.locals.sessionUser;
 if (!actor) return Astro.redirect(`/login?next=${encodeURIComponent(Astro.url.pathname)}`);
 if (!canManageAnnouncements(actor)) return Astro.redirect('/forbidden');
@@ -35,6 +37,7 @@ if (!result.announcement) Astro.response.status = result.status === 404 ? 404 : 
   {result.announcement ? (
     <AnnouncementEditor
       client:load
+      {listQuery}
       initialAnnouncement={result.announcement}
       initialRevisions={revisions}
     />
@@ -43,7 +46,7 @@ if (!result.announcement) Astro.response.status = result.status === 404 ? 404 : 
       <p>{result.status === 404 ? '公告不存在。' : '公告暂时无法加载。'}</p>
       <a
         class="mt-4 inline-flex min-h-11 items-center text-tint-fg"
-        href={result.status === 404 ? '/management/announcements' : Astro.url.pathname}
+        href={`${result.status === 404 ? '/management/announcements' : Astro.url.pathname}${listQuery}`}
       >
         {result.status === 404 ? '返回列表' : '重新加载'}
       </a>

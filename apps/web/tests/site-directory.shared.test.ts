@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { buildSiteDirectorySearchParams } from '../src/api/sites/site-directory.params.ts';
+import { loadSiteDirectoryOptions } from '../src/api/sites/site-directory.server.ts';
 import { parseSiteDirectorySearchParams } from '../src/application/site-directory/site-directory.shared.ts';
 
 test('requests newest joins first by default', () => {
@@ -52,4 +53,21 @@ test('uses safe defaults for unsupported directory query values', () => {
   assert.equal(query.sort, 'joined');
   assert.equal(query.order, 'desc');
   assert.deepEqual(query.access, []);
+});
+
+test('directory option outages and malformed classifications are not an empty filter list', async () => {
+  const empty = { classifications: [], tertiaryTags: [], technologies: [], warnings: [] };
+  const load = (response: Response) =>
+    loadSiteDirectoryOptions(undefined, {
+      loadConfig: () => ({ apiBaseUrl: 'http://api.test', apiWebToken: 'test-token' }),
+      fetch: async () => response,
+    });
+  assert.deepEqual(await load(Response.json(empty)), { kind: 'success', data: empty });
+  for (const response of [
+    new Response('unavailable', { status: 503 }),
+    Response.json(null),
+    Response.json({ ...empty, classifications: [{ children: null }] }),
+  ]) {
+    assert.deepEqual(await load(response), { kind: 'unavailable' });
+  }
 });

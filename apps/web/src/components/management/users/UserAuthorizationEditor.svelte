@@ -7,6 +7,7 @@
     AuthorizationOperation,
     ManagedUser,
   } from '@/api/managed-users/managed-users.types';
+  import { loginLocation } from '@/application/auth/auth-routing';
   import {
     createUserDraft,
     draftChanges,
@@ -32,6 +33,9 @@
   let accountUncertain = $state(false);
   let accountDirty = $state(false);
   const dirty = $derived(draftChanges(draft));
+  const editorPath = $derived(
+    `/management/users/${draft.saved.id}?returnTo=${encodeURIComponent(returnPath)}`,
+  );
   const access = $derived(authorizationAccess(actor, draft.saved));
   const locked = $derived(
     draft.busy || draft.reloadRequired || accountBusy || accountDirty || accountUncertain,
@@ -92,6 +96,7 @@
 <UserAccountEditor
   user={draft.saved}
   {actor}
+  {editorPath}
   disabled={draft.busy || draft.reloadRequired || dirty.role || dirty.permissions}
   onsaved={(user) => {
     draft = createUserDraft(user);
@@ -108,9 +113,7 @@
     <p>{draft.error}</p>
     {#if draft.reloadRequired}<a
         class="mt-2 inline-flex min-h-11 items-center font-medium underline sm:min-h-10"
-        href={draft.loginRequired
-          ? `/login?next=${encodeURIComponent(`/management/users/${draft.saved.id}`)}`
-          : `/management/users/${draft.saved.id}?returnTo=${encodeURIComponent(returnPath)}`}
+        href={draft.loginRequired ? loginLocation(editorPath) : editorPath}
       >
         {draft.loginRequired ? '重新登录' : '重新加载'}
       </a>{/if}
@@ -221,7 +224,9 @@
       <fieldset class="grid gap-x-6 gap-y-1 sm:grid-cols-2" disabled={permissionsDisabled}>
         <legend class="sr-only">{draft.saved.display_name} 的模块权限</legend>
         {#each managementPermissions as permission (permission)}
-          {@const assignable = actor.role === 'SYS_ADMIN' || actor.permissions.includes(permission)}
+          {@const assignable =
+            permission !== 'feedback.review' &&
+            (actor.role === 'SYS_ADMIN' || actor.permissions.includes(permission))}
           <label class="flex min-h-11 items-center gap-3 text-sm sm:min-h-10">
             <input
               class="size-4 shrink-0 accent-primary"
@@ -236,7 +241,9 @@
               {permissionLabels[permission]}{#if !assignable && !access.permissionsReason}<span
                   class="ml-1 text-xs text-fg-muted"
                 >
-                  不可授予
+                  {permission === 'feedback.review' && draft.saved.permissions.includes(permission)
+                    ? '保留原授权'
+                    : '不可授予'}
                 </span>{/if}
             </span>
           </label>

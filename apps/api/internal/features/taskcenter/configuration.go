@@ -3,6 +3,7 @@ package taskcenter
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"time"
 
@@ -87,9 +88,9 @@ func (r *Repository) BindVerification(ctx context.Context, actor Actor, id strin
 }
 
 func (r *Repository) SaveConfiguration(ctx context.Context, actor Actor, id string, input RequestConfigInput) (RequestConfig, error) {
-	parameters, err := requestParameters(input)
-	if err != nil {
-		return RequestConfig{}, err
+	parameters, validationErr := requestParameters(input)
+	if validationErr != nil && (id == "" || input.Enabled) {
+		return RequestConfig{}, validationErr
 	}
 	if !parameters.Signed && !actor.System {
 		return RequestConfig{}, unsignedDenied()
@@ -98,7 +99,7 @@ func (r *Repository) SaveConfiguration(ctx context.Context, actor Actor, id stri
 		return RequestConfig{}, unsignedDenied()
 	}
 	result := RequestConfig{ID: id, RequestConfigInput: input, References: []string{}}
-	err = r.transaction(ctx, func(tx pgx.Tx) error {
+	err := r.transaction(ctx, func(tx pgx.Tx) error {
 		if id == "" {
 			result.ID = uuid.NewString()
 			result.Revision = 1
@@ -108,19 +109,37 @@ func (r *Repository) SaveConfiguration(ctx context.Context, actor Actor, id stri
 				return err
 			}
 		} else {
-			var old Configuration
-			if err := tx.QueryRow(ctx, `SELECT parameters FROM operations.request_configs WHERE id=$1 FOR UPDATE`, id).Scan(&old); err != nil {
+			var old RequestConfigInput
+			err := tx.QueryRow(ctx, `SELECT name,purpose,enabled,archived,parameters
+				FROM operations.request_configs WHERE id=$1 AND revision=$2 FOR UPDATE`, id, input.Revision).
+				Scan(&old.Name, &old.Purpose, &old.Enabled, &old.Archived, &old.Parameters)
+			if err != nil {
 				return taskLookup(err)
 			}
-			if !old.Signed && !actor.System {
+			if !actor.System && (!old.Parameters.Signed || old.Parameters.Carrier != parameters.Carrier || old.Parameters.TTLSeconds != parameters.TTLSeconds) {
 				return unsignedDenied()
 			}
-			if !actor.System && (old.Carrier != parameters.Carrier || old.TTLSeconds != parameters.TTLSeconds || old.Signed != parameters.Signed) {
-				return unsignedDenied()
+			// Compare only request fields, treating omitted and empty headers alike.
+			candidate := bindParameters(old.Parameters, parameters)
+			if len(old.Parameters.Headers) == 0 && len(candidate.Headers) == 0 {
+				candidate.Headers = old.Parameters.Headers
 			}
-			err := tx.QueryRow(ctx, `UPDATE operations.request_configs SET name=$2,purpose=$3,enabled=$4,archived=$5,
-				parameters=$6,revision=revision+1 WHERE id=$1 AND revision=$7 RETURNING revision`,
-				id, input.Name, input.Purpose, input.Enabled, input.Archived, parameters, input.Revision).Scan(&result.Revision)
+			// Preserve the stored parameters, even when an older setting is no longer valid.
+			if !input.Enabled && (old.Enabled || input.Archived != old.Archived) &&
+				input.Name == old.Name && input.Purpose == old.Purpose &&
+				reflect.DeepEqual(candidate, old.Parameters) {
+				result.Parameters = old.Parameters
+				err = tx.QueryRow(ctx, `UPDATE operations.request_configs SET enabled=false,archived=$2,
+					revision=revision+1 WHERE id=$1 AND revision=$3 RETURNING revision`,
+					id, input.Archived, input.Revision).Scan(&result.Revision)
+			} else {
+				if validationErr != nil {
+					return validationErr
+				}
+				err = tx.QueryRow(ctx, `UPDATE operations.request_configs SET name=$2,purpose=$3,enabled=$4,archived=$5,
+					parameters=$6,revision=revision+1 WHERE id=$1 AND revision=$7 RETURNING revision`,
+					id, input.Name, input.Purpose, input.Enabled, input.Archived, parameters, input.Revision).Scan(&result.Revision)
+			}
 			if err != nil {
 				return taskLookup(err)
 			}

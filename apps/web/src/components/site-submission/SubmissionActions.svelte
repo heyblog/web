@@ -4,10 +4,11 @@
     stepCount: number;
     pending: boolean;
     checking: boolean;
+    submitLabel: string;
     onback: () => void;
     onnext: () => void | Promise<void>;
   }
-  let { currentStep, stepCount, pending, checking, onback, onnext }: Props = $props();
+  let { currentStep, stepCount, pending, checking, submitLabel, onback, onnext }: Props = $props();
 </script>
 
 <div class="flex flex-wrap justify-between gap-3 border-t border-line pt-5">
@@ -34,7 +35,7 @@
       type="submit"
       disabled={pending}
     >
-      {pending ? '提交中…' : '提交申请'}
+      {pending ? '提交中…' : submitLabel}
     </button>
   {/if}
 </div>

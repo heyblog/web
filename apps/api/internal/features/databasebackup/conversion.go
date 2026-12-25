@@ -38,6 +38,17 @@ func (doc document) convertRow(name string, raw json.RawMessage) (json.RawMessag
 		}
 		return convertMonitoringRow(name, raw, doc.header.SchemaVersion, doc.convertedAt)
 	}
+	if doc.header.SchemaVersion < 13 && (name == "directory.site_ownership_events" || name == "directory.site_audits") {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+			return nil, ErrInvalid
+		}
+		fields["removal_cycle"] = json.RawMessage("null")
+		if name == "directory.site_ownership_events" {
+			fields["revoke_kind"] = json.RawMessage("null")
+		}
+		return json.Marshal(fields)
+	}
 	if name == "directory.site_claims" {
 		return convertSiteClaim(doc.header.SchemaVersion, raw)
 	}

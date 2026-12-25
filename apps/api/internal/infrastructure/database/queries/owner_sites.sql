@@ -1,6 +1,6 @@
 -- name: ListAccountSites :many
-SELECT s.* FROM directory.sites s JOIN directory.site_ownerships o ON o.site_id = s.id
-WHERE s.blog_status = 'BLOG' AND o.user_id = $1 ORDER BY s.name, s.id;
+SELECT s.* FROM directory.sites s LEFT JOIN directory.site_ownerships o ON o.site_id = s.id
+WHERE s.blog_status = 'BLOG' AND (o.user_id = $1 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$1)) ORDER BY s.name, s.id;
 
 -- name: GetCurrentSiteOwner :one
 SELECT o.* FROM directory.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
@@ -41,8 +41,8 @@ l.target_url::text AS target_url, l.link_status::text AS link_status, l.is_recip
 FROM directory.list_owner_friend_links($1, true) l LEFT JOIN directory.sites s ON s.id = l.target_site_id::uuid AND s.visibility = 'VISIBLE';
 
 -- name: GetAccountSite :one
-SELECT s.* FROM directory.sites s JOIN directory.site_ownerships o ON o.site_id = s.id
-WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND o.user_id = $2;
+SELECT s.* FROM directory.sites s LEFT JOIN directory.site_ownerships o ON o.site_id = s.id
+WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND (o.user_id = $2 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$2));
 
 -- name: LockFriendEndpointSites :many
 SELECT s.id FROM directory.sites s WHERE s.short_id IN (sqlc.arg(source_short_id), sqlc.arg(target_short_id))
@@ -71,15 +71,16 @@ SELECT EXISTS (
 SELECT r.id, r.audit_id, r.status, COALESCE(a.proposed_snapshot ->> 'name', '')::text AS target_name,
 COALESCE((a.proposed_snapshot ->> 'scheme') || '://' || (a.proposed_snapshot ->> 'normalized_host') || (a.proposed_snapshot ->> 'base_path'), '')::text AS target_url
 FROM directory.owner_friend_link_requests r JOIN directory.site_audits a ON a.id = r.audit_id
-WHERE r.source_site_id = $1 AND r.user_id = $2 AND (r.status = 'PENDING' OR r.id IN (
+WHERE r.source_site_id = $1 AND r.user_id = $2 AND (
+    (r.status IN ('PENDING','DEFERRED') AND r.ownership_id=sqlc.arg(ownership_id)::uuid) OR r.id IN (
     SELECT recent.id FROM directory.owner_friend_link_requests recent
-    WHERE recent.source_site_id = $1 AND recent.user_id = $2 AND recent.status <> 'PENDING'
+    WHERE recent.source_site_id = $1 AND recent.user_id = $2 AND recent.status NOT IN ('PENDING','DEFERRED')
     ORDER BY recent.created_at DESC LIMIT 50
 )) ORDER BY r.created_at DESC;
 
 -- name: CancelOwnerFriendRequest :one
 UPDATE directory.owner_friend_link_requests SET status = 'CANCELLED'
-WHERE id = $1 AND source_site_id = $2 AND user_id = $3 AND status = 'PENDING' RETURNING id;
+WHERE id = $1 AND source_site_id = $2 AND user_id = $3 AND status IN ('PENDING','DEFERRED') AND ownership_id=sqlc.arg(ownership_id)::uuid RETURNING id;
 
 -- name: GetOwnerFriendRequestForAudit :one
 SELECT id FROM directory.owner_friend_link_requests WHERE audit_id = $1 AND source_site_id = $2 AND user_id = $3 AND ownership_id = $4;

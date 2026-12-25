@@ -1,7 +1,7 @@
 ---
 import { IconExternalLink, IconSearch, IconWorld } from '@tabler/icons-svelte';
 
-import type { ManagedSite, SiteVisibility } from '@/api/managed-sites/managed-sites.types';
+import type { SiteVisibility } from '@/api/managed-sites/managed-sites.types';
 import { managementNavigation } from '@/application/management/navigation';
 import {
   managedSiteDate,
@@ -11,6 +11,7 @@ import {
 } from '@/application/management/sites.model';
 import { loadSitesPage } from '@/application/management/sites-page.server';
 import { roleLabels } from '@/application/management/users.model';
+import { auditLabel } from '@/application/site-management/messages';
 import { siteDetailPath } from '@/application/site-profile/site-card.shared';
 import ManagementLayout from '@/layouts/ManagementLayout.astro';
 
@@ -35,20 +36,10 @@ const statusClass: Readonly<Record<SiteVisibility, string>> = {
   HIDDEN: 'bg-warning-bg text-warning-fg',
   REMOVED: 'bg-danger-bg text-danger-fg',
 };
-const actionLabels = {
-  CREATE: '新增申请',
-  UPDATE: '更新申请',
-  DELETE: '移除申请',
-  RESTORE: '恢复申请',
-} as const;
 const actionLinkClass =
   'inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-medium text-tint-fg underline-offset-4 hover:underline sm:min-h-10';
-const updatePath = (site: ManagedSite) =>
-  `/site/submissions/update?short_id=${encodeURIComponent(site.short_id)}`;
-const lifecyclePath = (site: ManagedSite) =>
-  site.visibility === 'REMOVED'
-    ? `/site/submissions/restore?short_id=${encodeURIComponent(site.short_id)}`
-    : `/site/submissions/delete?short_id=${encodeURIComponent(site.short_id)}`;
+const detailPath = (id: string) =>
+  managedSitesPath(query).replace('/management/sites', '/management/sites/' + id);
 const canReview =
   actor?.role === 'SYS_ADMIN' ||
   (actor?.role === 'ADMIN' && actor.permissions.includes('site_audit.review'));
@@ -83,7 +74,7 @@ const canReview =
   ) : (
     <>
       <p class="mb-6 max-w-3xl text-sm/normal text-fg-muted">
-        检索全部收录站点并发起更新、移除或恢复申请。生命周期操作继续经过既有审核流程，不会从管理页直接改写站点数据。
+        修改、下架和恢复会立即生效并留下记录。有待审申请时请先处理申请；已认证站点由站长提交变更。
       </p>
       <form
         class="mb-6 grid gap-4 rounded-md border border-line bg-surface p-4 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
@@ -183,6 +174,7 @@ const canReview =
                       <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
                       {siteVisibilityLabels[site.visibility]}
                     </span>
+                    {site.owned && <p class="mt-1 text-xs text-tint-fg">站长已认证</p>}
                     {site.visibility_reason ? (
                       <span
                         class="mt-1 block max-w-52 text-xs text-fg-muted"
@@ -200,7 +192,7 @@ const canReview =
                   <td class="px-4 py-3">
                     {site.pending_audit ? (
                       <span class="inline-flex min-h-5 items-center rounded-sm bg-warning-bg px-2 text-xs font-medium text-warning-fg">
-                        {actionLabels[site.pending_audit.action]}
+                        {auditLabel(site.pending_audit)}申请
                       </span>
                     ) : (
                       <span class="text-fg-muted">无</span>
@@ -208,7 +200,7 @@ const canReview =
                   </td>
                   <td class="px-2 py-1">
                     <div class="flex flex-wrap items-center gap-x-1">
-                      {site.visibility !== 'REMOVED' ? (
+                      {site.visibility === 'VISIBLE' ? (
                         <a
                           class={actionLinkClass}
                           href={siteDetailPath({ shortId: site.short_id })}
@@ -217,27 +209,21 @@ const canReview =
                           <IconExternalLink size={15} stroke={1.75} aria-hidden="true" />
                         </a>
                       ) : null}
-                      {site.pending_audit ? (
-                        canReview ? (
-                          <a
-                            class={actionLinkClass}
-                            href={`/management/site-submissions/${encodeURIComponent(site.pending_audit.id)}`}
-                          >
-                            查看申请
-                          </a>
-                        ) : null
-                      ) : (
-                        <>
-                          {site.visibility !== 'REMOVED' ? (
-                            <a class={actionLinkClass} href={updatePath(site)}>
-                              更新
-                            </a>
-                          ) : null}
-                          <a class={actionLinkClass} href={lifecyclePath(site)}>
-                            {site.visibility === 'REMOVED' ? '恢复' : '移除'}
-                          </a>
-                        </>
+                      {site.pending_audit?.id && canReview && (
+                        <a
+                          class={actionLinkClass}
+                          href={`/management/site-submissions/${site.pending_audit.id}`}
+                        >
+                          查看申请
+                        </a>
                       )}
+                      <a class={actionLinkClass} href={detailPath(site.short_id)}>
+                        {site.pending_audit || site.owned
+                          ? '查看详情'
+                          : site.visibility === 'REMOVED'
+                            ? '恢复与记录'
+                            : '编辑与下架'}
+                      </a>
                     </div>
                   </td>
                 </tr>

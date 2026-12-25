@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"unicode/utf8"
 
 	"heyblog-api/internal/domain/site"
 )
@@ -67,13 +68,16 @@ func BuildProposedSnapshot(input SiteInput, base Snapshot) (Snapshot, error) {
 }
 
 func NormalizeSubmission(action Action, input SubmissionInput) (SubmissionInput, error) {
+	return normalizeSubmission(action, input, false)
+}
+func normalizeSubmission(action Action, input SubmissionInput, account bool) (SubmissionInput, error) {
 	input.Reason = strings.TrimSpace(input.Reason)
 	input.Contact.Name = strings.TrimSpace(input.Contact.Name)
 	input.Contact.Email = strings.TrimSpace(input.Contact.Email)
 	if (action != ActionCreate && input.Reason == "") || len(input.Reason) > 2_000 {
 		return SubmissionInput{}, fmt.Errorf("%w: reason is required and must not exceed 2000 characters", ErrInvalidSubmission)
 	}
-	if len(input.Contact.Name) > 100 {
+	if (!account && len(input.Contact.Name) > 100) || (account && utf8.RuneCountInString(input.Contact.Name) > 128) {
 		return SubmissionInput{}, fmt.Errorf("%w: contact name must not exceed 100 characters", ErrInvalidSubmission)
 	}
 	if (input.Contact.Name == "") != (input.Contact.Email == "") {

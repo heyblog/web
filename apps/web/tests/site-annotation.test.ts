@@ -16,6 +16,7 @@ import {
 } from '../src/application/site-annotation/annotation-draft.ts';
 import { validateBasicAnnotation } from '../src/application/site-annotation/annotation-validation.ts';
 import { annotationValues } from '../src/application/site-annotation/annotation-values.ts';
+import { eligiblePending } from '../src/application/site-annotation/annotation-view.ts';
 
 test('an administrator can have annotation access without management workspace access', () => {
   const user: Pick<SessionUser, 'role' | 'permissions'> = {
@@ -475,4 +476,13 @@ test('annotation HTTP boundary forwards only permitted query and mutation fields
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
   assert.equal(response.headers.get('Location'), null);
   assert.deepEqual(response.headers.getSetCookie(), ['session=new; HttpOnly']);
+});
+
+test('a queued annotation must still be writable and incomplete when switching sites', () => {
+  assert.equal(eligiblePending(detail, 'basic'), true);
+  assert.equal(eligiblePending(detail, 'quick'), false);
+  for (const blocker of ['owned', 'pending', 'removed'] as const) {
+    assert.equal(eligiblePending({ ...detail, blocker }, 'basic'), false);
+  }
+  assert.equal(eligiblePending({ ...detail, blog_status: 'NON_BLOG' }, 'basic'), false);
 });

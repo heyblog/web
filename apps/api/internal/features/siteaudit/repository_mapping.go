@@ -31,6 +31,7 @@ func auditFromRow(row dbgen.DirectorySiteAudit) (Audit, error) {
 	if err != nil {
 		return Audit{}, fmt.Errorf("decode base snapshot: %w", err)
 	}
+	audit.Intent = submissionIntent(audit.Action, audit.BaseSnapshot)
 	if err := decodeSnapshot(row.ProposedSnapshot, &audit.ProposedSnapshot); err != nil {
 		return Audit{}, fmt.Errorf("decode proposed snapshot: %w", err)
 	}
@@ -76,7 +77,7 @@ func mapAuditListItem(row dbgen.ListSiteAuditsForManagementRow) (AuditListItem, 
 	if err := decodeSnapshot(row.ProposedSnapshot, &proposed); err != nil {
 		return AuditListItem{}, fmt.Errorf("decode audit list snapshot: %w", err)
 	}
-	item := AuditListItem{ID: id, Action: Action(row.Action), Status: Status(row.Status), SiteName: proposed.Name, SiteAddress: snapshotAddress(proposed), SubmitterName: stringValue(row.SubmitterName), SubmitterEmail: stringValue(row.SubmitterEmail), ReviewedAt: timestampPointer(row.ReviewedAt), CreatedAt: row.CreatedAt.Time}
+	item := AuditListItem{ID: id, Action: Action(row.Action), Intent: Intent(row.Intent), Status: Status(row.Status), SiteName: proposed.Name, SiteAddress: snapshotAddress(proposed), SubmitterName: stringValue(row.SubmitterName), SubmitterEmail: stringValue(row.SubmitterEmail), ReviewedAt: timestampPointer(row.ReviewedAt), CreatedAt: row.CreatedAt.Time}
 	item.SourceChannel = row.SourceChannel
 	if row.SubmitterUserID.Valid {
 		item.SubmitterUserID, _ = uuidString(row.SubmitterUserID)

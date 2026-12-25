@@ -4,20 +4,19 @@ import {
   fetchApiJson,
 } from '../transport/client.server.ts';
 
-import type { SiteCardView } from './site-card.types.ts';
+import { parseRandomSite, type RandomSiteView } from './site-random.types.ts';
 
-export interface RandomSiteView {
-  site: SiteCardView | null;
-}
-
-export function loadRandomSite(
+export async function loadRandomSite(
   search: string,
   request?: Request,
   dependencies: ApiJsonDependencies = {},
 ): Promise<ApiJsonResult<RandomSiteView>> {
-  return fetchApiJson<RandomSiteView>(`/api/web/public/sites/random${search}`, {
+  const result = await fetchApiJson<unknown>(`/api/web/public/sites/random${search}`, {
     ...dependencies,
     request,
     signal: request?.signal,
   });
+  if (result.kind !== 'success') return result;
+  const data = parseRandomSite(result.data);
+  return data ? { kind: 'success', data } : { kind: 'unavailable' };
 }

@@ -28,6 +28,7 @@ export const backupDatasetNames = [
   'directory.site_sources',
   'directory.site_origins',
   'directory.site_audits',
+  'directory.site_changes',
   'directory.site_annotation_history',
   'directory.tag_cascades',
   'directory.tag_identity_aliases',
@@ -74,7 +75,7 @@ export interface BackupIssue {
 export interface BackupInspection {
   readonly sha256: string;
   readonly version: 1;
-  readonly schema_version: 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+  readonly schema_version: 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   readonly generated_at: string;
   readonly excluded_system_admin_id: string;
   readonly retained_system_admin_id: string;
@@ -123,9 +124,10 @@ function parseDatasets(
     datasets.push({ name: item.name, count: item.count });
   }
   // Restore results omit the source schema version and can have any supported inventory.
-  const versions = schemaVersion === undefined ? [5, 6, 8, 9] : [schemaVersion];
+  const versions = schemaVersion === undefined ? [5, 6, 8, 9, 12] : [schemaVersion];
   const valid = versions.some((version) =>
     backupDatasetNames.every((name) => {
+      if (name === 'directory.site_changes') return names.has(name) === version >= 12;
       if (name === 'directory.site_claim_attachments') return names.has(name) === version >= 6;
       if (name === 'directory.site_annotation_history') return names.has(name) === version >= 7;
       if (name.startsWith('operations.') || name === 'directory.site_monitoring_rounds')
@@ -173,7 +175,9 @@ export function parseBackupInspection(value: unknown): BackupInspection | null {
       value.schema_version !== 8 &&
       value.schema_version !== 9 &&
       value.schema_version !== 10 &&
-      value.schema_version !== 11) ||
+      value.schema_version !== 11 &&
+      value.schema_version !== 12 &&
+      value.schema_version !== 13) ||
     typeof value.generated_at !== 'string' ||
     !Number.isFinite(Date.parse(value.generated_at)) ||
     !isUUID(value.excluded_system_admin_id) ||

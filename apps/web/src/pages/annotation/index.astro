@@ -104,11 +104,12 @@ const labelGuides = [
                 <p class="font-medium">{annotationModeLabels[mode]}</p>
                 <p class="flex flex-wrap gap-x-3 gap-y-1 text-sm">
                   <a class={linkClass} href={`${annotationListPath}?mode=${mode}&progress=pending`}>
-                    待标注 {pending}
+                    可标注 {pending}
                   </a>
                   <a class={linkClass} href={`${annotationListPath}?mode=${mode}&progress=done`}>
                     已完成 {completed}
                   </a>
+                  <span>只读 {stats.stages[mode].blocked ?? 0}</span>
                 </p>
               </li>
             );

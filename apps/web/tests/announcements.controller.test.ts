@@ -58,7 +58,12 @@ for (const action of ['create', 'delete'] as const) {
         'fetch',
         () => new Promise<Response>((resolve) => (respond = resolve)),
       );
-      const editor = createAnnouncementEditor(action === 'create' ? null : announcement, []);
+      const listQuery = '?page=3&pageSize=10&kind=MAIN&status=DRAFT';
+      const editor = createAnnouncementEditor(
+        action === 'create' ? null : announcement,
+        [],
+        listQuery,
+      );
       editor.draft.title = '修订公告';
       const page = new EventTarget();
       const unload = () => {
@@ -106,8 +111,8 @@ for (const action of ['create', 'delete'] as const) {
                 {
                   path:
                     action === 'create'
-                      ? `/management/announcements/${announcement.id}`
-                      : '/management/announcements',
+                      ? `/management/announcements/${announcement.id}${listQuery}`
+                      : `/management/announcements${listQuery}`,
                   protected: false,
                 },
               ]

@@ -33,22 +33,24 @@ func (service *Service) updateManagedAuthorization(ctx context.Context, change m
 	return service.toUser(ctx, record)
 }
 
-func validatePermissions(actor User, target dbUser, permissions []Permission) error {
+func validatePermissions(actor User, target dbUser, existing, permissions []Permission) error {
 	if Role(target.Role) != RoleAdmin {
 		return newAuthError("invalid_permission_target", 409, "only administrators can receive management permissions")
 	}
 	seen := make(map[Permission]struct{}, len(permissions))
 	for _, permission := range permissions {
-		if !slices.Contains(validPermissions, permission) {
+		if !slices.Contains(validPermissions, permission) || (permission == PermissionFeedbackReview && !slices.Contains(existing, permission)) {
 			return newAuthError("invalid_permission", 422, "permission is invalid")
 		}
 		if _, ok := seen[permission]; ok {
 			return newAuthError("duplicate_permission", 422, "permission is duplicated")
 		}
 		seen[permission] = struct{}{}
-		if actor.Role != RoleSysAdmin && !slices.Contains(actor.Permissions, permission) {
-			return newAuthError("permission_scope_exceeded", 403, "permission is outside your authorization scope")
-		}
+	}
+	// Replacement revokes omitted grants, so both sets must be in scope.
+	outOfScope := func(p Permission) bool { return !slices.Contains(actor.Permissions, p) }
+	if actor.Role != RoleSysAdmin && (slices.ContainsFunc(existing, outOfScope) || slices.ContainsFunc(permissions, outOfScope)) {
+		return newAuthError("permission_scope_exceeded", 403, "permission is outside your authorization scope")
 	}
 	return nil
 }

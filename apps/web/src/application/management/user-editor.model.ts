@@ -56,6 +56,11 @@ export function prepareAuthorization(
   }
   if (access.permissionsReason || !dirty.permissions || dirty.role) return null;
   if (
+    draft.permissions.includes('feedback.review') !==
+    draft.saved.permissions.includes('feedback.review')
+  )
+    return null;
+  if (
     actor.role !== 'SYS_ADMIN' &&
     draft.permissions.some((permission) => !actor.permissions.includes(permission))
   )

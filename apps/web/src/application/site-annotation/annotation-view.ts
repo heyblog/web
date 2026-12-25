@@ -31,6 +31,14 @@ export function annotationCompleted(site: AnnotationItem, mode: AnnotationMode):
   return site[`${mode}_annotated`];
 }
 
+export function eligiblePending(value: AnnotationDetail, queue: AnnotationMode) {
+  return (
+    !value.blocker &&
+    canAnnotateMode(queue, value.blog_status) &&
+    !annotationCompleted(value, queue)
+  );
+}
+
 export function annotationProgressLabel(site: AnnotationItem, mode: AnnotationMode) {
   if (!canAnnotateMode(mode, site.blog_status)) return '不适用';
   return annotationCompleted(site, mode) ? '已完成' : '待标注';

@@ -1,5 +1,15 @@
 import { parseConfiguration } from './configuration.types.ts';
-import { bool, choice, list, nullable, number, record, strings, text } from './parse.ts';
+import {
+  bool,
+  choice,
+  list,
+  nullable,
+  number,
+  ProtocolError,
+  record,
+  strings,
+  text,
+} from './parse.ts';
 
 export {
   type Configuration,
@@ -135,7 +145,10 @@ export function parseTarget(value: unknown) {
 }
 export type Target = ReturnType<typeof parseTarget>;
 export function parseAccepted(value: unknown) {
-  return text(record(value).id);
+  const id = text(record(value).id);
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(id))
+    throw new ProtocolError('invalid_response');
+  return id;
 }
 export function parseBatchItem(value: unknown) {
   const v = record(value);

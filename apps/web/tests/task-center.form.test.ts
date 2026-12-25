@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { newSchedule } from '../src/application/task-center/model.ts';
+import { copyRequestConfig, newSchedule } from '../src/application/task-center/model.ts';
 import { invalidScheduleField } from '../src/application/task-center/schedule-form.ts';
 
 const input = { ...newSchedule(), name: '检测' };
@@ -51,4 +51,34 @@ test('Unicode schedule names respect the API byte limit', () => {
   const field = invalidScheduleField({ ...input, name: '中'.repeat(41) });
   // Then the name is rejected before the request is dispatched.
   assert.equal(field, 'name');
+});
+
+test('request config copies reset lifecycle and apply signing defaults only for ordinary managers', () => {
+  const source = {
+    name: 'Custom',
+    purpose: 'rss',
+    revision: 4,
+    enabled: true,
+    archived: false,
+    parameters: {
+      ...input.configuration,
+      user_agent: 'Reader',
+      signed: false,
+      carrier: 'header' as const,
+      ttl_seconds: 100,
+    },
+  } as const;
+  const draft = copyRequestConfig(source, false);
+  assert.equal(draft.revision, 0);
+  assert.equal(draft.enabled, false);
+  assert.equal(draft.archived, false);
+  assert.equal(draft.purpose, 'rss');
+  assert.deepEqual(draft.parameters, {
+    ...source.parameters,
+    signed: true,
+    carrier: 'both',
+    ttl_seconds: 300,
+  });
+  assert.deepEqual(copyRequestConfig(source, true).parameters, source.parameters);
+  assert.equal(source.parameters.signed, false);
 });

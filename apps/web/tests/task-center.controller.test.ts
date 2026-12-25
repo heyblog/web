@@ -7,8 +7,9 @@ import { compileModule } from 'svelte/compiler';
 
 import { newSchedule } from '../src/application/task-center/model.ts';
 
+const receipt = '11111111-1111-4111-8111-111111111111';
 const modules = new Map<string, string>();
-for (const name of ['tasks.controller', 'run-details']) {
+for (const name of ['tasks.controller', 'run-details', 'signing.controller']) {
   const url = new URL(`../src/application/task-center/${name}.svelte.ts`, import.meta.url);
   modules.set(
     url.href,
@@ -29,6 +30,8 @@ const hooks = registerHooks({
 
 const { TasksController } =
   await import('../src/application/task-center/tasks.controller.svelte.ts');
+const { SigningController } =
+  await import('../src/application/task-center/signing.controller.svelte.ts');
 hooks.deregister();
 
 for (const outcome of ['loaded', 'unavailable', 'disposed'] as const) {
@@ -172,7 +175,89 @@ test('accepted manual creation is retained when subsequent reads fail', async (t
   });
   // Then a stale list does not turn the accepted operation into a failed creation.
   assert.equal(accepted, true);
+  assert.ok(controller.notice.includes(receipt));
+  assert.equal(await controller.refresh(), false);
+  assert.ok(controller.notice.includes(receipt));
   assert.equal(writes, 1);
   assert.equal(controller.error, '');
   assert.notEqual(controller.refreshError, '');
+});
+
+test('signing retains an accepted policy revision and key receipt across a failed refresh', async (t) => {
+  let writes = 0;
+  const policy = { enabled: true, carrier: 'both', ttl_seconds: 300, revision: 2 } as const;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    if (init.method === 'GET') throw new TypeError('offline');
+    writes++;
+    return Response.json(init.method === 'PUT' ? { ...policy, revision: 3 } : { id: receipt });
+  });
+  const controller = new SigningController();
+  await controller.save(policy);
+  assert.equal(controller.policy?.revision, 3);
+  assert.equal(controller.error, '');
+  assert.ok(controller.refreshError);
+  assert.ok(controller.notice);
+  await controller.generate('CF');
+  assert.equal(writes, 2);
+  assert.equal(controller.error, '');
+  assert.ok(controller.notice.includes(receipt));
+  assert.ok(controller.refreshError);
+  await controller.refresh();
+  assert.ok(controller.notice.includes(receipt));
+  assert.equal(writes, 2);
+});
+
+test('only explicit retries of unresolved signing operations reuse their keys', async (t) => {
+  const keys: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    if (init.method === 'GET') return new Response(null, { status: 503 });
+    keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+    if (keys.length === 1) throw new TypeError('offline');
+    if (keys.length === 2) return Response.json({ code: 'forbidden' }, { status: 403 });
+    if (keys.length === 3) return new Response('invalid JSON');
+    return Response.json({ id: receipt });
+  });
+  const controller = new SigningController();
+  await controller.generate('CF');
+  assert.equal(keys.length, 1);
+  assert.ok(controller.error);
+  assert.equal(controller.notice, '');
+  await controller.refresh();
+  await controller.generate('EO');
+  await controller.generate('CF');
+  await controller.generate('CF');
+  await controller.generate('CF');
+  assert.equal(keys.length, 5);
+  assert.ok(keys[0]);
+  assert.notEqual(keys[1], keys[0]);
+  assert.equal(keys[2], keys[0]);
+  assert.equal(keys[3], keys[0]);
+  assert.notEqual(keys[4], keys[0]);
+});
+
+test('degraded task creation keeps a stable key for an unchanged payload only', async (t) => {
+  const keys: string[] = [];
+  const draft = { kind: 'monitor', configuration: newSchedule().configuration } as const;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    if (init.method === 'GET') return new Response(null, { status: 503 });
+    keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+    if (keys.length === 1) return new Response(null, { status: 504 });
+    if (keys.length === 2) return Response.json({ id: 'invalid receipt' });
+    if (keys.length === 3) return Response.json({ code: 'invalid_task' }, { status: 422 });
+    return Response.json({ id: receipt });
+  });
+  const controller = new TasksController();
+  assert.equal(await controller.create(draft), false);
+  assert.equal(keys.length, 1);
+  assert.equal(await controller.create(draft), false);
+  draft.configuration.concurrency++;
+  assert.equal(await controller.create(draft), false);
+  assert.equal(await controller.create(draft), true);
+  assert.ok(keys[0]);
+  assert.equal(keys[1], keys[0]);
+  assert.notEqual(keys[2], keys[0]);
+  assert.notEqual(keys[3], keys[2]);
+  assert.ok(controller.notice.includes(receipt));
+  assert.equal(controller.error, '');
+  assert.ok(controller.refreshError);
 });

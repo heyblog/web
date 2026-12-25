@@ -11,6 +11,8 @@ import {
   siteGoParameterMessage,
 } from '../src/application/site-go/site-go.shared.ts';
 
+import { profile } from './site-og.fixture.ts';
+
 test('preserves classification filters when requesting another random site', () => {
   assert.equal(
     buildSiteGoHref('技术', '写作'),
@@ -91,6 +93,7 @@ test('strictly parses names and separates preview from selection parameters', ()
 });
 
 const loadConfig = () => ({ apiBaseUrl: 'http://api.internal:10201', apiWebToken: 'test-token' });
+const emptyOptions = { tertiaryTags: [], technologies: [], warnings: [] };
 const classifications = [
   {
     value: '技术',
@@ -112,7 +115,9 @@ test('preview reaches only the dedicated selection endpoint with Chinese names',
         const url = new URL(String(input));
         urls.push(url);
         return Response.json(
-          url.pathname === '/api/web/public/sites/options' ? { classifications } : { site: null },
+          url.pathname === '/api/web/public/sites/options'
+            ? { ...emptyOptions, classifications }
+            : { site: null },
         );
       },
     },
@@ -138,7 +143,7 @@ test('invalid page parameters prevent selection and preserve preview recovery', 
       loadConfig,
       fetch: async (input) => {
         assert.equal(new URL(String(input)).pathname, '/api/web/public/sites/options');
-        return Response.json({ classifications });
+        return Response.json({ ...emptyOptions, classifications });
       },
     },
   );
@@ -170,7 +175,7 @@ test('semantic errors use safe codes and take precedence over metadata outages',
 });
 
 test('optional metadata failure does not discard normal selections; outages remain distinct', async () => {
-  const fixture = { homepageUrl: 'https://example.org' };
+  const fixture = { ...profile, defaultFeed: null, sitemapUrl: null };
   for (const preview of [false, true]) {
     const page = await loadSiteGoPage(
       new URL(`https://www.heyblog.net/site/go?level1=技术${preview ? '&preview=true' : ''}`),
@@ -209,6 +214,7 @@ test('random filters preserve 120 Unicode characters and match names case-insens
         Response.json(
           new URL(String(input)).pathname === '/api/web/public/sites/options'
             ? {
+                ...emptyOptions,
                 classifications: [
                   {
                     value: 'JavaScript',
@@ -232,4 +238,27 @@ test('random filters preserve 120 Unicode characters and match names case-insens
   );
   assert.equal(page.level1, 'JavaScript');
   assert.equal(page.level2, '中文 + 标签');
+});
+
+test('missing or unusable random destinations fail safely instead of starting navigation', async () => {
+  for (const payload of [
+    {},
+    { site: { ...profile, shortId: '../invalid' } },
+    { site: { shortId: profile.shortId } },
+  ]) {
+    const page = await loadSiteGoPage(
+      new URL('https://www.heyblog.net/site/go?level1=技术'),
+      undefined,
+      {
+        loadConfig,
+        fetch: async (input) =>
+          Response.json(
+            String(input).endsWith('/options') ? { ...emptyOptions, classifications } : payload,
+          ),
+      },
+    );
+    assert.equal(page.status, 503);
+    assert.equal(page.site, null);
+    assert.equal(page.rerollHref, buildSiteGoHref('技术', ''));
+  }
 });

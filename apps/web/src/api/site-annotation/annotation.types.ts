@@ -41,6 +41,7 @@ export interface AnnotationItem {
   readonly basic_annotated: boolean;
   readonly revision: number;
   readonly updated_at: string;
+  readonly blocker?: 'owned' | 'pending' | 'removed';
   readonly pending_audit_id?: string;
 }
 
@@ -164,6 +165,7 @@ export interface AnnotationPatch extends Partial<AnnotationFields> {
 }
 
 interface AnnotationStageCounts {
+  readonly blocked?: number;
   readonly pending: number;
   readonly completed: number;
 }

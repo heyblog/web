@@ -37,6 +37,9 @@ export interface TaxonomyChange {
 }
 
 export interface ChangePreview {
+  readonly owned_sites?: number;
+  readonly pending_sites?: number;
+  readonly removed_sites?: number;
   readonly revision: string;
   readonly fingerprint: string;
   readonly site_count: number;
@@ -132,6 +135,9 @@ export function parsePreview(value: unknown): ChangePreview | null {
     value.paths.every(isPath)
     ? {
         revision: value.revision,
+        ...(isCount(value.owned_sites) ? { owned_sites: value.owned_sites } : {}),
+        ...(isCount(value.removed_sites) ? { removed_sites: value.removed_sites } : {}),
+        ...(isCount(value.pending_sites) ? { pending_sites: value.pending_sites } : {}),
         fingerprint: value.fingerprint,
         site_count: value.site_count,
         article_count: value.article_count,

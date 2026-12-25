@@ -45,6 +45,8 @@ export interface Claim {
   readonly ownership_state: OwnershipState;
   readonly can_check: boolean;
   readonly can_regenerate: boolean;
+  readonly can_approve?: boolean;
+  readonly can_reject?: boolean;
   readonly can_cancel: boolean;
   readonly can_manage: boolean;
   readonly applicant?: ClaimPerson;
@@ -185,6 +187,8 @@ export function parseClaim(value: unknown): Claim {
     ownership_state: state(item.ownership_state),
     can_check: boolean(item.can_check),
     can_regenerate: boolean(item.can_regenerate),
+    ...(item.can_approve === undefined ? {} : { can_approve: boolean(item.can_approve) }),
+    ...(item.can_reject === undefined ? {} : { can_reject: boolean(item.can_reject) }),
     can_cancel: boolean(item.can_cancel),
     can_manage: boolean(item.can_manage),
     ...(item.applicant == null ? {} : { applicant: person(item.applicant) }),

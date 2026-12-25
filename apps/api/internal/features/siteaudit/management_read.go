@@ -4,8 +4,8 @@ import (
 	"context"
 )
 
-func (service *Service) ListAudits(ctx context.Context, status *Status, action *Action, page, pageSize int32) (AuditPage, error) {
-	return service.repository.ListAudits(ctx, status, action, page, pageSize)
+func (service *Service) ListAudits(ctx context.Context, status *Status, action *Action, intent Intent, page, pageSize int32) (AuditPage, error) {
+	return service.repository.ListAudits(ctx, status, action, intent, page, pageSize)
 }
 
 func (service *Service) ListManagedSites(ctx context.Context, query, visibility string, page, pageSize int32) (ManagedSitePage, error) {

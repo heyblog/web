@@ -13,7 +13,7 @@ func (service *Service) SaveReviewDraft(ctx context.Context, reviewer auth.User,
 	}
 	var saved Audit
 	err = service.repository.InTransaction(ctx, func(transaction AuditTransaction) error {
-		row, current, contextErr := loadReviewDraftContext(ctx, transaction, draftVersion{AuditID: auditID, ExpectedSiteRevision: input.ExpectedSiteRevision, ExpectedReviewDraftRevision: input.ExpectedReviewDraftRevision})
+		row, current, contextErr := loadReviewDraftContext(ctx, transaction, draftVersion{ReviewerID: reviewerID, AuditID: auditID, ExpectedSiteRevision: input.ExpectedSiteRevision, ExpectedReviewDraftRevision: input.ExpectedReviewDraftRevision})
 		if contextErr != nil {
 			return contextErr
 		}
@@ -28,6 +28,10 @@ func (service *Service) SaveReviewDraft(ctx context.Context, reviewer auth.User,
 			if row.ReviewDraftSnapshot != nil {
 				draft.IsAIOperated = row.ReviewDraftSnapshot.IsAIOperated
 			}
+		}
+		if row.Action == ActionUpdate && row.BaseSnapshot.resubmission && current.Visibility == "REMOVED" {
+			draft.Visibility = "VISIBLE"
+			draft.VisibilityReason = ""
 		}
 		draft, buildErr = transaction.PrepareSubmission(ctx, draft, current)
 		if buildErr != nil {
@@ -47,7 +51,7 @@ func (service *Service) DiscardReviewDraft(ctx context.Context, reviewer auth.Us
 	}
 	var discarded Audit
 	err = service.repository.InTransaction(ctx, func(transaction AuditTransaction) error {
-		row, _, contextErr := loadReviewDraftContext(ctx, transaction, draftVersion{AuditID: auditID, ExpectedSiteRevision: input.ExpectedSiteRevision, ExpectedReviewDraftRevision: input.ExpectedReviewDraftRevision})
+		row, _, contextErr := loadReviewDraftContext(ctx, transaction, draftVersion{ReviewerID: reviewerID, AuditID: auditID, ExpectedSiteRevision: input.ExpectedSiteRevision, ExpectedReviewDraftRevision: input.ExpectedReviewDraftRevision})
 		if contextErr != nil {
 			return contextErr
 		}

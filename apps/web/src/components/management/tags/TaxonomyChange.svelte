@@ -81,7 +81,9 @@
   {#if confirmApply && preview}
     <h3 class="text-base font-semibold" tabindex="-1">确认应用这次合并？</h3>
     <p class="text-sm">
-      将影响 {preview.site_count} 个站点、{preview.article_count} 篇文章，移除 {preview.removed_duplicates}
+      将影响 {preview.site_count} 个站点（含 {preview.owned_sites ?? 0} 个已认证、{preview.pending_sites ??
+        0} 个有待审申请、{preview.removed_sites ?? 0} 个已下架。变更将记录批次，已有审核草稿可能需要重新核对）、{preview.article_count}
+      篇文章，移除 {preview.removed_duplicates}
       个重复引用。
     </p>
     <div class="flex gap-3">
@@ -124,7 +126,9 @@
       <div class="grid gap-3 rounded-md border border-line bg-subtle p-4" role="status">
         <h3 class="text-sm font-semibold">合并影响</h3>
         {#if !preview.blockers.length}<p class="text-sm">
-            {preview.site_count} 个站点 · {preview.article_count} 篇文章 · {preview.removed_duplicates}
+            {preview.site_count} 个站点（含 {preview.owned_sites ?? 0} 个已认证、{preview.pending_sites ??
+              0} 个有待审申请、{preview.removed_sites ?? 0} 个已下架。变更将记录批次，已有审核草稿可能需要重新核对）
+            · {preview.article_count} 篇文章 · {preview.removed_duplicates}
             个重复引用
           </p>{/if}
         {#if preview.paths.length}<ul class="grid gap-1 text-xs text-fg-muted">

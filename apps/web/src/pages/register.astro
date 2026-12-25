@@ -3,10 +3,13 @@ import { IconUserPlus } from '@tabler/icons-svelte';
 
 import { authErrorField } from '@/application/auth/auth-fields';
 import { authErrorMessage } from '@/application/auth/auth-page';
+import { loginDestination, loginLocation } from '@/application/auth/auth-routing';
 import AuthField from '@/components/auth/AuthField.astro';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
 import AuthLayout from '@/layouts/AuthLayout.astro';
 export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const next = loginDestination(Astro.url.searchParams.get('next'));
 const error = authErrorMessage(Astro.url.searchParams.get('error'));
 ---
 
@@ -17,6 +20,7 @@ const error = authErrorMessage(Astro.url.searchParams.get('error'));
 >
   <AuthNotice message={authErrorField(Astro.url.searchParams.get('error')) ? null : error} />
   <form class="grid gap-4" method="post" action="/api/web/auth/register" data-field-feedback>
+    <input type="hidden" name="next" value={next} />
     <AuthField
       name="username"
       label="用户名"
@@ -52,7 +56,7 @@ const error = authErrorMessage(Astro.url.searchParams.get('error'));
   </form>
   <p class="mt-6 text-center text-sm text-fg-muted">
     已有账号？{' '}
-    <a class="text-tint-fg hover:underline" href="/login">
+    <a class="text-tint-fg hover:underline" href={loginLocation(next)}>
       登录
     </a>
   </p>

@@ -94,7 +94,7 @@ const statusClass = (status: (typeof claimStatuses)[number]) =>
       <li class="min-w-0">
         <a
           class="grid gap-3 rounded-lg border border-line p-4 transition-colors hover:border-line-strong hover:bg-subtle sm:p-5"
-          href={`${management ? '/management/site-claims' : '/dashboard/claims'}/${claim.id}`}
+          href={`${management ? '/management/site-claims' : '/dashboard/claims'}/${claim.id}?${filters}`}
         >
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">

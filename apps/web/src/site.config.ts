@@ -41,8 +41,8 @@ export const siteConfig: SiteConfig = {
       },
       menu: [
         { label: '更新收录信息', href: '/site/submissions/update', match: 'exact', sort: 10 },
-        { label: '移除收录', href: '/site/submissions/delete', match: 'exact', sort: 20 },
-        { label: '恢复收录', href: '/site/submissions/restore', match: 'exact', sort: 30 },
+        { label: '下架站点', href: '/site/submissions/delete', match: 'exact', sort: 20 },
+        { label: '恢复上架', href: '/site/submissions/restore', match: 'exact', sort: 30 },
         { label: '查询提交进度', href: '/site/submissions/query', match: 'exact', sort: 40 },
       ],
     },

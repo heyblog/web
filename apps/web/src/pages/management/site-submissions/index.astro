@@ -1,42 +1,36 @@
 ---
 import { requestAuthAPI } from '@/api/auth/auth.server';
-import type {
-  AuditAction,
-  AuditPage,
-  AuditStatus,
-} from '@/api/site-submission/site-submission.types';
+import type { AuditPage } from '@/api/site-submission/site-submission.types';
 import { managementNavigation } from '@/application/management/navigation';
+import {
+  auditIntentLabels,
+  auditLabel,
+  auditStatusLabels,
+} from '@/application/site-management/messages';
 import { listPageLimit } from '@/application/site-management/pagination';
 import { reviewListPath, reviewListQuery } from '@/application/site-submission/review-list-query';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
 import ManagementLayout from '@/layouts/ManagementLayout.astro';
 
 export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const login = '/login?next=' + encodeURIComponent(Astro.url.pathname + Astro.url.search);
 const actor = Astro.locals.sessionUser;
-if (!actor) return Astro.redirect('/login?next=%2Fmanagement%2Fsite-submissions');
+if (!actor) return Astro.redirect(login);
 const allowed =
   actor.role === 'SYS_ADMIN' ||
   (actor.role === 'ADMIN' && actor.permissions.includes('site_audit.review'));
 if (!allowed) return Astro.redirect('/forbidden');
-const { status, action, query } = reviewListQuery(Astro.url.searchParams);
+const { status, intent, query } = reviewListQuery(Astro.url.searchParams);
 const response = await requestAuthAPI(
   Astro.request,
   `/api/web/management/site-audits?${query.toString()}`,
 );
-if (!response.ok) return Astro.redirect('/forbidden');
-const payload: AuditPage = await response.json();
+if (response.status === 401) return Astro.redirect(login);
+if (response.status === 403) return Astro.redirect('/forbidden');
+const payload: AuditPage | null = response.ok ? await response.json().catch(() => null) : null;
+if (!payload) Astro.response.status = 502;
 const returnPath = `${Astro.url.pathname}${Astro.url.search}`;
-const actionLabels: Readonly<Record<AuditAction, string>> = {
-  CREATE: '新增',
-  UPDATE: '修改',
-  DELETE: '删除',
-  RESTORE: '恢复',
-};
-const statusLabels: Readonly<Record<AuditStatus, string>> = {
-  PENDING: '待审核',
-  APPROVED: '已通过',
-  REJECTED: '未通过',
-};
 ---
 
 <ManagementLayout
@@ -64,7 +58,7 @@ const statusLabels: Readonly<Record<AuditStatus, string>> = {
       状态
       <select class="min-h-11 rounded-sm border border-line-strong bg-surface px-3" name="status">
         <option value="">全部状态</option>
-        {Object.entries(statusLabels).map(([value, label]) => (
+        {Object.entries(auditStatusLabels).map(([value, label]) => (
           <option value={value} selected={status === value}>
             {label}
           </option>
@@ -72,11 +66,11 @@ const statusLabels: Readonly<Record<AuditStatus, string>> = {
       </select>
     </label>
     <label class="grid gap-2 text-sm">
-      动作
-      <select class="min-h-11 rounded-sm border border-line-strong bg-surface px-3" name="action">
-        <option value="">全部动作</option>
-        {Object.entries(actionLabels).map(([value, label]) => (
-          <option value={value} selected={action === value}>
+      申请类型
+      <select class="min-h-11 rounded-sm border border-line-strong bg-surface px-3" name="intent">
+        <option value="">全部类型</option>
+        {Object.entries(auditIntentLabels).map(([value, label]) => (
+          <option value={value} selected={intent === value}>
             {label}
           </option>
         ))}
@@ -90,122 +84,141 @@ const statusLabels: Readonly<Record<AuditStatus, string>> = {
     </button>
   </form>
 
-  <div class="grid gap-3 md:hidden">
-    {payload.items.map((item) => (
-      <a
-        class="grid gap-2 rounded-md border border-line p-4"
-        href={`/management/site-submissions/${item.id}?returnTo=${encodeURIComponent(returnPath)}`}
-      >
-        <>
-          <div class="flex justify-between gap-3">
-            <>
-              <strong>{actionLabels[item.action]}申请</strong>
-              <span class="text-xs text-fg-muted">{statusLabels[item.status]}</span>
-            </>
-          </div>
-          <span class="font-medium">{item.site_name || '未命名站点'}</span>
-          <span class="text-xs break-all text-fg-muted">{item.site_address}</span>
-          <span class="text-sm text-fg-muted">{item.submitter_name || '匿名提交者'}</span>
-          <span class="text-xs text-fg-muted">
-            {item.source_channel === 'OWNER_FRIEND_LINK'
-              ? '站长友链推荐'
-              : item.source_channel === 'OWNER_UPDATE'
-                ? '站长资料变更'
-                : item.source_channel === 'ACCOUNT_SUBMISSION'
-                  ? '用户提交'
-                  : '公开提交'}
-          </span>
-          <time class="text-xs text-fg-muted">
-            {new Date(item.created_at).toLocaleString('zh-CN')}
-          </time>
-        </>
+  {!payload ? (
+    <div role="alert" class="rounded-md bg-warning-bg p-4 text-sm text-warning-fg">
+      暂时无法加载审核信息。
+      <a class="underline" href={Astro.url.pathname + Astro.url.search}>
+        重新加载
       </a>
-    ))}
-  </div>
-  <div class="hidden overflow-x-auto border-y border-line md:block">
-    <table class="w-full min-w-180 border-collapse text-left text-sm">
-      <thead>
-        <tr class="bg-subtle text-xs text-fg-muted">
-          <th class="p-3 font-medium">站点</th>
-          <th class="p-3 font-medium">动作</th>
-          <th class="p-3 font-medium">状态</th>
-          <th class="p-3 font-medium">提交者</th>
-          <th class="p-3 font-medium">提交时间</th>
-          <th class="p-3 font-medium">操作</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-line">
+    </div>
+  ) : (
+    <>
+      <div class="grid gap-3 md:hidden">
         {payload.items.map((item) => (
-          <tr>
+          <a
+            class="grid gap-2 rounded-md border border-line p-4"
+            href={`/management/site-submissions/${item.id}?returnTo=${encodeURIComponent(returnPath)}`}
+          >
             <>
-              <td class="p-3">
-                <strong class="block font-medium">{item.site_name || '未命名站点'}</strong>
-                <span
-                  class="block max-w-72 truncate text-xs text-fg-muted"
-                  title={item.site_address}
-                >
-                  {item.site_address}
-                </span>
-              </td>
-              <td class="p-3">{actionLabels[item.action]}</td>
-              <td class="p-3">{statusLabels[item.status]}</td>
-              <td class="p-3">
-                {item.submitter_name || '匿名'}
-                <span class="block text-xs text-fg-muted">{item.submitter_email}</span>
-                <span class="block text-xs text-fg-muted">
-                  {item.source_channel === 'OWNER_FRIEND_LINK'
-                    ? '站长友链推荐'
-                    : item.source_channel === 'OWNER_UPDATE'
-                      ? '站长资料变更'
-                      : item.source_channel === 'ACCOUNT_SUBMISSION'
-                        ? '用户提交'
-                        : '公开提交'}
-                </span>
-              </td>
-              <td class="p-3">{new Date(item.created_at).toLocaleString('zh-CN')}</td>
-              <td class="p-3">
-                <a
-                  class="font-medium text-tint-fg underline-offset-4 hover:underline"
-                  href={`/management/site-submissions/${item.id}?returnTo=${encodeURIComponent(returnPath)}`}
-                >
-                  {item.status === 'PENDING' ? '开始审核' : '查看详情'}
-                </a>
-              </td>
+              <div class="flex justify-between gap-3">
+                <>
+                  <strong>{auditLabel(item)}申请</strong>
+                  <span class="text-xs text-fg-muted">{auditStatusLabels[item.status]}</span>
+                </>
+              </div>
+              <span class="font-medium">{item.site_name || '未命名站点'}</span>
+              <span class="text-xs break-all text-fg-muted">{item.site_address}</span>
+              <span class="text-sm text-fg-muted">{item.submitter_name || '匿名提交者'}</span>
+              <span class="text-xs text-fg-muted">
+                {item.source_channel === 'OWNER_FRIEND_LINK'
+                  ? '站长友链推荐'
+                  : item.source_channel === 'OWNER_DELETE'
+                    ? '站长申请下架'
+                    : item.source_channel === 'FORMER_OWNER_RESTORE'
+                      ? '原站长申请恢复'
+                      : item.source_channel === 'OWNER_UPDATE'
+                        ? '站长资料变更'
+                        : item.source_channel === 'ACCOUNT_SUBMISSION'
+                          ? '用户提交'
+                          : '公开提交'}
+              </span>
+              <time class="text-xs text-fg-muted">
+                {new Date(item.created_at).toLocaleString('zh-CN')}
+              </time>
             </>
-          </tr>
+          </a>
         ))}
-      </tbody>
-    </table>
-  </div>
-  {payload.items.length === 0 ? (
-    <section class="rounded-md border border-dashed border-line p-10 text-center">
-      <h2 class="font-semibold">没有符合条件的申请</h2>
-      <p class="mt-2 text-sm text-fg-muted">调整状态或动作筛选后再查看。</p>
-    </section>
-  ) : null}
-  <nav class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="分页">
-    {payload.page > 1 ? (
-      <a
-        class="inline-flex min-h-11 items-center rounded-sm border border-line-strong px-3 py-2 sm:min-h-10"
-        href={reviewListPath({ status, action }, payload.page - 1)}
-      >
-        上一页
-      </a>
-    ) : (
-      <span class="rounded-sm border border-line-strong px-3 py-2 text-fg-muted">上一页</span>
-    )}
-    <span class="order-first w-full text-center sm:order-0 sm:w-auto">
-      第 {payload.page} / {Math.max(1, payload.total_pages)} 页，共 {payload.total_items} 条
-    </span>
-    {payload.page < payload.total_pages && payload.page < listPageLimit ? (
-      <a
-        class="inline-flex min-h-11 items-center rounded-sm border border-line-strong px-3 py-2 sm:min-h-10"
-        href={reviewListPath({ status, action }, payload.page + 1)}
-      >
-        下一页
-      </a>
-    ) : (
-      <span class="rounded-sm border border-line-strong px-3 py-2 text-fg-muted">下一页</span>
-    )}
-  </nav>
+      </div>
+      <div class="hidden overflow-x-auto border-y border-line md:block">
+        <table class="w-full min-w-180 border-collapse text-left text-sm">
+          <thead>
+            <tr class="bg-subtle text-xs text-fg-muted">
+              <th class="p-3 font-medium">站点</th>
+              <th class="p-3 font-medium">申请类型</th>
+              <th class="p-3 font-medium">状态</th>
+              <th class="p-3 font-medium">提交者</th>
+              <th class="p-3 font-medium">提交时间</th>
+              <th class="p-3 font-medium">操作</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            {payload.items.map((item) => (
+              <tr>
+                <>
+                  <td class="p-3">
+                    <strong class="block font-medium">{item.site_name || '未命名站点'}</strong>
+                    <span
+                      class="block max-w-72 truncate text-xs text-fg-muted"
+                      title={item.site_address}
+                    >
+                      {item.site_address}
+                    </span>
+                  </td>
+                  <td class="p-3">{auditLabel(item)}</td>
+                  <td class="p-3">{auditStatusLabels[item.status]}</td>
+                  <td class="p-3">
+                    {item.submitter_name || '匿名'}
+                    <span class="block text-xs text-fg-muted">{item.submitter_email}</span>
+                    <span class="block text-xs text-fg-muted">
+                      {item.source_channel === 'OWNER_FRIEND_LINK'
+                        ? '站长友链推荐'
+                        : item.source_channel === 'OWNER_DELETE'
+                          ? '站长申请下架'
+                          : item.source_channel === 'FORMER_OWNER_RESTORE'
+                            ? '原站长申请恢复'
+                            : item.source_channel === 'OWNER_UPDATE'
+                              ? '站长资料变更'
+                              : item.source_channel === 'ACCOUNT_SUBMISSION'
+                                ? '用户提交'
+                                : '公开提交'}
+                    </span>
+                  </td>
+                  <td class="p-3">{new Date(item.created_at).toLocaleString('zh-CN')}</td>
+                  <td class="p-3">
+                    <a
+                      class="font-medium text-tint-fg underline-offset-4 hover:underline"
+                      href={`/management/site-submissions/${item.id}?returnTo=${encodeURIComponent(returnPath)}`}
+                    >
+                      {item.status === 'PENDING' ? '开始审核' : '查看详情'}
+                    </a>
+                  </td>
+                </>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {payload.items.length === 0 ? (
+        <section class="rounded-md border border-dashed border-line p-10 text-center">
+          <h2 class="font-semibold">没有符合条件的申请</h2>
+          <p class="mt-2 text-sm text-fg-muted">调整状态或申请类型筛选后再查看。</p>
+        </section>
+      ) : null}
+      <nav class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="分页">
+        {payload.page > 1 ? (
+          <a
+            class="inline-flex min-h-11 items-center rounded-sm border border-line-strong px-3 py-2 sm:min-h-10"
+            href={reviewListPath({ status, intent }, payload.page - 1)}
+          >
+            上一页
+          </a>
+        ) : (
+          <span class="rounded-sm border border-line-strong px-3 py-2 text-fg-muted">上一页</span>
+        )}
+        <span class="order-first w-full text-center sm:order-0 sm:w-auto">
+          第 {payload.page} / {Math.max(1, payload.total_pages)} 页，共 {payload.total_items} 条
+        </span>
+        {payload.page < payload.total_pages && payload.page < listPageLimit ? (
+          <a
+            class="inline-flex min-h-11 items-center rounded-sm border border-line-strong px-3 py-2 sm:min-h-10"
+            href={reviewListPath({ status, intent }, payload.page + 1)}
+          >
+            下一页
+          </a>
+        ) : (
+          <span class="rounded-sm border border-line-strong px-3 py-2 text-fg-muted">下一页</span>
+        )}
+      </nav>
+    </>
+  )}
 </ManagementLayout>

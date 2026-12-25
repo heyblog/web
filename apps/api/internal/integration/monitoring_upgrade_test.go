@@ -24,7 +24,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	// When the remaining migrations are applied.
 	results, err := upgraded.provider.Up(t.Context())
 	require.NoError(t, err)
-	require.Len(t, results, 9)
+	require.Len(t, results, 11)
 	var name string
 	var scope, status *string
 	var isAIOperated bool
@@ -54,7 +54,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	require.Empty(t, results)
 	version, err := upgraded.provider.GetDBVersion(t.Context())
 	require.NoError(t, err)
-	require.EqualValues(t, 29, version)
+	require.EqualValues(t, 31, version)
 }
 
 func monitoringSchemaSnapshot(t *testing.T, fixture auditMigrationFixture) string {

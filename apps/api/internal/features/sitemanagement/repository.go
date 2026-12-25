@@ -47,7 +47,7 @@ func (r *Repository) Site(ctx context.Context, shortID string) (Site, error) {
 	if err != nil {
 		return Site{}, repositoryError(err)
 	}
-	return Site{ID: row.ID, ShortID: row.ShortID, Name: row.Name, Address: row.Address, Visibility: row.Visibility}, nil
+	return Site{Pending: row.Pending, ID: row.ID, ShortID: row.ShortID, Name: row.Name, Address: row.Address, Visibility: row.Visibility}, nil
 }
 func (r *Repository) Owner(ctx context.Context, siteID string) (Ownership, error) {
 	id, err := uuid(siteID)

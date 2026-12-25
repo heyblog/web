@@ -26,12 +26,12 @@
     validateBasicAnnotation,
   } from '@/application/site-annotation/annotation-validation';
   import {
-    annotationCompleted,
     annotationDetailPath,
     annotationFailure,
     annotationModeLabels,
     annotationTime,
     canAnnotateMode,
+    eligiblePending,
   } from '@/application/site-annotation/annotation-view';
   import { utf8Length } from '@/shared/text-length';
 
@@ -81,7 +81,8 @@
   const preview = createAnnotationPreview();
   let previewLinked = $state(false);
   let previewNotice = $state('');
-  let prefetched = $state.raw<AnnotationDetail | null>(null);
+  let prefetched = '';
+  let navigation = 0;
   let prefetchToken = 0;
   let nextKey = -1;
 
@@ -138,20 +139,13 @@
 
   async function prefetchNext(excludeShortId: string) {
     const token = ++prefetchToken;
-    prefetched = null;
+    prefetched = '';
     const queue = mode;
     const nextResult = await requestNextAnnotation(queue, excludeShortId);
     if (token !== prefetchToken) return;
     if (nextResult.kind !== 'ready') return;
-    const detailResult = await requestAnnotation(nextResult.shortId);
-    if (token !== prefetchToken) return;
-    if (detailResult.kind === 'ready' && eligiblePending(detailResult.detail, queue)) {
-      prefetched = detailResult.detail;
-    }
-  }
-
-  function eligiblePending(value: AnnotationDetail, queue: AnnotationMode) {
-    return canAnnotateMode(queue, value.blog_status) && !annotationCompleted(value, queue);
+    // 只预取候选 ID，切换时重新读取站点的权限和待审状态。
+    prefetched = nextResult.shortId;
   }
 
   function switchToDetail(nextDetail: AnnotationDetail, options?: { pushHistory?: boolean }) {
@@ -181,12 +175,31 @@
       const match = /^\/annotation\/([^/]+)\/?$/u.exec(window.location.pathname);
       const targetId = match?.[1] ? decodeURIComponent(match[1]) : '';
       if (!targetId) return;
-      setMode(annotationMode(new URLSearchParams(window.location.search).get('mode')), false);
-      if (targetId === detail.short_id) return;
+      const token = ++navigation;
+      loading = false;
+      navigatingNext = false;
+      const nextMode = annotationMode(new URLSearchParams(window.location.search).get('mode'));
+      if (targetId === detail.short_id) {
+        setMode(nextMode, false);
+        return;
+      }
+      if (
+        saving ||
+        ((dirty || reason.trim()) && !window.confirm('有未保存的改动。要放弃改动并切换站点吗？'))
+      ) {
+        window.history.pushState(
+          { shortId: detail.short_id },
+          '',
+          annotationDetailPath(detail.short_id, mode),
+        );
+        return;
+      }
       loading = true;
       void requestAnnotation(targetId).then((result) => {
+        if (token !== navigation) return;
         loading = false;
         if (result.kind === 'ready') {
+          mode = nextMode;
           switchToDetail(result.detail, { pushHistory: false });
         } else {
           closePreview();
@@ -201,6 +214,8 @@
       busy: saving,
     }));
     return () => {
+      navigation++;
+      prefetchToken++;
       window.removeEventListener('popstate', onPopState);
       window.removeEventListener('pagehide', closePreview);
       closePreview();
@@ -228,23 +243,29 @@
       if (!window.confirm('有未保存的改动。要放弃改动并切换站点吗？')) return;
     }
 
-    // 预加载已就绪时直接切换站点。
-    if (prefetched && prefetched.short_id !== detail.short_id) {
-      const nextDetail = prefetched;
-      prefetched = null;
-      switchToDetail(nextDetail);
-      return;
-    }
+    const token = ++navigation;
+    const candidate = prefetched;
+    prefetched = '';
+    prefetchToken++;
 
     navigatingNext = true;
     message = '';
     error = '';
     try {
       const queue = mode;
-      const result = await requestNextAnnotation(queue, detail.short_id);
+      const result =
+        candidate && candidate !== detail.short_id
+          ? { kind: 'ready' as const, shortId: candidate }
+          : await requestNextAnnotation(queue, detail.short_id);
+      if (token !== navigation) return;
       if (result.kind === 'ready') {
         const detailResult = await requestAnnotation(result.shortId);
-        if (detailResult.kind === 'ready' && eligiblePending(detailResult.detail, queue)) {
+        if (token !== navigation) return;
+        if (
+          detailResult.kind === 'ready' &&
+          detailResult.detail.short_id !== detail.short_id &&
+          eligiblePending(detailResult.detail, queue)
+        ) {
           switchToDetail(detailResult.detail);
         } else if (detailResult.kind === 'ready') {
           message = '该站点已退出当前队列，请重新抽取。';
@@ -258,7 +279,7 @@
         error = annotationFailure(result.status, 'load');
       }
     } finally {
-      navigatingNext = false;
+      if (token === navigation) navigatingNext = false;
     }
   }
 
@@ -287,6 +308,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
+    if (detail.blocker) return;
     const submitter = event.submitter;
     const andNext = submitter instanceof HTMLButtonElement && submitter.value === 'save-and-next';
     if (!ready || !patch || saving || loading || navigatingNext || conflict) return;
@@ -403,25 +425,34 @@
   }
 
   async function loadLatest() {
-    if (loading || saving) return;
+    if (loading || saving || navigatingNext) return;
+    const token = ++navigation;
     loading = true;
     message = '';
     error = '';
     try {
       const result = await requestAnnotation(detail.short_id);
+      if (token !== navigation) return;
       if (result.kind === 'ready') latest = result.detail;
       else error = annotationFailure(result.status, 'load');
     } finally {
-      loading = false;
+      if (token === navigation) loading = false;
     }
   }
 </script>
 
 <div class="grid min-w-0 gap-6">
-  {#if detail.pending_audit_id}
+  <a href={'/management/sites/' + detail.short_id + '#history'} class={linkClass}>查看变更与回滚</a>
+  {#if detail.blocker}
     <div class={warningClass}>
-      <p>此站点有待审核的申请。</p>
-      {#if canReview}
+      <p>
+        {detail.blocker === 'pending'
+          ? '请先处理待审申请。'
+          : detail.blocker === 'owned'
+            ? '站长已认证，请由站长提交变更。'
+            : '站点已下架。'} 当前仅可查看。
+      </p>
+      {#if canReview && detail.pending_audit_id}
         <a class={linkClass} href={`/management/site-submissions/${detail.pending_audit_id}`}>
           查看待审核申请
         </a>
@@ -439,112 +470,119 @@
     onchange={clearFieldError}
     onsubmit={save}
   >
-    <fieldset class="grid min-w-0 gap-6" disabled={saving}>
-      <section class={sectionClass} aria-labelledby="annotation-core">
-        <div
-          class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3"
-        >
-          <div class="min-w-0">
-            <h2 id="annotation-core" class="text-lg font-semibold wrap-anywhere">
-              {draft.name || detail.short_id}
-            </h2>
-            <p class="text-sm wrap-anywhere text-fg-muted">{draft.url}</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
-            {#if siteHref}
-              <button
-                class={buttonClass}
-                type="button"
-                disabled={!ready}
-                onclick={() => openInPreview(siteHref)}
-              >
-                {previewLinked ? '右窗联动中 · 打开站点' : '右侧预览窗 ↗'}
-              </button>
-              <a class={linkClass} href={siteHref} target="_blank" rel="noopener noreferrer">
-                新标签页 ↗
-              </a>
-            {/if}
+    <section class={sectionClass} aria-labelledby="annotation-core">
+      <div
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3"
+      >
+        <div class="min-w-0">
+          <h2 id="annotation-core" class="text-lg font-semibold wrap-anywhere">
+            {draft.name || detail.short_id}
+          </h2>
+          <p class="text-sm wrap-anywhere text-fg-muted">{draft.url}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          {#if siteHref}
             <button
               class={buttonClass}
               type="button"
-              disabled={!ready || saving || loading || navigatingNext}
-              onclick={() => goNext()}
+              disabled={!ready}
+              onclick={() => openInPreview(siteHref)}
             >
-              {navigatingNext ? '正在抽取…' : '下一个站点 →'}
+              {previewLinked ? '右窗联动中 · 打开站点' : '右侧预览窗 ↗'}
             </button>
-          </div>
-        </div>
-        {#if previewNotice}
-          <p class="text-sm text-warning-fg" role="status">{previewNotice}</p>
-        {/if}
-      </section>
-
-      <AnnotationModes
-        {mode}
-        {detail}
-        complete={draft.complete}
-        onSelect={setMode}
-        disabled={!ready || loading || navigatingNext}
-      />
-
-      {#each annotationModes as stage (stage)}
-        <div
-          id={`annotation-panel-${stage}`}
-          role="tabpanel"
-          aria-labelledby={`annotation-mode-${stage}`}
-          tabindex="0"
-          hidden={mode !== stage}
-        >
-          {#if mode === stage}
-            {#if !canAnnotateMode(stage, draft.blog_status)}
-              <p class={warningClass}>
-                {stage === 'basic' ? '基础信息仅适用于博客。' : '友链标注适用于博客和混合站点。'}
-              </p>
-            {:else if stage === 'quick'}
-              <AnnotationQuick bind:draft />
-            {:else if stage === 'friends'}
-              <AnnotationFriends bind:draft {detail} {allocateKey} onPreview={openInPreview} />
-            {:else}
-              <AnnotationBasic bind:draft {detail} {options} {unsavedClassification} />
-            {/if}
+            <a class={linkClass} href={siteHref} target="_blank" rel="noopener noreferrer">
+              新标签页 ↗
+            </a>
           {/if}
+          <button
+            class={buttonClass}
+            type="button"
+            disabled={!ready || saving || loading || navigatingNext}
+            onclick={() => goNext()}
+          >
+            {navigatingNext ? '正在抽取…' : '下一个站点 →'}
+          </button>
         </div>
-      {/each}
+      </div>
+      {#if previewNotice}
+        <p class="text-sm text-warning-fg" role="status">{previewNotice}</p>
+      {/if}
+    </section>
 
-      <section class={sectionClass} aria-labelledby="annotation-save">
-        <h2 id="annotation-save" class="text-lg font-semibold">保存标注</h2>
-        <label class={fieldClass}>
-          变更原因（选填）<input
-            class={inputClass}
-            bind:value={reason}
-            name="reason"
-            data-max-bytes="2000"
-          />
-        </label>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="text-sm text-fg-muted">
-            修订号 {detail.revision}{dirty ? ' · 有未保存的改动' : ''}
-          </p>
-          <div class="flex flex-wrap items-center gap-3">
-            <button
-              class={primaryClass}
-              type="submit"
-              value="save"
-              disabled={!ready || !patch || loading || navigatingNext || conflict}
-            >
-              {saving ? '保存中…' : '保存标注'}
-            </button>
-            <button
-              class={buttonClass}
-              type="submit"
-              value="save-and-next"
-              disabled={!ready || !patch || loading || navigatingNext || conflict}
-            >
-              {saving ? '保存中…' : navigatingNext ? '正在抽取…' : '保存并下一个 →'}
-            </button>
+    <AnnotationModes
+      {mode}
+      {detail}
+      complete={draft.complete}
+      onSelect={setMode}
+      disabled={!ready || saving || loading || navigatingNext}
+    />
+
+    <fieldset
+      class="grid min-w-0 gap-6"
+      disabled={saving || loading || navigatingNext || Boolean(detail.blocker)}
+    >
+      {#key detail.short_id}
+        {#each annotationModes as stage (stage)}
+          <div
+            id={`annotation-panel-${stage}`}
+            role="tabpanel"
+            aria-labelledby={`annotation-mode-${stage}`}
+            tabindex="0"
+            hidden={mode !== stage}
+          >
+            {#if mode === stage}
+              {#if !canAnnotateMode(stage, draft.blog_status)}
+                <p class={warningClass}>
+                  {stage === 'basic' ? '基础信息仅适用于博客。' : '友链标注适用于博客和混合站点。'}
+                </p>
+              {:else if stage === 'quick'}
+                <AnnotationQuick bind:draft />
+              {:else if stage === 'friends'}
+                <AnnotationFriends bind:draft {detail} {allocateKey} onPreview={openInPreview} />
+              {:else}
+                <AnnotationBasic bind:draft {detail} {options} {unsavedClassification} />
+              {/if}
+            {/if}
           </div>
-        </div>
-      </section>
+        {/each}
+      {/key}
+
+      {#if !detail.blocker}
+        <section class={sectionClass} aria-labelledby="annotation-save">
+          <h2 id="annotation-save" class="text-lg font-semibold">保存标注</h2>
+          <label class={fieldClass}>
+            变更原因（选填）<input
+              class={inputClass}
+              bind:value={reason}
+              name="reason"
+              data-max-bytes="2000"
+            />
+          </label>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-fg-muted">
+              修订号 {detail.revision}{dirty ? ' · 有未保存的改动' : ''}
+            </p>
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                class={primaryClass}
+                type="submit"
+                value="save"
+                disabled={!ready || !patch || loading || navigatingNext || conflict}
+              >
+                {saving ? '保存中…' : '保存标注'}
+              </button>
+              <button
+                class={buttonClass}
+                type="submit"
+                value="save-and-next"
+                disabled={!ready || !patch || loading || navigatingNext || conflict}
+              >
+                {saving ? '保存中…' : navigatingNext ? '正在抽取…' : '保存并下一个 →'}
+              </button>
+            </div>
+          </div>
+        </section>
+      {/if}
     </fieldset>
   </form>
 
@@ -571,7 +609,12 @@
     </div>
   {:else if error && patch && !latest}
     <div>
-      <button class={buttonClass} type="button" disabled={loading || saving} onclick={loadLatest}>
+      <button
+        class={buttonClass}
+        type="button"
+        disabled={loading || saving || navigatingNext}
+        onclick={loadLatest}
+      >
         {loading ? '正在加载…' : '查看已保存值'}
       </button>
     </div>
@@ -587,9 +630,12 @@
         <button
           class={buttonClass}
           type="button"
-          disabled={loading || saving}
+          disabled={loading || saving || navigatingNext}
           onclick={() => {
-            if (latest) replaceDraft(latest);
+            if (latest && !loading && !saving && !navigatingNext) {
+              replaceDraft(latest);
+              if (previewLinked) openInPreview(externalHref(latest.url), 'linked');
+            }
           }}
         >
           放弃当前改动并载入最新值

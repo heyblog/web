@@ -193,3 +193,23 @@ test('disposal cancels the outstanding check without displaying an error', async
   assert.equal(signal?.aborted, true);
   assert.equal(controller.state, 'idle');
 });
+
+test('relisting consent cannot turn into a new listing when the original record disappears', async () => {
+  const target = { url: existing.url, currentSiteShortID: '' };
+  let removed = true;
+  const controller = createSiteAvailability(async () =>
+    removed
+      ? { available: false, existing_site: { ...existing, visibility: 'REMOVED' } }
+      : { available: true },
+  );
+  assert.equal(await controller.check(target), false);
+  controller.relist = true;
+  assert.equal(await controller.check(target, true), false);
+  assert.equal(controller.relist, true);
+  removed = false;
+  assert.equal(await controller.check(target, true), false);
+  assert.equal(controller.relist, false);
+  assert.equal(controller.state, 'failed');
+  assert.equal(await controller.check(target), true);
+  controller.dispose();
+});

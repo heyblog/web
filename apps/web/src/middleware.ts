@@ -5,13 +5,14 @@ import { isAccountPage, profileRedirect } from './application/auth/profile-routi
 import { isIndexablePath, listingSeo } from './shared/indexing';
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  if (
+  const sessionPage =
     isAccountPage(context.url.pathname) ||
-    context.url.pathname === '/complete-profile' ||
-    context.url.pathname === '/login'
-  ) {
+    /^\/(?:complete-profile|login)\/?$/u.test(context.url.pathname);
+  const sessionHeaders = new Headers();
+  if (sessionPage) {
+    sessionHeaders.set('Cache-Control', 'private, no-store');
     try {
-      context.locals.sessionUser = await readSessionUser(context.request);
+      context.locals.sessionUser = await readSessionUser(context.request, sessionHeaders);
     } catch (error) {
       if (!(error instanceof SessionUnavailableError)) throw error;
       return new Response('暂时无法读取登录状态，请稍后刷新重试。', {
@@ -25,14 +26,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
       });
     }
     const location = profileRedirect(context.url, context.locals.sessionUser);
-    if (location)
-      return new Response(null, {
-        status: 302,
-        headers: { Location: location, 'Cache-Control': 'private, no-store' },
-      });
+    if (location) {
+      sessionHeaders.set('Location', location);
+      return new Response(null, { status: 302, headers: sessionHeaders });
+    }
   }
   const response = await next();
   if (
+    sessionPage ||
     !isIndexablePath(context.url.pathname) ||
     !listingSeo(context.url.pathname, context.url.search).indexable ||
     response.status >= 400
@@ -40,6 +41,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // Native redirects and fetch responses can have immutable headers.
     const indexedResponse = new Response(response.body, response);
     indexedResponse.headers.set('X-Robots-Tag', 'noindex, follow');
+    if (sessionPage) {
+      indexedResponse.headers.set('Cache-Control', 'private, no-store');
+      for (const cookie of sessionHeaders.getSetCookie())
+        indexedResponse.headers.append('Set-Cookie', cookie);
+    }
     return indexedResponse;
   }
   return response;

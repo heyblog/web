@@ -31,3 +31,20 @@ func TestSubmissionMailerKeepsCommentAndLookupGuidanceInBothAlternatives(t *test
 		})
 	}
 }
+
+func TestSubmissionDecisionIntentLabels(t *testing.T) {
+	for _, tc := range []struct{ action, intent, label string }{
+		{"UPDATE", "RELIST", "重新收录"},
+		{"UPDATE", "RECLASSIFY", "收录为博客"},
+		{"DELETE", "", "下架"},
+	} {
+		sender := &recordingSender{}
+		err := NewSubmissionMailer(sender, "sender@example.test").SendDecision(context.Background(), SubmissionDecision{Recipient: "reader@example.test", Action: tc.action, Intent: tc.intent, Status: "CLOSED"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(sender.message.Text, tc.label+"申请已自动关闭") || !strings.Contains(sender.message.HTML, tc.label) {
+			t.Errorf("missing %q in automated notice", tc.label)
+		}
+	}
+}

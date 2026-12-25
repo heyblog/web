@@ -1,6 +1,6 @@
 ---
 import { loadSiteDirectory, loadSiteDirectoryOptions } from '@/api/sites/site-directory.server';
-import type { SiteDirectoryOptions, SiteDirectoryView } from '@/api/sites/site-directory.types';
+import type { SiteDirectoryView } from '@/api/sites/site-directory.types';
 import { parseSiteDirectorySearchParams } from '@/application/site-directory/site-directory.shared';
 import SiteDirectoryPage from '@/components/site-directory/SiteDirectoryPage.svelte';
 import PublicLayout from '@/layouts/PublicLayout.astro';
@@ -18,14 +18,8 @@ const fallbackView: SiteDirectoryView = {
   query,
   statusCounts: { normal: 0, abnormal: 0 },
 };
-const fallbackOptions: SiteDirectoryOptions = {
-  classifications: [],
-  tertiaryTags: [],
-  warnings: [],
-  technologies: [],
-};
 const initialView = directoryResult.kind === 'success' ? directoryResult.data : fallbackView;
-const options = optionsResult.kind === 'success' ? optionsResult.data : fallbackOptions;
+const options = optionsResult.kind === 'success' ? optionsResult.data : null;
 const unavailable = directoryResult.kind !== 'success';
 const outOfRange =
   directoryResult.kind === 'success' && query.page > directoryResult.data.pagination.totalPages;
@@ -55,7 +49,13 @@ if (unavailable) {
           返回博客列表
         </a>
       ) : (
-        <p class="mt-2 text-sm text-fg-muted">请稍后重新加载。</p>
+        <a
+          class="mt-2 inline-flex min-h-11 items-center text-tint-fg"
+          href={`/site${Astro.url.search}`}
+          data-astro-prefetch="false"
+        >
+          重新加载
+        </a>
       )}
     </section>
   ) : (

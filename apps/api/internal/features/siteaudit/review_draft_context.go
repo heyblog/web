@@ -21,7 +21,7 @@ func reviewDraftIDs(reviewer auth.User, rawAuditID string) (string, string, erro
 	return rawAuditID, reviewer.ID, nil
 }
 func loadReviewDraftContext(ctx context.Context, transaction AuditTransaction, version draftVersion) (Audit, Snapshot, error) {
-	row, err := transaction.LockAudit(ctx, version.AuditID)
+	row, err := transaction.LockAudit(ctx, version.AuditID, version.ReviewerID)
 	if err != nil {
 		return Audit{}, Snapshot{}, err
 	}

@@ -1,17 +1,13 @@
 ---
-import { safeNext } from '@/application/auth/auth.server';
+import { loginDestination, loginLocation } from '@/application/auth/auth-routing';
 import ProfileForm from '@/components/auth/ProfileForm.svelte';
 import AuthLayout from '@/layouts/AuthLayout.astro';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const user = Astro.locals.sessionUser;
-const requested = safeNext(Astro.url.searchParams.get('next'));
-const next = requested.startsWith('/complete-profile') ? '/dashboard' : requested;
-if (!user)
-  return Astro.redirect(
-    `/login?next=${encodeURIComponent(`/complete-profile?next=${encodeURIComponent(next)}`)}`,
-  );
+const next = loginDestination(Astro.url.searchParams.get('next'));
+if (!user) return Astro.redirect(loginLocation(next));
 if (!user.profile_confirmation_required) return Astro.redirect(next);
 ---
 

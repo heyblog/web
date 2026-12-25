@@ -26,7 +26,7 @@
   type LoadCause = 'search' | 'filter' | 'status' | 'sort' | 'page' | 'popstate' | 'retry';
   type Props = {
     readonly initialView: SiteDirectoryView;
-    readonly options: SiteDirectoryOptions;
+    readonly options: SiteDirectoryOptions | null;
   };
 
   let { initialView, options }: Props = $props();
@@ -205,21 +205,37 @@
 <div
   class="mx-auto grid w-[min(calc(100%-2rem),80rem)] gap-6 py-6 sm:w-[min(calc(100%-3rem),80rem)] lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-8 lg:py-10"
 >
-  <SiteDirectoryFilterShell
-    {options}
-    {query}
-    onToggle={handleFilterToggle}
-    onClassificationChange={(level1: string, level2: string) =>
-      updateQuery(
-        {
-          level1,
-          level2,
-        },
-        'filter',
-      )}
-    onFeedChange={(feed: SiteDirectoryFeed) => updateQuery({ feed }, 'filter')}
-  />
-
+  {#if !options}
+    <div
+      class="rounded-md border border-l-3 border-line border-l-danger bg-danger-bg p-4 text-sm text-danger-fg"
+      role="alert"
+    >
+      <p>分类和筛选选项暂时无法加载。</p>
+      <a
+        class="inline-flex min-h-11 items-center gap-1.5 font-medium underline underline-offset-4 sm:min-h-10"
+        href={`/site?${buildSiteDirectorySearchParams(view.query)}`}
+        data-astro-prefetch="false"
+      >
+        <IconRefresh aria-hidden="true" size={16} stroke={1.8} />
+        重新加载筛选选项
+      </a>
+    </div>
+  {:else}
+    <SiteDirectoryFilterShell
+      {options}
+      {query}
+      onToggle={handleFilterToggle}
+      onClassificationChange={(level1: string, level2: string) =>
+        updateQuery(
+          {
+            level1,
+            level2,
+          },
+          'filter',
+        )}
+      onFeedChange={(feed: SiteDirectoryFeed) => updateQuery({ feed }, 'filter')}
+    />
+  {/if}
   <div class="min-w-0">
     <SiteDirectoryToolbar
       {view}
@@ -228,7 +244,7 @@
       onOrderChange={(order: SiteDirectoryOrder) => updateQuery({ order }, 'sort')}
     />
     <SiteDirectorySelectedFilters
-      {options}
+      options={options ?? { classifications: [], tertiaryTags: [], warnings: [], technologies: [] }}
       {query}
       onRemove={removeFilter}
       onClear={clearFilters}

@@ -20,7 +20,7 @@ func (repository *Repository) accountSites(ctx context.Context, user string) ([]
 	}
 	items := make([]Snapshot, 0, len(rows))
 	for _, row := range rows {
-		item, err := loadSnapshot(ctx, repository.queries, row.ID)
+		item, err := repository.accountSnapshot(ctx, row)
 		if err != nil {
 			return nil, err
 		}
@@ -41,7 +41,26 @@ func (repository *Repository) accountSite(ctx context.Context, user string, shor
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return loadSnapshot(ctx, repository.queries, row.ID)
+	return repository.accountSnapshot(ctx, row)
+}
+func (repository *Repository) accountSnapshot(ctx context.Context, row dbgen.DirectorySite) (Snapshot, error) {
+	s, err := loadSnapshot(ctx, repository.queries, row.ID)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	c, err := repository.queries.SiteControl(ctx, row.ID)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.Owned = c.Owned
+	s.Former = row.Visibility == "REMOVED" && c.Former
+	s.VisibilityReason = ""
+	if !s.Former && !c.AddressMatches {
+		s.Blocker = "address"
+	} else if c.Blocker == "pending" {
+		s.Blocker = "pending"
+	}
+	return s, nil
 }
 
 func (repository *Repository) ownerProvenance(ctx context.Context, user string, shortID string) (submissionProvenance, error) {

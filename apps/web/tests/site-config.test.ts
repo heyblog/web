@@ -43,8 +43,8 @@ test('separates direct blog submission from collection actions', () => {
     siteConfig.navigation.submission.menu.map(({ label, href }) => ({ label, href })),
     [
       { label: '更新收录信息', href: '/site/submissions/update' },
-      { label: '移除收录', href: '/site/submissions/delete' },
-      { label: '恢复收录', href: '/site/submissions/restore' },
+      { label: '下架站点', href: '/site/submissions/delete' },
+      { label: '恢复上架', href: '/site/submissions/restore' },
       { label: '查询提交进度', href: '/site/submissions/query' },
     ],
   );

@@ -1,4 +1,5 @@
 ---
+import { announcementListQuery } from '@/api/announcements/announcements.proxy.server';
 import { canManageAnnouncements } from '@/application/announcements/announcement-editor.shared';
 import { managementNavigation } from '@/application/management/navigation';
 import AnnouncementEditor from '@/components/management/announcements/AnnouncementEditor.svelte';
@@ -6,6 +7,7 @@ import ManagementLayout from '@/layouts/ManagementLayout.astro';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
+const listQuery = announcementListQuery(Astro.url) ?? '';
 const actor = Astro.locals.sessionUser;
 if (!actor) return Astro.redirect('/login?next=%2Fmanagement%2Fannouncements%2Fnew');
 if (!canManageAnnouncements(actor)) return Astro.redirect('/forbidden');
@@ -18,5 +20,5 @@ if (!canManageAnnouncements(actor)) return Astro.redirect('/forbidden');
   identity={{ displayName: actor.display_name, email: actor.email ?? '', roleLabel: actor.role }}
   navigation={[...managementNavigation(actor)]}
 >
-  <AnnouncementEditor client:load initialAnnouncement={null} />
+  <AnnouncementEditor client:load {listQuery} initialAnnouncement={null} />
 </ManagementLayout>

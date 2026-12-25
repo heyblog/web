@@ -178,6 +178,44 @@ test('invalid state callback preserves cleanup cookies and never reports success
   }
 });
 
+test('OAuth redirect failures go back to login with the original safe destination', async (t) => {
+  Object.assign(process.env, configuration);
+  const next = '/management/users?page=2&role=ADMIN';
+  const origin = 'https://web.example.test';
+  let reply = Response.json({ code: 'github_unavailable' }, { status: 503 });
+  t.mock.method(globalThis, 'fetch', async () => reply);
+  const start = await startOAuth(
+    new Request(
+      `${origin}/api/web/auth/github/start?intent=login&next=${encodeURIComponent(next)}`,
+    ),
+    'github',
+  );
+  reply = Response.json({
+    ...completion,
+    provider: 'github',
+    intent: 'login',
+    mode: 'redirect',
+    outcome: 'error',
+    error_code: 'oauth_denied',
+    next,
+  });
+  const callback = await completeOAuth(
+    new Request(`${origin}/auth/github/callback?state=state`),
+    'github',
+  );
+  assert.ok(callback instanceof Response);
+  for (const [response, error] of [
+    [start, 'github_unavailable'],
+    [callback, 'oauth_denied'],
+  ] as const) {
+    const url = new URL(response.headers.get('Location') ?? '');
+    assert.equal(url.origin, origin);
+    assert.equal(url.pathname, '/login');
+    assert.equal(url.searchParams.get('error'), error);
+    assert.equal(url.searchParams.get('next'), next);
+  }
+});
+
 test('malformed completion cannot enter the popup result protocol', () => {
   // Given / When / Then
   assert.equal(parseOAuthCompletion({ ...completion, provider: 'unknown' }), null);

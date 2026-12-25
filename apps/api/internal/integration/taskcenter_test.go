@@ -129,3 +129,101 @@ func TestTaskControlDrainsPausesAndCancels(t *testing.T) {
 	require.Equal(t, 1, run.Counts.Succeeded)
 	require.Equal(t, 1, run.Counts.Cancelled)
 }
+
+func TestTaskScheduleCanStopWithUnavailableRequestConfig(t *testing.T) {
+	ctx := t.Context()
+	h := newTaskHarness(t, "monitor")
+	input := h.schedule.ScheduleInput
+	input.Enabled = true
+	created, err := h.repo.Save(ctx, taskAdministrator, "", input)
+	require.NoError(t, err)
+	require.False(t, created.Enabled)
+	require.Nil(t, created.NextAt)
+	created.Enabled = true
+	running, err := h.repo.Save(ctx, taskAdministrator, created.ID, created.ScheduleInput)
+	require.NoError(t, err)
+	require.NotNil(t, running.NextAt)
+
+	// The bound configuration becomes unusable after the schedule was enabled.
+	configs, err := h.repo.Configurations(ctx)
+	require.NoError(t, err)
+	for _, c := range configs {
+		if c.ID != running.Configuration.RequestConfigID {
+			continue
+		}
+		c.Enabled, c.Archived = false, true
+		_, err = h.repo.SaveConfiguration(ctx, taskAdministrator, c.ID, c.RequestConfigInput)
+		require.NoError(t, err)
+	}
+	stop := running.ScheduleInput
+	stop.Enabled = false
+	// The live unsigned configuration still requires system authority.
+	_, err = h.repo.Save(ctx, taskcenter.Actor{}, running.ID, stop)
+	require.ErrorContains(t, err, "unsigned_requires_sys_admin")
+	edit := stop
+	edit.Name = "changed"
+	_, err = h.repo.Save(ctx, taskAdministrator, running.ID, edit)
+	require.Error(t, err)
+
+	stopped, err := h.repo.Save(ctx, taskAdministrator, running.ID, stop)
+	require.NoError(t, err)
+	require.False(t, stopped.Enabled)
+	require.Nil(t, stopped.NextAt)
+	require.Equal(t, running.Revision+1, stopped.Revision)
+	require.Equal(t, running.Configuration, stopped.Configuration)
+	_, err = h.repo.Save(ctx, taskAdministrator, running.ID, stop)
+	require.Error(t, err)
+
+	stopped.Archived = true
+	archived, err := h.repo.Save(ctx, taskAdministrator, running.ID, stopped.ScheduleInput)
+	require.NoError(t, err)
+	require.True(t, archived.Archived)
+	archived.Archived = false
+	restored, err := h.repo.Save(ctx, taskAdministrator, running.ID, archived.ScheduleInput)
+	require.NoError(t, err)
+	require.False(t, restored.Enabled)
+	restored.Enabled = true
+	_, err = h.repo.Save(ctx, taskAdministrator, running.ID, restored.ScheduleInput)
+	require.Error(t, err)
+	_, err = h.repo.Manual(ctx, taskAdministrator, running.ID)
+	require.Error(t, err)
+}
+
+func TestTaskInvalidConfigCanBeArchivedButNotActivated(t *testing.T) {
+	h := newTaskHarness(t, "monitor")
+	ctx := t.Context()
+	id := h.schedule.Configuration.RequestConfigID
+	// Simulate settings that no longer satisfy the current request policy.
+	_, err := h.fixture.pool.Exec(ctx, `UPDATE operations.request_configs
+		SET parameters=parameters||'{"signed":true,"timeout_seconds":99,"headers":null}'::jsonb WHERE id=$1`, id)
+	require.NoError(t, err)
+	configs, err := h.repo.Configurations(ctx)
+	require.NoError(t, err)
+	var input taskcenter.RequestConfigInput
+	for _, c := range configs {
+		if c.ID == id {
+			input = c.RequestConfigInput
+		}
+	}
+	require.True(t, input.Enabled)
+	stored := input.Parameters
+	// The Web form normalizes an absent headers map to an empty object.
+	input.Parameters.Headers = map[string]string{}
+	input.Enabled = false
+	input.Archived = true
+	manager := taskcenter.Actor{}
+	edited := input
+	edited.Parameters.UserAgent = "new"
+	_, err = h.repo.SaveConfiguration(ctx, manager, id, edited)
+	require.ErrorContains(t, err, "invalid_task")
+	saved, err := h.repo.SaveConfiguration(ctx, manager, id, input)
+	require.NoError(t, err)
+	require.True(t, saved.Archived)
+	require.False(t, saved.Enabled)
+	require.Equal(t, input.Revision+1, saved.Revision)
+	require.Equal(t, stored, saved.Parameters)
+	saved.Archived = false
+	saved.Enabled = true
+	_, err = h.repo.SaveConfiguration(ctx, manager, id, saved.RequestConfigInput)
+	require.ErrorContains(t, err, "invalid_task")
+}

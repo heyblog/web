@@ -1,5 +1,5 @@
 -- name: ClaimSite :one
-SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM directory.sites WHERE short_id=$1 AND blog_status = 'BLOG';
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM directory.sites WHERE short_id=$1 AND blog_status = 'BLOG';
 -- name: LockClaimSite :one
 SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM directory.sites WHERE short_id=$1 AND blog_status = 'BLOG' FOR UPDATE;
 -- name: LockClaimSiteByID :one
@@ -34,7 +34,7 @@ UPDATE directory.site_claims SET status=$2,reviewed_by=$3::uuid,review_reason=$4
 WHERE id=$1::uuid AND status='PENDING'
 AND ($2 <> 'VERIFIED' OR method IN ('MANUAL','BLOGSCLUB') OR expires_at > clock_timestamp());
 -- name: SiteOwnershipEvent :exec
-INSERT INTO directory.site_ownership_events(site_id,user_id,actor_id,action,reason,evidence) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6);
+INSERT INTO directory.site_ownership_events(site_id,user_id,actor_id,action,reason,evidence,revoke_kind) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,CASE WHEN $4::text='REVOKED' THEN 'MANUAL' END);
 
 -- name: LockSiteOwnership :one
 SELECT o.id::text,o.site_id::text,o.user_id::text,o.address,o.revision FROM directory.site_ownerships o WHERE o.site_id=$1::uuid FOR UPDATE;

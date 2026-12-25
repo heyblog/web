@@ -9,7 +9,7 @@ const messages: Readonly<Record<string, string>> = {
   forbidden: '当前账号没有执行此操作的权限，请重新加载页面。',
   self_management_forbidden: '请前往个人工作区管理当前账号。',
   invalid_permission_target: '此用户已不是管理员，请重新加载页面。',
-  permission_scope_exceeded: '提交的权限超出你的授权范围，请重新加载页面。',
+  permission_scope_exceeded: '现有或所选权限超出你的授权范围，请由系统管理员调整。',
   validation_failed: '请检查填写内容后重试。',
   invalid_role: '请选择普通用户或管理员。',
   invalid_permission: '权限选项无效，请重新加载页面。',

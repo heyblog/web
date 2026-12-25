@@ -49,6 +49,10 @@ const messages: Readonly<Record<string, string>> = {
   invalid_password_reset_token: '密码重置链接无效。',
   expired_password_reset_token: '密码重置链接已过期。',
   github_bind_email_mismatch: 'GitHub 主邮箱与当前账号邮箱不一致。',
+  github_unavailable: 'GitHub 登录暂时不可用，请稍后重试。',
+  github_email_required: '请先在 GitHub 验证主邮箱，再重新授权。',
+  github_identity_failed: '暂时无法读取 GitHub 账号，请稍后重试。',
+  github_exchange_failed: 'GitHub 授权未完成，请重新授权。',
   github_account_conflict: '该 GitHub 账号已绑定其他用户。',
   github_already_bound: '当前账号已绑定其他 GitHub 账号。',
   password_required: '解绑第三方账号前请先设置本地密码。',
@@ -56,6 +60,7 @@ const messages: Readonly<Record<string, string>> = {
   mail_unavailable: '邮件服务暂时不可用，请稍后在验证页面重新发送。',
   rate_limited: '请求过于频繁，请稍后再试。',
   bad_gateway: '登录服务暂时不可用，请稍后重试。',
+  session_unavailable: '登录服务暂时不可用，请稍后重试。',
   request_failed: '操作未完成，请检查输入后重试。',
 };
 

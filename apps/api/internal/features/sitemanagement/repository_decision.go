@@ -165,12 +165,32 @@ func (r *Repository) Revoke(ctx context.Context, target Site, input OwnershipInp
 		if err != nil {
 			return err
 		}
+		control, e := q.SiteControl(ctx, siteID)
+		if e != nil {
+			return e
+		}
+		if control.Blocker == "pending" {
+			return failure("submission_pending", "Review the pending submission first", 409)
+		}
+		if err := q.LockFriendGraphWrite(ctx); err != nil {
+			return err
+		}
+		before, e := q.CaptureSiteChange(ctx, siteID)
+		if e != nil {
+			return e
+		}
 		if err := q.InvalidateSiteClaims(ctx, siteID); err != nil {
 			return err
 		}
 		if err := q.DeleteSiteOwnership(ctx, siteID); err != nil {
 			return err
 		}
-		return q.SiteOwnershipEvent(ctx, dbgen.SiteOwnershipEventParams{Column1: siteID, Column2: userID, Column3: actorID, Action: "REVOKED", Reason: input.Reason, Evidence: &input.Evidence})
+		if err := q.SiteOwnershipEvent(ctx, dbgen.SiteOwnershipEventParams{Column1: siteID, Column2: userID, Column3: actorID, Action: "REVOKED", Reason: input.Reason, Evidence: &input.Evidence}); err != nil {
+			return err
+		}
+		if err := q.BumpSiteRevision(ctx, siteID); err != nil {
+			return err
+		}
+		return q.RecordSiteChange(ctx, dbgen.RecordSiteChangeParams{SiteID: siteID, ActorID: actorID, OwnerID: userID, Kind: "REVOKE", Reason: input.Reason, BeforeState: before})
 	})
 }

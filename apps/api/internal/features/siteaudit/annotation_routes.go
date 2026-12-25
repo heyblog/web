@@ -44,7 +44,7 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 	}
 
 	registerAnnotationOperation(api, operation("list-site-annotations", http.MethodGet, "", "List sites for annotation"), authentication,
-		func(ctx context.Context, input *annotationListInput, _ auth.User) (annotationPage[AnnotationSite], error) {
+		func(ctx context.Context, input *annotationListInput, actor auth.User) (annotationPage[AnnotationSite], error) {
 			status, progress := input.Status, input.Progress
 			if status == "" {
 				status = "ALL"
@@ -55,10 +55,16 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 					progress = "all"
 				}
 			}
-			return repository.annotationSites(ctx, annotationFilter{
+			page, err := repository.annotationSites(ctx, annotationFilter{
 				Status: status, Query: strings.TrimSpace(input.Query), Page: boundedInteger(input.Page, 1, 1, 1_000_000),
 				Mode: defaultAnnotationMode(input.Mode), Progress: progress, URLFilter: input.URLFilter,
 			})
+			if !canReview(actor) {
+				for i := range page.Items {
+					page.Items[i].PendingAuditID = ""
+				}
+			}
+			return page, err
 		})
 	registerAnnotationOperation(api, operation("get-site-annotation-options", http.MethodGet, "/options", "List annotation options"), authentication,
 		func(ctx context.Context, _ *struct{}, _ auth.User) (SubmissionOptions, error) {
@@ -73,16 +79,26 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 			return repository.nextAnnotation(ctx, defaultAnnotationMode(input.Mode), strings.TrimSpace(input.Exclude))
 		})
 	registerAnnotationOperation(api, operation("get-site-annotation", http.MethodGet, "/{shortId}", "Get site annotation detail"), authentication,
-		func(ctx context.Context, input *shortIDInput, _ auth.User) (AnnotationDetail, error) {
-			return repository.annotationDetail(ctx, input.ShortID)
+		func(ctx context.Context, input *shortIDInput, actor auth.User) (AnnotationDetail, error) {
+			detail, err := repository.annotationDetail(ctx, input.ShortID)
+			if !canReview(actor) {
+				detail.PendingAuditID = ""
+			}
+			return detail, err
 		})
 	registerAnnotationOperation(api, operation("update-site-annotation", http.MethodPatch, "/{shortId}", "Save site annotation"), authentication,
 		func(ctx context.Context, input *shortIDBodyInput[AnnotationPatch], actor auth.User) (AnnotationDetail, error) {
 			return repository.saveAnnotation(ctx, annotationChange{ShortID: input.ShortID, ActorID: actor.ID, Patch: input.Body})
 		})
 	registerAnnotationOperation(api, operation("list-site-annotation-history", http.MethodGet, "/{shortId}/history", "List site annotation history"), authentication,
-		func(ctx context.Context, input *annotationHistoryInput, _ auth.User) (annotationPage[AnnotationHistory], error) {
-			return repository.annotationHistory(ctx, input.ShortID, boundedInteger(input.Page, 1, 1, 1_000_000))
+		func(ctx context.Context, input *annotationHistoryInput, actor auth.User) (annotationPage[AnnotationHistory], error) {
+			page, err := repository.annotationHistory(ctx, input.ShortID, boundedInteger(input.Page, 1, 1, 1_000_000))
+			if !canReview(actor) {
+				for i := range page.Items {
+					page.Items[i].AuditID = ""
+				}
+			}
+			return page, err
 		})
 }
 

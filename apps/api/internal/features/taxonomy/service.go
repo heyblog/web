@@ -31,21 +31,25 @@ func NewService(pool *pgxpool.Pool, authService Authenticator) *Service {
 	return &Service{pool: pool, auth: authService}
 }
 func (s *Service) authorize(ctx context.Context, request *http.Request) error {
+	_, err := s.authorizedActor(ctx, request)
+	return err
+}
+func (s *Service) authorizedActor(ctx context.Context, request *http.Request) (string, error) {
 	if request == nil || s.auth == nil {
-		return apperror.New(apperror.KindUnauthorized, "unauthenticated", "authentication is required")
+		return "", apperror.New(apperror.KindUnauthorized, "unauthenticated", "authentication is required")
 	}
 	user, err := s.auth.Current(ctx, request)
 	if err != nil {
 		var ae *auth.AuthError
 		if errors.As(err, &ae) {
-			return apperror.Wrap(err, apperror.KindUnauthorized, ae.Code, "authentication is required", "authorize taxonomy")
+			return "", apperror.Wrap(err, apperror.KindUnauthorized, ae.Code, "authentication is required", "authorize taxonomy")
 		}
-		return err
+		return "", err
 	}
 	if user.Role != auth.RoleSysAdmin && (user.Role != auth.RoleAdmin || !slices.Contains(user.Permissions, auth.PermissionTaxonomyManage)) {
-		return apperror.New(apperror.KindForbidden, "taxonomy_permission_required", "taxonomy management permission is required")
+		return "", apperror.New(apperror.KindForbidden, "taxonomy_permission_required", "taxonomy management permission is required")
 	}
-	return nil
+	return user.ID, nil
 }
 
 func (s *Service) transaction(ctx context.Context, fn func(pgx.Tx, graph) error) error {
@@ -68,11 +72,14 @@ func (s *Service) transaction(ctx context.Context, fn func(pgx.Tx, graph) error)
 }
 func (s *Service) Preview(ctx context.Context, input ChangeInput) (Preview, error) {
 	var result Preview
-	err := s.transaction(ctx, func(_ pgx.Tx, g graph) error {
+	err := s.transaction(ctx, func(tx pgx.Tx, g graph) error {
 		if err := checkRevision(g, input.ExpectedRevision); err != nil {
 			return err
 		}
 		p, err := buildPlan(g, input)
+		if err == nil {
+			_, err = siteImpact(ctx, tx, &p, false)
+		}
 		result = p.Preview
 		return err
 	})
@@ -91,10 +98,14 @@ func (s *Service) Apply(ctx context.Context, input ChangeInput) (Catalog, error)
 		if len(p.Blockers) > 0 {
 			return apperror.New(apperror.KindConflict, "taxonomy_change_blocked", "resolve the preview blockers before applying")
 		}
+		sites, err := siteImpact(ctx, tx, &p, true)
+		if err != nil {
+			return err
+		}
 		if input.Fingerprint == "" || input.Fingerprint != p.Fingerprint {
 			return apperror.New(apperror.KindConflict, "taxonomy_preview_changed", "preview this change again before applying")
 		}
-		if err = applyPlan(ctx, tx, p); err != nil {
+		if err = applyBatch(ctx, tx, p, sites, input); err != nil {
 			return err
 		}
 		fresh, err := readGraph(ctx, tx)

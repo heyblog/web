@@ -18,10 +18,11 @@ func (repository *Repository) SearchSites(ctx context.Context, query string) ([]
 	}
 	results := make([]SiteSearchResult, 0, len(rows))
 	for _, row := range rows {
-		result, mapErr := siteSearchResult(row)
+		result, mapErr := siteSearchResult(row.DirectorySite)
 		if mapErr != nil {
 			return nil, mapErr
 		}
+		result.Owned, result.Former = row.Owned, row.Former
 		results = append(results, result)
 	}
 	return results, nil
@@ -39,6 +40,12 @@ func (repository *Repository) ExistingSiteForHost(ctx context.Context, normalize
 	if err != nil {
 		return nil, err
 	}
+	control, err := repository.queries.SiteControl(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	result.Owned = control.Owned
+	result.Former = control.Former && row.Visibility == "REMOVED"
 	return &result, nil
 }
 

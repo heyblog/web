@@ -59,7 +59,11 @@ class ClaimReview {
         this.operation.signal,
       );
       this.notice = '审核结果已保存。';
-      await this.reload();
+      try {
+        await this.reload();
+      } catch {
+        this.error = '最新状态加载失败，请手动刷新。';
+      }
     } catch (error) {
       this.report(error);
       await this.recover();
@@ -85,7 +89,11 @@ class ClaimReview {
       );
       this.notice = '站点归属已撤销。';
       this.ownership = null;
-      await this.reload();
+      try {
+        await this.reload();
+      } catch {
+        this.error = '最新状态加载失败，请手动刷新。';
+      }
     } catch (error) {
       this.report(error);
       await this.recover();

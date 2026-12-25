@@ -7,6 +7,9 @@ import (
 )
 
 type Store interface {
+	ManagedSite(context.Context, auth.User, string) (ManagedDetail, error)
+	SiteHistory(context.Context, auth.User, string) (History, error)
+	Manage(context.Context, auth.User, string, Action, string, ManagementInput) (ManagedDetail, error)
 	SubmissionSite(context.Context, string) (Snapshot, error)
 	ResubmissionSite(context.Context, string) (Snapshot, error)
 	ResolveSite(context.Context, string) (Snapshot, error)
@@ -17,15 +20,16 @@ type Store interface {
 	SearchSites(context.Context, string) ([]SiteSearchResult, error)
 	ExistingSiteForHost(context.Context, string) (*SiteSearchResult, error)
 	ListManagedSites(context.Context, string, string, int32, int32) (ManagedSitePage, error)
-	ListAudits(context.Context, *Status, *Action, int32, int32) (AuditPage, error)
+	ListAudits(context.Context, *Status, *Action, Intent, int32, int32) (AuditPage, error)
 	AuditDetail(context.Context, string) (Audit, error)
+	ReviewParticipant(context.Context, string, string) (bool, error)
 	DecisionRecipients(context.Context, string) ([]string, error)
 	InTransaction(context.Context, func(AuditTransaction) error) error
 }
 
 // AuditTransaction exposes business operations bound to the same database transaction.
 type AuditTransaction interface {
-	LockAudit(context.Context, string) (Audit, error)
+	LockAudit(context.Context, string, string) (Audit, error)
 	ReadLockedAudit(context.Context) (Audit, error)
 	LockSiteSnapshot(context.Context, string) (Snapshot, error)
 	PrepareSubmission(context.Context, Snapshot, Snapshot) (Snapshot, error)
@@ -70,6 +74,7 @@ type decisionRecord struct {
 }
 
 type draftVersion struct {
+	ReviewerID                  string
 	AuditID                     string
 	ExpectedSiteRevision        int64
 	ExpectedReviewDraftRevision int64

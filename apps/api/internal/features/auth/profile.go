@@ -80,14 +80,9 @@ func (service *Service) ChangeDisplayName(ctx context.Context, request *http.Req
 }
 
 func (service *Service) profileResult(ctx context.Context, record dbUser, renamed bool) (User, []string, error) {
-	var cookies []string
 	if renamed {
-		access, refresh, err := service.issueSession(ctx, record)
-		if err != nil {
-			return User{}, nil, err
-		}
-		cookies = []string{access, refresh}
+		return service.startSession(ctx, record)
 	}
 	user, err := service.toUser(ctx, record)
-	return user, cookies, err
+	return user, nil, err
 }

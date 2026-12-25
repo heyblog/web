@@ -39,14 +39,19 @@ func (service *AccountService) RemoveFriend(ctx context.Context, user auth.User,
 func (service *AccountService) Submit(ctx context.Context, user auth.User, shortID, channel string, input SubmissionInput) (SubmissionResult, error) {
 	provenance := submissionProvenance{UserID: user.ID, Channel: channel}
 	action := ActionCreate
-	if channel != "ACCOUNT_SUBMISSION" {
+	if channel == "FORMER_OWNER_RESTORE" {
+		action = ActionRestore
+	} else if channel != "ACCOUNT_SUBMISSION" {
 		owner, err := service.repository.ownerProvenance(ctx, user.ID, shortID)
 		if err != nil {
 			return SubmissionResult{}, err
 		}
 		provenance = owner
 		provenance.Channel = channel
-		if channel == "OWNER_UPDATE" {
+		switch channel {
+		case "OWNER_DELETE":
+			action = ActionDelete
+		case "OWNER_UPDATE":
 			action = ActionUpdate
 		}
 	}
@@ -58,7 +63,7 @@ func (service *AccountService) Submit(ctx context.Context, user auth.User, short
 		input.Contact = ContactInput{}
 	}
 	targetID := ""
-	if action == ActionUpdate {
+	if action != ActionCreate {
 		targetID = shortID
 	}
 	result, err := service.audits.submit(ctx, action, targetID, input, provenance)

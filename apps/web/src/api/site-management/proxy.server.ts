@@ -6,7 +6,7 @@ const accountRoutes: readonly [RegExp, readonly string[]][] = [
   [new RegExp(`^sites/${identifier}$`), ['GET']],
   [/^site-submissions$/, ['GET', 'POST']],
   [new RegExp(`^site-submissions/${identifier}$`), ['GET']],
-  [new RegExp(`^sites/${identifier}/updates$`), ['POST']],
+  [new RegExp(`^sites/${identifier}/(updates|deletions|restorations)$`), ['POST']],
   [new RegExp(`^sites/${identifier}/friend-links$`), ['GET']],
   [new RegExp(`^sites/${identifier}/friend-links/${identifier}$`), ['PUT', 'DELETE']],
   [new RegExp(`^sites/${identifier}/friend-links/by-host/[a-zA-Z0-9.-]+$`), ['DELETE']],
@@ -25,6 +25,9 @@ const accountRoutes: readonly [RegExp, readonly string[]][] = [
   [new RegExp(`^site-claims/${identifier}/task$`), ['GET']],
 ];
 const managementRoutes: readonly [RegExp, readonly string[]][] = [
+  [/^sites\/[0-9A-Za-z]{9}$/u, ['GET', 'PATCH']],
+  [/^sites\/[0-9A-Za-z]{9}\/changes$/u, ['GET']],
+  [/^sites\/[0-9A-Za-z]{9}\/(?:deletions|restorations|changes\/[a-f0-9-]{36}\/revert)$/u, ['POST']],
   [new RegExp(`^site-claim-attachments/${identifier}/download$`), ['POST']],
   [/^site-claims$/, ['GET']],
   [new RegExp(`^site-claims/${identifier}$`), ['GET']],
@@ -118,9 +121,11 @@ export async function forwardSiteManagement(
           ? 'GET'
           : request.method === 'POST'
             ? 'POST'
-            : request.method === 'PUT'
-              ? 'PUT'
-              : 'DELETE',
+            : request.method === 'PATCH'
+              ? 'PATCH'
+              : request.method === 'PUT'
+                ? 'PUT'
+                : 'DELETE',
       ...(body ? { body } : {}),
       ...(/^site-claim-attachments\/[^/]+\/complete$/u.test(path) ? { timeoutMs: 120_000 } : {}),
     },

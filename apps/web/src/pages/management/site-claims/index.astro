@@ -16,6 +16,9 @@ if (!(
   (user.role === 'ADMIN' && user.permissions.includes('site_audit.review'))
 ))
   return Astro.redirect('/forbidden');
+const selected = Astro.url.searchParams.get('short_id');
+if (selected && /^[a-zA-Z0-9]{9}$/u.test(selected))
+  return Astro.redirect('/management/sites/' + selected);
 const { page, query } = claimListQuery(Astro.url.searchParams, { management: true });
 const response = await requestAuthAPI(Astro.request, `/api/web/management/site-claims?${query}`);
 const data = response.ok ? parseClaimPage(await response.json()) : null;
@@ -28,6 +31,21 @@ const data = response.ok ? parseClaimPage(await response.json()) : null;
   identity={{ displayName: user.display_name, email: user.email ?? '', roleLabel: user.role }}
   navigation={[...managementNavigation(user)]}
 >
+  <form class="mb-6 flex flex-wrap items-end gap-3 text-sm" method="get">
+    <label>
+      按站点查看归属
+      <input
+        class="mt-1 block min-h-11 rounded-md border border-line-strong px-3"
+        name="short_id"
+        placeholder="9 位站点 ID"
+        required
+        pattern="[a-zA-Z0-9]{9}"
+      />
+    </label>
+    <button class="min-h-11 rounded-md border border-line-strong px-4" type="submit">
+      查找站点
+    </button>
+  </form>
   <AuthNotice message={response.ok ? null : '认证申请暂时无法加载，请刷新重试。'} />
   {data && <ClaimList {data} {page} {query} management />}
 </ManagementLayout>

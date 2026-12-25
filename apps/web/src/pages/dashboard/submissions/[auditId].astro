@@ -1,7 +1,7 @@
 ---
 import { requestAuthAPI } from '@/api/auth/auth.server';
 import type { AuditDetail } from '@/api/site-submission/site-submission.types';
-import { auditActionLabels, auditStatusLabels } from '@/application/site-management/messages';
+import { auditLabel, auditStatusLabels } from '@/application/site-management/messages';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
 import AuditActionView from '@/components/management/site-submissions/AuditActionView.astro';
 import DashboardLayout from '@/layouts/DashboardLayout.astro';
@@ -23,12 +23,22 @@ const detail: AuditDetail | null = response.ok ? await response.json() : null;
   {detail ? (
     <>
       <div class="mb-6 flex flex-wrap justify-between gap-3">
-        <strong>{auditActionLabels[detail.action]}</strong>
+        <strong>{auditLabel(detail)}</strong>
         <span class="text-sm text-fg-muted">{auditStatusLabels[detail.status]}</span>
       </div>
       {detail.reviewer_comment ? (
         <p class="mb-6 text-sm whitespace-pre-wrap">{detail.reviewer_comment}</p>
       ) : null}
+      {detail.action === 'CREATE' &&
+        detail.status === 'APPROVED' &&
+        detail.final_snapshot?.short_id && (
+          <div class="mb-4 flex gap-4 text-sm text-tint-fg">
+            <a href={'/site/' + detail.final_snapshot.short_id}>查看站点</a>
+            <a href={'/dashboard/claims?short_id=' + detail.final_snapshot.short_id}>
+              我是站长，去认证
+            </a>
+          </div>
+        )}
       <AuditActionView {detail} />
     </>
   ) : null}

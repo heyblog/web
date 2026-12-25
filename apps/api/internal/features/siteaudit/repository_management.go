@@ -8,14 +8,14 @@ import (
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 )
 
-func (repository *Repository) ListAudits(ctx context.Context, status *Status, action *Action, page, pageSize int32) (AuditPage, error) {
+func (repository *Repository) ListAudits(ctx context.Context, status *Status, action *Action, intent Intent, page, pageSize int32) (AuditPage, error) {
 	statusValue, actionValue := optionalFilters(status, action)
 	offset := (page - 1) * pageSize
-	rows, err := repository.queries.ListSiteAuditsForManagement(ctx, dbgen.ListSiteAuditsForManagementParams{Status: statusValue, Action: actionValue, PageOffset: offset, PageSize: pageSize})
+	rows, err := repository.queries.ListSiteAuditsForManagement(ctx, dbgen.ListSiteAuditsForManagementParams{Status: statusValue, Action: actionValue, Intent: string(intent), PageOffset: offset, PageSize: pageSize})
 	if err != nil {
 		return AuditPage{}, fmt.Errorf("list site audits: %w", err)
 	}
-	total, err := repository.queries.CountSiteAuditsForManagement(ctx, dbgen.CountSiteAuditsForManagementParams{Status: statusValue, Action: actionValue})
+	total, err := repository.queries.CountSiteAuditsForManagement(ctx, dbgen.CountSiteAuditsForManagementParams{Status: statusValue, Action: actionValue, Intent: string(intent)})
 	if err != nil {
 		return AuditPage{}, fmt.Errorf("count site audits: %w", err)
 	}
@@ -66,7 +66,25 @@ func (repository *Repository) AuditDetail(ctx context.Context, auditID string) (
 			return Audit{}, err
 		}
 		audit.HasCurrentSnapshot = true
+		if draft := audit.ReviewDraftSnapshot; draft != nil && draft.Revision != current.Revision {
+			audit.TaxonomyDrift, err = repository.queries.HasTaxonomyDrift(ctx, dbgen.HasTaxonomyDriftParams{SiteID: row.SiteID, SiteRevision: draft.Revision})
+			if err != nil {
+				return Audit{}, err
+			}
+		}
 	}
 	audit.CurrentSnapshot = current
 	return projectAuditTaxonomy(ctx, repository.queries, audit, true)
+}
+
+func (repository *Repository) ReviewParticipant(ctx context.Context, auditID, actorID string) (bool, error) {
+	id, err := parseUUID(auditID)
+	if err != nil {
+		return false, err
+	}
+	actor, err := parseUUID(actorID)
+	if err != nil {
+		return false, err
+	}
+	return repository.queries.IsReviewParticipant(ctx, dbgen.IsReviewParticipantParams{ID: id, ActorID: actor})
 }

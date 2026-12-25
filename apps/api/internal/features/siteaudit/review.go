@@ -25,7 +25,7 @@ func (service *Service) Review(ctx context.Context, reviewer auth.User, input Re
 	}
 	var reviewed Audit
 	err = service.repository.InTransaction(ctx, func(transaction AuditTransaction) error {
-		row, lockErr := transaction.LockAudit(ctx, auditID)
+		row, lockErr := transaction.LockAudit(ctx, auditID, reviewerID)
 		if lockErr != nil {
 			return lockErr
 		}

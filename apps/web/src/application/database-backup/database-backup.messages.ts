@@ -29,6 +29,7 @@ export const backupDatasetLabels: Readonly<Record<BackupDatasetName, string>> = 
   'directory.site_sources': '来源定义',
   'directory.site_origins': '博客来源关联',
   'directory.site_audits': '站点审核记录',
+  'directory.site_changes': '站点变更记录',
   'directory.site_annotation_history': '站点标注记录',
   'directory.tag_cascades': '分类路径',
   'directory.tag_identity_aliases': '标签历史标识',

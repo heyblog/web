@@ -18,7 +18,7 @@
     onsave: (value: RequestConfigInput) => Promise<void>;
     oncancel: () => void;
   } = $props();
-  let draft = $state(untrack(() => structuredClone(initial)));
+  let draft = $state(untrack(() => $state.snapshot(initial)));
   let headers = $state(
     untrack(() =>
       Object.entries(initial.parameters.headers)

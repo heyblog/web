@@ -689,8 +689,9 @@ SELECT origin.*, source.source_key, source.name, source.base_url
 SELECT * FROM directory.site_sources WHERE source_key = $1;
 
 -- name: SearchSitesForSubmission :many
-SELECT *
-  FROM directory.sites
+SELECT sqlc.embed(s), EXISTS(SELECT FROM directory.site_ownerships WHERE site_id=s.id)::boolean AS owned,
+       (s.visibility='REMOVED' AND directory.former_site_owner(s.id) IS NOT NULL)::boolean AS former
+  FROM directory.sites AS s
  WHERE blog_status = 'BLOG'
    AND (name ILIKE '%' || sqlc.arg(query)::text || '%'
      OR normalized_host ILIKE '%' || sqlc.arg(query)::text || '%'

@@ -39,14 +39,17 @@ test('inspection parsing validates the dataset inventory and restoration readine
     { ...inspectionFixture, schema_version: 1 },
     { ...inspectionFixture, schema_version: 2 },
     { ...inspectionFixture, schema_version: 6 },
-    { ...inspectionFixture, schema_version: 12 },
+    { ...inspectionFixture, schema_version: 14 },
   ];
-  assert.equal(inspectionFixture.datasets.length, 53);
+  assert.equal(inspectionFixture.datasets.length, 54);
   // When / Then
   assert.deepEqual(parseBackupInspection(inspectionFixture), inspectionFixture);
+  const ledger = { ...inspectionFixture, schema_version: 12 };
+  assert.deepEqual(parseBackupInspection(ledger), ledger);
   for (const schema_version of [3, 4, 5, 6, 7, 8]) {
     const datasets = inspectionFixture.datasets.filter(
       ({ name }) =>
+        name !== 'directory.site_changes' &&
         !name.startsWith('operations.') &&
         name !== 'directory.site_monitoring_rounds' &&
         (schema_version >= 7 || name !== 'directory.site_annotation_history') &&
@@ -72,9 +75,11 @@ test('inspection parsing validates the dataset inventory and restoration readine
 });
 
 test('schemas 9 through 11 reject earlier inventories and quota datasets', () => {
-  // Given the final inventory.
-  const datasets = backupDatasetNames.map((name) => ({ name, count: 0 }));
-  const inspection = { ...inspectionFixture, datasets };
+  // The site change ledger first appears in schema 12.
+  const datasets = backupDatasetNames
+    .filter((name) => name !== 'directory.site_changes')
+    .map((name) => ({ name, count: 0 }));
+  const inspection = { ...inspectionFixture, schema_version: 10, datasets };
   const restoration = { ...restorationFixture, datasets };
   // When both response forms are parsed.
   for (const schema_version of [9, 10, 11]) {
@@ -84,6 +89,8 @@ test('schemas 9 through 11 reject earlier inventories and quota datasets', () =>
   assert.deepEqual(parseBackupRestoration(restoration), restoration);
   // Then intermediate formats and incomplete inventories are rejected.
   assert.equal(parseBackupInspection({ ...inspection, schema_version: 8 }), null);
+  assert.equal(parseBackupInspection({ ...inspection, schema_version: 12 }), null);
+  assert.equal(parseBackupInspection({ ...inspectionFixture, schema_version: 11 }), null);
   assert.equal(parseBackupInspection({ ...inspection, datasets: datasets.slice(0, 46) }), null);
   assert.equal(parseBackupRestoration({ ...restoration, datasets: datasets.slice(0, 46) }), null);
   assert.equal(parseBackupInspection({ ...inspection, datasets: datasets.slice(1) }), null);

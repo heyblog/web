@@ -25,11 +25,15 @@
   let {
     initialAnnouncement,
     initialRevisions = [],
+    listQuery,
   }: {
     initialAnnouncement: ManagedAnnouncement | null;
+    listQuery: string;
     initialRevisions?: readonly AnnouncementRevision[] | null;
   } = $props();
-  const editor = untrack(() => createAnnouncementEditor(initialAnnouncement, initialRevisions));
+  const editor = untrack(() =>
+    createAnnouncementEditor(initialAnnouncement, initialRevisions, listQuery),
+  );
   let preview = $state(false);
   let ready = $state(false);
   let timeZone = $state('');
@@ -62,7 +66,7 @@
   <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <a
       class="inline-flex min-h-11 items-center gap-2 text-sm text-tint-fg"
-      href="/management/announcements"
+      href={`/management/announcements${listQuery}`}
     >
       <IconArrowLeft size={16} aria-hidden="true" />公告列表
     </a>

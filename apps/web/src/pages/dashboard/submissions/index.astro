@@ -1,7 +1,7 @@
 ---
 import { requestAuthAPI } from '@/api/auth/auth.server';
 import type { AccountSubmissionPage } from '@/api/site-submission/site-submission.types';
-import { auditActionLabels, auditStatusLabels } from '@/application/site-management/messages';
+import { auditLabel, auditStatusLabels } from '@/application/site-management/messages';
 import { listPageNumber } from '@/application/site-management/pagination';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
 import PageNavigation from '@/components/site-management/PageNavigation.astro';
@@ -32,7 +32,7 @@ const payload: AccountSubmissionPage = response.ok
           </div>
           <span class="text-sm break-all text-fg-muted">{item.site_address}</span>
           <span class="text-xs text-fg-muted">
-            {auditActionLabels[item.action]} · {new Date(item.created_at).toLocaleString('zh-CN')}
+            {auditLabel(item)} · {new Date(item.created_at).toLocaleString('zh-CN')}
           </span>
         </a>
       </li>

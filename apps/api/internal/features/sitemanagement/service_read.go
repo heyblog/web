@@ -29,6 +29,8 @@ func (s *Service) present(claim Claim, viewer string, management bool) Claim {
 	}
 	claim.CanRegenerate = applicable && claim.Method != Manual && claim.Method != BlogsClub
 	claim.CanCheck = applicable && (claim.Method == BlogsClub || (claim.CanRegenerate && claim.ExpiresAt != nil && s.now().Before(*claim.ExpiresAt)))
+	claim.CanReject = management && claim.Status == "PENDING" && claim.UserID != viewer && claim.Method == Manual
+	claim.CanApprove = claim.CanReject && claim.Visibility != "REMOVED" && (claim.OwnerUserID == "" && claim.CurrentAddress == claim.Address || claim.OwnerUserID == claim.UserID)
 	claim.CanCancel = claim.UserID == viewer && claim.Status == "PENDING"
 	if !management {
 		claim.Applicant = nil
@@ -113,7 +115,7 @@ func (s *Service) Ownership(ctx context.Context, user auth.User, shortID string)
 	if err == nil {
 		owner.IsCurrent = owner.Address == target.Address && target.Visibility != "REMOVED"
 		result.Current = &owner
-		result.CanRevoke = owner.UserID != user.ID
+		result.CanRevoke = owner.UserID != user.ID && !target.Pending
 	}
 	result.History, err = s.store.History(ctx, target.ID)
 	return result, err

@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"heyblog-api/internal/domain/site"
 
@@ -31,16 +32,17 @@ type AccountFriendRequest struct {
 }
 
 type AccountFriends struct {
+	CanEdit bool                   `json:"can_edit"`
 	Items   []AccountFriend        `json:"items"`
 	Pending []AccountFriendRequest `json:"pending"`
 }
 
 func (repository *Repository) accountFriends(ctx context.Context, user string, shortID string) (AccountFriends, error) {
-	snapshot, err := repository.accountSite(ctx, user, shortID)
+	owner, err := repository.ownerProvenance(ctx, user, shortID)
 	if err != nil {
 		return AccountFriends{}, err
 	}
-	siteID, err := parseUUID(snapshot.SiteID)
+	siteID, err := parseUUID(owner.SourceSiteID)
 	if err != nil {
 		return AccountFriends{}, err
 	}
@@ -52,11 +54,19 @@ func (repository *Repository) accountFriends(ctx context.Context, user string, s
 	if err != nil {
 		return AccountFriends{}, err
 	}
-	result := AccountFriends{Items: make([]AccountFriend, 0, len(links)), Pending: []AccountFriendRequest{}}
+	control, err := repository.queries.SiteControl(ctx, siteID)
+	if err != nil {
+		return AccountFriends{}, err
+	}
+	result := AccountFriends{CanEdit: control.Blocker != "pending" && control.AddressMatches, Items: make([]AccountFriend, 0, len(links)), Pending: []AccountFriendRequest{}}
 	for _, link := range links {
 		result.Items = append(result.Items, AccountFriend{TargetShortID: stringValue(link.TargetShortID), TargetName: stringValue(link.TargetName), TargetHost: link.TargetHost, TargetURL: link.TargetUrl, LinkStatus: link.LinkStatus, IsReciprocal: link.IsReciprocal})
 	}
-	requests, err := repository.queries.ListOwnerFriendRequests(ctx, dbgen.ListOwnerFriendRequestsParams{SourceSiteID: siteID, UserID: userID})
+	ownershipID, err := parseUUID(owner.OwnershipID)
+	if err != nil {
+		return AccountFriends{}, err
+	}
+	requests, err := repository.queries.ListOwnerFriendRequests(ctx, dbgen.ListOwnerFriendRequestsParams{OwnershipID: ownershipID, SourceSiteID: siteID, UserID: userID})
 	if err != nil {
 		return AccountFriends{}, err
 	}
@@ -96,6 +106,9 @@ func (repository *Repository) setAccountFriend(ctx context.Context, user string,
 		return newServiceError("site_ownership_required", http.StatusForbidden, "active site ownership is required")
 	}
 	if err != nil {
+		return err
+	}
+	if err = checkFriendWrite(ctx, queries, owner.SiteID); err != nil {
 		return err
 	}
 	target, err := queries.GetSiteByShortID(ctx, targetShortID)
@@ -154,7 +167,7 @@ func (repository *Repository) cancelAccountFriend(ctx context.Context, user stri
 	if err != nil {
 		return err
 	}
-	_, err = queries.CancelOwnerFriendRequest(ctx, dbgen.CancelOwnerFriendRequestParams{ID: id, SourceSiteID: owner.SiteID, UserID: userID})
+	_, err = queries.CancelOwnerFriendRequest(ctx, dbgen.CancelOwnerFriendRequestParams{OwnershipID: owner.ID, ID: id, SourceSiteID: owner.SiteID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return newServiceError("friend_request_not_found", http.StatusNotFound, "the pending friend request was not found")
 	}
@@ -182,6 +195,9 @@ func (repository *Repository) removeAccountFriend(ctx context.Context, user, sho
 	if err != nil {
 		return err
 	}
+	if err = checkFriendWrite(ctx, queries, owner.SiteID); err != nil {
+		return err
+	}
 	target, err := queries.GetSiteByHost(ctx, targetHost)
 	if err == nil && site.BlogStatus(target.BlogStatus) != site.BlogConfirmed {
 		return newServiceError("friend_link_not_found", http.StatusNotFound, "the active friend link was not found")
@@ -197,4 +213,16 @@ func (repository *Repository) removeAccountFriend(ctx context.Context, user, sho
 		return newServiceError("friend_link_not_found", http.StatusNotFound, "the active friend link was not found")
 	}
 	return tx.Commit(ctx)
+}
+
+// The source and its ownership have already been locked. Withdrawal does not write the graph.
+func checkFriendWrite(ctx context.Context, q *dbgen.Queries, siteID pgtype.UUID) error {
+	c, err := q.SiteControl(ctx, siteID)
+	if err != nil {
+		return err
+	}
+	if c.Blocker == "pending" {
+		return checkDirect(c.Blocker)
+	}
+	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -171,6 +172,29 @@ func TestOwnerAccountHTTPWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	draft := fixture.request("PUT", "/api/web/management/site-audits/"+submission.AuditID+"/review-draft", string(draftBody))
+	if draft.Code != http.StatusForbidden || !strings.Contains(draft.Body.String(), "self_review") {
+		t.Fatalf("self correction = %d %s", draft.Code, draft.Body)
+	}
+	const email = "independent@example.test"
+	if err := fixture.auth.Register(ctx, "independent", email, "another-password"); err != nil {
+		t.Fatal(err)
+	}
+	code := regexp.MustCompile(`[0-9]{6}`).FindString(fixture.recorder.messages[len(fixture.recorder.messages)-1].Text)
+	if err := fixture.auth.VerifyEmail(ctx, email, code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.pool.Exec(ctx, "UPDATE identity.users SET role='ADMIN' WHERE email=$1", email); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.pool.Exec(ctx, "INSERT INTO identity.user_management_permissions(user_id,permission_key) SELECT id,'site_audit.review' FROM identity.users WHERE email=$1", email); err != nil {
+		t.Fatal(err)
+	}
+	_, tokens, err := fixture.auth.Login(ctx, "independent", "another-password", allowLoginAttempt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.access = tokens[0]
+	draft = fixture.request("PUT", "/api/web/management/site-audits/"+submission.AuditID+"/review-draft", string(draftBody))
 	if draft.Code != http.StatusOK {
 		t.Fatalf("admin scope draft = %d / %s", draft.Code, draft.Body.String())
 	}

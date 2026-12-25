@@ -36,8 +36,13 @@
   {#if controller.error}<p class="rounded-md bg-danger-bg p-4 text-sm text-danger-fg" role="alert">
       {controller.error}
     </p>{/if}
-  {#if controller.notice}<p class="text-sm text-success-fg" role="status">
+  {#if controller.notice}<p class="text-sm wrap-anywhere text-success-fg" role="status">
       {controller.notice}
+    </p>{/if}
+  {#if controller.refreshError}<p class="text-sm text-warning-fg" role="alert">
+      {controller.policy
+        ? '列表暂未刷新，请刷新确认最新状态。'
+        : '签名设置暂时无法加载，请刷新重试。'}
     </p>{/if}
   {#if controller.busy}<p class="text-sm text-fg-muted" role="status">正在处理…</p>{/if}
   {#if controller.policy}{#key controller.policy}<SigningPolicy
@@ -138,7 +143,7 @@
   </section>
   <section class="grid gap-4">
     <h2 class="text-xl font-semibold">操作记录</h2>
-    {#if !controller.events.length}<p class="text-sm text-fg-muted">
+    {#if controller.policy && !controller.events.length}<p class="text-sm text-fg-muted">
         暂无操作记录。
       </p>{/if}{#each controller.events as event (event.id)}<article
         class="grid gap-2 border-b border-line py-4 text-sm"

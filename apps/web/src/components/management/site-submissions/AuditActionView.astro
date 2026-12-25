@@ -1,5 +1,6 @@
 ---
 import type { AuditDetail } from '@/api/site-submission/site-submission.types';
+import { auditLabel } from '@/application/site-management/messages';
 
 import AuditDiffView from './AuditDiffView.astro';
 import AuditSnapshotView from './AuditSnapshotView.astro';
@@ -21,11 +22,7 @@ const isApproved = detail.status === 'APPROVED';
           : (detail.review_draft_snapshot ?? detail.proposed_snapshot)
       }
       title={
-        isApproved
-          ? '最终新增数据'
-          : detail.review_draft_snapshot
-            ? '计划新增的数据'
-            : '申请新增的数据'
+        isApproved ? '审核通过的资料' : detail.review_draft_snapshot ? '修正后的资料' : '提交的资料'
       }
     />
     {detail.diff.reviewer_correction.length > 0 ? (
@@ -35,7 +32,12 @@ const isApproved = detail.status === 'APPROVED';
 ) : detail.action === 'UPDATE' ? (
   <div class="grid gap-6">
     <section class="rounded-md border border-line bg-surface p-5 sm:p-6">
-      <h2 class="text-lg font-bold">修改申请说明</h2>
+      <h2 class="text-lg font-bold">{auditLabel(detail)}申请</h2>
+      {detail.intent === 'RELIST' && detail.status === 'PENDING' && (
+        <p class="mt-3 text-sm text-warning-fg">
+          请核对下架前的资料。通过后将恢复原站点，不会新建站点或恢复站长权限。
+        </p>
+      )}
       <p class="mt-3 text-sm whitespace-pre-wrap text-fg-muted">{detail.request_reason || '—'}</p>
     </section>
     <AuditDiffView diff={detail.diff} />
@@ -51,12 +53,12 @@ const isApproved = detail.status === 'APPROVED';
 ) : (
   <div class="grid gap-6">
     <section class="rounded-md border border-line bg-surface p-5 sm:p-6">
-      <h2 class="text-lg font-bold">{detail.action === 'DELETE' ? '删除请求' : '恢复请求'}</h2>
+      <h2 class="text-lg font-bold">{auditLabel(detail)}申请</h2>
       <dl class="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <dt class="text-xs text-fg-muted">请求动作</dt>
           <dd class="mt-1 font-medium">
-            {detail.action === 'DELETE' ? '从目录中删除站点' : '恢复站点展示'}
+            {detail.action === 'DELETE' ? '下架站点，保留收录记录' : '恢复站点展示'}
           </dd>
         </div>
         <div>
@@ -67,7 +69,7 @@ const isApproved = detail.status === 'APPROVED';
     </section>
     <AuditSnapshotView
       snapshot={detail.current_snapshot}
-      title={detail.action === 'DELETE' ? '待删除的站点数据' : '待恢复的站点数据'}
+      title={detail.action === 'DELETE' ? '待下架的站点资料' : '待恢复的站点数据'}
     />
   </div>
 )}

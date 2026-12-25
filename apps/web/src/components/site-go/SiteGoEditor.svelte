@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  import type { SiteCardView } from '@/api/sites/site-card.types';
   import type { SiteDirectoryClassificationOption } from '@/api/sites/site-directory.types';
+  import type { RandomSite } from '@/api/sites/site-random.types';
   import {
     copySiteGoLink,
     previewRandomSite,
@@ -16,7 +16,7 @@
     classifications: readonly SiteDirectoryClassificationOption[];
     initialLevel1: string;
     initialLevel2: string;
-    initialSite: SiteCardView | null;
+    initialSite: RandomSite | null;
     baseURL: string;
   }
   let { classifications, initialLevel1, initialLevel2, initialSite, baseURL }: Props = $props();

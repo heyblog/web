@@ -23,72 +23,93 @@ func (service *Service) Current(ctx context.Context, request *http.Request) (Use
 	return user, nil
 }
 
-func (service *Service) CurrentSession(ctx context.Context, request *http.Request) (User, error) {
-	access, err := request.Cookie("heyblog_access_token")
-	if err != nil {
-		return User{}, newAuthError("unauthenticated", 401, "authentication is required")
+const sessionPrefix = "heyblog:auth:session:"
+
+type storedSession struct {
+	key, value string
+}
+
+func (service *Service) sessionClaims(request *http.Request, kind string) (tokenClaims, error) {
+	secret := service.config.AccessSecret
+	if kind == "refresh" {
+		secret = service.config.RefreshSecret
 	}
-	claims, err := verifyToken(access.Value, service.config.AccessSecret, "access", time.Now())
+	cookie, err := request.Cookie("heyblog_" + kind + "_token")
 	if err != nil {
-		return User{}, err
+		return tokenClaims{}, newAuthError("unauthenticated", 401, "authentication is required")
 	}
-	value, err := service.redis.Get(ctx, "heyblog:auth:session:"+claims.SessionID).Result()
+	return verifyToken(cookie.Value, secret, kind, time.Now())
+}
+
+func (service *Service) readSession(ctx context.Context, request *http.Request, kind string) (dbUser, storedSession, error) {
+	claims, err := service.sessionClaims(request, kind)
+	if err != nil {
+		return dbUser{}, storedSession{}, err
+	}
+	key := sessionPrefix + claims.SessionID
+	value, err := service.redis.Get(ctx, key).Result()
 	if errors.Is(err, redis.Nil) {
-		return User{}, newAuthError("session_expired", 401, "authentication is required")
+		return dbUser{}, storedSession{}, newAuthError("session_expired", 401, "authentication is required")
 	}
 	if err != nil {
-		return User{}, repositoryError("read session", err)
+		return dbUser{}, storedSession{}, sessionUnavailable(err)
 	}
-	var session sessionRecord
-	if json.Unmarshal([]byte(value), &session) != nil || session.UserID != claims.Subject || session.AuthVersion != claims.AuthVersion {
-		return User{}, newAuthError("session_expired", 401, "authentication is required")
+	var record sessionRecord
+	if json.Unmarshal([]byte(value), &record) != nil || record.UserID != claims.Subject || record.AuthVersion != claims.AuthVersion || record.ExpiresAt <= time.Now().Unix() {
+		return dbUser{}, storedSession{}, newAuthError("session_expired", 401, "authentication is required")
 	}
 	user, err := service.repo.userByID(ctx, claims.Subject)
 	if err != nil && !isNotFound(err) {
-		return User{}, sessionUnavailable(err)
+		return dbUser{}, storedSession{}, sessionUnavailable(err)
 	}
 	if isNotFound(err) || !isActive(user) || user.AuthVersion != claims.AuthVersion {
-		return User{}, newAuthError("unauthenticated", 401, "authentication is required")
+		invalidAccount := "unauthenticated"
+		if kind == "refresh" {
+			invalidAccount = "session_expired"
+		}
+		return dbUser{}, storedSession{}, newAuthError(invalidAccount, 401, "authentication is required")
+	}
+	return user, storedSession{key, value}, nil
+}
+
+func (service *Service) CurrentSession(ctx context.Context, request *http.Request) (User, error) {
+	user, _, err := service.readSession(ctx, request, "access")
+	if err != nil {
+		return User{}, err
 	}
 	return service.toUser(ctx, user)
 }
 
+// Compare the exact session we validated. Store first so a failed SET never consumes it.
+var rotateSession = redis.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+if not redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3], 'NX') then return 0 end
+redis.call('DEL', KEYS[1])
+return 1
+`)
+
 func (service *Service) Refresh(ctx context.Context, request *http.Request) (User, []string, error) {
-	cookie, err := request.Cookie("heyblog_refresh_token")
-	if err != nil {
-		return User{}, nil, newAuthError("unauthenticated", 401, "authentication is required")
-	}
-	claims, err := verifyToken(cookie.Value, service.config.RefreshSecret, "refresh", time.Now())
-	if err != nil {
-		return User{}, nil, err
-	}
-	value, err := service.redis.Get(ctx, "heyblog:auth:session:"+claims.SessionID).Result()
-	if errors.Is(err, redis.Nil) {
-		return User{}, nil, newAuthError("session_expired", 401, "authentication is required")
-	}
-	if err != nil {
-		return User{}, nil, repositoryError("read session", err)
-	}
-	var record sessionRecord
-	if err := json.Unmarshal([]byte(value), &record); err != nil || record.UserID != claims.Subject || record.AuthVersion != claims.AuthVersion {
-		return User{}, nil, newAuthError("session_expired", 401, "authentication is required")
-	}
-	user, err := service.repo.userByID(ctx, claims.Subject)
-	if err != nil && !isNotFound(err) {
-		return User{}, nil, sessionUnavailable(err)
-	}
-	if isNotFound(err) || !isActive(user) || user.AuthVersion != claims.AuthVersion {
-		return User{}, nil, newAuthError("session_expired", 401, "authentication is required")
-	}
-	if err := service.redis.Del(ctx, "heyblog:auth:session:"+claims.SessionID).Err(); err != nil {
-		return User{}, nil, repositoryError("rotate session", err)
-	}
-	access, refresh, err := service.issueSession(ctx, user)
+	user, previous, err := service.readSession(ctx, request, "refresh")
 	if err != nil {
 		return User{}, nil, err
 	}
 	authUser, err := service.toUser(ctx, user)
-	return authUser, []string{access, refresh}, err
+	if err != nil {
+		return User{}, nil, sessionUnavailable(err)
+	}
+	next, tokens, err := service.prepareSession(user)
+	if err != nil {
+		return User{}, nil, err
+	}
+	rotated, err := rotateSession.Run(ctx, service.redis, []string{previous.key, next.key},
+		previous.value, next.value, service.config.RefreshTTL.Milliseconds()).Int()
+	if err != nil {
+		return User{}, nil, sessionUnavailable(err)
+	}
+	if rotated != 1 {
+		return User{}, nil, newAuthError("session_expired", 401, "authentication is required")
+	}
+	return authUser, tokens, nil
 }
 
 func sessionUnavailable(err error) error {
@@ -96,46 +117,73 @@ func sessionUnavailable(err error) error {
 }
 
 func (service *Service) Logout(ctx context.Context, request *http.Request) error {
-	if cookie, err := request.Cookie("heyblog_refresh_token"); err == nil {
-		if claims, verifyErr := verifyToken(cookie.Value, service.config.RefreshSecret, "refresh", time.Now()); verifyErr == nil {
-			if err := service.redis.Del(ctx, "heyblog:auth:session:"+claims.SessionID).Err(); err != nil {
-				return repositoryError("delete session", err)
-			}
+	var keys []string
+	for _, kind := range []string{"refresh", "access"} {
+		if claims, err := service.sessionClaims(request, kind); err == nil {
+			keys = append(keys, sessionPrefix+claims.SessionID)
+		}
+	}
+	if len(keys) > 0 {
+		if err := service.redis.Del(ctx, keys...).Err(); err != nil {
+			return repositoryError("delete session", err)
 		}
 	}
 	return nil
 }
 
-func (service *Service) issueSession(ctx context.Context, user dbUser) (string, string, error) {
+func (service *Service) startSession(ctx context.Context, record dbUser) (User, []string, error) {
+	user, err := service.toUser(ctx, record)
+	if err != nil {
+		return User{}, nil, sessionUnavailable(err)
+	}
+	tokens, err := service.issueSession(ctx, record)
+	if err != nil {
+		return User{}, nil, err
+	}
+	return user, tokens, nil
+}
+
+func (service *Service) issueSession(ctx context.Context, user dbUser) ([]string, error) {
+	session, tokens, err := service.prepareSession(user)
+	if err != nil {
+		return nil, err
+	}
+	if err := service.redis.Set(ctx, session.key, session.value, service.config.RefreshTTL).Err(); err != nil {
+		return nil, sessionUnavailable(err)
+	}
+	return tokens, nil
+}
+
+func (service *Service) prepareSession(user dbUser) (storedSession, []string, error) {
 	sessionID, err := randomToken(24)
 	if err != nil {
-		return "", "", err
+		return storedSession{}, nil, err
 	}
 	now := time.Now()
 	record := sessionRecord{UserID: user.ID, AuthVersion: user.AuthVersion, ExpiresAt: now.Add(service.config.RefreshTTL).Unix()}
 	encoded, err := json.Marshal(record)
 	if err != nil {
-		return "", "", err
-	}
-	if err := service.redis.Set(ctx, "heyblog:auth:session:"+sessionID, encoded, service.config.RefreshTTL).Err(); err != nil {
-		return "", "", repositoryError("store session", err)
+		return storedSession{}, nil, err
 	}
 	access, err := signToken(tokenClaims{Subject: user.ID, SessionID: sessionID, AuthVersion: user.AuthVersion, TokenType: "access", IssuedAt: now.Unix(), ExpiresAt: now.Add(service.config.AccessTTL).Unix()}, service.config.AccessSecret)
 	if err != nil {
-		return "", "", err
+		return storedSession{}, nil, err
 	}
 	refresh, err := signToken(tokenClaims{Subject: user.ID, SessionID: sessionID, AuthVersion: user.AuthVersion, TokenType: "refresh", IssuedAt: now.Unix(), ExpiresAt: now.Add(service.config.RefreshTTL).Unix()}, service.config.RefreshSecret)
-	return access, refresh, err
+	if err != nil {
+		return storedSession{}, nil, err
+	}
+	return storedSession{sessionPrefix + sessionID, string(encoded)}, []string{access, refresh}, nil
 }
 
 func (service *Service) toUser(ctx context.Context, record dbUser) (User, error) {
-	permissions, err := service.repo.permissions(ctx, record.ID)
-	if err != nil {
-		return User{}, repositoryError("read user permissions", err)
-	}
 	id, err := parseUUID(record.ID)
 	if err != nil {
 		return User{}, err
+	}
+	permissions, err := userPermissions(ctx, service.repo.queries, id)
+	if err != nil {
+		return User{}, repositoryError("read user permissions", err)
 	}
 	identities, err := service.repo.queries.ListUserOAuthIdentities(ctx, id)
 	if err != nil {

@@ -13,7 +13,6 @@ export type BlogCardPlannedFields = {
   readonly visitCount?: number;
   readonly articleCount?: number;
   readonly contentUpdated?: BlogCardContentUpdate;
-  readonly feedback?: boolean;
 };
 
 export interface BlogCardTag {

@@ -3,6 +3,7 @@ import {
   feedFormats,
   type Option,
 } from '../site-submission/site-submission.types.ts';
+import { bool, int, list, oneOf, record, text, timestamp } from '../sites/site-parsing.ts';
 
 import {
   accessScopes,
@@ -23,7 +24,6 @@ import {
   tagRoles,
 } from './annotation.types.ts';
 import { isAnnotationID } from './annotation-contract.ts';
-import { bool, int, list, oneOf, record, text, timestamp } from './annotation-parsing.ts';
 
 function id(value: unknown): string {
   const parsed = text(value);
@@ -74,6 +74,9 @@ function annotationItem(value: unknown): AnnotationItem {
     basic_annotated: bool(item.basic_annotated),
     revision: int(item.revision),
     updated_at: timestamp(item.updated_at),
+    ...(item.blocker
+      ? { blocker: oneOf(item.blocker, ['owned', 'pending', 'removed'] as const) }
+      : {}),
     ...(item.pending_audit_id ? { pending_audit_id: id(item.pending_audit_id) } : {}),
   };
 }
@@ -216,7 +219,11 @@ export function parseAnnotationStats(value: unknown): AnnotationStats {
   const stages = record(stats.stages);
   const count = (value: unknown) => {
     const stage = record(value);
-    return { pending: int(stage.pending), completed: int(stage.completed) };
+    return {
+      ...(stage.blocked !== undefined ? { blocked: int(stage.blocked) } : {}),
+      pending: int(stage.pending),
+      completed: int(stage.completed),
+    };
   };
   return {
     total: int(stats.total),

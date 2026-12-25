@@ -23,10 +23,12 @@ type Querier interface {
 	AssignSiteTag(ctx context.Context, arg AssignSiteTagParams) (DirectorySiteTag, error)
 	BeginDatabaseRestore(ctx context.Context, adminID pgtype.UUID) error
 	BindSiteClaimAttachment(ctx context.Context, arg BindSiteClaimAttachmentParams) (int64, error)
+	BumpSiteRevision(ctx context.Context, id pgtype.UUID) error
 	BumpUserAuthVersion(ctx context.Context, id pgtype.UUID) error
 	CanReadAccountAudit(ctx context.Context, arg CanReadAccountAuditParams) (bool, error)
 	CancelOwnerFriendRequest(ctx context.Context, arg CancelOwnerFriendRequestParams) (pgtype.UUID, error)
 	CancelUserDeletion(ctx context.Context, id pgtype.UUID) (IdentityUser, error)
+	CaptureSiteChange(ctx context.Context, siteID pgtype.UUID) ([]byte, error)
 	ChangeUserEmail(ctx context.Context, requestID pgtype.UUID) (int64, error)
 	ClaimSite(ctx context.Context, shortID string) (ClaimSiteRow, error)
 	ClaimUnverifiedUserEmail(ctx context.Context, id pgtype.UUID) error
@@ -88,7 +90,9 @@ type Querier interface {
 	FindAPIKeyCredential(ctx context.Context, publicID string) (FindAPIKeyCredentialRow, error)
 	FindPendingEmailChangeSiteClaim(ctx context.Context, arg FindPendingEmailChangeSiteClaimParams) (string, error)
 	FindPendingSiteClaim(ctx context.Context, arg FindPendingSiteClaimParams) (string, error)
+	FinishClosureNotice(ctx context.Context, auditID pgtype.UUID) error
 	FinishDatabaseRestore(ctx context.Context) error
+	FinishFriendNotice(ctx context.Context, requestID pgtype.UUID) error
 	FinishSiteClaim(ctx context.Context, arg FinishSiteClaimParams) (int64, error)
 	GetAPIClient(ctx context.Context, id pgtype.UUID) (IdentityApiClient, error)
 	GetAccountFriendRequestAudit(ctx context.Context, arg GetAccountFriendRequestAuditParams) (pgtype.UUID, error)
@@ -101,6 +105,7 @@ type Querier interface {
 	GetCanonicalTag(ctx context.Context, id pgtype.UUID) (DirectoryTag, error)
 	GetCurrentSiteOwner(ctx context.Context, arg GetCurrentSiteOwnerParams) (DirectorySiteOwnership, error)
 	GetDirectoryTaxonomyRevision(ctx context.Context) (int64, error)
+	GetFormerSite(ctx context.Context, arg GetFormerSiteParams) (DirectorySite, error)
 	GetHistoricalTagLabel(ctx context.Context, aliasID pgtype.UUID) (DirectoryTag, error)
 	GetIncrementalSource(ctx context.Context, sourceKey string) (GetIncrementalSourceRow, error)
 	GetLastVerifiedDatabaseBackup(ctx context.Context) (pgtype.Timestamptz, error)
@@ -138,8 +143,10 @@ type Querier interface {
 	GetUserByUsername(ctx context.Context, username string) (IdentityUser, error)
 	GetUserForUpdate(ctx context.Context, id pgtype.UUID) (IdentityUser, error)
 	GetUserProviderIdentity(ctx context.Context, arg GetUserProviderIdentityParams) (IdentityOauthIdentity, error)
+	HasActiveOwnerAudit(ctx context.Context, arg HasActiveOwnerAuditParams) (bool, error)
 	HasOwnerAddressProof(ctx context.Context, arg HasOwnerAddressProofParams) (bool, error)
 	HasRecentRejectedManualClaim(ctx context.Context, arg HasRecentRejectedManualClaimParams) (bool, error)
+	HasTaxonomyDrift(ctx context.Context, arg HasTaxonomyDriftParams) (bool, error)
 	HasUnprovenEmailChangePassword(ctx context.Context, id pgtype.UUID) (bool, error)
 	ImportLockCapacity(ctx context.Context) (int32, error)
 	IncrementEmailChangeCodeAttempts(ctx context.Context, arg IncrementEmailChangeCodeAttemptsParams) error
@@ -164,6 +171,7 @@ type Querier interface {
 	InsertSource(ctx context.Context, arg InsertSourceParams) (pgtype.UUID, error)
 	InvalidateSiteClaims(ctx context.Context, dollar_1 pgtype.UUID) error
 	IsBlogClaimAttachment(ctx context.Context, dollar_1 pgtype.UUID) (bool, error)
+	IsReviewParticipant(ctx context.Context, arg IsReviewParticipantParams) (bool, error)
 	IssueEmailChangeCode(ctx context.Context, arg IssueEmailChangeCodeParams) error
 	LatestNonBlogClassificationRevision(ctx context.Context, siteID pgtype.UUID) (int64, error)
 	ListAPIClientScopes(ctx context.Context) ([]IdentityApiClientScope, error)
@@ -239,6 +247,7 @@ type Querier interface {
 	LockOwnerSubmissionHost(ctx context.Context, host string) error
 	LockPasswordResetToken(ctx context.Context, id pgtype.UUID) (IdentityPasswordResetToken, error)
 	LockPendingCreateAuditForHost(ctx context.Context, host string) (DirectorySiteAudit, error)
+	LockRecommendationSources(ctx context.Context, auditID pgtype.UUID) error
 	LockSiteAuditByID(ctx context.Context, id pgtype.UUID) (DirectorySiteAudit, error)
 	LockSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySite, error)
 	LockSiteClaim(ctx context.Context, dollar_1 pgtype.UUID) (LockSiteClaimRow, error)
@@ -256,11 +265,13 @@ type Querier interface {
 	PublishAnnouncement(ctx context.Context, arg PublishAnnouncementParams) (ContentAnnouncement, error)
 	ReadableSiteCascades(ctx context.Context) ([]ReadableSiteCascadesRow, error)
 	RecordPasswordLogin(ctx context.Context, arg RecordPasswordLoginParams) (IdentityUser, error)
+	RecordSiteChange(ctx context.Context, arg RecordSiteChangeParams) error
 	RecordSiteMetricEvents(ctx context.Context, arg RecordSiteMetricEventsParams) error
 	RecordSiteResponseMetrics(ctx context.Context, shortIds []string) ([]RecordSiteResponseMetricsRow, error)
 	RecordUserLogin(ctx context.Context, id pgtype.UUID) (IdentityUser, error)
 	RefreshSiteOwnership(ctx context.Context, arg RefreshSiteOwnershipParams) error
 	RegenerateSiteClaim(ctx context.Context, arg RegenerateSiteClaimParams) error
+	ReinstateSiteOwnership(ctx context.Context, id pgtype.UUID) (int64, error)
 	RejectSiteAudit(ctx context.Context, arg RejectSiteAuditParams) (DirectorySiteAudit, error)
 	RemoveOwnerFriendLink(ctx context.Context, arg RemoveOwnerFriendLinkParams) (bool, error)
 	RemoveSoftwareComponentDependency(ctx context.Context, arg RemoveSoftwareComponentDependencyParams) error
@@ -268,10 +279,13 @@ type Querier interface {
 	ResolveOwnershipUser(ctx context.Context, dollar_1 pgtype.UUID) (string, error)
 	RestoreDatabaseGraphRow(ctx context.Context, arg RestoreDatabaseGraphRowParams) error
 	RestoreDatabaseRow(ctx context.Context, arg RestoreDatabaseRowParams) error
+	RestoreSiteChange(ctx context.Context, arg RestoreSiteChangeParams) error
+	ResumeFriendRequest(ctx context.Context) (bool, error)
 	RetireAPIKeyForRotation(ctx context.Context, arg RetireAPIKeyForRotationParams) error
+	ReversibleSiteChange(ctx context.Context, arg ReversibleSiteChangeParams) (DirectorySiteChange, error)
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
 	SaveSiteAuditReviewDraft(ctx context.Context, arg SaveSiteAuditReviewDraftParams) (DirectorySiteAudit, error)
-	SearchSitesForSubmission(ctx context.Context, query string) ([]DirectorySite, error)
+	SearchSitesForSubmission(ctx context.Context, query string) ([]SearchSitesForSubmissionRow, error)
 	SetAccountProfile(ctx context.Context, arg SetAccountProfileParams) (IdentityUser, error)
 	SetManagedProfile(ctx context.Context, arg SetManagedProfileParams) (IdentityUser, error)
 	SetRegisteredFriendLink(ctx context.Context, arg SetRegisteredFriendLinkParams) error
@@ -281,8 +295,12 @@ type Querier interface {
 	SetUserEmailVerified(ctx context.Context, id pgtype.UUID) error
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error
 	SetUserRole(ctx context.Context, arg SetUserRoleParams) error
+	SiteChanges(ctx context.Context, pSite pgtype.UUID) ([]SiteChangesRow, error)
+	SiteControl(ctx context.Context, id pgtype.UUID) (SiteControlRow, error)
 	SiteOwnershipEvent(ctx context.Context, arg SiteOwnershipEventParams) error
 	SuspendUser(ctx context.Context, id pgtype.UUID) (IdentityUser, error)
+	TakeClosureNotice(ctx context.Context) (TakeClosureNoticeRow, error)
+	TakeFriendNotice(ctx context.Context) (TakeFriendNoticeRow, error)
 	TouchAPIKeyUsage(ctx context.Context, arg TouchAPIKeyUsageParams) error
 	TryAcquireImportLock(ctx context.Context, lockName string) (bool, error)
 	UnassignAllSiteSoftwareComponents(ctx context.Context, siteID pgtype.UUID) error

@@ -17,7 +17,8 @@ const (
 	monitoringSchemaVersion             = 9
 	annotationStagesSchemaVersion       = 10
 	aiOperatedSchemaVersion             = 11
-	schemaVersion                       = aiOperatedSchemaVersion
+	ledgerSchemaVersion                 = 12
+	schemaVersion                       = 13
 )
 
 var (
@@ -38,7 +39,7 @@ var tableNames = []string{
 	"directory.sites", "directory.site_feeds", "directory.site_icons", "directory.site_resources",
 	"directory.site_software_components", "directory.site_origins", "directory.site_tags",
 	"directory.site_claims", "directory.site_claim_attachments", "directory.site_ownerships", "directory.site_ownership_events",
-	"directory.site_audits", "directory.site_annotation_history", "directory.owner_friend_link_requests",
+	"directory.site_audits", "directory.site_changes", "directory.site_annotation_history", "directory.owner_friend_link_requests",
 	"directory.site_metrics", "directory.site_metric_events",
 	"content.articles", "content.article_tags", "content.announcements", "content.announcement_revisions",
 	"directory.site_monitoring_rounds",
@@ -109,6 +110,9 @@ func tablesForSchema(version int) []string {
 	names := tableNames
 	result := make([]string, 0, len(names))
 	for _, name := range names {
+		if version < ledgerSchemaVersion && name == "directory.site_changes" {
+			continue
+		}
 		if version < monitoringSchemaVersion && (strings.HasPrefix(name, "operations.") || name == "directory.site_monitoring_rounds") {
 			continue
 		}

@@ -19,7 +19,13 @@
     initial,
     ownership,
     reviewerId,
-  }: { initial: Claim; ownership: OwnershipDetail | null; reviewerId: string } = $props();
+    back = '/management/site-claims',
+  }: {
+    back?: string;
+    initial: Claim;
+    ownership: OwnershipDetail | null;
+    reviewerId: string;
+  } = $props();
   const controller = createClaimReview(initial, ownership);
   let reason = $state('');
   let approve = true;
@@ -104,7 +110,9 @@
         <div>
           <h3 id="review-action-heading" class="text-base font-semibold">处理人工审核</h3>
           <p class="mt-1 text-sm text-fg-muted">
-            填写处理意见后，选择批准或驳回。意见会保存到申请记录中。
+            {claim.can_approve
+              ? '处理意见将保存到申请记录中。'
+              : '当前站点状态或归属不允许批准。请核实后处理。'}
           </p>
         </div>
         {#if claim.user_id === reviewerId}<p class="rounded-md bg-subtle p-4 text-sm">
@@ -136,14 +144,14 @@
               <button
                 type="submit"
                 class={primaryClass}
-                disabled={controller.busy}
+                disabled={controller.busy || !claim.can_approve}
                 onclick={() => (approve = true)}
               >
                 {claim.email_change_id ? '批准复验' : '批准认领'}
               </button><button
                 type="submit"
                 class={dangerClass}
-                disabled={controller.busy}
+                disabled={controller.busy || !claim.can_reject}
                 onclick={() => (approve = false)}
               >
                 驳回申请
@@ -170,8 +178,6 @@
         busy={controller.busy}
         onrevoke={(input) => controller.revoke(input)}
       />{:else}<p class="text-sm text-fg-muted">当前归属暂时无法加载，请刷新状态。</p>{/if}
-    <a class="min-h-11 text-sm text-tint-fg underline" href="/management/site-claims">
-      返回认领审核
-    </a>
+    <a class="min-h-11 text-sm text-tint-fg underline" href={back}> 返回认领审核 </a>
   </section>
 {/if}

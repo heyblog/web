@@ -9,7 +9,7 @@ export interface ManagedSitesQuery {
 export const siteVisibilityLabels: Readonly<Record<SiteVisibility, string>> = {
   VISIBLE: '正常收录',
   HIDDEN: '暂时隐藏',
-  REMOVED: '已移除',
+  REMOVED: '已下架',
 };
 
 export const siteAccessScopeLabels: Readonly<Record<ManagedSite['access_scope'], string>> = {
@@ -18,6 +18,15 @@ export const siteAccessScopeLabels: Readonly<Record<ManagedSite['access_scope'],
   GL: '境外',
   ALL: '全球',
 };
+
+export function managedSiteSummary(site: {
+  name: string;
+  scheme: string;
+  normalized_host: string;
+  base_path: string;
+}) {
+  return `${site.name} · ${site.scheme}://${site.normalized_host}${site.base_path}`;
+}
 
 export function managedSitesQuery(parameters: URLSearchParams): ManagedSitesQuery {
   const q = [...(parameters.get('q') ?? '').trim()].slice(0, 160).join('');

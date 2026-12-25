@@ -2,17 +2,21 @@
 import { IconArrowLeft, IconArrowRight } from '@tabler/icons-svelte';
 
 import { loadPublicAnnouncements } from '@/api/announcements/announcements.server';
+import {
+  publicAnnouncementHref,
+  publicAnnouncementPage,
+} from '@/application/announcements/announcement-navigation.shared';
 import AnnouncementInline from '@/components/announcements/AnnouncementInline.svelte';
 import PublicLayout from '@/layouts/PublicLayout.astro';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
-const pageValue = Astro.url.searchParams.get('page') ?? '1';
-const validPage = /^[1-9]\d*$/.test(pageValue) && Number.isSafeInteger(Number(pageValue));
-const page = validPage ? Number(pageValue) : 1;
-const result = validPage
-  ? await loadPublicAnnouncements(Astro.request, page)
-  : { kind: 'bad-request' as const };
+const parsedPage = publicAnnouncementPage(Astro.url.searchParams);
+const page = parsedPage ?? 1;
+const result =
+  parsedPage !== null
+    ? await loadPublicAnnouncements(Astro.request, page)
+    : { kind: 'bad-request' as const };
 const list = result.kind === 'success' ? result.data : null;
 if (!list) {
   Astro.response.status = result.kind === 'bad-request' ? 400 : 503;
@@ -38,7 +42,10 @@ if (outOfRange) Astro.response.status = 404;
     ) : !list ? (
       <div class="py-8" role="alert">
         <p>{result.kind === 'bad-request' ? '分页参数无效。' : '公告暂时无法加载。'}</p>
-        <a class="mt-4 inline-flex min-h-11 items-center text-tint-fg" href="/announcements">
+        <a
+          class="mt-4 inline-flex min-h-11 items-center text-tint-fg"
+          href={publicAnnouncementHref(page)}
+        >
           重新加载
         </a>
       </div>
@@ -54,7 +61,7 @@ if (outOfRange) Astro.response.status = 404;
               })}
             </time>
             <h2 class="mt-2 text-lg font-semibold wrap-anywhere">
-              <a class="hover:text-tint-fg" href={`/announcements/${announcement.id}`}>
+              <a class="hover:text-tint-fg" href={publicAnnouncementHref(page, announcement.id)}>
                 {announcement.title}
               </a>
             </h2>
@@ -65,7 +72,7 @@ if (outOfRange) Astro.response.status = 404;
             ) : null}
             <a
               class="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-tint-fg"
-              href={`/announcements/${announcement.id}`}
+              href={publicAnnouncementHref(page, announcement.id)}
             >
               查看公告
               <IconArrowRight size={16} aria-hidden="true" />
@@ -79,7 +86,7 @@ if (outOfRange) Astro.response.status = 404;
         {page > 1 ? (
           <a
             class="inline-flex min-h-11 items-center gap-2 text-sm text-tint-fg"
-            href={`/announcements?page=${page - 1}`}
+            href={publicAnnouncementHref(page - 1)}
           >
             <IconArrowLeft size={16} aria-hidden="true" />
             上一页
@@ -93,7 +100,7 @@ if (outOfRange) Astro.response.status = 404;
         {page < pageCount ? (
           <a
             class="inline-flex min-h-11 items-center gap-2 text-sm text-tint-fg"
-            href={`/announcements?page=${page + 1}`}
+            href={publicAnnouncementHref(page + 1)}
           >
             下一页
             <IconArrowRight size={16} aria-hidden="true" />

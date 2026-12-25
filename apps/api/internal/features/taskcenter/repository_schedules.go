@@ -3,6 +3,7 @@ package taskcenter
 import (
 	"context"
 	"errors"
+	"reflect"
 	"time"
 
 	"heyblog.local/taskprotocol"
@@ -39,22 +40,43 @@ func (r *Repository) Schedules(ctx context.Context) ([]Schedule, error) {
 func (r *Repository) Save(ctx context.Context, actor Actor, id string, input ScheduleInput) (Schedule, error) {
 	var saved Schedule
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
+		if id != "" {
+			var old ScheduleInput
+			var signed bool
+			err := tx.QueryRow(ctx, `SELECT s.name,s.kind,s.enabled,s.archived,s.configuration,
+				COALESCE(c.parameters->'signed'='true'::jsonb,false) FROM operations.schedules s
+				JOIN operations.request_configs c ON c.id=s.request_config_id
+				WHERE s.id=$1 AND s.revision=$2 FOR UPDATE OF s FOR SHARE OF c`, id, input.Revision).
+				Scan(&old.Name, &old.Kind, &old.Enabled, &old.Archived, &old.Configuration, &signed)
+			if err != nil {
+				return taskLookup(err)
+			}
+			if !signed && !actor.System {
+				return unsignedDenied()
+			}
+			candidate := bindParameters(input.Configuration, old.Configuration)
+			if len(old.Configuration.SiteIDs) == 0 && len(candidate.SiteIDs) == 0 {
+				candidate.SiteIDs = old.Configuration.SiteIDs
+			}
+			// Stopping a schedule never rebinds its request parameters or computes a next run.
+			if !input.Enabled && (old.Enabled || input.Archived != old.Archived) &&
+				input.Name == old.Name && input.Kind == old.Kind &&
+				reflect.DeepEqual(candidate, old.Configuration) {
+				saved, err = scanSchedule(tx.QueryRow(ctx, `UPDATE operations.schedules
+					SET enabled=false,archived=$2,next_at=NULL,revision=revision+1
+					WHERE id=$1 AND revision=$3 RETURNING `+scheduleColumns, id, input.Archived, input.Revision))
+				if err != nil {
+					return taskLookup(err)
+				}
+				return recordEvent(ctx, tx, taskEvent{Actor: actor.ID, Entity: id, Action: "schedule_saved"})
+			}
+		}
 		c, err := loadConfiguration(ctx, tx, input.Configuration.RequestConfigID, input.Kind)
 		if err != nil {
 			return err
 		}
 		if !c.Signed && !actor.System {
 			return unsignedDenied()
-		}
-		if id != "" {
-			var oldSigned bool
-			if err := tx.QueryRow(ctx, `SELECT (c.parameters->>'signed')::boolean FROM operations.schedules s
-				JOIN operations.request_configs c ON c.id=s.request_config_id WHERE s.id=$1 FOR UPDATE OF s`, id).Scan(&oldSigned); err != nil {
-				return taskLookup(err)
-			}
-			if !oldSigned && !actor.System {
-				return unsignedDenied()
-			}
 		}
 		input.Configuration = bindParameters(input.Configuration, c)
 		if input.Configuration.RunTimeoutSeconds == 0 {

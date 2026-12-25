@@ -157,14 +157,14 @@ func (service *Service) completeOAuth(ctx context.Context, request *http.Request
 	if err != nil {
 		return nil, err
 	}
-	access, refresh, err := service.issueSession(ctx, record)
+	tokens, err := service.issueSession(ctx, record)
 	if err != nil {
 		return nil, err
 	}
 	if record.ProfileConfirmationStatus == "PENDING" {
 		result.Next = "/complete-profile?next=" + url.QueryEscape(result.Next)
 	}
-	return []string{access, refresh}, nil
+	return tokens, nil
 }
 
 func oauthErrorCode(err error) string {

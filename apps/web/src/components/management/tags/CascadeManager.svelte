@@ -395,7 +395,9 @@
               aria-label="路径变更预览"
             >
               <p role="status">
-                影响 {preview.site_count} 个站点、{preview.article_count} 篇文章，移除 {preview.removed_duplicates}
+                影响 {preview.site_count} 个站点（含 {preview.owned_sites ?? 0} 个已认证、{preview.pending_sites ??
+                  0} 个有待审申请、{preview.removed_sites ?? 0} 个已下架。变更将记录批次，已有审核草稿可能需要重新核对）、{preview.article_count}
+                篇文章，移除 {preview.removed_duplicates}
                 个重复引用。
               </p>
               {#each preview.blockers as blocker (blocker)}<p class="text-sm text-warning-fg">

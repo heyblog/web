@@ -51,7 +51,8 @@ func TestDatabaseBackupRestoresSchemaNineAnnotationStagesAndArchive(t *testing.T
 	service := databasebackup.New(target.pool)
 	t.Run("current version rejects excluded edges atomically", func(t *testing.T) {
 		current := deployedAnnotationArchive(t, source, admin, 9)
-		current.Metadata.SchemaVersion = 11
+		current.Metadata.SchemaVersion = 12
+		current.Tables["directory.site_changes"] = []map[string]any{}
 		for _, row := range current.Tables["directory.sites"] {
 			row["is_ai_operated"] = false
 			row["url_invalid"] = false

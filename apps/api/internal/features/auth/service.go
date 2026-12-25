@@ -162,12 +162,7 @@ func (service *Service) Login(ctx context.Context, identifier, password string, 
 	if user, err = service.repo.recordPasswordLogin(ctx, user.ID, user.AuthVersion); err != nil {
 		return User{}, nil, repositoryError("record login", err)
 	}
-	access, refresh, err := service.issueSession(ctx, user)
-	if err != nil {
-		return User{}, nil, err
-	}
-	authUser, err := service.toUser(ctx, user)
-	return authUser, []string{access, refresh}, err
+	return service.startSession(ctx, user)
 }
 
 func (service *Service) codeHash(code string) string {

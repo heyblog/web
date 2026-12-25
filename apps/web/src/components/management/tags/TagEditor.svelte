@@ -11,7 +11,7 @@
   interface Props {
     tag: ManagedTag | null;
     data: TaxonomyData;
-    onsaved: (data: TaxonomyData) => void;
+    onsaved: (data: TaxonomyData, action: 'created' | 'updated' | 'deleted') => void;
     onbusy: (busy: boolean) => void;
     ondirty: (dirty: boolean) => void;
   }
@@ -49,7 +49,7 @@
     };
     const result = await saveTag(tag?.id ?? '', tag ? { ...common, is_enabled: enabled } : common);
     pending = false;
-    if (result.ok) onsaved(result.value);
+    if (result.ok) onsaved(result.value, tag ? 'updated' : 'created');
     else {
       const message = taxonomyMessage(result.code);
       if (
@@ -66,7 +66,7 @@
     error = '';
     const result = await deleteTag(tag.id, data.revision);
     pending = false;
-    if (result.ok) onsaved(result.value);
+    if (result.ok) onsaved(result.value, 'deleted');
     else {
       error = taxonomyMessage(result.code);
       confirmDelete = false;

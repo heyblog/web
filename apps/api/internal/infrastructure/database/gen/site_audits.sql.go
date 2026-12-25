@@ -20,7 +20,7 @@ UPDATE directory.site_audits
        reviewed_by = $4,
        reviewed_at = clock_timestamp()
  WHERE id = $5 AND status = 'PENDING'
-RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id
+RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
 `
 
 type ApproveSiteAuditParams struct {
@@ -67,6 +67,7 @@ func (q *Queries) ApproveSiteAudit(ctx context.Context, arg ApproveSiteAuditPara
 		&i.SourceChannel,
 		&i.SourceSiteID,
 		&i.OwnershipID,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -74,17 +75,22 @@ func (q *Queries) ApproveSiteAudit(ctx context.Context, arg ApproveSiteAuditPara
 const countSiteAuditsForManagement = `-- name: CountSiteAuditsForManagement :one
 SELECT count(*)::bigint
   FROM directory.site_audits
- WHERE ($1::text IS NULL OR status = $1)
-   AND ($2::text IS NULL OR action = $2)
+ CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
+            THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
+            ELSE action END)::text AS intent) AS request
+ WHERE ($1::text = '' OR request.intent = $1)
+   AND ($2::text IS NULL OR status = $2)
+   AND ($3::text IS NULL OR action = $3)
 `
 
 type CountSiteAuditsForManagementParams struct {
+	Intent string
 	Status *string
 	Action *string
 }
 
 func (q *Queries) CountSiteAuditsForManagement(ctx context.Context, arg CountSiteAuditsForManagementParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countSiteAuditsForManagement, arg.Status, arg.Action)
+	row := q.db.QueryRow(ctx, countSiteAuditsForManagement, arg.Intent, arg.Status, arg.Action)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -133,7 +139,7 @@ INSERT INTO directory.site_audits (
     $5, $6, $7, $8,
     $9, $10, $11,
     COALESCE(NULLIF($12::text, ''), 'ANONYMOUS'), $13, $14)
-RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id
+RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
 `
 
 type CreateSiteAuditParams struct {
@@ -198,6 +204,7 @@ func (q *Queries) CreateSiteAudit(ctx context.Context, arg CreateSiteAuditParams
 		&i.SourceChannel,
 		&i.SourceSiteID,
 		&i.OwnershipID,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -212,7 +219,7 @@ UPDATE directory.site_audits
    AND status = 'PENDING'
    AND action IN ('CREATE', 'UPDATE')
    AND review_draft_revision = $3
-RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id
+RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
 `
 
 type DiscardSiteAuditReviewDraftParams struct {
@@ -251,12 +258,13 @@ func (q *Queries) DiscardSiteAuditReviewDraft(ctx context.Context, arg DiscardSi
 		&i.SourceChannel,
 		&i.SourceSiteID,
 		&i.OwnershipID,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const getSiteAuditByID = `-- name: GetSiteAuditByID :one
-SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id
+SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
   FROM directory.site_audits
  WHERE id = $1
 `
@@ -291,12 +299,13 @@ func (q *Queries) GetSiteAuditByID(ctx context.Context, id pgtype.UUID) (Directo
 		&i.SourceChannel,
 		&i.SourceSiteID,
 		&i.OwnershipID,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const getSiteAuditByLookupHash = `-- name: GetSiteAuditByLookupHash :one
-SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id
+SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
   FROM directory.site_audits
  WHERE lookup_secret_hash = $1
 `
@@ -331,23 +340,29 @@ func (q *Queries) GetSiteAuditByLookupHash(ctx context.Context, lookupSecretHash
 		&i.SourceChannel,
 		&i.SourceSiteID,
 		&i.OwnershipID,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const listSiteAuditsForManagement = `-- name: ListSiteAuditsForManagement :many
-SELECT id, action, status, site_id, submitter_name, submitter_email,
+SELECT id, action, status, site_id, intent, submitter_name, submitter_email,
        submitter_user_id, source_channel, source_site_id,
        proposed_snapshot,
        reviewed_by, reviewed_at, created_at, updated_at
   FROM directory.site_audits
- WHERE ($1::text IS NULL OR status = $1)
-   AND ($2::text IS NULL OR action = $2)
- ORDER BY created_at DESC, id DESC
- LIMIT $4 OFFSET $3
+ CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
+            THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
+            ELSE action END)::text AS intent) AS request
+ WHERE ($1::text = '' OR request.intent = $1)
+   AND ($2::text IS NULL OR status = $2)
+   AND ($3::text IS NULL OR action = $3)
+ ORDER BY (status='PENDING' AND source_channel IN ('OWNER_UPDATE','OWNER_DELETE','FORMER_OWNER_RESTORE')) DESC, created_at DESC, id DESC
+ LIMIT $5 OFFSET $4
 `
 
 type ListSiteAuditsForManagementParams struct {
+	Intent     string
 	Status     *string
 	Action     *string
 	PageOffset int32
@@ -359,6 +374,7 @@ type ListSiteAuditsForManagementRow struct {
 	Action           string
 	Status           string
 	SiteID           pgtype.UUID
+	Intent           string
 	SubmitterName    *string
 	SubmitterEmail   *string
 	SubmitterUserID  pgtype.UUID
@@ -373,6 +389,7 @@ type ListSiteAuditsForManagementRow struct {
 
 func (q *Queries) ListSiteAuditsForManagement(ctx context.Context, arg ListSiteAuditsForManagementParams) ([]ListSiteAuditsForManagementRow, error) {
 	rows, err := q.db.Query(ctx, listSiteAuditsForManagement,
+		arg.Intent,
 		arg.Status,
 		arg.Action,
 		arg.PageOffset,
@@ -390,6 +407,7 @@ func (q *Queries) ListSiteAuditsForManagement(ctx context.Context, arg ListSiteA
 			&i.Action,
 			&i.Status,
 			&i.SiteID,
+			&i.Intent,
 			&i.SubmitterName,
 			&i.SubmitterEmail,
 			&i.SubmitterUserID,
@@ -424,11 +442,14 @@ SELECT site.short_id,
        site.revision,
        site.joined_at,
        site.updated_at,
+       EXISTS(SELECT FROM directory.site_ownerships own WHERE own.site_id=site.id) AS owned,
        pending.id AS pending_audit_id,
-       pending.action AS pending_audit_action
+       COALESCE(pending.action,'')::text AS pending_audit_action,
+       COALESCE((CASE WHEN pending.action = 'UPDATE' AND pending.base_snapshot @> '{"resubmission":true}'::jsonb
+            THEN CASE WHEN pending.base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
+            ELSE pending.action END),'')::text AS pending_audit_intent
   FROM directory.sites AS site
-  LEFT JOIN directory.site_audits AS pending
-    ON pending.site_id = site.id AND pending.status = 'PENDING'
+  LEFT JOIN LATERAL (SELECT a.id,a.action,a.base_snapshot FROM directory.site_audits a WHERE a.status='PENDING' AND (a.site_id=site.id OR (a.action='CREATE' AND a.proposed_snapshot->>'normalized_host'=site.normalized_host)) ORDER BY a.id LIMIT 1) pending ON true
  WHERE site.blog_status = 'BLOG'
    AND ($1::text = '' OR site.visibility = $1)
    AND (
@@ -462,8 +483,10 @@ type ListSitesForManagementRow struct {
 	Revision           int64
 	JoinedAt           pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+	Owned              bool
 	PendingAuditID     pgtype.UUID
-	PendingAuditAction *string
+	PendingAuditAction string
+	PendingAuditIntent string
 }
 
 func (q *Queries) ListSitesForManagement(ctx context.Context, arg ListSitesForManagementParams) ([]ListSitesForManagementRow, error) {
@@ -493,8 +516,10 @@ func (q *Queries) ListSitesForManagement(ctx context.Context, arg ListSitesForMa
 			&i.Revision,
 			&i.JoinedAt,
 			&i.UpdatedAt,
+			&i.Owned,
 			&i.PendingAuditID,
 			&i.PendingAuditAction,
+			&i.PendingAuditIntent,
 		); err != nil {
 			return nil, err
 		}
@@ -507,7 +532,7 @@ func (q *Queries) ListSitesForManagement(ctx context.Context, arg ListSitesForMa
 }
 
 const lockSiteAuditByID = `-- name: LockSiteAuditByID :one
-SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id
+SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
   FROM directory.site_audits
  WHERE id = $1
  FOR UPDATE
@@ -543,6 +568,7 @@ func (q *Queries) LockSiteAuditByID(ctx context.Context, id pgtype.UUID) (Direct
 		&i.SourceChannel,
 		&i.SourceSiteID,
 		&i.OwnershipID,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -554,7 +580,7 @@ UPDATE directory.site_audits
        reviewed_by = $2,
        reviewed_at = clock_timestamp()
  WHERE id = $3 AND status = 'PENDING'
-RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id
+RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
 `
 
 type RejectSiteAuditParams struct {
@@ -593,6 +619,7 @@ func (q *Queries) RejectSiteAudit(ctx context.Context, arg RejectSiteAuditParams
 		&i.SourceChannel,
 		&i.SourceSiteID,
 		&i.OwnershipID,
+		&i.RemovalCycle,
 	)
 	return i, err
 }
@@ -607,7 +634,7 @@ UPDATE directory.site_audits
    AND status = 'PENDING'
    AND action IN ('CREATE', 'UPDATE')
    AND review_draft_revision = $4
-RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id
+RETURNING id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
 `
 
 type SaveSiteAuditReviewDraftParams struct {
@@ -652,6 +679,7 @@ func (q *Queries) SaveSiteAuditReviewDraft(ctx context.Context, arg SaveSiteAudi
 		&i.SourceChannel,
 		&i.SourceSiteID,
 		&i.OwnershipID,
+		&i.RemovalCycle,
 	)
 	return i, err
 }

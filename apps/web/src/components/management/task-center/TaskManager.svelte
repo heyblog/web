@@ -9,7 +9,7 @@
     ScheduleInput,
   } from '@/api/task-center/configuration.types';
   import { protectFormDraft } from '@/application/navigation/form-navigation.browser';
-  import { newSchedule } from '@/application/task-center/model';
+  import { copyRequestConfig, newSchedule } from '@/application/task-center/model';
   import { TasksController } from '@/application/task-center/tasks.controller.svelte';
 
   import ConfigList from './ConfigList.svelte';
@@ -31,9 +31,7 @@
     { id: 'stats', label: '运行统计' },
   ] as const;
   let tab = $state<(typeof tabs)[number]['id']>('overview');
-  let editor = $state<{ id?: string; value: ScheduleInput; manual: boolean; key: string } | null>(
-    null,
-  );
+  let editor = $state<{ id?: string; value: ScheduleInput; manual: boolean } | null>(null);
   let configEditor = $state<{ id?: string; value: RequestConfigInput } | null>(null);
   function discard() {
     return !(editor || configEditor) || window.confirm('放弃尚未保存的修改？');
@@ -52,7 +50,6 @@
           }
         : newSchedule(),
       manual,
-      key: crypto.randomUUID(),
     };
   }
   function editConfig(config?: RequestConfig, copy = false) {
@@ -61,12 +58,9 @@
     configEditor = {
       ...(config && !copy ? { id: config.id } : {}),
       value: config
-        ? {
-            ...config,
-            ...(copy
-              ? { name: `${config.name} 副本`, revision: 0, enabled: false, archived: false }
-              : {}),
-          }
+        ? copy
+          ? copyRequestConfig(config, system)
+          : config
         : {
             name: '',
             purpose: 'monitor',
@@ -97,6 +91,7 @@
       {#each tabs as item (item.id)}<button
           class={`${buttonClass} ${tab === item.id ? 'bg-subtle text-fg' : 'text-fg-muted'}`}
           aria-pressed={tab === item.id}
+          disabled={controller.busy}
           onclick={() => {
             if (discard()) {
               editor = null;
@@ -121,16 +116,16 @@
   {#if controller.error}<p class="rounded-md bg-danger-bg p-4 text-sm text-danger-fg" role="alert">
       {controller.error}
     </p>{/if}
-  {#if controller.notice}<p class="text-sm text-success-fg" role="status">
+  {#if controller.notice}<p class="text-sm wrap-anywhere text-success-fg" role="status">
       {controller.notice}
     </p>{/if}
   {#if controller.refreshError}<p class="text-sm text-warning-fg" role="alert">
-      列表暂未刷新，已受理的操作仍然有效。请刷新确认最新状态。
+      数据暂未更新，请刷新确认最新状态。
     </p>{/if}
   {#if controller.busy}<p class="text-sm text-fg-muted" role="status">正在处理…</p>{/if}
   {#if tab === 'schedules' || tab === 'runs'}
     {#if editor}
-      {#key editor.key}<ScheduleForm
+      {#key editor}<ScheduleForm
           initial={editor.value}
           configs={controller.configs}
           busy={controller.busy}
@@ -142,10 +137,7 @@
           onsave={async (value) => {
             if (!editor) return;
             const accepted = editor.manual
-              ? await controller.create(
-                  { kind: value.kind, configuration: value.configuration },
-                  editor.key,
-                )
+              ? await controller.create({ kind: value.kind, configuration: value.configuration })
               : await controller.save(value, editor.id);
             if (accepted) editor = null;
           }}
@@ -200,7 +192,7 @@
         if (!discard()) return;
         controller.details.selected = null;
         configEditor = null;
-        editor = { value, manual: true, key: crypto.randomUUID() };
+        editor = { value, manual: true };
         tab = 'runs';
       }}
     />{/if}

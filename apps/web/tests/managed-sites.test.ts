@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { parseManagedSitePage } from '../src/api/managed-sites/managed-sites.responses.ts';
+import { parseHistory, parseManagedDetail } from '../src/api/managed-sites/site-detail.server.ts';
 import { canManageSites, managementNavigation } from '../src/application/management/navigation.ts';
-import { managedSitesPath, managedSitesQuery } from '../src/application/management/sites.model.ts';
+import {
+  managedSitesPath,
+  managedSitesQuery,
+  managedSiteSummary,
+} from '../src/application/management/sites.model.ts';
 import { loadSitesPage } from '../src/application/management/sites-page.server.ts';
 
 const actor = {
@@ -38,6 +43,11 @@ const page = {
 
 test('managed site boundary accepts complete pages and rejects malformed site state', () => {
   assert.deepEqual(parseManagedSitePage(page), page);
+  const protectedPage = {
+    ...page,
+    items: [{ ...site, owned: true, pending_audit: { action: 'UPDATE' } }],
+  };
+  assert.deepEqual(parseManagedSitePage(protectedPage), protectedPage);
   const unmonitoredPage = { ...page, items: [{ ...site, access_scope: '' }] };
   assert.deepEqual(parseManagedSitePage(unmonitoredPage), unmonitoredPage);
   assert.equal(
@@ -60,6 +70,18 @@ test('managed site boundary accepts complete pages and rejects malformed site st
     null,
   );
   assert.equal(parseManagedSitePage({ ...page, total_pages: 0 }), null);
+});
+
+test('management confirmations include the current site name and complete address', () => {
+  assert.equal(
+    managedSiteSummary({
+      name: 'Blog',
+      scheme: 'https',
+      normalized_host: 'example.test',
+      base_path: '/journal',
+    }),
+    'Blog · https://example.test/journal',
+  );
 });
 
 test('site management query keeps only bounded supported filters', () => {
@@ -148,4 +170,61 @@ test('site management page treats malformed successful responses as unavailable'
   } finally {
     globalThis.fetch = previous;
   }
+});
+
+test('site workspace validates permissions, editable records and history before rendering actions', () => {
+  const snapshot = {
+    ...site,
+    scheme: 'https',
+    normalized_host: 'example.com',
+    base_path: '/',
+    summary: '',
+    is_ai_operated: true,
+    feeds: [],
+    resources: [],
+    tags: [],
+    components: [],
+    program_dependencies: [],
+    site_id: 'internal',
+  };
+  const record = { site: snapshot, blocker: 'pending', owned: true };
+  const parsed = parseManagedDetail(record, site.short_id);
+  assert.equal(parsed.site.is_ai_operated, true);
+  assert.equal('site_id' in parsed.site, false);
+  assert.throws(() => parseManagedDetail({ ...record, blocker: '' }, site.short_id));
+  assert.throws(() =>
+    parseManagedDetail({ ...record, site: { ...snapshot, feeds: [{}] } }, site.short_id),
+  );
+  assert.throws(() => parseManagedDetail(record, 'Other0001'));
+  assert.throws(() =>
+    parseHistory({
+      revision: 3,
+      items: [
+        {
+          id: site.pending_audit.id,
+          kind: 'UPDATE',
+          reason: '',
+          revision: 3,
+          at: site.joined_at,
+          can_revert: true,
+          before: '',
+          after: '',
+          audit_id: '../other',
+        },
+      ],
+    }),
+  );
+});
+
+test('pending summaries preserve relist intent without requiring a review link', () => {
+  const pending = { action: 'UPDATE', intent: 'RELIST' };
+  const result = parseManagedSitePage({ ...page, items: [{ ...site, pending_audit: pending }] });
+  assert.deepEqual(result?.items[0]?.pending_audit, pending);
+  assert.equal(
+    parseManagedSitePage({
+      ...page,
+      items: [{ ...site, pending_audit: { ...pending, intent: 'INVALID' } }],
+    }),
+    null,
+  );
 });

@@ -1,6 +1,8 @@
 export const auditActions = ['CREATE', 'UPDATE', 'DELETE', 'RESTORE'] as const;
 export type AuditAction = (typeof auditActions)[number];
-export const auditStatuses = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export const auditIntents = [...auditActions, 'RELIST', 'RECLASSIFY'] as const;
+export type AuditIntent = (typeof auditIntents)[number];
+export const auditStatuses = ['PENDING', 'APPROVED', 'REJECTED', 'CLOSED'] as const;
 export type AuditStatus = (typeof auditStatuses)[number];
 export const dependencyRoles = ['FRAMEWORK', 'LANGUAGE'] as const;
 export type DependencyRole = (typeof dependencyRoles)[number];
@@ -70,6 +72,7 @@ export interface SiteInput {
 }
 export type ReviewSiteInput = SiteInput;
 export interface SubmissionPayload {
+  readonly relist?: boolean;
   readonly site: SiteInput;
   readonly reason?: string;
   readonly contact: {
@@ -92,6 +95,9 @@ export interface ComponentSnapshot extends ComponentInput {
   readonly name: string;
 }
 export type Snapshot = Omit<SiteInput, 'url' | 'tags' | 'components' | 'program_dependencies'> & {
+  readonly owned?: boolean;
+  readonly former?: boolean;
+  readonly blocker?: string;
   readonly site_id?: string;
   readonly revision?: number;
   readonly short_id?: string;
@@ -113,11 +119,13 @@ export interface SubmissionResult {
   readonly audit_id: string;
   readonly lookup_token: string;
   readonly action: AuditAction;
+  readonly intent: AuditIntent;
   readonly status: AuditStatus;
   readonly short_id?: string;
 }
 export interface PublicAuditResult {
   readonly action: AuditAction;
+  readonly intent: AuditIntent;
   readonly status: AuditStatus;
   readonly short_id?: string;
   readonly reviewer_comment?: string;
@@ -144,11 +152,14 @@ export interface DiffViews {
   readonly conflicts: readonly DiffItem[];
 }
 export interface AuditDetail {
+  readonly review_participant?: boolean;
+  readonly taxonomy_drift?: boolean;
   readonly source_channel?: string;
   readonly submitter_user_id?: string;
   readonly source_site_id?: string;
   readonly id: string;
   readonly action: AuditAction;
+  readonly intent: AuditIntent;
   readonly status: AuditStatus;
   readonly site_id?: string;
   readonly base_revision?: number;
@@ -176,6 +187,7 @@ export interface AuditListItem {
   readonly source_site_id?: string;
   readonly id: string;
   readonly action: AuditAction;
+  readonly intent: AuditIntent;
   readonly status: AuditStatus;
   readonly site_id?: string;
   readonly site_name: string;
@@ -197,6 +209,8 @@ export interface AccountSubmissionPage {
   readonly has_more: boolean;
 }
 export interface SiteSearchResult {
+  readonly owned?: boolean;
+  readonly former?: boolean;
   readonly short_id: string;
   readonly name: string;
   readonly url: string;

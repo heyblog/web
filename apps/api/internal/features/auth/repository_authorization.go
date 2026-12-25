@@ -2,14 +2,14 @@ package auth
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	dbgen "heyblog-api/internal/infrastructure/database/gen"
 )
 
-func (repo *repository) permissions(ctx context.Context, userID string) ([]Permission, error) {
-	parsed, err := parseUUID(userID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := repo.queries.ListUserManagementPermissions(ctx, parsed)
+func userPermissions(ctx context.Context, queries *dbgen.Queries, id pgtype.UUID) ([]Permission, error) {
+	rows, err := queries.ListUserManagementPermissions(ctx, id)
 	if err != nil {
 		return nil, err
 	}

@@ -213,10 +213,5 @@ func (service *Service) OAuthUnbind(ctx context.Context, request *http.Request, 
 	if err := tx.Commit(ctx); err != nil {
 		return User{}, nil, err
 	}
-	access, refresh, err := service.issueSession(ctx, mapUser(row))
-	if err != nil {
-		return User{}, nil, err
-	}
-	user, err := service.toUser(ctx, mapUser(row))
-	return user, []string{access, refresh}, err
+	return service.startSession(ctx, mapUser(row))
 }

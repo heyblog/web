@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { SiteCardView } from '@/api/sites/site-card.types';
+  import type { RandomSite } from '@/api/sites/site-random.types';
   import SiteAiIndicator from '@/components/site-profile/SiteAiIndicator.svelte';
   import SiteClickCount from '@/components/site-profile/SiteClickCount.svelte';
 
-  let { site }: { site: SiteCardView } = $props();
+  let { site }: { site: RandomSite } = $props();
   const accessLabels = {
     ALL: '全球可访问',
     CN: '仅中国大陆可访问',

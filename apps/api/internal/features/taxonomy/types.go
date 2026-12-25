@@ -44,6 +44,7 @@ type DeleteInput struct {
 	ExpectedRevision string `json:"expected_revision" minLength:"1"`
 }
 type ChangeInput struct {
+	actorID          string
 	Kind             string `json:"kind" enum:"merge,path_update,path_merge"`
 	SourceID         string `json:"source_id"`
 	PrimaryID        string `json:"primary_id,omitempty"`
@@ -61,6 +62,9 @@ type PathImpact struct {
 }
 
 type Preview struct {
+	OwnedSites        int          `json:"owned_sites"`
+	RemovedSites      int          `json:"removed_sites"`
+	PendingSites      int          `json:"pending_sites"`
 	Revision          string       `json:"revision"`
 	Fingerprint       string       `json:"fingerprint"`
 	SiteCount         int          `json:"site_count"`
