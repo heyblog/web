@@ -3,7 +3,7 @@ SELECT sqlc.embed(site), directory.site_blocker(site.id,site.normalized_host)::t
   FROM directory.sites AS site
   LEFT JOIN LATERAL (
       SELECT audit.id
-        FROM directory.site_audits AS audit
+        FROM site_review.site_audits AS audit
        WHERE audit.status = 'PENDING'
          AND (audit.site_id = site.id OR (
              audit.action = 'CREATE' AND audit.proposed_snapshot->>'normalized_host' = site.normalized_host
@@ -42,7 +42,7 @@ SELECT count(*)::bigint
 -- name: AnnotationPendingAudit :one
 SELECT COALESCE((
     SELECT audit.id::text
-      FROM directory.site_audits AS audit
+      FROM site_review.site_audits AS audit
      WHERE audit.status = 'PENDING'
        AND (audit.site_id = sqlc.arg(site_id)::uuid OR (
            audit.action = 'CREATE' AND audit.proposed_snapshot->>'normalized_host' = sqlc.arg(host)::text
@@ -84,24 +84,24 @@ SELECT link.source_short_id::text AS source_short_id, link.source_name::text AS 
 SELECT directory.lock_friend_graph_write();
 
 -- name: InsertSiteAnnotationHistory :exec
-INSERT INTO directory.site_annotation_history (
+INSERT INTO site_review.site_annotation_history (
     site_id, actor_id, site_revision, source, site_audit_id, reason, before_snapshot, after_snapshot
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: ListSiteAnnotationHistory :many
 SELECT history.*, actor.display_name AS actor_name
-  FROM directory.site_annotation_history AS history
+  FROM site_review.site_annotation_history AS history
   JOIN identity.users AS actor ON actor.id = history.actor_id
  WHERE site_id = sqlc.arg(site_id)
  ORDER BY site_revision DESC
  LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset);
 
 -- name: CountSiteAnnotationHistory :one
-SELECT count(*)::bigint FROM directory.site_annotation_history WHERE site_id = $1;
+SELECT count(*)::bigint FROM site_review.site_annotation_history WHERE site_id = $1;
 
 -- name: LatestNonBlogClassificationRevision :one
 SELECT COALESCE(MAX(site_revision), 0)::bigint
-  FROM directory.site_annotation_history
+  FROM site_review.site_annotation_history
  WHERE site_id = $1 AND source = 'ANNOTATION'
    AND after_snapshot->>'blog_status' = 'NON_BLOG'
    AND before_snapshot->>'blog_status' IS DISTINCT FROM 'NON_BLOG';
@@ -118,7 +118,7 @@ SELECT count(*)::bigint AS total,
        count(*) FILTER (WHERE friends_annotated)::bigint AS friends_completed,
        count(*) FILTER (WHERE blog_status='UNREVIEWED' AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS quick_blocked,
        count(*) FILTER (WHERE blog_status='BLOG' AND NOT basic_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS basic_blocked,
-       count(*) FILTER (WHERE blog_status IN ('BLOG','HYBRID') AND NOT friends_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS friends_blocked
+       count(*) FILTER (WHERE blog_status='BLOG' AND NOT friends_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS friends_blocked
   FROM directory.sites;
 
 -- name: GetActorAnnotationCounts :one
@@ -126,7 +126,7 @@ SELECT count(DISTINCT site_id)::bigint AS annotated_sites,
        count(DISTINCT site_id) FILTER (
            WHERE created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai')
        )::bigint AS today_annotated_sites
-  FROM directory.site_annotation_history
+  FROM site_review.site_annotation_history
  WHERE actor_id = sqlc.arg(actor_id)::uuid AND source = 'ANNOTATION';
 
 -- name: PickNextAnnotationSite :one

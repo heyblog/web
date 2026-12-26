@@ -101,11 +101,11 @@ func verifyDatabaseCatalog(ctx context.Context, t *testing.T, connection *pgx.Co
 	if err := connection.QueryRow(ctx, `
 		SELECT count(*) FROM pg_namespace
 		WHERE nspname = ANY($1::text[])
-	`, []string{"identity", "directory", "content"}).Scan(&businessSchemaCount); err != nil {
+	`, []string{"identity", "directory", "content", "site_registry", "blog", "taxonomy", "site_review", "site_relations", "monitoring"}).Scan(&businessSchemaCount); err != nil {
 		t.Fatalf("query business schemas: %v", err)
 	}
-	if businessSchemaCount != 3 {
-		t.Fatalf("business schema count = %d, want 3", businessSchemaCount)
+	if businessSchemaCount != 9 {
+		t.Fatalf("business schema count = %d, want 9", businessSchemaCount)
 	}
 
 	var tableCount int
@@ -115,11 +115,11 @@ func verifyDatabaseCatalog(ctx context.Context, t *testing.T, connection *pgx.Co
 		  JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 		 WHERE namespace.nspname = ANY($1::text[])
 		   AND relation.relkind IN ('r', 'p')
-	`, []string{"identity", "directory", "content"}).Scan(&tableCount); err != nil {
+	`, []string{"identity", "directory", "content", "site_registry", "blog", "taxonomy", "site_review", "site_relations", "monitoring"}).Scan(&tableCount); err != nil {
 		t.Fatalf("query business tables: %v", err)
 	}
-	if tableCount != 38 {
-		t.Fatalf("business table count = %d, want 38", tableCount)
+	if tableCount != 40 {
+		t.Fatalf("business table count = %d, want 40", tableCount)
 	}
 
 	var graphExists bool
@@ -225,7 +225,7 @@ func verifyIdentitySchema(ctx context.Context, t *testing.T, connection *pgx.Con
 
 func verifyCatalogComments(ctx context.Context, t *testing.T, connection *pgx.Conn) {
 	t.Helper()
-	schemas := []string{"identity", "directory", "content"}
+	schemas := []string{"identity", "directory", "content", "site_registry", "blog", "taxonomy", "site_review", "site_relations", "monitoring"}
 
 	var undocumentedRelations int
 	if err := connection.QueryRow(ctx, `

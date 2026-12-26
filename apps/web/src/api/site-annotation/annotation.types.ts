@@ -91,6 +91,7 @@ export interface AnnotationReference {
   readonly site: Readonly<Record<string, unknown>>;
   readonly outgoing: readonly OutgoingLink[];
   readonly incoming: readonly IncomingLink[];
+  readonly eligible_outgoing?: readonly OutgoingLink[];
 }
 export interface AnnotationDetail extends AnnotationItem {
   readonly summary: string;

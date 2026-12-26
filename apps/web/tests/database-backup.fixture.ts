@@ -8,11 +8,14 @@ export const targetAdmin = '019f033c-2111-7000-9000-000000000002';
 export const inspectionFixture = {
   sha256: 'a'.repeat(64),
   version: 1,
-  schema_version: 14,
+  schema_version: 15,
   generated_at: '2026-10-07T01:00:00Z',
   excluded_system_admin_id: sourceAdmin,
   retained_system_admin_id: targetAdmin,
-  datasets: backupDatasetNames.map((name) => ({ name, count: name === 'directory.sites' ? 2 : 0 })),
+  datasets: backupDatasetNames.map((name) => ({
+    name,
+    count: name === 'site_registry.sites' ? 2 : 0,
+  })),
   graph: { vertices: 3, edges: 2 },
   target_ready: true,
   issues: [],

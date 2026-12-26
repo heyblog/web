@@ -7,19 +7,19 @@ SELECT current_setting('max_locks_per_transaction')::integer;
 -- name: DirectoryIsEmpty :one
 SELECT NOT EXISTS (
     SELECT 1 FROM directory.sites
-    UNION ALL SELECT 1 FROM directory.site_feeds
-    UNION ALL SELECT 1 FROM directory.site_resources
-    UNION ALL SELECT 1 FROM directory.site_icons
-    UNION ALL SELECT 1 FROM directory.tags t WHERE NOT EXISTS (SELECT 1 FROM directory.tag_identity_aliases a WHERE a.alias_kind='TAG' AND a.tag_id=t.id AND a.system_key IS NOT NULL)
-    UNION ALL SELECT 1 FROM directory.site_tags
+    UNION ALL SELECT 1 FROM blog.site_feeds
+    UNION ALL SELECT 1 FROM blog.site_resources
+    UNION ALL SELECT 1 FROM blog.site_icons
+    UNION ALL SELECT 1 FROM taxonomy.tags t WHERE NOT EXISTS (SELECT 1 FROM taxonomy.tag_identity_aliases a WHERE a.alias_kind='TAG' AND a.tag_id=t.id AND a.system_key IS NOT NULL)
+    UNION ALL SELECT 1 FROM blog.site_tags
     -- The private-program placeholder is shipped by migrations and does not
     -- represent imported directory content.
-    UNION ALL SELECT 1 FROM directory.software_components
+    UNION ALL SELECT 1 FROM taxonomy.software_components
       WHERE normalized_name NOT IN ('其他', '其他（未公开）')
-    UNION ALL SELECT 1 FROM directory.software_component_dependencies
-    UNION ALL SELECT 1 FROM directory.site_software_components
-    UNION ALL SELECT 1 FROM directory.site_sources
-    UNION ALL SELECT 1 FROM directory.site_origins
+    UNION ALL SELECT 1 FROM taxonomy.software_component_dependencies
+    UNION ALL SELECT 1 FROM blog.site_software_components
+    UNION ALL SELECT 1 FROM site_registry.site_sources
+    UNION ALL SELECT 1 FROM site_registry.site_origins
 );
 
 -- name: InsertSite :exec
@@ -46,14 +46,14 @@ INSERT INTO directory.sites (
     sqlc.arg(summary),
     sqlc.arg(visibility),
     sqlc.narg(visibility_reason)::text,
-    (SELECT id FROM directory.tag_cascades
+    (SELECT id FROM taxonomy.tag_cascades
       WHERE scope = 'SITE' AND taxonomy_key = 'other/topic-other-other'),
     sqlc.arg(joined_at)::timestamptz,
     sqlc.arg(updated_at)::timestamptz
 );
 
 -- name: InsertFeed :exec
-INSERT INTO directory.site_feeds (
+INSERT INTO blog.site_feeds (
     site_id,
     name,
     location_type,
@@ -76,7 +76,7 @@ INSERT INTO directory.site_feeds (
 );
 
 -- name: InsertResource :exec
-INSERT INTO directory.site_resources (
+INSERT INTO blog.site_resources (
     site_id,
     kind,
     location_type,
@@ -93,18 +93,18 @@ INSERT INTO directory.site_resources (
 );
 
 -- name: InsertImportedTag :exec
-INSERT INTO directory.tags(id,name,description,is_enabled)
+INSERT INTO taxonomy.tags(id,name,description,is_enabled)
 VALUES(sqlc.arg(id)::uuid,sqlc.arg(name)::text,sqlc.arg(description)::text,sqlc.arg(is_enabled)::boolean)
 ON CONFLICT(normalized_name) DO NOTHING;
 
 -- name: InsertImportedTagAlias :exec
-INSERT INTO directory.tag_identity_aliases(alias_kind,alias_id,tag_id,snapshot)
+INSERT INTO taxonomy.tag_identity_aliases(alias_kind,alias_id,tag_id,snapshot)
 SELECT 'TAG',sqlc.arg(alias_id)::uuid,t.id,jsonb_build_object('id',sqlc.arg(alias_id)::uuid,'name',sqlc.arg(name)::text)
-FROM directory.tags t WHERE t.normalized_name=lower(btrim(sqlc.arg(normalized_name)::text))
+FROM taxonomy.tags t WHERE t.normalized_name=lower(btrim(sqlc.arg(normalized_name)::text))
 ON CONFLICT(alias_kind,alias_id) DO NOTHING;
 
 -- name: InsertSiteTag :exec
-INSERT INTO directory.site_tags (
+INSERT INTO blog.site_tags (
     site_id,
     tag_id,
     role,
@@ -121,7 +121,7 @@ INSERT INTO directory.site_tags (
 );
 
 -- name: InsertSoftwareComponent :exec
-INSERT INTO directory.software_components (
+INSERT INTO taxonomy.software_components (
     id,
     name,
     normalized_name,
@@ -142,7 +142,7 @@ INSERT INTO directory.software_components (
 );
 
 -- name: InsertSoftwareDependency :exec
-INSERT INTO directory.software_component_dependencies (
+INSERT INTO taxonomy.software_component_dependencies (
     component_id,
     dependency_component_id,
     role
@@ -153,7 +153,7 @@ INSERT INTO directory.software_component_dependencies (
 );
 
 -- name: InsertSiteSoftwareComponent :exec
-INSERT INTO directory.site_software_components (
+INSERT INTO blog.site_software_components (
     site_id,
     component_id,
     role,
@@ -170,12 +170,12 @@ INSERT INTO directory.site_software_components (
 );
 
 -- name: InsertSource :one
-INSERT INTO directory.site_sources (source_key, name, is_enabled)
+INSERT INTO site_registry.site_sources (source_key, name, is_enabled)
 VALUES (sqlc.arg(source_key), sqlc.arg(name), true)
 RETURNING id;
 
 -- name: InsertOrigin :exec
-INSERT INTO directory.site_origins (
+INSERT INTO site_registry.site_origins (
     site_id,
     source_id,
     external_reference,
@@ -190,7 +190,7 @@ INSERT INTO directory.site_origins (
 );
 
 -- name: InsertFriendLinks :exec
-SELECT directory.upsert_registered_friend_link(
+SELECT site_relations.record_import_friend_link(
     link.source_site_id,
     link.target_url,
     link.target_host,

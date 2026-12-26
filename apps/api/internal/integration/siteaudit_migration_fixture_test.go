@@ -79,25 +79,19 @@ func newAuditMigrationFixture(t *testing.T) auditMigrationFixture {
 func (fixture auditMigrationFixture) pendingCreate(t *testing.T, host string) siteaudit.SubmissionResult {
 	t.Helper()
 	ctx := t.Context()
-	program, err := dbgen.New(fixture.pool).GetSoftwareComponentByNormalizedName(ctx, "其他")
+	var programID, cascadeID, level1ID, level2ID string
+	err := fixture.pool.QueryRow(ctx, `SELECT id::text FROM directory.software_components WHERE normalized_name='其他'`).Scan(&programID)
 	if err != nil {
-		t.Fatalf("get audit fixture program: %v", err)
+		t.Fatalf("get historical program: %v", err)
+	}
+	err = fixture.pool.QueryRow(ctx, `SELECT id::text,level1_tag_id::text,level2_tag_id::text FROM directory.tag_cascades WHERE scope='SITE' AND is_enabled AND merged_into_id IS NULL ORDER BY id LIMIT 1`).Scan(&cascadeID, &level1ID, &level2ID)
+	if err != nil {
+		t.Fatalf("get historical cascade: %v", err)
 	}
 	snapshot := siteaudit.Snapshot{
-		Name: "Historical submission", Scheme: "https", NormalizedHost: host,
-		BasePath: "/", AccessScope: "ALL", Visibility: "VISIBLE",
-		Tags:       []siteaudit.TagSnapshot{},
-		Components: []siteaudit.ComponentSnapshot{{ID: integrationUUIDText(t, program.ID), Role: "SITE_PROGRAM"}},
-	}
-	cascades, err := dbgen.New(fixture.pool).ListEnabledSiteTagCascades(ctx)
-	if err != nil || len(cascades) == 0 {
-		t.Fatalf("get audit fixture cascade: %v", err)
-	}
-	cascade := cascades[0]
-	snapshot.TagCascadeID = integrationUUIDText(t, cascade.ID)
-	snapshot.Tags = []siteaudit.TagSnapshot{
-		{ID: integrationUUIDText(t, cascade.Level1ID), Role: "PRIMARY", Level: 1},
-		{ID: integrationUUIDText(t, cascade.Level2ID), Role: "SECONDARY", Level: 2, ParentID: integrationUUIDText(t, cascade.Level1ID)},
+		Name: "Historical submission", Scheme: "https", NormalizedHost: host, BasePath: "/", AccessScope: "ALL", Visibility: "VISIBLE", TagCascadeID: cascadeID,
+		Tags:       []siteaudit.TagSnapshot{{ID: level1ID, Role: "PRIMARY", Level: 1}, {ID: level2ID, Role: "SECONDARY", Level: 2, ParentID: level1ID}},
+		Components: []siteaudit.ComponentSnapshot{{ID: programID, Role: "SITE_PROGRAM"}},
 	}
 	encoded, err := json.Marshal(snapshot)
 	if err != nil {

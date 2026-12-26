@@ -50,7 +50,7 @@ func readDocument(reader io.Reader, visit rowVisitor) (document, error) {
 						return ErrInvalid
 					}
 					name = "graph." + name
-				} else if !slices.Contains(tableNames, name) {
+				} else if !slices.Contains(tableNames, name) && !slices.Contains(legacyTableNames, name) {
 					return ErrInvalid
 				}
 				if err := delimiter(decoder, '['); err != nil {

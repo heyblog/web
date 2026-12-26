@@ -437,7 +437,13 @@
       );
       return;
     }
-    const prompt = savePrompt(patch.blog_status === 'NON_BLOG', hasIneligibleChanges);
+    const prompt = savePrompt(
+      (detail.blog_status === 'BLOG' || detail.blog_status === 'URL_INVALID') &&
+        patch.blog_status !== undefined &&
+        patch.blog_status !== 'BLOG' &&
+        patch.blog_status !== 'URL_INVALID',
+      hasIneligibleChanges,
+    );
     if (prompt && (await dialog.ask(prompt)) !== 'accept') return;
     saving = true;
     latest = null;
@@ -643,7 +649,7 @@
             {#if mode === stage}
               {#if !canAnnotateMode(stage, draft.blog_status)}
                 <p class={warningClass}>
-                  {stage === 'basic' ? '基础信息仅适用于博客。' : '友链标注适用于博客和混合站点。'}
+                  {stage === 'basic' ? '基础信息仅适用于博客。' : '友链标注仅适用于博客。'}
                 </p>
               {:else if stage === 'quick'}
                 <AnnotationQuick bind:draft />

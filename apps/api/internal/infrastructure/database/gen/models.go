@@ -112,55 +112,35 @@ type DirectoryOwnerFriendLinkRequest struct {
 	NotifyByEmail bool
 }
 
-// Canonical site identity, address, routing identifiers, and directory lifecycle.
+// Stable API projection of URL identity, current blog profile or historical review profile.
 type DirectorySite struct {
-	// UUIDv7 internal site primary key.
-	ID pgtype.UUID
-	// Case-sensitive nine-character Base62 identifier served at the site identifier route.
-	ShortID string
-	// Optional case-sensitive custom identifier served at the custom site route.
+	ID       pgtype.UUID
+	ShortID  string
 	CustomID *string
-	// Public site name displayed in the directory.
-	Name string
-	// Canonical homepage scheme restricted to HTTP or HTTPS.
-	Scheme string
-	// Lowercase IDNA ASCII hostname without scheme, port, path, or trailing dot.
+	// Current blog profile or archived review value.
+	Name           string
+	Scheme         string
 	NormalizedHost string
-	// Root-relative installation path without query or fragment.
-	BasePath string
-	// Short public description of the site.
-	Summary string
-	// Stable observed access region: CN, GL, ALL; null until enough complete samples.
-	AccessScope *string
-	// Directory lifecycle state: VISIBLE, HIDDEN, or REMOVED.
-	Visibility string
-	// Required explanation when the site is HIDDEN or REMOVED.
+	BasePath       string
+	// Current blog profile or archived review value.
+	Summary          string
+	AccessScope      *string
+	Visibility       string
 	VisibilityReason *string
-	// Optimistic concurrency revision incremented on every update.
-	Revision int64
-	// Time the site joined the directory.
-	JoinedAt pgtype.Timestamptz
-	// Last site update time maintained with revision by trigger.
-	UpdatedAt pgtype.Timestamptz
-	// Required SITE taxonomy path.
-	TagCascadeID pgtype.UUID
-	// Manual site classification, including invalid URLs, independent of monitoring.
-	BlogStatus string
-	// Observed health: OK, WARN, DOWN; null until ten valid rounds.
-	Status *string
-	// Sampling generation incremented when the canonical address changes or data is restored.
+	Revision         int64
+	JoinedAt         pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	// Current blog profile or archived review value.
+	TagCascadeID         pgtype.UUID
+	BlogStatus           string
+	Status               *string
 	MonitoringGeneration int64
-	// Latest completed monitoring round, independent of content modification time.
-	LastCheckedAt pgtype.Timestamptz
-	// Whether basic information has been confirmed while classified as a blog.
-	BasicAnnotated bool
-	// Whether friend links have been reviewed for this blog or hybrid site.
-	FriendsAnnotated bool
-	// One pre-exclusion annotation snapshot for manual review; it never restores graph edges automatically.
-	NonBlogReference []byte
-	// Whether the entire site is operated autonomously by AI or a bot.
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	// Current blog profile or archived review value.
 	IsAiOperated bool
-	// Unique generation of the current formal removal.
 	RemovalCycle pgtype.UUID
 }
 

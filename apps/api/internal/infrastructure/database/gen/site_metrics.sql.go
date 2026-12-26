@@ -18,7 +18,7 @@ SELECT site.short_id,
        coalesce(metric.response_count, 0)::bigint AS response_count,
        coalesce(metric.query_count, 0)::bigint AS query_count
   FROM directory.sites AS site
-  LEFT JOIN directory.site_metrics AS metric ON metric.site_id = site.id
+  LEFT JOIN site_registry.site_metrics AS metric ON metric.site_id = site.id
  WHERE site.blog_status = 'BLOG' AND site.short_id = ANY($1::text[])
 `
 
@@ -75,15 +75,15 @@ func (q *Queries) GetSiteOutboundTarget(ctx context.Context, shortID string) (Ge
 }
 
 const incrementGraphMetrics = `-- name: IncrementGraphMetrics :exec
-INSERT INTO directory.site_metrics (site_id, query_count, response_count)
+INSERT INTO site_registry.site_metrics (site_id, query_count, response_count)
 SELECT site.id, event.increment, event.increment
   FROM (SELECT unnest($1::text[]) AS short_id,
                unnest($2::bigint[]) AS increment) AS event
   JOIN directory.sites AS site ON site.short_id = event.short_id AND site.blog_status = 'BLOG'
  ORDER BY site.id
 ON CONFLICT (site_id) DO UPDATE SET
-    query_count = directory.site_metrics.query_count + EXCLUDED.query_count,
-    response_count = directory.site_metrics.response_count + EXCLUDED.response_count
+    query_count = site_registry.site_metrics.query_count + EXCLUDED.query_count,
+    response_count = site_registry.site_metrics.response_count + EXCLUDED.response_count
 `
 
 type IncrementGraphMetricsParams struct {
@@ -97,14 +97,14 @@ func (q *Queries) IncrementGraphMetrics(ctx context.Context, arg IncrementGraphM
 }
 
 const incrementSiteDisplayMetrics = `-- name: IncrementSiteDisplayMetrics :exec
-INSERT INTO directory.site_metrics (site_id, query_count, response_count)
+INSERT INTO site_registry.site_metrics (site_id, query_count, response_count)
 SELECT site.id, $1::bigint, $2::bigint
   FROM directory.sites AS site
  WHERE site.blog_status = 'BLOG' AND site.short_id = ANY($3::text[])
  ORDER BY site.id
 ON CONFLICT (site_id) DO UPDATE SET
-    query_count = directory.site_metrics.query_count + EXCLUDED.query_count,
-    response_count = directory.site_metrics.response_count + EXCLUDED.response_count
+    query_count = site_registry.site_metrics.query_count + EXCLUDED.query_count,
+    response_count = site_registry.site_metrics.response_count + EXCLUDED.response_count
 `
 
 type IncrementSiteDisplayMetricsParams struct {
@@ -120,7 +120,7 @@ func (q *Queries) IncrementSiteDisplayMetrics(ctx context.Context, arg Increment
 
 const recordSiteMetricEvents = `-- name: RecordSiteMetricEvents :exec
 WITH accepted AS (
-    INSERT INTO directory.site_metric_events (event_id, site_id, kind)
+    INSERT INTO site_registry.site_metric_events (event_id, site_id, kind)
     SELECT event.event_id, site.id, $1::text
       FROM (SELECT unnest($2::uuid[]) AS event_id,
                    unnest($3::text[]) AS short_id) AS event
@@ -130,12 +130,12 @@ WITH accepted AS (
     ON CONFLICT DO NOTHING
     RETURNING site_id, kind
 )
-INSERT INTO directory.site_metrics (site_id, click_count, impression_count)
+INSERT INTO site_registry.site_metrics (site_id, click_count, impression_count)
 SELECT site_id, count(*) FILTER (WHERE kind = 'CLICK'), count(*) FILTER (WHERE kind = 'IMPRESSION')
   FROM accepted GROUP BY site_id ORDER BY site_id
 ON CONFLICT (site_id) DO UPDATE SET
-    click_count = directory.site_metrics.click_count + EXCLUDED.click_count,
-    impression_count = directory.site_metrics.impression_count + EXCLUDED.impression_count
+    click_count = site_registry.site_metrics.click_count + EXCLUDED.click_count,
+    impression_count = site_registry.site_metrics.impression_count + EXCLUDED.impression_count
 `
 
 type RecordSiteMetricEventsParams struct {
@@ -151,12 +151,12 @@ func (q *Queries) RecordSiteMetricEvents(ctx context.Context, arg RecordSiteMetr
 
 const recordSiteResponseMetrics = `-- name: RecordSiteResponseMetrics :many
 WITH recorded AS (
-    INSERT INTO directory.site_metrics (site_id, response_count)
+    INSERT INTO site_registry.site_metrics (site_id, response_count)
     SELECT site.id, 1 FROM directory.sites AS site
      WHERE site.blog_status = 'BLOG' AND site.short_id = ANY($1::text[])
      ORDER BY site.id
     ON CONFLICT (site_id) DO UPDATE SET
-        response_count = directory.site_metrics.response_count + 1
+        response_count = site_registry.site_metrics.response_count + 1
     RETURNING site_id, click_count, impression_count, response_count, query_count
 )
 SELECT site.short_id, recorded.click_count, recorded.impression_count,

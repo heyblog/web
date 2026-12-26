@@ -12,7 +12,7 @@ import (
 )
 
 const addOwnerFriendRequest = `-- name: AddOwnerFriendRequest :one
-INSERT INTO directory.owner_friend_link_requests (audit_id, source_site_id, user_id, ownership_id, notify_by_email)
+INSERT INTO site_relations.owner_friend_link_requests (audit_id, source_site_id, user_id, ownership_id, notify_by_email)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (audit_id, source_site_id, ownership_id) DO UPDATE SET status = 'PENDING', notify_by_email = EXCLUDED.notify_by_email
 RETURNING id, audit_id, source_site_id, user_id, ownership_id, status, created_at, updated_at, notify_by_email
@@ -50,8 +50,8 @@ func (q *Queries) AddOwnerFriendRequest(ctx context.Context, arg AddOwnerFriendR
 }
 
 const canReadAccountAudit = `-- name: CanReadAccountAudit :one
-SELECT EXISTS (SELECT 1 FROM directory.site_audits a WHERE a.id = $1 AND (
-a.submitter_user_id = $2 OR EXISTS (SELECT 1 FROM directory.owner_friend_link_requests r WHERE r.audit_id = a.id AND r.user_id = $2)))::boolean
+SELECT EXISTS (SELECT 1 FROM site_review.site_audits a WHERE a.id = $1 AND (
+a.submitter_user_id = $2 OR EXISTS (SELECT 1 FROM site_relations.owner_friend_link_requests r WHERE r.audit_id = a.id AND r.user_id = $2)))::boolean
 `
 
 type CanReadAccountAuditParams struct {
@@ -67,7 +67,7 @@ func (q *Queries) CanReadAccountAudit(ctx context.Context, arg CanReadAccountAud
 }
 
 const cancelOwnerFriendRequest = `-- name: CancelOwnerFriendRequest :one
-UPDATE directory.owner_friend_link_requests SET status = 'CANCELLED'
+UPDATE site_relations.owner_friend_link_requests SET status = 'CANCELLED'
 WHERE id = $1 AND source_site_id = $2 AND user_id = $3 AND status IN ('PENDING','DEFERRED') AND ownership_id=$4::uuid RETURNING id
 `
 
@@ -91,7 +91,7 @@ func (q *Queries) CancelOwnerFriendRequest(ctx context.Context, arg CancelOwnerF
 }
 
 const getAccountFriendRequestAudit = `-- name: GetAccountFriendRequestAudit :one
-SELECT audit_id FROM directory.owner_friend_link_requests WHERE id = $1 AND user_id = $2
+SELECT audit_id FROM site_relations.owner_friend_link_requests WHERE id = $1 AND user_id = $2
 `
 
 type GetAccountFriendRequestAuditParams struct {
@@ -107,7 +107,7 @@ func (q *Queries) GetAccountFriendRequestAudit(ctx context.Context, arg GetAccou
 }
 
 const getAccountSite = `-- name: GetAccountSite :one
-SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s LEFT JOIN directory.site_ownerships o ON o.site_id = s.id
+SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND (o.user_id = $2 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$2))
 `
 
@@ -149,7 +149,7 @@ func (q *Queries) GetAccountSite(ctx context.Context, arg GetAccountSiteParams) 
 }
 
 const getCurrentSiteOwner = `-- name: GetCurrentSiteOwner :one
-SELECT o.id, o.site_id, o.user_id, o.address, o.verified_claim_id, o.revision, o.created_at, o.updated_at FROM directory.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
+SELECT o.id, o.site_id, o.user_id, o.address, o.verified_claim_id, o.revision, o.created_at, o.updated_at FROM site_relations.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND o.user_id = $2 AND s.visibility <> 'REMOVED'
 AND o.address = s.scheme || '://' || s.normalized_host || s.base_path
 `
@@ -176,7 +176,7 @@ func (q *Queries) GetCurrentSiteOwner(ctx context.Context, arg GetCurrentSiteOwn
 }
 
 const getOwnerFriendRequestForAudit = `-- name: GetOwnerFriendRequestForAudit :one
-SELECT id FROM directory.owner_friend_link_requests WHERE audit_id = $1 AND source_site_id = $2 AND user_id = $3 AND ownership_id = $4
+SELECT id FROM site_relations.owner_friend_link_requests WHERE audit_id = $1 AND source_site_id = $2 AND user_id = $3 AND ownership_id = $4
 `
 
 type GetOwnerFriendRequestForAuditParams struct {
@@ -200,7 +200,7 @@ func (q *Queries) GetOwnerFriendRequestForAudit(ctx context.Context, arg GetOwne
 
 const hasOwnerAddressProof = `-- name: HasOwnerAddressProof :one
 SELECT EXISTS (
-    SELECT 1 FROM directory.site_claims c JOIN directory.site_ownerships o ON o.site_id = c.site_id AND o.user_id = c.user_id
+    SELECT 1 FROM site_relations.site_claims c JOIN site_relations.site_ownerships o ON o.site_id = c.site_id AND o.user_id = c.user_id
     WHERE c.site_id = $1 AND c.user_id = $2 AND c.address = $3 AND c.status = 'VERIFIED'
     AND c.consumed_at IS NULL AND c.created_at >= o.created_at
 )::boolean
@@ -220,8 +220,8 @@ func (q *Queries) HasOwnerAddressProof(ctx context.Context, arg HasOwnerAddressP
 }
 
 const listAccountAudits = `-- name: ListAccountAudits :many
-SELECT a.id, a.lookup_secret_hash, a.action, a.status, a.site_id, a.base_revision, a.base_snapshot, a.proposed_snapshot, a.review_draft_snapshot, a.review_draft_revision, a.review_draft_updated_by, a.review_draft_updated_at, a.final_snapshot, a.request_reason, a.submitter_name, a.submitter_email, a.notify_by_email, a.reviewer_comment, a.reviewed_by, a.reviewed_at, a.created_at, a.updated_at, a.submitter_user_id, a.source_channel, a.source_site_id, a.ownership_id, a.removal_cycle FROM directory.site_audits a WHERE a.submitter_user_id = $1 OR EXISTS (
-SELECT 1 FROM directory.owner_friend_link_requests r WHERE r.audit_id = a.id AND r.user_id = $1)
+SELECT a.id, a.lookup_secret_hash, a.action, a.status, a.site_id, a.base_revision, a.base_snapshot, a.proposed_snapshot, a.review_draft_snapshot, a.review_draft_revision, a.review_draft_updated_by, a.review_draft_updated_at, a.final_snapshot, a.request_reason, a.submitter_name, a.submitter_email, a.notify_by_email, a.reviewer_comment, a.reviewed_by, a.reviewed_at, a.created_at, a.updated_at, a.submitter_user_id, a.source_channel, a.source_site_id, a.ownership_id, a.removal_cycle FROM site_review.site_audits a WHERE a.submitter_user_id = $1 OR EXISTS (
+SELECT 1 FROM site_relations.owner_friend_link_requests r WHERE r.audit_id = a.id AND r.user_id = $1)
 ORDER BY a.created_at DESC, a.id DESC LIMIT 51 OFFSET $2
 `
 
@@ -279,7 +279,7 @@ func (q *Queries) ListAccountAudits(ctx context.Context, arg ListAccountAuditsPa
 }
 
 const listAccountSites = `-- name: ListAccountSites :many
-SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s LEFT JOIN directory.site_ownerships o ON o.site_id = s.id
+SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
 WHERE s.blog_status = 'BLOG' AND (o.user_id = $1 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$1)) ORDER BY s.name, s.id
 `
 
@@ -329,7 +329,7 @@ func (q *Queries) ListAccountSites(ctx context.Context, userID pgtype.UUID) ([]D
 }
 
 const listOwnerDecisionRecipients = `-- name: ListOwnerDecisionRecipients :many
-SELECT DISTINCT u.email::text FROM directory.owner_friend_link_requests r
+SELECT DISTINCT u.email::text FROM site_relations.owner_friend_link_requests r
 JOIN identity.users u ON u.id = r.user_id
 WHERE r.audit_id = $1 AND r.notify_by_email AND r.status IN ('APPLIED', 'REJECTED')
 AND u.deleted_at IS NULL AND u.access_status = 'ACTIVE' AND u.email IS NOT NULL
@@ -400,10 +400,10 @@ func (q *Queries) ListOwnerFriendLinks(ctx context.Context, pSourceSiteID pgtype
 const listOwnerFriendRequests = `-- name: ListOwnerFriendRequests :many
 SELECT r.id, r.audit_id, r.status, COALESCE(a.proposed_snapshot ->> 'name', '')::text AS target_name,
 COALESCE((a.proposed_snapshot ->> 'scheme') || '://' || (a.proposed_snapshot ->> 'normalized_host') || (a.proposed_snapshot ->> 'base_path'), '')::text AS target_url
-FROM directory.owner_friend_link_requests r JOIN directory.site_audits a ON a.id = r.audit_id
+FROM site_relations.owner_friend_link_requests r JOIN site_review.site_audits a ON a.id = r.audit_id
 WHERE r.source_site_id = $1 AND r.user_id = $2 AND (
     (r.status IN ('PENDING','DEFERRED') AND r.ownership_id=$3::uuid) OR r.id IN (
-    SELECT recent.id FROM directory.owner_friend_link_requests recent
+    SELECT recent.id FROM site_relations.owner_friend_link_requests recent
     WHERE recent.source_site_id = $1 AND recent.user_id = $2 AND recent.status NOT IN ('PENDING','DEFERRED')
     ORDER BY recent.created_at DESC LIMIT 50
 )) ORDER BY r.created_at DESC
@@ -450,7 +450,7 @@ func (q *Queries) ListOwnerFriendRequests(ctx context.Context, arg ListOwnerFrie
 }
 
 const lockCurrentSiteOwner = `-- name: LockCurrentSiteOwner :one
-SELECT o.id, o.site_id, o.user_id, o.address, o.verified_claim_id, o.revision, o.created_at, o.updated_at FROM directory.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
+SELECT o.id, o.site_id, o.user_id, o.address, o.verified_claim_id, o.revision, o.created_at, o.updated_at FROM site_relations.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND o.user_id = $2 AND s.visibility <> 'REMOVED'
 AND o.address = s.scheme || '://' || s.normalized_host || s.base_path
 FOR UPDATE OF s, o
@@ -517,7 +517,7 @@ func (q *Queries) LockOwnerSubmissionHost(ctx context.Context, host string) erro
 }
 
 const lockPendingCreateAuditForHost = `-- name: LockPendingCreateAuditForHost :one
-SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle FROM directory.site_audits WHERE action = 'CREATE' AND status = 'PENDING'
+SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle FROM site_review.site_audits WHERE action = 'CREATE' AND status = 'PENDING'
 AND proposed_snapshot ->> 'normalized_host' = $1::text FOR UPDATE
 `
 

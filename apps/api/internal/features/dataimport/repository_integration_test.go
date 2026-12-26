@@ -150,8 +150,12 @@ func TestRepositoryImportsDirectoryAtomicallyOnce(t *testing.T) {
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM directory_graph."FRIEND_LINK"`).Scan(&storedGraphEdges); err != nil {
 		t.Fatalf("query stored graph edges: %v", err)
 	}
-	if storedGraphEdges != 1 {
-		t.Fatalf("stored graph edges = %d, want 1", storedGraphEdges)
+	if storedGraphEdges != 0 {
+		t.Fatalf("stored graph edges = %d, want 0", storedGraphEdges)
+	}
+	var archivedLinks int
+	if err := pool.QueryRow(ctx, `SELECT jsonb_array_length(non_blog_reference->'outgoing') FROM directory.sites WHERE id=$1::uuid`, bundles.Blogs.Blogs[0].ID).Scan(&archivedLinks); err != nil || archivedLinks != 1 {
+		t.Fatalf("archived imported links = %d, want 1: %v", archivedLinks, err)
 	}
 	var registeredLinks, externalLinks int
 	if err := pool.QueryRow(ctx, `
@@ -179,8 +183,8 @@ func TestRepositoryImportsDirectoryAtomicallyOnce(t *testing.T) {
 		t.Fatalf("classify imported sites as blogs: %v", err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM directory.list_friend_links($1::uuid, false) WHERE target_site_id = $2::uuid",
-		bundles.Blogs.Blogs[0].ID, bundles.Blogs.Blogs[1].ID).Scan(&publicLinks); err != nil || publicLinks != 1 {
-		t.Fatalf("confirmed imported friend link = %d, want 1: %v", publicLinks, err)
+		bundles.Blogs.Blogs[0].ID, bundles.Blogs.Blogs[1].ID).Scan(&publicLinks); err != nil || publicLinks != 0 {
+		t.Fatalf("unreviewed archived link became public = %d, want 0: %v", publicLinks, err)
 	}
 	if _, err := service.Import(ctx, bundles); !errors.Is(err, ErrDirectoryNotEmpty) {
 		t.Fatalf("second Import() error = %v, want ErrDirectoryNotEmpty", err)

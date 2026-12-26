@@ -3,6 +3,7 @@ import type {
   AnnotationDetail,
   AnnotationItem,
   AnnotationMode,
+  AnnotationReference,
   AnnotationTag,
   OutgoingLink,
 } from '../../api/site-annotation/annotation.types.ts';
@@ -24,7 +25,7 @@ export const annotationModeLabels = {
 export const annotationProgressLabels = { pending: '待标注', done: '已完成', all: '全部进度' };
 
 export function canAnnotateMode(mode: AnnotationMode, status: AnnotationItem['blog_status']) {
-  return mode === 'quick' || status === 'BLOG' || (mode === 'friends' && status === 'HYBRID');
+  return mode === 'quick' || status === 'BLOG';
 }
 
 export function annotationCompleted(site: AnnotationItem, mode: AnnotationMode): boolean {
@@ -106,4 +107,17 @@ export function annotationFailure(status: number, operation: 'load' | 'save'): s
   if (status === 413) return '改动内容过多，请分次保存。';
   if (status === 400 || status === 422) return '请检查填写内容、重复条目和分类选项。';
   return '暂时无法确认保存结果。请查看已保存值。';
+}
+
+export function restorableArchivedLink(
+  reference: AnnotationReference | null,
+  archived: OutgoingLink,
+): OutgoingLink | undefined {
+  return reference?.eligible_outgoing?.find(
+    (link) =>
+      link.target_site?.blog_status === 'BLOG' &&
+      (archived.target_site
+        ? link.target_site.short_id === archived.target_site.short_id
+        : link.target_host === archived.target_host),
+  );
 }

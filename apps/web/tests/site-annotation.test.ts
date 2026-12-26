@@ -18,7 +18,9 @@ import { validateBasicAnnotation } from '../src/application/site-annotation/anno
 import { annotationValues } from '../src/application/site-annotation/annotation-values.ts';
 import {
   annotationProgressLabel,
+  canAnnotateMode,
   eligiblePending,
+  restorableArchivedLink,
 } from '../src/application/site-annotation/annotation-view.ts';
 
 test('an administrator can have annotation access without management workspace access', () => {
@@ -225,7 +227,7 @@ test('invalid sites have one classification and no eligible editing stages', () 
   assert.throws(() => parseAnnotationPatch({ ...patch, url_invalid: true }));
 });
 
-test('changing a draft to hybrid keeps friend edits and flags basic edits as ineligible', () => {
+test('changing a draft to hybrid excludes blog details and friend edits while retaining saved resources', () => {
   const saved = {
     ...detail,
     resources: [{ kind: 'SITEMAP' as const, url: 'https://example.test/sitemap.xml' }],
@@ -239,11 +241,10 @@ test('changing a draft to hybrid keeps friend edits and flags basic edits as ine
   const { patch, hasIneligibleChanges } = annotationChanges(draft, saved, '');
   assert.equal(hasIneligibleChanges, true);
   assert.equal(patch?.name, undefined);
-  assert.deepEqual(patch?.complete_stages, ['friends']);
-  assert.deepEqual(patch?.resources, [
-    { kind: 'LINK_PAGE', url: 'https://example.test/links' },
-    { kind: 'SITEMAP', url: 'https://example.test/sitemap.xml' },
-  ]);
+  assert.equal(patch?.complete_stages, undefined);
+  assert.equal(patch?.resources, undefined);
+  assert.equal(patch?.outgoing, undefined);
+  assert.equal(patch?.blog_status, 'HYBRID');
 });
 
 const primary = { id: 'primary', name: '技术', level: 1 as const };
@@ -527,4 +528,79 @@ test('a queued annotation must still be writable and incomplete when switching s
     assert.equal(eligiblePending({ ...detail, blocker }, 'basic'), false);
   }
   assert.equal(eligiblePending({ ...detail, blog_status: 'NON_BLOG' }, 'basic'), false);
+});
+
+test('archived friend restoration requires current blog eligibility without rewriting history', () => {
+  const archived = detail.outgoing[0]!;
+  const current = {
+    ...archived,
+    target_host: 'moved.test',
+    target_url: 'https://moved.test/blog',
+    target_site: {
+      ...archived.target_site!,
+      blog_status: 'BLOG' as const,
+      url: 'https://moved.test/blog',
+    },
+  };
+  const reference = {
+    captured_at: detail.updated_at,
+    site: {},
+    outgoing: [archived],
+    incoming: detail.incoming,
+    eligible_outgoing: [current],
+  };
+  const parsed = parseAnnotationDetail({ ...detail, non_blog_reference: reference });
+  const recovery = restorableArchivedLink(parsed.non_blog_reference, archived);
+  assert.equal(recovery?.target_url, 'https://moved.test/blog');
+  assert.equal(recovery?.target_site?.blog_status, 'BLOG');
+  assert.deepEqual(parsed.non_blog_reference?.outgoing, [archived]);
+  assert.equal(parsed.non_blog_reference?.outgoing[0]?.target_site?.blog_status, 'HYBRID');
+
+  for (const blog_status of ['UNREVIEWED', 'HYBRID', 'NON_BLOG'] as const) {
+    const unavailable = parseAnnotationDetail({
+      ...detail,
+      non_blog_reference: {
+        ...reference,
+        eligible_outgoing: [{ ...current, target_site: { ...current.target_site, blog_status } }],
+      },
+    });
+    assert.equal(restorableArchivedLink(unavailable.non_blog_reference, archived), undefined);
+  }
+  const legacy = parseAnnotationDetail({
+    ...detail,
+    non_blog_reference: { ...reference, eligible_outgoing: undefined },
+  });
+  assert.equal(restorableArchivedLink(legacy.non_blog_reference, archived), undefined);
+  assert.deepEqual(legacy.non_blog_reference?.outgoing, [archived]);
+});
+
+test('an archived registered friend cannot be restored onto a replacement record at the same host', () => {
+  const archived = detail.outgoing[0]!;
+  const replacement = {
+    ...archived,
+    target_site: {
+      ...archived.target_site!,
+      short_id: 'replacement123',
+      blog_status: 'BLOG' as const,
+    },
+  };
+  const reference = {
+    captured_at: detail.updated_at,
+    site: {},
+    outgoing: [archived],
+    incoming: [],
+    eligible_outgoing: [replacement],
+  };
+  assert.equal(restorableArchivedLink(reference, archived), undefined);
+  assert.equal(restorableArchivedLink(reference, { ...archived, target_site: null }), replacement);
+});
+
+test('only blog records can edit profile and active friend details', () => {
+  for (const status of ['UNREVIEWED', 'HYBRID', 'NON_BLOG'] as const) {
+    assert.equal(canAnnotateMode('quick', status), true);
+    assert.equal(canAnnotateMode('basic', status), false);
+    assert.equal(canAnnotateMode('friends', status), false);
+  }
+  assert.equal(canAnnotateMode('basic', 'BLOG'), true);
+  assert.equal(canAnnotateMode('friends', 'BLOG'), true);
 });

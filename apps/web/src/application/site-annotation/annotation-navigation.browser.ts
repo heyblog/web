@@ -5,17 +5,17 @@ export interface AnnotationPrompt {
   recover?: boolean;
 }
 
-export function savePrompt(nonBlog: boolean, ineligible: boolean): AnnotationPrompt | null {
-  if (!nonBlog && !ineligible) return null;
+export function savePrompt(removesLinks: boolean, ineligible: boolean): AnnotationPrompt | null {
+  if (!removesLinks && !ineligible) return null;
   return {
-    title: nonBlog ? '保存为非博客？' : '放弃不适用的改动？',
+    title: removesLinks ? '更改分类并移除友链？' : '放弃不适用的改动？',
     message: [
-      nonBlog && '所有入链和出链都会被移除，并保留一份快照供复核。',
+      removesLinks && '所有入链和出链都会被移除，并保留一份快照供复核。',
       ineligible && '新分类下不适用的标注改动将被丢弃。',
     ]
       .filter(Boolean)
       .join(''),
-    action: nonBlog ? '确认移除友链' : '放弃改动并保存',
+    action: removesLinks ? '确认移除友链' : '放弃改动并保存',
   };
 }
 

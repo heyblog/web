@@ -145,3 +145,35 @@ test('preserves the stable problem code when submission races with registration'
       error.message === '该主页地址已被其他站点使用，请核对并修改地址。',
   );
 });
+
+test('a parent URL eligible for blog promotion uses the create contract for submissions and recommendations', async () => {
+  const form = { ...emptySubmission(), url: 'https://registered.example/blog' };
+  const available = await checkSiteAvailability(form.url, {
+    fetch: async () => Response.json({ available: true }),
+  });
+  assert.equal(available.available, true);
+  for (const accountEndpoint of [
+    '',
+    'site-submissions',
+    'sites/source123/friend-link-submissions',
+  ]) {
+    let requestPath = '';
+    let payload: unknown;
+    await submitForm('CREATE', form, {
+      accountEndpoint,
+      fetch: async (input, init) => {
+        requestPath = String(input);
+        payload = JSON.parse(String(init?.body));
+        return Response.json({ audit_id: 'audit123', action: 'CREATE', status: 'PENDING' });
+      },
+    });
+    assert.equal(
+      requestPath,
+      accountEndpoint ? `/api/web/account/${accountEndpoint}` : '/api/web/submissions/create',
+    );
+    assert.ok(typeof payload === 'object' && payload !== null && 'site' in payload);
+    assert.ok(typeof payload.site === 'object' && payload.site !== null && 'url' in payload.site);
+    assert.equal(payload.site.url, form.url);
+    assert.equal('relist' in payload, false);
+  }
+});

@@ -6,7 +6,7 @@ import {
   createBackupTransport,
 } from '../src/api/database-backup/database-backup.browser.ts';
 import {
-  backupDatasetNames,
+  legacyBackupDatasetNames,
   parseBackupInspection,
   parseBackupRestoration,
 } from '../src/api/database-backup/database-backup.types.ts';
@@ -39,17 +39,18 @@ test('inspection parsing validates the dataset inventory and restoration readine
     { ...inspectionFixture, schema_version: 1 },
     { ...inspectionFixture, schema_version: 2 },
     { ...inspectionFixture, schema_version: 6 },
-    { ...inspectionFixture, schema_version: 15 },
+    { ...inspectionFixture, schema_version: 16 },
   ];
-  assert.equal(inspectionFixture.datasets.length, 54);
+  assert.equal(inspectionFixture.datasets.length, 56);
   // When / Then
   assert.deepEqual(parseBackupInspection(inspectionFixture), inspectionFixture);
-  for (const schema_version of [12, 13]) {
-    const ledger = { ...inspectionFixture, schema_version };
+  const legacyDatasets = legacyBackupDatasetNames.map((name) => ({ name, count: 0 }));
+  for (const schema_version of [12, 13, 14]) {
+    const ledger = { ...inspectionFixture, schema_version, datasets: legacyDatasets };
     assert.deepEqual(parseBackupInspection(ledger), ledger);
   }
   for (const schema_version of [3, 4, 5, 6, 7, 8]) {
-    const datasets = inspectionFixture.datasets.filter(
+    const datasets = legacyDatasets.filter(
       ({ name }) =>
         name !== 'directory.site_changes' &&
         !name.startsWith('operations.') &&
@@ -68,7 +69,7 @@ test('inspection parsing validates the dataset inventory and restoration readine
     parseBackupRestoration({
       ...restorationFixture,
       datasets: restorationFixture.datasets.filter(
-        ({ name }) => name !== 'directory.site_claim_attachments',
+        ({ name }) => name !== 'site_relations.site_claim_attachments',
       ),
     }),
     null,
@@ -76,9 +77,25 @@ test('inspection parsing validates the dataset inventory and restoration readine
   assert.equal(parseBackupRestoration({ ...restorationFixture, admin_mapping: {} }), null);
 });
 
+test('registry backups reject mixed or mislabeled inventories', () => {
+  const legacy = {
+    ...inspectionFixture,
+    schema_version: 14,
+    datasets: legacyBackupDatasetNames.map((name) => ({ name, count: 0 })),
+  };
+  assert.deepEqual(parseBackupInspection(legacy), legacy);
+  assert.equal(parseBackupInspection({ ...legacy, schema_version: 15 }), null);
+  assert.equal(parseBackupInspection({ ...inspectionFixture, schema_version: 14 }), null);
+  const mixed = inspectionFixture.datasets.map((dataset) =>
+    dataset.name === 'site_registry.sites' ? { ...dataset, name: 'directory.sites' } : dataset,
+  );
+  assert.equal(parseBackupInspection({ ...inspectionFixture, datasets: mixed }), null);
+  assert.equal(parseBackupRestoration({ ...restorationFixture, datasets: mixed }), null);
+});
+
 test('schemas 9 through 11 reject earlier inventories and quota datasets', () => {
   // The site change ledger first appears in schema 12.
-  const datasets = backupDatasetNames
+  const datasets = legacyBackupDatasetNames
     .filter((name) => name !== 'directory.site_changes')
     .map((name) => ({ name, count: 0 }));
   const inspection = { ...inspectionFixture, schema_version: 10, datasets };

@@ -55,7 +55,7 @@ func (service *Service) submit(ctx context.Context, action Action, targetShortID
 				normalized.Reason = "申请重新收录"
 			}
 		} else if existing != nil {
-			if !existing.BlogStatus.IsValid() || existing.BlogStatus == site.BlogConfirmed || provenance.Channel == "OWNER_FRIEND_LINK" {
+			if !existing.BlogStatus.IsValid() || existing.BlogStatus == site.BlogConfirmed {
 				return SubmissionResult{}, siteAddressConflictError()
 			}
 			base, err = service.repository.ResubmissionSite(ctx, existing.ShortID)

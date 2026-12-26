@@ -144,7 +144,7 @@ func TestSiteAnnotationStageQueues(t *testing.T) {
 	hybrid := site.BlogHybrid
 	save(siteaudit.AnnotationPatch{BlogStatus: &hybrid})
 	checkQueue("basic", "all", false)
-	checkQueue("friends", "done", true)
+	checkQueue("friends", "all", false)
 	unreviewed := site.BlogUnreviewed
 	save(siteaudit.AnnotationPatch{BlogStatus: &unreviewed})
 	if detail.QuickAnnotated || detail.BasicAnnotated || detail.FriendsAnnotated {
@@ -232,7 +232,7 @@ func TestSiteAnnotationRepeatedExclusion(t *testing.T) {
 	save(siteaudit.AnnotationPatch{BlogStatus: &blog, CompleteStages: []string{"friends"}})
 	checkReference(1)
 	save(siteaudit.AnnotationPatch{BlogStatus: &excluded})
-	checkReference(0)
+	checkReference(1)
 }
 
 func TestURLInvalidClassificationMigration(t *testing.T) {

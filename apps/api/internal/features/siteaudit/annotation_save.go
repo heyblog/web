@@ -136,7 +136,8 @@ func annotationDiff(before, after AnnotationDetail) (map[string]json.RawMessage,
 			delete(afterValues, field)
 		}
 	}
-	if after.BlogStatus == site.BlogExcluded && before.BlogStatus != site.BlogExcluded {
+	if after.BlogStatus != site.BlogConfirmed && after.BlogStatus != site.BlogURLInvalid &&
+		(before.BlogStatus == site.BlogConfirmed || before.BlogStatus == site.BlogURLInvalid) {
 		// Retain the original relationships in the single recovery reference.
 		delete(beforeValues, "outgoing")
 		delete(afterValues, "outgoing")
@@ -207,7 +208,7 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 	}
 	// Change outgoing edges first while the old graph address still identifies the source.
 	// An excluded source becomes eligible only after its classification is updated.
-	restoresClassification := before.BlogStatus == site.BlogExcluded
+	restoresClassification := before.BlogStatus != site.BlogConfirmed
 	if patch.Outgoing != nil && !restoresClassification {
 		if err := write.saveFriends(ctx, address, before.Outgoing); err != nil {
 			return dbgen.DirectorySite{}, err

@@ -55,7 +55,7 @@ func TestDatabaseBackupRestoresLegacySiteClassification(t *testing.T) {
 		 CROSS JOIN identity.users AS reviewer WHERE reviewer.role = 'SYS_ADMIN';
 	`)
 	require.NoError(t, err)
-	_, err = source.provider.Up(ctx)
+	_, err = source.provider.UpTo(ctx, 32)
 	require.NoError(t, err)
 	want := []string{
 		"Legacy001|BLOG|9007199254740993|2024-02-01T03:04:05Z",
@@ -65,10 +65,10 @@ func TestDatabaseBackupRestoresLegacySiteClassification(t *testing.T) {
 	}
 	require.Equal(t, want, legacyBackupSiteState(t, source))
 
-	exported, err := databasebackup.New(source.pool).Export(ctx)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = exported.Close(); _ = os.Remove(exported.Name()) })
-	for version := 3; version <= 13; version++ {
+	var sourceAdmin string
+	require.NoError(t, source.pool.QueryRow(ctx, "SELECT id::text FROM identity.users WHERE role='SYS_ADMIN'").Scan(&sourceAdmin))
+	exported := deployedAnnotationArchive(t, source, sourceAdmin, 14).file(t)
+	for version := 3; version <= 14; version++ {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			file := legacyBackupFile(t, exported, version)
 			target := newAuditMigrationFixture(t)
@@ -125,6 +125,9 @@ func legacyBackupFile(t *testing.T, exported *os.File, version int) *os.File {
 	for _, row := range archive.Tables["directory.sites"] {
 		if version < 11 {
 			delete(row, "is_ai_operated")
+		}
+		if version >= 14 {
+			continue
 		}
 		if version >= 10 {
 			row["url_invalid"] = false

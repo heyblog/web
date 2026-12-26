@@ -30,9 +30,7 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	const detailPath = root + "/" + shortID
 	id := insertSite(ctx, t, fixture.pool, shortID, "Unpublished site name", host)
 	source := insertBlogSite(ctx, t, fixture.pool, "Annot0002", "Incoming source", "incoming.example.test")
-	if err := queries.UpsertFriendLink(ctx, dbgen.UpsertFriendLinkParams{
-		PSourceSiteID: source, PTargetUrl: "https://" + host + "/", PTargetHost: host, PStatus: "ACTIVE",
-	}); err != nil {
+	if _, err := fixture.pool.Exec(ctx, `SELECT site_relations.record_import_friend_link($1,$2,$3,'ACTIVE')`, source, "https://"+host+"/", host); err != nil {
 		t.Fatal(err)
 	}
 	if res := fixture.request(http.MethodGet, root, ""); res.Code != 200 || !strings.Contains(res.Body.String(), shortID) {
@@ -92,7 +90,7 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	res := fixture.request(http.MethodGet, detailPath, "")
 	if res.Code != http.StatusOK || res.Header().Get("Cache-Control") != "private, no-store" ||
 		json.Unmarshal(res.Body.Bytes(), &detail) != nil || detail.BlogStatus != site.BlogUnreviewed ||
-		detail.PendingAuditID != "" || detail.Blocker != "pending" || len(detail.Incoming) != 1 || detail.Incoming[0].SourceShortID != "Annot0002" {
+		detail.PendingAuditID != "" || detail.Blocker != "pending" || len(detail.Incoming) != 0 || detail.NonBlogReference == nil || len(detail.NonBlogReference.Incoming) != 1 {
 		t.Fatalf("annotation detail = %d %s", res.Code, res.Body)
 	}
 	name, confirmed, cascadeID := "Annotated directory entry", site.BlogConfirmed, integrationUUIDText(t, cascades[0].ID)
@@ -163,6 +161,13 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 		t.Fatalf("stale annotation status = %d", response.StatusCode)
 	}
 
+	if err := queries.UpsertFriendLink(ctx, dbgen.UpsertFriendLinkParams{PSourceSiteID: source, PTargetUrl: "https://" + host + "/", PTargetHost: host, PStatus: "ACTIVE"}); err != nil {
+		t.Fatal(err)
+	}
+	res = fixture.request(http.MethodGet, detailPath, "")
+	if err := json.Unmarshal(res.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
 	beforeAssociations := detail.Revision
 	if _, err := fixture.pool.Exec(ctx, "UPDATE directory.sites SET access_scope='CN' WHERE id=$1", id); err != nil {
 		t.Fatal(err)

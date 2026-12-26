@@ -1,7 +1,11 @@
 <script lang="ts">
   import type { AnnotationDetail, OutgoingLink } from '@/api/site-annotation/annotation.types';
   import type { AnnotationDraft } from '@/application/site-annotation/annotation-draft';
-  import { annotationTime, linkStatusLabels } from '@/application/site-annotation/annotation-view';
+  import {
+    annotationTime,
+    linkStatusLabels,
+    restorableArchivedLink,
+  } from '@/application/site-annotation/annotation-view';
 
   import {
     buttonClass,
@@ -70,12 +74,13 @@
   }
 
   function stageArchived(link: OutgoingLink) {
-    if (hasOutgoing(link) || link.target_site?.blog_status === 'NON_BLOG') return;
+    const current = restorableArchivedLink(archived, link);
+    if (!current || hasOutgoing(current)) return;
     draft.outgoing.push({
       key: allocateKey(),
-      target_url: link.target_url,
-      target_site: link.target_site,
-      link_status: link.link_status,
+      target_url: current.target_url,
+      target_site: current.target_site,
+      link_status: current.link_status,
     });
   }
 </script>
@@ -130,6 +135,7 @@
           <h2 class="text-sm font-semibold">原出链</h2>
           <ul class="divide-y divide-line">
             {#each archived.outgoing as link (link.target_host)}
+              {@const current = restorableArchivedLink(archived, link)}
               <li class="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2">
                 <div class="min-w-0">
                   <AnnotationEndpoint
@@ -142,13 +148,13 @@
                 <button
                   class={buttonClass}
                   type="button"
-                  disabled={hasOutgoing(link) || link.target_site?.blog_status === 'NON_BLOG'}
+                  disabled={!current || hasOutgoing(current)}
                   onclick={() => stageArchived(link)}
                 >
-                  {hasOutgoing(link)
+                  {current && hasOutgoing(current)
                     ? '已在出链列表中'
-                    : link.target_site?.blog_status === 'NON_BLOG'
-                      ? '站点已排除'
+                    : !current
+                      ? '当前不可恢复'
                       : '加入出链草稿'}
                 </button>
               </li>

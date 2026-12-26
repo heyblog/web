@@ -7,19 +7,20 @@ import (
 )
 
 const (
-	Path                                = "/api/web/management/database-backup"
-	FileLimit                     int64 = 512 << 20
-	BodyLimit                           = FileLimit + 1<<20
-	Timeout                             = 30 * time.Minute
-	Format                              = "heyblog.database-backup"
-	annotationSchemaVersion             = 7
-	emailChangeSchemaVersion            = 8
-	monitoringSchemaVersion             = 9
-	annotationStagesSchemaVersion       = 10
-	aiOperatedSchemaVersion             = 11
-	ledgerSchemaVersion                 = 12
-	removalCycleSchemaVersion           = 13
-	schemaVersion                       = 14
+	Path                                 = "/api/web/management/database-backup"
+	FileLimit                      int64 = 512 << 20
+	BodyLimit                            = FileLimit + 1<<20
+	Timeout                              = 30 * time.Minute
+	Format                               = "heyblog.database-backup"
+	annotationSchemaVersion              = 7
+	emailChangeSchemaVersion             = 8
+	monitoringSchemaVersion              = 9
+	annotationStagesSchemaVersion        = 10
+	aiOperatedSchemaVersion              = 11
+	ledgerSchemaVersion                  = 12
+	removalCycleSchemaVersion            = 13
+	urlClassificationSchemaVersion       = 14
+	schemaVersion                        = 15
 )
 
 var (
@@ -30,7 +31,7 @@ var (
 
 // Table order follows foreign-key dependencies. Self-references are deferred by
 // the controlled restore entry point and checked before commit.
-var tableNames = []string{
+var legacyTableNames = []string{
 	"identity.users", "identity.oauth_identities", "identity.email_verification_codes",
 	"identity.password_reset_tokens", "identity.user_management_permissions",
 	"identity.api_clients", "identity.api_client_scopes", "identity.api_keys",
@@ -108,7 +109,10 @@ type Restoration struct {
 }
 
 func tablesForSchema(version int) []string {
-	names := tableNames
+	names := legacyTableNames
+	if version >= schemaVersion {
+		return tableNames
+	}
 	result := make([]string, 0, len(names))
 	for _, name := range names {
 		if version < ledgerSchemaVersion && name == "directory.site_changes" {

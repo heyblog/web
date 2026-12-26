@@ -43,8 +43,8 @@ func databaseBackupSnapshot(t *testing.T, fixture auditMigrationFixture) map[str
 		}
 		snapshot[name] = data
 	}
-	if businessTables != 54 || len(names) <= businessTables {
-		t.Fatal("rollback snapshot requires all 54 business tables and graph tables")
+	if businessTables != 56 || len(names) <= businessTables {
+		t.Fatal("rollback snapshot requires all 56 business tables and graph tables")
 	}
 	return snapshot
 }

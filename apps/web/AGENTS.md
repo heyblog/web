@@ -69,7 +69,9 @@ Paths are relative to `apps/web` except repository `skills/`, `packages/` and `s
   metadata. Preserve manual merges and classification path management.
 - Health and access scope are nullable read-only results. Never write them through content
   or annotation forms. Enforce separate annotation access, one draft across modes and
-  per-mode progress. Restoring archived links requires explicit editing and saving.
+  per-mode progress. Basic and friend annotation require BLOG status. Restoring archived links
+  requires explicit editing and saving; use the API’s current eligible targets and retain the
+  original reference for review.
 - Keep graph transport separate from layout, query and rendering. Filters must preserve
   complete search/path topology. Retain stable isolate placement, shared zoom and label
   behavior, scroll-first touch handling, canvas state across fullscreen modes and recovery

@@ -3,7 +3,7 @@ export const backupControlLimit = 32 * 1024;
 export const backupBodyLimit = backupFileLimit + 1024 * 1024;
 export const backupTimeoutMs = 30 * 60 * 1000;
 
-export const backupDatasetNames = [
+export const legacyBackupDatasetNames = [
   'identity.users',
   'identity.oauth_identities',
   'identity.email_verification_codes',
@@ -59,7 +59,66 @@ export const backupDatasetNames = [
   'operations.platform_backoff',
   'operations.request_statistics',
 ] as const;
-export type BackupDatasetName = (typeof backupDatasetNames)[number];
+export const backupDatasetNames = [
+  'identity.users',
+  'identity.oauth_identities',
+  'identity.email_verification_codes',
+  'identity.password_reset_tokens',
+  'identity.user_management_permissions',
+  'identity.api_clients',
+  'identity.api_client_scopes',
+  'identity.api_keys',
+  'site_relations.site_claims',
+  'site_relations.site_claim_attachments',
+  'site_relations.site_ownerships',
+  'site_relations.site_ownership_events',
+  'site_relations.owner_friend_link_requests',
+  'site_registry.sites',
+  'blog.blogs',
+  'site_review.profile_snapshots',
+  'blog.site_feeds',
+  'blog.site_resources',
+  'blog.site_icons',
+  'blog.site_tags',
+  'taxonomy.software_components',
+  'taxonomy.software_component_dependencies',
+  'blog.site_software_components',
+  'site_registry.site_sources',
+  'site_registry.site_origins',
+  'site_review.site_audits',
+  'site_review.site_changes',
+  'site_review.site_annotation_history',
+  'taxonomy.tag_cascades',
+  'taxonomy.tag_identity_aliases',
+  'taxonomy.tag_assignment_archive',
+  'taxonomy.tags',
+  'site_registry.site_metrics',
+  'site_registry.site_metric_events',
+  'content.announcements',
+  'content.announcement_revisions',
+  'content.articles',
+  'content.article_tags',
+  'monitoring.site_monitoring_rounds',
+  'operations.request_configs',
+  'operations.task_settings',
+  'operations.workers',
+  'operations.schedules',
+  'operations.runs',
+  'operations.targets',
+  'operations.signing_policy',
+  'operations.signing_keys',
+  'operations.signing_events',
+  'operations.request_attempts',
+  'operations.feed_documents',
+  'operations.feed_items',
+  'operations.route_state',
+  'operations.task_events',
+  'operations.task_idempotency',
+  'operations.platform_backoff',
+  'operations.request_statistics',
+] as const;
+export type BackupDatasetName =
+  (typeof backupDatasetNames)[number] | (typeof legacyBackupDatasetNames)[number];
 export interface BackupDataset {
   readonly name: BackupDatasetName;
   readonly count: number;
@@ -75,7 +134,7 @@ export interface BackupIssue {
 export interface BackupInspection {
   readonly sha256: string;
   readonly version: 1;
-  readonly schema_version: 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+  readonly schema_version: 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
   readonly generated_at: string;
   readonly excluded_system_admin_id: string;
   readonly retained_system_admin_id: string;
@@ -103,7 +162,7 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 function isDatasetName(value: unknown): value is BackupDatasetName {
-  return backupDatasetNames.some((name) => name === value);
+  return [...backupDatasetNames, ...legacyBackupDatasetNames].some((name) => name === value);
 }
 function parseDatasets(
   value: unknown,
@@ -124,17 +183,19 @@ function parseDatasets(
     datasets.push({ name: item.name, count: item.count });
   }
   // Restore results omit the source schema version and can have any supported inventory.
-  const versions = schemaVersion === undefined ? [5, 6, 8, 9, 12] : [schemaVersion];
-  const valid = versions.some((version) =>
-    backupDatasetNames.every((name) => {
-      if (name === 'directory.site_changes') return names.has(name) === version >= 12;
-      if (name === 'directory.site_claim_attachments') return names.has(name) === version >= 6;
-      if (name === 'directory.site_annotation_history') return names.has(name) === version >= 7;
+  const versions = schemaVersion === undefined ? [5, 6, 8, 9, 12, 15] : [schemaVersion];
+  const valid = versions.some((version) => {
+    const inventory = version >= 15 ? backupDatasetNames : legacyBackupDatasetNames;
+    const expected = inventory.filter((name) => {
+      if (name === 'directory.site_changes') return version >= 12;
+      if (name === 'directory.site_claim_attachments') return version >= 6;
+      if (name === 'directory.site_annotation_history') return version >= 7;
       if (name.startsWith('operations.') || name === 'directory.site_monitoring_rounds')
-        return names.has(name) === version >= 9;
-      return names.has(name);
-    }),
-  );
+        return version >= 9;
+      return true;
+    });
+    return names.size === expected.length && expected.every((name) => names.has(name));
+  });
   return valid ? datasets : null;
 }
 function parseGraph(value: unknown): BackupGraphCounts | null {
@@ -178,7 +239,8 @@ export function parseBackupInspection(value: unknown): BackupInspection | null {
       value.schema_version !== 11 &&
       value.schema_version !== 12 &&
       value.schema_version !== 13 &&
-      value.schema_version !== 14) ||
+      value.schema_version !== 14 &&
+      value.schema_version !== 15) ||
     typeof value.generated_at !== 'string' ||
     !Number.isFinite(Date.parse(value.generated_at)) ||
     !isUUID(value.excluded_system_admin_id) ||

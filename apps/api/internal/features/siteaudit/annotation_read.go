@@ -167,8 +167,36 @@ func loadAnnotation(ctx context.Context, q *dbgen.Queries, row dbgen.DirectorySi
 		return AnnotationDetail{}, err
 	}
 	detail, err := mapAnnotation(row, snapshot, feeds, pending, outgoing, incoming)
+	if err != nil {
+		return AnnotationDetail{}, err
+	}
 	detail.Blocker = blocker(control.Blocker, row.Visibility)
-	return detail, err
+	if detail.NonBlogReference != nil {
+		detail.NonBlogReference.EligibleOutgoing = []AnnotationOutgoing{}
+		for _, archived := range detail.NonBlogReference.Outgoing {
+			var target dbgen.DirectorySite
+			var lookupErr error
+			if archived.TargetSite != nil && archived.TargetSite.ShortID != "" {
+				target, lookupErr = q.GetSiteByShortID(ctx, archived.TargetSite.ShortID)
+			} else {
+				target, lookupErr = q.GetSiteByHost(ctx, archived.TargetHost)
+			}
+			if isNotFound(lookupErr) {
+				continue
+			}
+			if lookupErr != nil {
+				return AnnotationDetail{}, lookupErr
+			}
+			if target.BlogStatus != string(site.BlogConfirmed) || target.ID == row.ID {
+				continue
+			}
+			archived.TargetHost = target.NormalizedHost
+			archived.TargetURL = annotationURL(target)
+			archived.TargetSite = &AnnotationFriendSite{ShortID: target.ShortID, Name: target.Name, Summary: target.Summary, URL: annotationURL(target), BlogStatus: site.BlogConfirmed}
+			detail.NonBlogReference.EligibleOutgoing = append(detail.NonBlogReference.EligibleOutgoing, archived)
+		}
+	}
+	return detail, nil
 }
 
 func mapAnnotation(
@@ -281,7 +309,7 @@ func (repo *Repository) annotationStats(ctx context.Context, actorIDText string)
 		ActorTodayAnnotated: actorCounts.TodayAnnotatedSites,
 		Stages: AnnotationStages{
 			Quick:   AnnotationStageCount{Pending: statusCounts.Total - statusCounts.QuickCompleted - statusCounts.QuickBlocked, Blocked: statusCounts.QuickBlocked, Completed: statusCounts.QuickCompleted},
-			Friends: AnnotationStageCount{Pending: statusCounts.Blog + statusCounts.Hybrid - statusCounts.FriendsCompleted - statusCounts.FriendsBlocked, Blocked: statusCounts.FriendsBlocked, Completed: statusCounts.FriendsCompleted},
+			Friends: AnnotationStageCount{Pending: statusCounts.Blog - statusCounts.FriendsCompleted - statusCounts.FriendsBlocked, Blocked: statusCounts.FriendsBlocked, Completed: statusCounts.FriendsCompleted},
 			Basic:   AnnotationStageCount{Pending: statusCounts.Blog - statusCounts.BasicCompleted - statusCounts.BasicBlocked, Blocked: statusCounts.BasicBlocked, Completed: statusCounts.BasicCompleted},
 		},
 	}, tx.Commit(ctx)

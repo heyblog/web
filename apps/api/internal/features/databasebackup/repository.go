@@ -169,7 +169,7 @@ func (service *Service) RestoreWithProgress(ctx context.Context, file *os.File, 
 				if conversionErr != nil {
 					return conversionErr
 				}
-				err = queries.RestoreDatabaseRow(ctx, dbgen.RestoreDatabaseRowParams{Dataset: dataset, RowData: converted, SourceAdminID: sourceID, TargetAdminID: targetID})
+				err = queries.RestoreDatabaseRow(ctx, dbgen.RestoreDatabaseRowParams{Dataset: doc.restoreDataset(dataset), RowData: converted, SourceAdminID: sourceID, TargetAdminID: targetID})
 			}
 			if err != nil {
 				return err

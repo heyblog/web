@@ -18,7 +18,7 @@ func verifyBackupRestoreCancellation(t *testing.T, target auditMigrationFixture,
 		stage   string
 		dataset string
 	}{
-		{name: "taxonomy", stage: "restoring", dataset: "directory.tag_cascades"},
+		{name: "taxonomy", stage: "restoring", dataset: "taxonomy.tag_cascades"},
 		{name: "graph", stage: "restoring", dataset: "graph.edges"},
 		{name: "final_validation", stage: "checking"},
 		{name: "before_commit", stage: "committing"},
@@ -30,12 +30,12 @@ func verifyBackupRestoreCancellation(t *testing.T, target auditMigrationFixture,
 			interrupted := false
 			var siteLocks int
 			_, err := service.RestoreWithProgress(ctx, file, actor, checksum, func(progress databasebackup.RestoreProgress) error {
-				if progress.Stage == "restoring" && (progress.Dataset == "directory.sites" || progress.Dataset == "directory.site_feeds") {
+				if progress.Stage == "restoring" && (progress.Dataset == "site_registry.sites" || progress.Dataset == "blog.site_feeds") {
 					var locks int
 					if err := target.admin.QueryRow(t.Context(), "SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())").Scan(&locks); err != nil {
 						return err
 					}
-					if progress.Dataset == "directory.sites" && siteLocks == 0 {
+					if progress.Dataset == "site_registry.sites" && siteLocks == 0 {
 						siteLocks = locks
 					} else if locks != siteLocks {
 						t.Errorf("restore lock count grew with site rows: before=%d after=%d", siteLocks, locks)

@@ -81,6 +81,18 @@ func (service *Service) inspect(ctx context.Context, file *os.File, actor string
 	if err = doc.prepareConversion(ctx, file); err != nil {
 		return Inspection{}, document{}, err
 	}
+	convertedInventory := inventory
+	if doc.header.SchemaVersion < schemaVersion {
+		legacy, inventoryErr := readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema14_columns()")
+		if inventoryErr != nil {
+			return Inspection{}, document{}, inventoryErr
+		}
+		convertedInventory = make(columnInventory, len(inventory)+1)
+		for name, fields := range inventory {
+			convertedInventory[name] = fields
+		}
+		convertedInventory["directory.sites"] = legacy["directory.sites"]
+	}
 	if _, err = file.Seek(0, io.SeekStart); err != nil {
 		return Inspection{}, document{}, err
 	}
@@ -89,7 +101,7 @@ func (service *Service) inspect(ctx context.Context, file *os.File, actor string
 		if conversionErr != nil {
 			return conversionErr
 		}
-		return validateRow(name, converted, inventory)
+		return validateRow(doc.restoreDataset(name), converted, convertedInventory)
 	})
 	if err != nil {
 		return Inspection{}, document{}, err
@@ -125,7 +137,7 @@ func validateRow(name string, raw json.RawMessage, inventory columnInventory) er
 		if !ok {
 			return ErrInvalid
 		}
-		if name == "directory.sites" {
+		if name == "directory.sites" || name == "site_registry.sites" || name == "blog.blogs" {
 			if err := validateSiteAnnotationField(field, rawValue); err != nil {
 				return err
 			}
@@ -182,6 +194,8 @@ func backupSourceInventory(ctx context.Context, tx pgx.Tx, version int, live col
 	switch version {
 	case schemaVersion:
 		return live, nil
+	case urlClassificationSchemaVersion:
+		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema14_columns()")
 	case removalCycleSchemaVersion:
 		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema13_columns()")
 	case ledgerSchemaVersion:

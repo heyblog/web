@@ -1,5 +1,5 @@
 -- name: CreateSiteAudit :one
-INSERT INTO directory.site_audits (
+INSERT INTO site_review.site_audits (
     lookup_secret_hash,
     action,
     site_id,
@@ -19,17 +19,17 @@ RETURNING *;
 
 -- name: GetSiteAuditByLookupHash :one
 SELECT *
-  FROM directory.site_audits
+  FROM site_review.site_audits
  WHERE lookup_secret_hash = $1;
 
 -- name: GetSiteAuditByID :one
 SELECT *
-  FROM directory.site_audits
+  FROM site_review.site_audits
  WHERE id = $1;
 
 -- name: LockSiteAuditByID :one
 SELECT *
-  FROM directory.site_audits
+  FROM site_review.site_audits
  WHERE id = $1
  FOR UPDATE;
 
@@ -38,7 +38,7 @@ SELECT id, action, status, site_id, intent, submitter_name, submitter_email,
        submitter_user_id, source_channel, source_site_id,
        proposed_snapshot,
        reviewed_by, reviewed_at, created_at, updated_at
-  FROM directory.site_audits
+  FROM site_review.site_audits
  CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE action END)::text AS intent) AS request
@@ -50,7 +50,7 @@ SELECT id, action, status, site_id, intent, submitter_name, submitter_email,
 
 -- name: CountSiteAuditsForManagement :one
 SELECT count(*)::bigint
-  FROM directory.site_audits
+  FROM site_review.site_audits
  CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE action END)::text AS intent) AS request
@@ -71,14 +71,14 @@ SELECT site.short_id,
        site.revision,
        site.joined_at,
        site.updated_at,
-       EXISTS(SELECT FROM directory.site_ownerships own WHERE own.site_id=site.id) AS owned,
+       EXISTS(SELECT FROM site_relations.site_ownerships own WHERE own.site_id=site.id) AS owned,
        pending.id AS pending_audit_id,
        COALESCE(pending.action,'')::text AS pending_audit_action,
        COALESCE((CASE WHEN pending.action = 'UPDATE' AND pending.base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN pending.base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE pending.action END),'')::text AS pending_audit_intent
   FROM directory.sites AS site
-  LEFT JOIN LATERAL (SELECT a.id,a.action,a.base_snapshot FROM directory.site_audits a WHERE a.status='PENDING' AND (a.site_id=site.id OR (a.action='CREATE' AND a.proposed_snapshot->>'normalized_host'=site.normalized_host)) ORDER BY a.id LIMIT 1) pending ON true
+  LEFT JOIN LATERAL (SELECT a.id,a.action,a.base_snapshot FROM site_review.site_audits a WHERE a.status='PENDING' AND (a.site_id=site.id OR (a.action='CREATE' AND a.proposed_snapshot->>'normalized_host'=site.normalized_host)) ORDER BY a.id LIMIT 1) pending ON true
  WHERE site.blog_status = 'BLOG'
    AND (sqlc.arg(visibility)::text = '' OR site.visibility = sqlc.arg(visibility))
    AND (
@@ -105,7 +105,7 @@ SELECT count(*)::bigint
    );
 
 -- name: SaveSiteAuditReviewDraft :one
-UPDATE directory.site_audits
+UPDATE site_review.site_audits
    SET review_draft_snapshot = sqlc.arg(review_draft_snapshot),
        review_draft_revision = review_draft_revision + 1,
        review_draft_updated_by = sqlc.arg(review_draft_updated_by),
@@ -117,7 +117,7 @@ UPDATE directory.site_audits
 RETURNING *;
 
 -- name: DiscardSiteAuditReviewDraft :one
-UPDATE directory.site_audits
+UPDATE site_review.site_audits
    SET review_draft_snapshot = NULL,
        review_draft_revision = review_draft_revision + 1,
        review_draft_updated_by = sqlc.arg(review_draft_updated_by),
@@ -129,7 +129,7 @@ UPDATE directory.site_audits
 RETURNING *;
 
 -- name: ApproveSiteAudit :one
-UPDATE directory.site_audits
+UPDATE site_review.site_audits
    SET status = 'APPROVED',
        site_id = COALESCE(sqlc.narg(site_id), site_id),
        final_snapshot = sqlc.arg(final_snapshot),
@@ -140,7 +140,7 @@ UPDATE directory.site_audits
 RETURNING *;
 
 -- name: RejectSiteAudit :one
-UPDATE directory.site_audits
+UPDATE site_review.site_audits
    SET status = 'REJECTED',
        reviewer_comment = sqlc.arg(reviewer_comment),
        reviewed_by = sqlc.arg(reviewed_by),

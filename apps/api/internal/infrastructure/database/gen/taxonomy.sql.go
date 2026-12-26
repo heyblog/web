@@ -12,7 +12,7 @@ import (
 )
 
 const createManagedTag = `-- name: CreateManagedTag :one
-INSERT INTO directory.tags(name,description)
+INSERT INTO taxonomy.tags(name,description)
 VALUES($1,$2) RETURNING id, description, is_enabled, created_at, updated_at, name, normalized_name
 `
 
@@ -37,7 +37,7 @@ func (q *Queries) CreateManagedTag(ctx context.Context, arg CreateManagedTagPara
 }
 
 const deleteManagedTag = `-- name: DeleteManagedTag :exec
-DELETE FROM directory.tags WHERE id=$1
+DELETE FROM taxonomy.tags WHERE id=$1
 `
 
 func (q *Queries) DeleteManagedTag(ctx context.Context, id pgtype.UUID) error {
@@ -46,7 +46,7 @@ func (q *Queries) DeleteManagedTag(ctx context.Context, id pgtype.UUID) error {
 }
 
 const enableCanonicalTag = `-- name: EnableCanonicalTag :exec
-UPDATE directory.tags SET is_enabled=true WHERE id=$1
+UPDATE taxonomy.tags SET is_enabled=true WHERE id=$1
 `
 
 func (q *Queries) EnableCanonicalTag(ctx context.Context, id pgtype.UUID) error {
@@ -56,8 +56,8 @@ func (q *Queries) EnableCanonicalTag(ctx context.Context, id pgtype.UUID) error 
 
 const getCanonicalCascade = `-- name: GetCanonicalCascade :one
 WITH RECURSIVE chain AS (
- SELECT t.id, t.scope, t.taxonomy_key, t.level1_tag_id, t.level2_tag_id, t.sort_order, t.is_enabled, t.created_at, t.updated_at, t.merged_into_id FROM directory.tag_cascades t WHERE t.id=$1
- UNION ALL SELECT c.id, c.scope, c.taxonomy_key, c.level1_tag_id, c.level2_tag_id, c.sort_order, c.is_enabled, c.created_at, c.updated_at, c.merged_into_id FROM directory.tag_cascades c JOIN chain prior ON c.id=prior.merged_into_id
+ SELECT t.id, t.scope, t.taxonomy_key, t.level1_tag_id, t.level2_tag_id, t.sort_order, t.is_enabled, t.created_at, t.updated_at, t.merged_into_id FROM taxonomy.tag_cascades t WHERE t.id=$1
+ UNION ALL SELECT c.id, c.scope, c.taxonomy_key, c.level1_tag_id, c.level2_tag_id, c.sort_order, c.is_enabled, c.created_at, c.updated_at, c.merged_into_id FROM taxonomy.tag_cascades c JOIN chain prior ON c.id=prior.merged_into_id
 ) SELECT id, scope, taxonomy_key, level1_tag_id, level2_tag_id, sort_order, is_enabled, created_at, updated_at, merged_into_id FROM chain WHERE merged_into_id IS NULL
 `
 
@@ -93,8 +93,8 @@ func (q *Queries) GetCanonicalCascade(ctx context.Context, id pgtype.UUID) (GetC
 }
 
 const getCanonicalTag = `-- name: GetCanonicalTag :one
-SELECT t.id, t.description, t.is_enabled, t.created_at, t.updated_at, t.name, t.normalized_name FROM directory.tags t
-WHERE t.id=$1 OR t.id=(SELECT a.tag_id FROM directory.tag_identity_aliases a WHERE a.alias_kind='TAG' AND a.alias_id=$1)
+SELECT t.id, t.description, t.is_enabled, t.created_at, t.updated_at, t.name, t.normalized_name FROM taxonomy.tags t
+WHERE t.id=$1 OR t.id=(SELECT a.tag_id FROM taxonomy.tag_identity_aliases a WHERE a.alias_kind='TAG' AND a.alias_id=$1)
 `
 
 func (q *Queries) GetCanonicalTag(ctx context.Context, id pgtype.UUID) (DirectoryTag, error) {
@@ -113,7 +113,7 @@ func (q *Queries) GetCanonicalTag(ctx context.Context, id pgtype.UUID) (Director
 }
 
 const getHistoricalTagLabel = `-- name: GetHistoricalTagLabel :one
-SELECT t.id, t.description, t.is_enabled, t.created_at, t.updated_at, t.name, t.normalized_name FROM directory.tags t JOIN directory.tag_identity_aliases a ON a.tag_id=t.id
+SELECT t.id, t.description, t.is_enabled, t.created_at, t.updated_at, t.name, t.normalized_name FROM taxonomy.tags t JOIN taxonomy.tag_identity_aliases a ON a.tag_id=t.id
 WHERE a.alias_kind='LABEL' AND a.alias_id=$1
 `
 
@@ -133,7 +133,7 @@ func (q *Queries) GetHistoricalTagLabel(ctx context.Context, aliasID pgtype.UUID
 }
 
 const listManagedCascades = `-- name: ListManagedCascades :many
-SELECT id, scope, taxonomy_key, level1_tag_id, level2_tag_id, sort_order, is_enabled, created_at, updated_at, merged_into_id FROM directory.tag_cascades ORDER BY id
+SELECT id, scope, taxonomy_key, level1_tag_id, level2_tag_id, sort_order, is_enabled, created_at, updated_at, merged_into_id FROM taxonomy.tag_cascades ORDER BY id
 `
 
 func (q *Queries) ListManagedCascades(ctx context.Context) ([]DirectoryTagCascade, error) {
@@ -168,7 +168,7 @@ func (q *Queries) ListManagedCascades(ctx context.Context) ([]DirectoryTagCascad
 }
 
 const listManagedTags = `-- name: ListManagedTags :many
-SELECT id, description, is_enabled, created_at, updated_at, name, normalized_name FROM directory.tags ORDER BY id
+SELECT id, description, is_enabled, created_at, updated_at, name, normalized_name FROM taxonomy.tags ORDER BY id
 `
 
 func (q *Queries) ListManagedTags(ctx context.Context) ([]DirectoryTag, error) {
@@ -200,7 +200,7 @@ func (q *Queries) ListManagedTags(ctx context.Context) ([]DirectoryTag, error) {
 }
 
 const listProtectedTagIDs = `-- name: ListProtectedTagIDs :many
-SELECT tag_id FROM directory.tag_identity_aliases
+SELECT tag_id FROM taxonomy.tag_identity_aliases
 WHERE alias_kind='TAG' AND system_key='other'
 `
 
@@ -236,7 +236,7 @@ func (q *Queries) LockTaxonomy(ctx context.Context) error {
 const readableSiteCascades = `-- name: ReadableSiteCascades :many
 SELECT c.id, c.scope, c.taxonomy_key, c.level1_tag_id, c.level2_tag_id, c.sort_order, c.is_enabled, c.created_at, c.updated_at, c.merged_into_id, p.name AS level1_name,p.description AS level1_description,
  s.name AS level2_name,s.description AS level2_description
-FROM directory.tag_cascades c JOIN directory.tags p ON p.id=c.level1_tag_id JOIN directory.tags s ON s.id=c.level2_tag_id
+FROM taxonomy.tag_cascades c JOIN taxonomy.tags p ON p.id=c.level1_tag_id JOIN taxonomy.tags s ON s.id=c.level2_tag_id
 WHERE c.scope='SITE' AND c.merged_into_id IS NULL ORDER BY c.sort_order,c.id
 `
 
@@ -293,7 +293,7 @@ func (q *Queries) ReadableSiteCascades(ctx context.Context) ([]ReadableSiteCasca
 }
 
 const updateManagedTag = `-- name: UpdateManagedTag :exec
-UPDATE directory.tags SET name=$2,description=$3,is_enabled=$4 WHERE id=$1
+UPDATE taxonomy.tags SET name=$2,description=$3,is_enabled=$4 WHERE id=$1
 `
 
 type UpdateManagedTagParams struct {

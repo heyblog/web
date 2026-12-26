@@ -21,7 +21,7 @@ func seedDatabaseBackup(t *testing.T, fixture auditMigrationFixture, actor strin
 	}
 	var graphSiteID pgtype.UUID
 	if err := fixture.pool.QueryRow(ctx, `INSERT INTO directory.sites(short_id,name,normalized_host,blog_status)
-		VALUES('GraphKeep','Graph fixture','graph-keep.example.test','URL_INVALID') RETURNING id`).Scan(&graphSiteID); err != nil {
+		VALUES('GraphKeep','Graph fixture','graph-keep.example.test','BLOG') RETURNING id`).Scan(&graphSiteID); err != nil {
 		t.Fatal(err)
 	}
 	queries := dbgen.New(fixture.pool)
@@ -33,10 +33,16 @@ func seedDatabaseBackup(t *testing.T, fixture auditMigrationFixture, actor strin
 			t.Fatal(err)
 		}
 	}
+	// Existing links survive invalidation, but invalid URLs cannot create links.
+	if _, err := fixture.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='URL_INVALID' WHERE id=$1`, graphSiteID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := fixture.admin.Exec(ctx, `LOAD 'age'; SET search_path=ag_catalog,public; SELECT * FROM ag_catalog.cypher('directory_graph',$$ CREATE (:SiteRef {normalized_host:'isolated.example.test'}) $$) AS (v agtype)`); err != nil {
 		t.Fatal(err)
 	}
 	statements := []string{
+		`INSERT INTO directory.sites(short_id,name,normalized_host,blog_status,basic_annotated,friends_annotated,is_ai_operated)
+		 VALUES('BlogKeep1','Current blog','blog-keep.example.test','BLOG',true,true,true)`,
 		`INSERT INTO directory.site_changes(site_id,actor_id,kind,reason,site_revision,after_state) SELECT id,$1,'UPDATE','seed',revision,directory.site_change_state(id) FROM directory.sites WHERE id=$2`,
 		`INSERT INTO directory.tag_identity_aliases(alias_kind,alias_id,tag_id,snapshot) SELECT 'LABEL','11111111-1111-4111-8111-111111111111',id,jsonb_build_object('id','11111111-1111-4111-8111-111111111111','tag_id',id::text,'name','Historical computer') FROM directory.tags WHERE name='计算机'`,
 		`INSERT INTO identity.users(email,username,display_name,role,profile,profile_confirmation_status,username_changes_used) VALUES('other@example.test','other_admin','Other','ADMIN',jsonb_build_object('actor_id',$1::text),'CONFIRMED',1)`,

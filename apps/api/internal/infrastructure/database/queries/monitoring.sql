@@ -1,15 +1,15 @@
 -- name: InsertMonitoringRound :execrows
-INSERT INTO directory.site_monitoring_rounds (site_id, generation, round_id, round_at, cn_outcome, gl_outcome)
+INSERT INTO monitoring.site_monitoring_rounds (site_id, generation, round_id, round_at, cn_outcome, gl_outcome)
 VALUES ($1,$2,$3,$4,$5,$6)
 ON CONFLICT (site_id,generation,round_id) DO NOTHING;
 
 -- name: ListMonitoringHealthWindow :many
-SELECT * FROM directory.site_monitoring_rounds
+SELECT * FROM monitoring.site_monitoring_rounds
 WHERE site_id=$1 AND generation=$2 AND (cn_outcome='OK' OR gl_outcome='OK' OR (cn_outcome='FAIL' AND gl_outcome='FAIL'))
 ORDER BY round_at DESC,round_id DESC LIMIT 10;
 
 -- name: ListMonitoringScopeWindow :many
-SELECT * FROM directory.site_monitoring_rounds
+SELECT * FROM monitoring.site_monitoring_rounds
 WHERE site_id=$1 AND generation=$2 AND cn_outcome<>'UNKNOWN' AND gl_outcome<>'UNKNOWN'
 ORDER BY round_at DESC,round_id DESC LIMIT 5;
 

@@ -64,6 +64,9 @@ func TestIncrementalImportPreservesExistingRecordsAndInactiveEdges(t *testing.T)
 	if _, err := NewService(repository, sequenceGenerator("AAAAAAAAA", "BBBBBBBBB")).Import(ctx, legacy); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, "UPDATE directory.sites SET blog_status='BLOG'"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `SELECT directory.upsert_registered_friend_link($1::uuid, 'http://other.example/', 'other.example', 'INACTIVE')`, testSiteIDOne); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +190,7 @@ func TestIncrementalFullVolumeJSONLThroughHTTP(t *testing.T) {
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM directory_graph."FRIEND_LINK"`).Scan(&edges); err != nil {
 		t.Fatal(err)
 	}
-	if counts.Sites != bundles.Blogs.Count || counts.FriendLinks != bundles.Graph.EdgeCount || edges != counts.FriendLinks {
+	if counts.Sites != bundles.Blogs.Count || counts.FriendLinks != bundles.Graph.EdgeCount || edges != 0 {
 		t.Fatalf("counts=%#v storedEdges=%d", counts, edges)
 	}
 	t.Logf("full-volume imported: %#v", counts)

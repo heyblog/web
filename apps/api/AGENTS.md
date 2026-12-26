@@ -84,11 +84,16 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
 - Retain database-enforced identity, address, visibility, cycle and announcement lifecycle
   invariants. Preserve historical revisions and actor deletion handling. Only draft announcements
   may be physically deleted. Do not replace site visibility changes with hard deletion.
+- `site_registry` owns URL identities and shared lifecycle; `blog` owns current BLOG profiles.
+  Preserve parent IDs through promotion and demotion. Keep taxonomy, review history, ownership
+  and monitoring in their domain schemas. The `directory` views compose compatible API rows;
+  classification writes must maintain blog membership and immutable recovery snapshots atomically.
 - The authoritative friend graph is AGE `directory_graph`. Write through typed wrappers and
   synchronize SiteRef via triggers. Lock endpoints and check eligibility. Keep quick classification
-  and URL validity independent of basic and friend review. Only blogs qualify for basic review,
-  blogs and hybrids for friend review. NON_BLOG transitions snapshot references and remove both
-  edge directions atomically. Restoring links requires review.
+  and URL validity independent of basic and friend review. Only blogs qualify for basic and friend
+  review. URL_INVALID retains existing links. Moving a BLOG or URL_INVALID site to another
+  classification outside this pair archives and removes both edge directions atomically.
+  Restoring archived links requires review.
 - Taxonomy names are unique after trimming and case folding. Preserve display case, path roles,
   disabled references, merged IDs and historical TAG/LABEL aliases. Share the advisory lock
   across audit, import and management. New payloads use IDs and names.

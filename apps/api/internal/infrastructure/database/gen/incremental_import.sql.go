@@ -12,7 +12,7 @@ import (
 )
 
 const getIncrementalSource = `-- name: GetIncrementalSource :one
-SELECT id, is_enabled FROM directory.site_sources WHERE source_key = $1
+SELECT id, is_enabled FROM site_registry.site_sources WHERE source_key = $1
 `
 
 type GetIncrementalSourceRow struct {
@@ -28,7 +28,7 @@ func (q *Queries) GetIncrementalSource(ctx context.Context, sourceKey string) (G
 }
 
 const insertIncrementalOrigin = `-- name: InsertIncrementalOrigin :execrows
-INSERT INTO directory.site_origins (
+INSERT INTO site_registry.site_origins (
     site_id, source_id, external_reference, first_discovered_at, metadata
 ) VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (site_id, source_id) DO NOTHING
@@ -57,7 +57,7 @@ func (q *Queries) InsertIncrementalOrigin(ctx context.Context, arg InsertIncreme
 }
 
 const insertIncrementalSource = `-- name: InsertIncrementalSource :execrows
-INSERT INTO directory.site_sources (source_key, name, is_enabled)
+INSERT INTO site_registry.site_sources (source_key, name, is_enabled)
 VALUES ($1, $2, true)
 ON CONFLICT (source_key) DO NOTHING
 `
@@ -79,6 +79,9 @@ const listIncrementalFriendPairs = `-- name: ListIncrementalFriendPairs :many
 SELECT pairs.source_site_id::uuid AS source_site_id,
        pairs.target_host::text AS target_host
   FROM directory.import_friend_link_pairs() AS pairs
+UNION
+SELECT s.id, link->>'target_host'
+FROM site_registry.sites s CROSS JOIN LATERAL jsonb_array_elements(s.non_blog_reference->'outgoing') AS link
 `
 
 type ListIncrementalFriendPairsRow struct {
@@ -158,7 +161,7 @@ func (q *Queries) LockIncrementalHosts(ctx context.Context, hosts []string) erro
 }
 
 const lockIncrementalSites = `-- name: LockIncrementalSites :exec
-LOCK TABLE directory.sites IN SHARE ROW EXCLUSIVE MODE
+LOCK TABLE site_registry.sites IN SHARE ROW EXCLUSIVE MODE
 `
 
 func (q *Queries) LockIncrementalSites(ctx context.Context) error {

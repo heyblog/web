@@ -81,10 +81,11 @@ type AnnotationIncoming struct {
 }
 
 type AnnotationReference struct {
-	CapturedAt time.Time            `json:"captured_at"`
-	Site       json.RawMessage      `json:"site"`
-	Outgoing   []AnnotationOutgoing `json:"outgoing"`
-	Incoming   []AnnotationIncoming `json:"incoming"`
+	EligibleOutgoing []AnnotationOutgoing `json:"eligible_outgoing"`
+	CapturedAt       time.Time            `json:"captured_at"`
+	Site             json.RawMessage      `json:"site"`
+	Outgoing         []AnnotationOutgoing `json:"outgoing"`
+	Incoming         []AnnotationIncoming `json:"incoming"`
 }
 
 type AnnotationDetail struct {

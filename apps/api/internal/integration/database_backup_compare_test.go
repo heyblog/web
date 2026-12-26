@@ -35,16 +35,16 @@ func readBackupData(t *testing.T, file *os.File) backupData {
 func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, newAdmin string) {
 	t.Helper()
 	want, got := readBackupData(t, source), readBackupData(t, target)
-	if len(want.Tables) != 54 || len(got.Tables) != 54 {
+	if len(want.Tables) != 56 || len(got.Tables) != 56 {
 		t.Fatal("incomplete table inventory")
 	}
 	for table, rows := range want.Tables {
-		if len(rows) == 0 && !strings.HasPrefix(table, "operations.") && table != "directory.site_monitoring_rounds" {
+		if len(rows) == 0 && !strings.HasPrefix(table, "operations.") && table != "monitoring.site_monitoring_rounds" {
 			t.Errorf("roundtrip fixture has no rows for %s", table)
 		}
 		for _, row := range rows {
 			// The fixture deliberately references an obsolete ownership generation.
-			if table == "directory.owner_friend_link_requests" && row["status"] == "PENDING" {
+			if table == "site_relations.owner_friend_link_requests" && row["status"] == "PENDING" {
 				row["status"] = "CANCELLED"
 				if i := slices.IndexFunc(got.Tables[table], func(r map[string]any) bool { return r["id"] == row["id"] }); i >= 0 {
 					row["updated_at"] = got.Tables[table][i]["updated_at"]
@@ -71,7 +71,7 @@ func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, new
 					row[field] = newAdmin
 				}
 			}
-			if table == "directory.sites" {
+			if table == "site_registry.sites" {
 				previous, err := strconv.ParseInt(row["monitoring_generation"].(string), 10, 64)
 				if err != nil {
 					t.Fatal(err)
@@ -79,7 +79,7 @@ func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, new
 				row["monitoring_generation"] = strconv.FormatInt(previous+1, 10)
 				row["status"], row["access_scope"], row["last_checked_at"] = nil, nil, nil
 			}
-			if table == "directory.site_claim_attachments" {
+			if table == "site_relations.site_claim_attachments" {
 				row["status"] = "DELETED"
 				row["storage_key"] = ""
 				row["storage_identity"] = ""
@@ -87,12 +87,12 @@ func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, new
 					row[key] = nil
 				}
 			}
-			if table == "directory.tag_assignment_archive" {
+			if table == "taxonomy.tag_assignment_archive" {
 				if snapshot, ok := row["snapshot"].(map[string]any); ok && snapshot["actor_id"] == oldAdmin {
 					snapshot["actor_id"] = newAdmin
 				}
 			}
-			if table == "directory.site_origins" {
+			if table == "site_registry.site_origins" {
 				metadata, ok := row["metadata"].(map[string]any)
 				if ok && (metadata["channel"] == "ACCOUNT_SUBMISSION" || metadata["channel"] == "OWNER_FRIEND_LINK") {
 					if metadata["user_id"] == oldAdmin {
@@ -107,7 +107,7 @@ func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, new
 					}
 				}
 			}
-			if table == "directory.site_audits" {
+			if table == "site_review.site_audits" {
 				for _, field := range []string{"base_snapshot", "proposed_snapshot", "final_snapshot"} {
 					if snapshot, ok := row[field].(map[string]any); ok {
 						if snapshot["confirmed_by"] == oldAdmin {
@@ -116,7 +116,7 @@ func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, new
 					}
 				}
 			}
-			if table == "directory.site_annotation_history" {
+			if table == "site_review.site_annotation_history" {
 				if snapshot, ok := row["after_snapshot"].(map[string]any); ok && snapshot["confirmed_by"] == oldAdmin {
 					snapshot["confirmed_by"] = newAdmin
 				}

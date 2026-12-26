@@ -50,16 +50,10 @@ func TestDatabaseBackupRestoresSchemaNineAnnotationStagesAndArchive(t *testing.T
 		VALUES('target-n9@example.test','target_n9_admin','Target Nine','SYS_ADMIN') RETURNING id::text`).Scan(&retained))
 	service := databasebackup.New(target.pool)
 	t.Run("current version rejects excluded edges atomically", func(t *testing.T) {
-		current := deployedAnnotationArchive(t, source, admin, 9)
-		current.Metadata.SchemaVersion = 12
-		current.Tables["directory.site_changes"] = []map[string]any{}
-		for _, row := range current.Tables["directory.sites"] {
-			row["is_ai_operated"] = false
-			row["url_invalid"] = false
-			row["basic_annotated"] = false
-			row["friends_annotated"] = false
-			row["non_blog_reference"] = nil
-		}
+		_, err := source.provider.Up(t.Context())
+		require.NoError(t, err)
+		current := deployedAnnotationArchive(t, source, admin, 15)
+		current.Graph = archive.Graph
 		file := current.file(t)
 		preview, err := service.Inspect(t.Context(), file, retained)
 		require.NoError(t, err)
@@ -106,7 +100,7 @@ func TestDatabaseBackupRestoresSchemaNineAnnotationStagesAndArchive(t *testing.T
 		SELECT array_agg((value->>'source_host') || ':' || (value->>'target_host'))
 		  FROM directory.backup_graph_rows('edges') AS value
 	`).Scan(&liveEdges))
-	require.Equal(t, []string{"approved.example.test:hybrid.example.test"}, liveEdges)
+	require.Empty(t, liveEdges)
 }
 
 func TestDatabaseBackupUpgradesSchemaTenAnnotations(t *testing.T) {
@@ -221,4 +215,91 @@ func deployedAnnotationArchive(t *testing.T, fixture auditMigrationFixture, acto
 		archive.Graph[kind] = deployedBackupRows(t, rows)
 	}
 	return archive
+}
+
+func TestDatabaseBackupPreservesSchemaThirteenHybridEvidence(t *testing.T) {
+	source := newAuditMigrationFixture(t)
+	_, err := source.provider.UpTo(t.Context(), 31)
+	require.NoError(t, err)
+	var admin string
+	require.NoError(t, source.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name,role)
+ VALUES('hybrid-source@example.test','hybrid_source','Source','SYS_ADMIN') RETURNING id::text`).Scan(&admin))
+	_, err = source.pool.Exec(t.Context(), `INSERT INTO directory.sites(short_id,name,normalized_host,blog_status,friends_annotated,revision)
+ VALUES('Hybrid013','Reviewed hybrid','hybrid13.example.test','HYBRID',true,9007199254740993)`)
+	require.NoError(t, err)
+	archive := deployedAnnotationArchive(t, source, admin, 13)
+	target := newAuditMigrationFixture(t)
+	_, err = target.provider.Up(t.Context())
+	require.NoError(t, err)
+	var retained string
+	require.NoError(t, target.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name,role)
+ VALUES('hybrid-target@example.test','hybrid_target','Target','SYS_ADMIN') RETURNING id::text`).Scan(&retained))
+	service := databasebackup.New(target.pool)
+	file := archive.file(t)
+	preview, err := service.Inspect(t.Context(), file, retained)
+	require.NoError(t, err)
+	require.True(t, preview.CanRestore)
+	_, err = service.Restore(t.Context(), file, retained, preview.SHA256)
+	require.NoError(t, err)
+	var preserved, eligible bool
+	var revision string
+	require.NoError(t, target.pool.QueryRow(t.Context(), `SELECT friends_annotated,revision::text,
+ EXISTS(SELECT FROM site_review.profile_snapshots p WHERE p.site_id=s.id AND p.profile->>'friends_annotated'='true'
+ AND p.profile->>'revision'='9007199254740993') FROM site_registry.sites s WHERE short_id='Hybrid013'`).Scan(&eligible, &revision, &preserved))
+	require.False(t, eligible)
+	require.True(t, preserved)
+	require.Equal(t, "9007199254740993", revision)
+}
+
+func TestDatabaseBackupPreservesSchemaFourteenInvalidURLLinks(t *testing.T) {
+	ctx := t.Context()
+	source := newAuditMigrationFixture(t)
+	_, err := source.provider.UpTo(ctx, 32)
+	require.NoError(t, err)
+	var admin, id string
+	require.NoError(t, source.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name,role)
+		VALUES('source-n14@example.test','source_n14_admin','Source Fourteen','SYS_ADMIN') RETURNING id::text`).Scan(&admin))
+	_, err = source.pool.Exec(ctx, `
+		INSERT INTO directory.sites(short_id,name,normalized_host,blog_status)
+		VALUES ('Invalid14','Invalid site','invalid14.example.test','BLOG'),
+		       ('Valid0014','Valid site','valid14.example.test','BLOG');
+		SELECT directory.upsert_friend_link(id,'https://valid14.example.test/','valid14.example.test','ACTIVE')
+		  FROM directory.sites WHERE short_id='Invalid14';
+		SELECT directory.upsert_friend_link(id,'https://invalid14.example.test/','invalid14.example.test','ACTIVE')
+		  FROM directory.sites WHERE short_id='Valid0014';
+	`)
+	require.NoError(t, err)
+	require.NoError(t, source.pool.QueryRow(ctx, `UPDATE directory.sites SET blog_status='URL_INVALID'
+		WHERE short_id='Invalid14' RETURNING id::text`).Scan(&id))
+	archive := deployedAnnotationArchive(t, source, admin, 14)
+	target := newAuditMigrationFixture(t)
+	_, err = target.provider.Up(ctx)
+	require.NoError(t, err)
+	var retained string
+	require.NoError(t, target.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name,role)
+		VALUES('target-n14@example.test','target_n14_admin','Target Fourteen','SYS_ADMIN') RETURNING id::text`).Scan(&retained))
+	service := databasebackup.New(target.pool)
+	file := archive.file(t)
+	preview, err := service.Inspect(ctx, file, retained)
+	require.NoError(t, err)
+	require.True(t, preview.CanRestore, "%+v", preview.Issues)
+	_, err = service.Restore(ctx, file, retained, preview.SHA256)
+	require.NoError(t, err)
+	var preserved bool
+	require.NoError(t, target.pool.QueryRow(ctx, `
+		SELECT blog_status='URL_INVALID' AND name='Invalid site' AND non_blog_reference IS NULL
+		   AND NOT EXISTS(SELECT FROM blog.blogs WHERE id=s.id)
+		   AND EXISTS(SELECT FROM directory.annotation_outgoing_links(s.id))
+		   AND EXISTS(SELECT FROM directory.annotation_incoming_links(s.normalized_host))
+		  FROM directory.sites s WHERE id=$1 AND short_id='Invalid14'`, id).Scan(&preserved))
+	require.True(t, preserved)
+	_, err = target.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='HYBRID' WHERE id=$1`, id)
+	require.NoError(t, err)
+	var archived bool
+	require.NoError(t, target.pool.QueryRow(ctx, `
+		SELECT jsonb_array_length(non_blog_reference->'outgoing')=1
+		   AND jsonb_array_length(non_blog_reference->'incoming')=1
+		   AND NOT EXISTS(SELECT FROM directory.backup_graph_rows('edges'))
+		  FROM directory.sites WHERE id=$1`, id).Scan(&archived))
+	require.True(t, archived)
 }

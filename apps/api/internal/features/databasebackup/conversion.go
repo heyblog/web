@@ -32,6 +32,7 @@ func (doc *document) prepareConversion(ctx context.Context, file *os.File) error
 }
 
 func (doc document) convertRow(name string, raw json.RawMessage) (json.RawMessage, error) {
+	name = legacyDataset(name)
 	if name == "directory.sites" || strings.HasPrefix(name, "operations.") {
 		if err := validateMonitoringSource(name, raw, doc.header.SchemaVersion); err != nil {
 			return nil, err

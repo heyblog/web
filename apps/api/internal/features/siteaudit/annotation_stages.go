@@ -15,13 +15,13 @@ const (
 
 func (patch AnnotationPatch) checksFriendVersion() bool {
 	return patch.Outgoing != nil || slices.Contains(patch.CompleteStages, annotationModeFriends) ||
-		patch.BlogStatus != nil && *patch.BlogStatus == site.BlogExcluded
+		patch.BlogStatus != nil && *patch.BlogStatus != site.BlogConfirmed
 }
 
 func (write annotationWrite) applyStages(row *dbgen.DirectorySite, before AnnotationDetail) error {
 	patch := write.patch
 	mayEditBasic := row.BlogStatus == string(site.BlogConfirmed)
-	mayEditFriends := mayEditBasic || row.BlogStatus == string(site.BlogHybrid)
+	mayEditFriends := mayEditBasic
 	basic := patch.URL != nil || patch.Name != nil || patch.Summary != nil || patch.TagCascadeID != nil ||
 		patch.Tags != nil || patch.Components != nil || patch.AdditionalComponents != nil ||
 		patch.Program != nil || patch.ProgramDependencies != nil || patch.Feeds != nil ||
@@ -41,7 +41,7 @@ func (write annotationWrite) applyStages(row *dbgen.DirectorySite, before Annota
 		return invalidAnnotation("basic information can only be annotated for a blog")
 	}
 	if friends && !mayEditFriends {
-		return invalidAnnotation("friend links can only be annotated for a blog or hybrid site")
+		return invalidAnnotation("friend links can only be annotated for a blog")
 	}
 	return nil
 }

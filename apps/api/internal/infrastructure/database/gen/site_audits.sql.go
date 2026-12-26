@@ -12,7 +12,7 @@ import (
 )
 
 const approveSiteAudit = `-- name: ApproveSiteAudit :one
-UPDATE directory.site_audits
+UPDATE site_review.site_audits
    SET status = 'APPROVED',
        site_id = COALESCE($1, site_id),
        final_snapshot = $2,
@@ -74,7 +74,7 @@ func (q *Queries) ApproveSiteAudit(ctx context.Context, arg ApproveSiteAuditPara
 
 const countSiteAuditsForManagement = `-- name: CountSiteAuditsForManagement :one
 SELECT count(*)::bigint
-  FROM directory.site_audits
+  FROM site_review.site_audits
  CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE action END)::text AS intent) AS request
@@ -123,7 +123,7 @@ func (q *Queries) CountSitesForManagement(ctx context.Context, arg CountSitesFor
 }
 
 const createSiteAudit = `-- name: CreateSiteAudit :one
-INSERT INTO directory.site_audits (
+INSERT INTO site_review.site_audits (
     lookup_secret_hash,
     action,
     site_id,
@@ -210,7 +210,7 @@ func (q *Queries) CreateSiteAudit(ctx context.Context, arg CreateSiteAuditParams
 }
 
 const discardSiteAuditReviewDraft = `-- name: DiscardSiteAuditReviewDraft :one
-UPDATE directory.site_audits
+UPDATE site_review.site_audits
    SET review_draft_snapshot = NULL,
        review_draft_revision = review_draft_revision + 1,
        review_draft_updated_by = $1,
@@ -265,7 +265,7 @@ func (q *Queries) DiscardSiteAuditReviewDraft(ctx context.Context, arg DiscardSi
 
 const getSiteAuditByID = `-- name: GetSiteAuditByID :one
 SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
-  FROM directory.site_audits
+  FROM site_review.site_audits
  WHERE id = $1
 `
 
@@ -306,7 +306,7 @@ func (q *Queries) GetSiteAuditByID(ctx context.Context, id pgtype.UUID) (Directo
 
 const getSiteAuditByLookupHash = `-- name: GetSiteAuditByLookupHash :one
 SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
-  FROM directory.site_audits
+  FROM site_review.site_audits
  WHERE lookup_secret_hash = $1
 `
 
@@ -350,7 +350,7 @@ SELECT id, action, status, site_id, intent, submitter_name, submitter_email,
        submitter_user_id, source_channel, source_site_id,
        proposed_snapshot,
        reviewed_by, reviewed_at, created_at, updated_at
-  FROM directory.site_audits
+  FROM site_review.site_audits
  CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE action END)::text AS intent) AS request
@@ -442,14 +442,14 @@ SELECT site.short_id,
        site.revision,
        site.joined_at,
        site.updated_at,
-       EXISTS(SELECT FROM directory.site_ownerships own WHERE own.site_id=site.id) AS owned,
+       EXISTS(SELECT FROM site_relations.site_ownerships own WHERE own.site_id=site.id) AS owned,
        pending.id AS pending_audit_id,
        COALESCE(pending.action,'')::text AS pending_audit_action,
        COALESCE((CASE WHEN pending.action = 'UPDATE' AND pending.base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN pending.base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE pending.action END),'')::text AS pending_audit_intent
   FROM directory.sites AS site
-  LEFT JOIN LATERAL (SELECT a.id,a.action,a.base_snapshot FROM directory.site_audits a WHERE a.status='PENDING' AND (a.site_id=site.id OR (a.action='CREATE' AND a.proposed_snapshot->>'normalized_host'=site.normalized_host)) ORDER BY a.id LIMIT 1) pending ON true
+  LEFT JOIN LATERAL (SELECT a.id,a.action,a.base_snapshot FROM site_review.site_audits a WHERE a.status='PENDING' AND (a.site_id=site.id OR (a.action='CREATE' AND a.proposed_snapshot->>'normalized_host'=site.normalized_host)) ORDER BY a.id LIMIT 1) pending ON true
  WHERE site.blog_status = 'BLOG'
    AND ($1::text = '' OR site.visibility = $1)
    AND (
@@ -533,7 +533,7 @@ func (q *Queries) ListSitesForManagement(ctx context.Context, arg ListSitesForMa
 
 const lockSiteAuditByID = `-- name: LockSiteAuditByID :one
 SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot, review_draft_snapshot, review_draft_revision, review_draft_updated_by, review_draft_updated_at, final_snapshot, request_reason, submitter_name, submitter_email, notify_by_email, reviewer_comment, reviewed_by, reviewed_at, created_at, updated_at, submitter_user_id, source_channel, source_site_id, ownership_id, removal_cycle
-  FROM directory.site_audits
+  FROM site_review.site_audits
  WHERE id = $1
  FOR UPDATE
 `
@@ -574,7 +574,7 @@ func (q *Queries) LockSiteAuditByID(ctx context.Context, id pgtype.UUID) (Direct
 }
 
 const rejectSiteAudit = `-- name: RejectSiteAudit :one
-UPDATE directory.site_audits
+UPDATE site_review.site_audits
    SET status = 'REJECTED',
        reviewer_comment = $1,
        reviewed_by = $2,
@@ -625,7 +625,7 @@ func (q *Queries) RejectSiteAudit(ctx context.Context, arg RejectSiteAuditParams
 }
 
 const saveSiteAuditReviewDraft = `-- name: SaveSiteAuditReviewDraft :one
-UPDATE directory.site_audits
+UPDATE site_review.site_audits
    SET review_draft_snapshot = $1,
        review_draft_revision = review_draft_revision + 1,
        review_draft_updated_by = $2,

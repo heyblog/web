@@ -12,7 +12,7 @@ import (
 )
 
 const bindSiteClaimAttachment = `-- name: BindSiteClaimAttachment :execrows
-UPDATE directory.site_claim_attachments SET claim_id=$1::uuid,status='BOUND',bound_at=clock_timestamp()
+UPDATE site_relations.site_claim_attachments SET claim_id=$1::uuid,status='BOUND',bound_at=clock_timestamp()
 WHERE id=$2::uuid AND user_id=$3::uuid AND site_id=$4::uuid AND address=$5 AND status='READY' AND claim_id IS NULL AND created_at>clock_timestamp()-interval '24 hours'
 `
 
@@ -39,7 +39,7 @@ func (q *Queries) BindSiteClaimAttachment(ctx context.Context, arg BindSiteClaim
 }
 
 const completeSiteClaimAttachment = `-- name: CompleteSiteClaimAttachment :execrows
-UPDATE directory.site_claim_attachments SET sha256=$1,status='READY',completed_at=clock_timestamp()
+UPDATE site_relations.site_claim_attachments SET sha256=$1,status='READY',completed_at=clock_timestamp()
 WHERE id=$2::uuid AND user_id=$3::uuid AND status='UPLOADING'
 AND content_type=$4 AND size=$5
 `
@@ -68,7 +68,7 @@ func (q *Queries) CompleteSiteClaimAttachment(ctx context.Context, arg CompleteS
 
 const countManualClaimWindows = `-- name: CountManualClaimWindows :one
 SELECT count(*) FILTER (WHERE created_at>=clock_timestamp()-interval '24 hours') AS recent,
- count(*) FILTER (WHERE status='PENDING') AS pending FROM directory.site_claims WHERE user_id=$1::uuid AND method='MANUAL'
+ count(*) FILTER (WHERE status='PENDING') AS pending FROM site_relations.site_claims WHERE user_id=$1::uuid AND method='MANUAL'
 `
 
 type CountManualClaimWindowsRow struct {
@@ -84,7 +84,7 @@ func (q *Queries) CountManualClaimWindows(ctx context.Context, dollar_1 pgtype.U
 }
 
 const countRecentSiteClaimAttachments = `-- name: CountRecentSiteClaimAttachments :one
-SELECT count(*) FROM directory.site_claim_attachments WHERE user_id=$1::uuid AND created_at>=clock_timestamp()-interval '24 hours'
+SELECT count(*) FROM site_relations.site_claim_attachments WHERE user_id=$1::uuid AND created_at>=clock_timestamp()-interval '24 hours'
 `
 
 func (q *Queries) CountRecentSiteClaimAttachments(ctx context.Context, dollar_1 pgtype.UUID) (int64, error) {
@@ -95,7 +95,7 @@ func (q *Queries) CountRecentSiteClaimAttachments(ctx context.Context, dollar_1 
 }
 
 const createSiteClaimAttachment = `-- name: CreateSiteClaimAttachment :one
-INSERT INTO directory.site_claim_attachments (site_id,user_id,address,filename,content_type,size,storage_key,storage_identity)
+INSERT INTO site_relations.site_claim_attachments (site_id,user_id,address,filename,content_type,size,storage_key,storage_identity)
 VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8) RETURNING id::text
 `
 
@@ -127,7 +127,7 @@ func (q *Queries) CreateSiteClaimAttachment(ctx context.Context, arg CreateSiteC
 }
 
 const deleteSiteClaimAttachment = `-- name: DeleteSiteClaimAttachment :execrows
-UPDATE directory.site_claim_attachments SET status='CLEANUP_PENDING',cleanup_requested_at=clock_timestamp()
+UPDATE site_relations.site_claim_attachments SET status='CLEANUP_PENDING',cleanup_requested_at=clock_timestamp()
 WHERE id=$1::uuid AND user_id=$2::uuid AND status IN ('UPLOADING','READY')
 `
 
@@ -145,7 +145,7 @@ func (q *Queries) DeleteSiteClaimAttachment(ctx context.Context, arg DeleteSiteC
 }
 
 const expireSiteClaimAttachments = `-- name: ExpireSiteClaimAttachments :exec
-UPDATE directory.site_claim_attachments SET status='CLEANUP_PENDING',cleanup_requested_at=clock_timestamp()
+UPDATE site_relations.site_claim_attachments SET status='CLEANUP_PENDING',cleanup_requested_at=clock_timestamp()
 WHERE (status='UPLOADING' AND created_at<=clock_timestamp()-interval '15 minutes')
 OR (status='READY' AND created_at<=clock_timestamp()-interval '24 hours')
 `
@@ -156,7 +156,7 @@ func (q *Queries) ExpireSiteClaimAttachments(ctx context.Context) error {
 }
 
 const getSiteClaimAttachment = `-- name: GetSiteClaimAttachment :one
-SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, coalesce(user_id::text, '')::text AS user_id, address, filename, content_type, size, sha256, status, storage_key, storage_identity, created_at FROM directory.site_claim_attachments WHERE id=$1::uuid
+SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, coalesce(user_id::text, '')::text AS user_id, address, filename, content_type, size, sha256, status, storage_key, storage_identity, created_at FROM site_relations.site_claim_attachments WHERE id=$1::uuid
 `
 
 type GetSiteClaimAttachmentRow struct {
@@ -197,7 +197,7 @@ func (q *Queries) GetSiteClaimAttachment(ctx context.Context, dollar_1 pgtype.UU
 }
 
 const getSiteClaimReviewedAt = `-- name: GetSiteClaimReviewedAt :one
-SELECT reviewed_at FROM directory.site_claims WHERE id=$1::uuid
+SELECT reviewed_at FROM site_relations.site_claims WHERE id=$1::uuid
 `
 
 func (q *Queries) GetSiteClaimReviewedAt(ctx context.Context, dollar_1 pgtype.UUID) (pgtype.Timestamptz, error) {
@@ -208,7 +208,7 @@ func (q *Queries) GetSiteClaimReviewedAt(ctx context.Context, dollar_1 pgtype.UU
 }
 
 const hasRecentRejectedManualClaim = `-- name: HasRecentRejectedManualClaim :one
-SELECT EXISTS (SELECT 1 FROM directory.site_claims WHERE site_id=$1::uuid AND user_id=$2::uuid AND method='MANUAL' AND status='REJECTED' AND reviewed_at>=clock_timestamp()-interval '24 hours')
+SELECT EXISTS (SELECT 1 FROM site_relations.site_claims WHERE site_id=$1::uuid AND user_id=$2::uuid AND method='MANUAL' AND status='REJECTED' AND reviewed_at>=clock_timestamp()-interval '24 hours')
 `
 
 type HasRecentRejectedManualClaimParams struct {
@@ -225,7 +225,7 @@ func (q *Queries) HasRecentRejectedManualClaim(ctx context.Context, arg HasRecen
 
 const isBlogClaimAttachment = `-- name: IsBlogClaimAttachment :one
 SELECT EXISTS (
- SELECT 1 FROM directory.site_claim_attachments a
+ SELECT 1 FROM site_relations.site_claim_attachments a
  JOIN directory.sites s ON s.id=a.site_id AND s.blog_status='BLOG'
  WHERE a.id=$1::uuid
 )
@@ -241,7 +241,7 @@ func (q *Queries) IsBlogClaimAttachment(ctx context.Context, dollar_1 pgtype.UUI
 const listSiteClaimAttachmentCleanup = `-- name: ListSiteClaimAttachmentCleanup :many
 SELECT id::text,status,storage_key,storage_identity,
  (upload_cleaned_at IS NULL)::boolean AS cleanup_upload
-FROM directory.site_claim_attachments
+FROM site_relations.site_claim_attachments
 WHERE created_at<clock_timestamp()-interval '15 minutes' AND (
  (upload_cleaned_at IS NULL AND status<>'DELETED') OR status='CLEANUP_PENDING'
  OR (status='BOUND' AND archive_at IS NOT NULL AND archive_at<=clock_timestamp())
@@ -284,7 +284,7 @@ func (q *Queries) ListSiteClaimAttachmentCleanup(ctx context.Context) ([]ListSit
 }
 
 const listSiteClaimAttachmentMetadata = `-- name: ListSiteClaimAttachmentMetadata :many
-SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, coalesce(user_id::text, '')::text AS user_id, address, filename, content_type, size, sha256, status, storage_key, storage_identity, created_at FROM directory.site_claim_attachments WHERE claim_id=$1::uuid ORDER BY created_at,id
+SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, coalesce(user_id::text, '')::text AS user_id, address, filename, content_type, size, sha256, status, storage_key, storage_identity, created_at FROM site_relations.site_claim_attachments WHERE claim_id=$1::uuid ORDER BY created_at,id
 `
 
 type ListSiteClaimAttachmentMetadataRow struct {
@@ -338,7 +338,7 @@ func (q *Queries) ListSiteClaimAttachmentMetadata(ctx context.Context, dollar_1 
 }
 
 const lockSiteClaimAttachment = `-- name: LockSiteClaimAttachment :one
-SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, coalesce(user_id::text, '')::text AS user_id, address, filename, content_type, size, sha256, status, storage_key, storage_identity, created_at FROM directory.site_claim_attachments WHERE id=$1::uuid FOR UPDATE
+SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, coalesce(user_id::text, '')::text AS user_id, address, filename, content_type, size, sha256, status, storage_key, storage_identity, created_at FROM site_relations.site_claim_attachments WHERE id=$1::uuid FOR UPDATE
 `
 
 type LockSiteClaimAttachmentRow struct {
@@ -390,7 +390,7 @@ func (q *Queries) LockSiteClaimUser(ctx context.Context, dollar_1 pgtype.UUID) (
 }
 
 const markSiteClaimAttachmentArchived = `-- name: MarkSiteClaimAttachmentArchived :execrows
-UPDATE directory.site_claim_attachments SET status='ARCHIVED'
+UPDATE site_relations.site_claim_attachments SET status='ARCHIVED'
 WHERE id=$1::uuid AND status='BOUND' AND archive_at IS NOT NULL AND archive_at<=clock_timestamp()
 `
 
@@ -403,7 +403,7 @@ func (q *Queries) MarkSiteClaimAttachmentArchived(ctx context.Context, dollar_1 
 }
 
 const markSiteClaimAttachmentDeleted = `-- name: MarkSiteClaimAttachmentDeleted :execrows
-UPDATE directory.site_claim_attachments SET status='DELETED'
+UPDATE site_relations.site_claim_attachments SET status='DELETED'
 WHERE id=$1::uuid AND status IN ('CLEANUP_PENDING','ARCHIVED')
 `
 
@@ -416,7 +416,7 @@ func (q *Queries) MarkSiteClaimAttachmentDeleted(ctx context.Context, dollar_1 p
 }
 
 const markSiteClaimAttachmentUploadCleaned = `-- name: MarkSiteClaimAttachmentUploadCleaned :exec
-UPDATE directory.site_claim_attachments SET upload_cleaned_at=clock_timestamp() WHERE id=$1::uuid
+UPDATE site_relations.site_claim_attachments SET upload_cleaned_at=clock_timestamp() WHERE id=$1::uuid
 `
 
 func (q *Queries) MarkSiteClaimAttachmentUploadCleaned(ctx context.Context, dollar_1 pgtype.UUID) error {
@@ -425,7 +425,7 @@ func (q *Queries) MarkSiteClaimAttachmentUploadCleaned(ctx context.Context, doll
 }
 
 const setSiteClaimAttachmentStorageKey = `-- name: SetSiteClaimAttachmentStorageKey :exec
-UPDATE directory.site_claim_attachments SET storage_key=$1 WHERE id=$2::uuid
+UPDATE site_relations.site_claim_attachments SET storage_key=$1 WHERE id=$2::uuid
 `
 
 type SetSiteClaimAttachmentStorageKeyParams struct {
@@ -439,7 +439,7 @@ func (q *Queries) SetSiteClaimAttachmentStorageKey(ctx context.Context, arg SetS
 }
 
 const validateSiteClaimAttachments = `-- name: ValidateSiteClaimAttachments :many
-SELECT id::text,size FROM directory.site_claim_attachments
+SELECT id::text,size FROM site_relations.site_claim_attachments
 WHERE user_id=$1::uuid AND site_id=$2::uuid AND address=$3
 AND status='READY' AND claim_id IS NULL AND created_at>clock_timestamp()-interval '24 hours'
 AND id=ANY($4::uuid[]) ORDER BY id FOR UPDATE

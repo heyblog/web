@@ -151,6 +151,7 @@ export function parseAnnotationDetail(value: unknown): AnnotationDetail {
       site: record(reference.site),
       outgoing: list(reference.outgoing, parseOutgoing),
       incoming: list(reference.incoming, parseIncoming),
+      eligible_outgoing: list(reference.eligible_outgoing ?? [], parseOutgoing),
     },
   };
 }

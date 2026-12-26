@@ -12,7 +12,7 @@ import (
 )
 
 const addSiteOrigin = `-- name: AddSiteOrigin :one
-INSERT INTO directory.site_origins (
+INSERT INTO site_registry.site_origins (
     site_id,
     source_id,
     external_reference,
@@ -20,9 +20,9 @@ INSERT INTO directory.site_origins (
     metadata
 ) VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (site_id, source_id) DO UPDATE
-   SET external_reference = COALESCE(EXCLUDED.external_reference, directory.site_origins.external_reference),
-       first_discovered_at = LEAST(EXCLUDED.first_discovered_at, directory.site_origins.first_discovered_at),
-       metadata = directory.site_origins.metadata || EXCLUDED.metadata
+   SET external_reference = COALESCE(EXCLUDED.external_reference, site_registry.site_origins.external_reference),
+       first_discovered_at = LEAST(EXCLUDED.first_discovered_at, site_registry.site_origins.first_discovered_at),
+       metadata = site_registry.site_origins.metadata || EXCLUDED.metadata
 RETURNING site_id, source_id, external_reference, first_discovered_at, metadata
 `
 
@@ -54,7 +54,7 @@ func (q *Queries) AddSiteOrigin(ctx context.Context, arg AddSiteOriginParams) (D
 }
 
 const addSoftwareComponentDependency = `-- name: AddSoftwareComponentDependency :one
-INSERT INTO directory.software_component_dependencies (
+INSERT INTO taxonomy.software_component_dependencies (
     component_id,
     dependency_component_id,
     role
@@ -159,7 +159,7 @@ func (q *Queries) ApplySiteSnapshot(ctx context.Context, arg ApplySiteSnapshotPa
 }
 
 const assignSiteSoftwareComponent = `-- name: AssignSiteSoftwareComponent :one
-INSERT INTO directory.site_software_components (
+INSERT INTO blog.site_software_components (
     site_id,
     component_id,
     role,
@@ -208,7 +208,7 @@ func (q *Queries) AssignSiteSoftwareComponent(ctx context.Context, arg AssignSit
 }
 
 const assignSiteTag = `-- name: AssignSiteTag :one
-INSERT INTO directory.site_tags (
+INSERT INTO blog.site_tags (
     site_id,
     tag_id,
     role,
@@ -256,7 +256,7 @@ func (q *Queries) AssignSiteTag(ctx context.Context, arg AssignSiteTagParams) (D
 }
 
 const clearSiteFeedDefaults = `-- name: ClearSiteFeedDefaults :exec
-UPDATE directory.site_feeds SET is_default = false WHERE site_id = $1 AND is_default
+UPDATE blog.site_feeds SET is_default = false WHERE site_id = $1 AND is_default
 `
 
 func (q *Queries) ClearSiteFeedDefaults(ctx context.Context, siteID pgtype.UUID) error {
@@ -276,32 +276,32 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
            lower($1::text)
        ) > 0
        OR site.id IN (
-           SELECT assignment.site_id FROM directory.site_tags AS assignment
-           JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+           SELECT assignment.site_id FROM blog.site_tags AS assignment
+           JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
            WHERE strpos(tag.normalized_name, lower($1::text)) > 0
        )
        OR site.tag_cascade_id IN (
-           SELECT cascade.id FROM directory.tag_cascades AS cascade
-           JOIN directory.tags AS tag ON tag.id IN (cascade.level1_tag_id, cascade.level2_tag_id)
+           SELECT cascade.id FROM taxonomy.tag_cascades AS cascade
+           JOIN taxonomy.tags AS tag ON tag.id IN (cascade.level1_tag_id, cascade.level2_tag_id)
            WHERE strpos(tag.normalized_name, lower($1::text)) > 0
        )
    )
    AND ($2::text = '' OR EXISTS (
-       SELECT 1 FROM directory.tag_cascades AS cascade
-       JOIN directory.tags AS tag ON tag.id = cascade.level1_tag_id
+       SELECT 1 FROM taxonomy.tag_cascades AS cascade
+       JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
        WHERE cascade.id = site.tag_cascade_id
          AND tag.normalized_name = lower(btrim($2::text))
    ))
    AND ($3::text = '' OR EXISTS (
-       SELECT 1 FROM directory.tag_cascades AS cascade
-       JOIN directory.tags AS tag ON tag.id = cascade.level2_tag_id
+       SELECT 1 FROM taxonomy.tag_cascades AS cascade
+       JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
        WHERE cascade.id = site.tag_cascade_id
          AND tag.normalized_name = lower(btrim($3::text))
    ))
    AND (coalesce(cardinality($4::text[]), 0) = 0 OR (
        SELECT count(DISTINCT tag.normalized_name)
-       FROM directory.site_tags AS assignment
-       JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+       FROM blog.site_tags AS assignment
+       JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
        WHERE assignment.site_id = site.id AND assignment.role = 'TERTIARY'
          AND tag.normalized_name = ANY(ARRAY(SELECT DISTINCT lower(btrim(value)) FROM unnest($4::text[]) value))
    ) = cardinality(ARRAY(SELECT DISTINCT lower(btrim(value)) FROM unnest($4::text[]) value)))
@@ -309,8 +309,8 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
        coalesce(cardinality($5::text[]), 0) = 0
        OR EXISTS (
            SELECT 1
-             FROM directory.site_tags AS assignment
-             JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+             FROM blog.site_tags AS assignment
+             JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
             WHERE assignment.site_id = site.id
               AND assignment.role = 'WARNING'
               AND tag.normalized_name = ANY(ARRAY(SELECT DISTINCT lower(btrim(value)) FROM unnest($5::text[]) value))
@@ -320,8 +320,8 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
        cardinality($6::text[]) = 0
        OR EXISTS (
            SELECT 1
-             FROM directory.site_software_components AS assignment
-             JOIN directory.software_components AS component ON component.id = assignment.component_id
+             FROM blog.site_software_components AS assignment
+             JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
             WHERE assignment.site_id = site.id
               AND component.is_enabled
               AND component.normalized_name = ANY($6::text[])
@@ -337,7 +337,7 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
            $8::text = 'with'
            AND EXISTS (
                SELECT 1
-                 FROM directory.site_feeds AS feed
+                 FROM blog.site_feeds AS feed
                 WHERE feed.site_id = site.id AND feed.is_enabled
            )
        )
@@ -345,7 +345,7 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
            $8::text = 'without'
            AND NOT EXISTS (
                SELECT 1
-                 FROM directory.site_feeds AS feed
+                 FROM blog.site_feeds AS feed
                 WHERE feed.site_id = site.id AND feed.is_enabled
            )
        )
@@ -469,7 +469,7 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Directo
 }
 
 const createSoftwareComponent = `-- name: CreateSoftwareComponent :one
-INSERT INTO directory.software_components (
+INSERT INTO taxonomy.software_components (
     name,
     normalized_name,
     description,
@@ -515,7 +515,7 @@ func (q *Queries) CreateSoftwareComponent(ctx context.Context, arg CreateSoftwar
 }
 
 const createTag = `-- name: CreateTag :one
-INSERT INTO directory.tags (name, description)
+INSERT INTO taxonomy.tags (name, description)
 VALUES ($1, $2)
 RETURNING id, description, is_enabled, created_at, updated_at, name, normalized_name
 `
@@ -541,7 +541,7 @@ func (q *Queries) CreateTag(ctx context.Context, arg CreateTagParams) (Directory
 }
 
 const deleteEnabledSiteFeeds = `-- name: DeleteEnabledSiteFeeds :exec
-DELETE FROM directory.site_feeds WHERE site_id = $1 AND is_enabled
+DELETE FROM blog.site_feeds WHERE site_id = $1 AND is_enabled
 `
 
 func (q *Queries) DeleteEnabledSiteFeeds(ctx context.Context, siteID pgtype.UUID) error {
@@ -550,7 +550,7 @@ func (q *Queries) DeleteEnabledSiteFeeds(ctx context.Context, siteID pgtype.UUID
 }
 
 const deleteSiteFeed = `-- name: DeleteSiteFeed :exec
-DELETE FROM directory.site_feeds WHERE id = $1 AND site_id = $2
+DELETE FROM blog.site_feeds WHERE id = $1 AND site_id = $2
 `
 
 type DeleteSiteFeedParams struct {
@@ -564,7 +564,7 @@ func (q *Queries) DeleteSiteFeed(ctx context.Context, arg DeleteSiteFeedParams) 
 }
 
 const deleteSiteResource = `-- name: DeleteSiteResource :exec
-DELETE FROM directory.site_resources WHERE site_id = $1 AND kind = $2
+DELETE FROM blog.site_resources WHERE site_id = $1 AND kind = $2
 `
 
 type DeleteSiteResourceParams struct {
@@ -578,7 +578,7 @@ func (q *Queries) DeleteSiteResource(ctx context.Context, arg DeleteSiteResource
 }
 
 const deleteSiteResources = `-- name: DeleteSiteResources :exec
-DELETE FROM directory.site_resources WHERE site_id = $1
+DELETE FROM blog.site_resources WHERE site_id = $1
 `
 
 func (q *Queries) DeleteSiteResources(ctx context.Context, siteID pgtype.UUID) error {
@@ -601,9 +601,9 @@ const getReadableSiteTagCascade = `-- name: GetReadableSiteTagCascade :one
 SELECT cascade.id, cascade.taxonomy_key, cascade.sort_order,
        level1.id AS level1_id, level1.name AS level1_name, level1.description AS level1_description,
        level2.id AS level2_id, level2.name AS level2_name, level2.description AS level2_description
-  FROM directory.tag_cascades AS cascade
-  JOIN directory.tags AS level1 ON level1.id = cascade.level1_tag_id
-  JOIN directory.tags AS level2 ON level2.id = cascade.level2_tag_id
+  FROM taxonomy.tag_cascades AS cascade
+  JOIN taxonomy.tags AS level1 ON level1.id = cascade.level1_tag_id
+  JOIN taxonomy.tags AS level2 ON level2.id = cascade.level2_tag_id
  WHERE cascade.id = $1 AND cascade.scope = 'SITE' AND cascade.merged_into_id IS NULL
 `
 
@@ -781,7 +781,7 @@ func (q *Queries) GetSiteByShortID(ctx context.Context, shortID string) (Directo
 }
 
 const getSiteIcon = `-- name: GetSiteIcon :one
-SELECT site_id, content, media_type, sha256, source_location_type, source_url_ref, source_external_url, fetched_at, created_at, updated_at FROM directory.site_icons WHERE site_id = $1
+SELECT site_id, content, media_type, sha256, source_location_type, source_url_ref, source_external_url, fetched_at, created_at, updated_at FROM blog.site_icons WHERE site_id = $1
 `
 
 func (q *Queries) GetSiteIcon(ctx context.Context, siteID pgtype.UUID) (DirectorySiteIcon, error) {
@@ -803,7 +803,7 @@ func (q *Queries) GetSiteIcon(ctx context.Context, siteID pgtype.UUID) (Director
 }
 
 const getSiteIconHash = `-- name: GetSiteIconHash :one
-SELECT sha256 FROM directory.site_icons WHERE site_id = $1
+SELECT sha256 FROM blog.site_icons WHERE site_id = $1
 `
 
 func (q *Queries) GetSiteIconHash(ctx context.Context, siteID pgtype.UUID) ([]byte, error) {
@@ -814,7 +814,7 @@ func (q *Queries) GetSiteIconHash(ctx context.Context, siteID pgtype.UUID) ([]by
 }
 
 const getSiteSourceByKey = `-- name: GetSiteSourceByKey :one
-SELECT id, source_key, name, base_url, is_enabled, created_at, updated_at FROM directory.site_sources WHERE source_key = $1
+SELECT id, source_key, name, base_url, is_enabled, created_at, updated_at FROM site_registry.site_sources WHERE source_key = $1
 `
 
 func (q *Queries) GetSiteSourceByKey(ctx context.Context, sourceKey string) (DirectorySiteSource, error) {
@@ -833,7 +833,7 @@ func (q *Queries) GetSiteSourceByKey(ctx context.Context, sourceKey string) (Dir
 }
 
 const getSoftwareComponentByID = `-- name: GetSoftwareComponentByID :one
-SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM directory.software_components WHERE id = $1
+SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM taxonomy.software_components WHERE id = $1
 `
 
 func (q *Queries) GetSoftwareComponentByID(ctx context.Context, id pgtype.UUID) (DirectorySoftwareComponent, error) {
@@ -855,7 +855,7 @@ func (q *Queries) GetSoftwareComponentByID(ctx context.Context, id pgtype.UUID) 
 }
 
 const getSoftwareComponentByNormalizedName = `-- name: GetSoftwareComponentByNormalizedName :one
-SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM directory.software_components WHERE normalized_name = $1
+SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM taxonomy.software_components WHERE normalized_name = $1
 `
 
 func (q *Queries) GetSoftwareComponentByNormalizedName(ctx context.Context, normalizedName string) (DirectorySoftwareComponent, error) {
@@ -877,7 +877,7 @@ func (q *Queries) GetSoftwareComponentByNormalizedName(ctx context.Context, norm
 }
 
 const getTagByNormalizedName = `-- name: GetTagByNormalizedName :one
-SELECT id, description, is_enabled, created_at, updated_at, name, normalized_name FROM directory.tags WHERE normalized_name=lower(btrim($1))
+SELECT id, description, is_enabled, created_at, updated_at, name, normalized_name FROM taxonomy.tags WHERE normalized_name=lower(btrim($1))
 `
 
 func (q *Queries) GetTagByNormalizedName(ctx context.Context, btrim string) (DirectoryTag, error) {
@@ -897,7 +897,7 @@ func (q *Queries) GetTagByNormalizedName(ctx context.Context, btrim string) (Dir
 
 const listDefaultPublicSiteFeedsBySiteIDs = `-- name: ListDefaultPublicSiteFeedsBySiteIDs :many
 SELECT id, site_id, name, location_type, url_ref, external_url, url_key, format, is_enabled, is_default, created_at, updated_at
-  FROM directory.site_feeds
+  FROM blog.site_feeds
  WHERE site_id = ANY($1::uuid[])
    AND is_enabled
    AND is_default
@@ -948,32 +948,32 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
            lower($2::text)
        ) > 0
        OR site.id IN (
-           SELECT assignment.site_id FROM directory.site_tags AS assignment
-           JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+           SELECT assignment.site_id FROM blog.site_tags AS assignment
+           JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
            WHERE strpos(tag.normalized_name, lower($2::text)) > 0
        )
        OR site.tag_cascade_id IN (
-           SELECT cascade.id FROM directory.tag_cascades AS cascade
-           JOIN directory.tags AS tag ON tag.id IN (cascade.level1_tag_id, cascade.level2_tag_id)
+           SELECT cascade.id FROM taxonomy.tag_cascades AS cascade
+           JOIN taxonomy.tags AS tag ON tag.id IN (cascade.level1_tag_id, cascade.level2_tag_id)
            WHERE strpos(tag.normalized_name, lower($2::text)) > 0
        )
    )
    AND ($3::text = '' OR EXISTS (
-       SELECT 1 FROM directory.tag_cascades AS cascade
-       JOIN directory.tags AS tag ON tag.id = cascade.level1_tag_id
+       SELECT 1 FROM taxonomy.tag_cascades AS cascade
+       JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
        WHERE cascade.id = site.tag_cascade_id
          AND tag.normalized_name = lower(btrim($3::text))
    ))
    AND ($4::text = '' OR EXISTS (
-       SELECT 1 FROM directory.tag_cascades AS cascade
-       JOIN directory.tags AS tag ON tag.id = cascade.level2_tag_id
+       SELECT 1 FROM taxonomy.tag_cascades AS cascade
+       JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
        WHERE cascade.id = site.tag_cascade_id
          AND tag.normalized_name = lower(btrim($4::text))
    ))
    AND (coalesce(cardinality($5::text[]), 0) = 0 OR (
        SELECT count(DISTINCT tag.normalized_name)
-       FROM directory.site_tags AS assignment
-       JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+       FROM blog.site_tags AS assignment
+       JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
        WHERE assignment.site_id = site.id AND assignment.role = 'TERTIARY'
          AND tag.normalized_name = ANY(ARRAY(SELECT DISTINCT lower(btrim(value)) FROM unnest($5::text[]) value))
    ) = cardinality(ARRAY(SELECT DISTINCT lower(btrim(value)) FROM unnest($5::text[]) value)))
@@ -981,8 +981,8 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
        coalesce(cardinality($6::text[]), 0) = 0
        OR EXISTS (
            SELECT 1
-             FROM directory.site_tags AS assignment
-             JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+             FROM blog.site_tags AS assignment
+             JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
             WHERE assignment.site_id = site.id
               AND assignment.role = 'WARNING'
               AND tag.normalized_name = ANY(ARRAY(SELECT DISTINCT lower(btrim(value)) FROM unnest($6::text[]) value))
@@ -992,8 +992,8 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
        cardinality($7::text[]) = 0
        OR EXISTS (
            SELECT 1
-             FROM directory.site_software_components AS assignment
-             JOIN directory.software_components AS component ON component.id = assignment.component_id
+             FROM blog.site_software_components AS assignment
+             JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
             WHERE assignment.site_id = site.id
               AND component.is_enabled
 			  AND component.normalized_name = ANY($7::text[])
@@ -1009,7 +1009,7 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
            $9::text = 'with'
            AND EXISTS (
                SELECT 1
-                 FROM directory.site_feeds AS feed
+                 FROM blog.site_feeds AS feed
                 WHERE feed.site_id = site.id AND feed.is_enabled
            )
        )
@@ -1017,7 +1017,7 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
            $9::text = 'without'
            AND NOT EXISTS (
                SELECT 1
-                 FROM directory.site_feeds AS feed
+                 FROM blog.site_feeds AS feed
                 WHERE feed.site_id = site.id AND feed.is_enabled
            )
        )
@@ -1124,16 +1124,16 @@ const listDirectoryTagOptions = `-- name: ListDirectoryTagOptions :many
 WITH assignments AS (
     SELECT cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, site.visibility
       FROM directory.sites AS site
-      JOIN directory.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id
+      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id
      WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT cascade.level2_tag_id, 'SECONDARY'::text, site.visibility
       FROM directory.sites AS site
-      JOIN directory.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id
+      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id
      WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT assignment.tag_id, assignment.role, site.visibility
-      FROM directory.site_tags AS assignment
+      FROM blog.site_tags AS assignment
       JOIN directory.sites AS site ON site.id = assignment.site_id
      WHERE assignment.role IN ('TERTIARY', 'WARNING')
        AND site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
@@ -1145,7 +1145,7 @@ WITH assignments AS (
       FROM assignments GROUP BY tag_id, role
 )
 SELECT tag.id, tag.name, tag.name AS value, counts.role, counts.normal_count, counts.abnormal_count
-  FROM counts JOIN directory.tags AS tag ON tag.id = counts.tag_id
+  FROM counts JOIN taxonomy.tags AS tag ON tag.id = counts.tag_id
  ORDER BY counts.role, normal_count DESC, abnormal_count DESC, tag.name, tag.id
 `
 
@@ -1193,8 +1193,8 @@ SELECT component.name, component.normalized_name,
        count(DISTINCT assignment.site_id) FILTER (
            WHERE site.visibility = 'HIDDEN'
        )::bigint AS abnormal_count
-  FROM directory.site_software_components AS assignment
-  JOIN directory.software_components AS component ON component.id = assignment.component_id
+  FROM blog.site_software_components AS assignment
+  JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
   JOIN directory.sites AS site ON site.id = assignment.site_id
  WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN') AND component.is_enabled
  GROUP BY component.id, component.name, component.normalized_name
@@ -1237,9 +1237,9 @@ const listEnabledSiteTagCascades = `-- name: ListEnabledSiteTagCascades :many
 SELECT cascade.id, cascade.taxonomy_key, cascade.sort_order,
        level1.id AS level1_id, level1.name AS level1_name,
        level2.id AS level2_id, level2.name AS level2_name
-  FROM directory.tag_cascades AS cascade
-  JOIN directory.tags AS level1 ON level1.id = cascade.level1_tag_id
-  JOIN directory.tags AS level2 ON level2.id = cascade.level2_tag_id
+  FROM taxonomy.tag_cascades AS cascade
+  JOIN taxonomy.tags AS level1 ON level1.id = cascade.level1_tag_id
+  JOIN taxonomy.tags AS level2 ON level2.id = cascade.level2_tag_id
  WHERE cascade.scope = 'SITE' AND cascade.is_enabled
    AND level1.is_enabled AND level2.is_enabled
  ORDER BY cascade.sort_order, cascade.id
@@ -1287,10 +1287,10 @@ const listEnabledSoftwareComponentDependencies = `-- name: ListEnabledSoftwareCo
 SELECT dependency_relation.component_id,
        dependency_relation.dependency_component_id,
        dependency_relation.role
-  FROM directory.software_component_dependencies AS dependency_relation
-  JOIN directory.software_components AS component
+  FROM taxonomy.software_component_dependencies AS dependency_relation
+  JOIN taxonomy.software_components AS component
     ON component.id = dependency_relation.component_id
-  JOIN directory.software_components AS dependency
+  JOIN taxonomy.software_components AS dependency
     ON dependency.id = dependency_relation.dependency_component_id
  WHERE component.is_enabled AND dependency.is_enabled
  ORDER BY dependency_relation.component_id, dependency_relation.role,
@@ -1324,7 +1324,7 @@ func (q *Queries) ListEnabledSoftwareComponentDependencies(ctx context.Context) 
 }
 
 const listEnabledSoftwareComponents = `-- name: ListEnabledSoftwareComponents :many
-SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM directory.software_components WHERE is_enabled ORDER BY name, id
+SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM taxonomy.software_components WHERE is_enabled ORDER BY name, id
 `
 
 func (q *Queries) ListEnabledSoftwareComponents(ctx context.Context) ([]DirectorySoftwareComponent, error) {
@@ -1359,7 +1359,7 @@ func (q *Queries) ListEnabledSoftwareComponents(ctx context.Context) ([]Director
 }
 
 const listEnabledTags = `-- name: ListEnabledTags :many
-SELECT id, description, is_enabled, created_at, updated_at, name, normalized_name FROM directory.tags
+SELECT id, description, is_enabled, created_at, updated_at, name, normalized_name FROM taxonomy.tags
  WHERE is_enabled
  ORDER BY name, id
 `
@@ -1394,7 +1394,7 @@ func (q *Queries) ListEnabledTags(ctx context.Context) ([]DirectoryTag, error) {
 
 const listPublicSiteFeeds = `-- name: ListPublicSiteFeeds :many
 SELECT id, site_id, name, location_type, url_ref, external_url, url_key, format, is_enabled, is_default, created_at, updated_at
-  FROM directory.site_feeds
+  FROM blog.site_feeds
  WHERE site_id = $1 AND is_enabled
  ORDER BY is_default DESC, created_at, id
 `
@@ -1435,8 +1435,8 @@ func (q *Queries) ListPublicSiteFeeds(ctx context.Context, siteID pgtype.UUID) (
 const listPublicSiteSoftwareComponents = `-- name: ListPublicSiteSoftwareComponents :many
 SELECT assignment.site_id, assignment.component_id, assignment.role, assignment.evidence_source, assignment.confidence, assignment.identified_by, assignment.first_identified_at, assignment.last_confirmed_at, component.name, component.normalized_name,
        component.homepage_url, component.repository_url, component.is_open_source
-  FROM directory.site_software_components AS assignment
-  JOIN directory.software_components AS component ON component.id = assignment.component_id
+  FROM blog.site_software_components AS assignment
+  JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
  WHERE assignment.site_id = $1 AND component.is_enabled
  ORDER BY assignment.role, component.name
 `
@@ -1495,9 +1495,9 @@ const listPublicSiteTagCascades = `-- name: ListPublicSiteTagCascades :many
 SELECT cascade.id,cascade.taxonomy_key,cascade.sort_order,
  level1.id AS level1_id,level1.name AS level1_name,
  level2.id AS level2_id,level2.name AS level2_name
- FROM directory.tag_cascades cascade
- JOIN directory.tags level1 ON level1.id=cascade.level1_tag_id
- JOIN directory.tags level2 ON level2.id=cascade.level2_tag_id
+ FROM taxonomy.tag_cascades cascade
+ JOIN taxonomy.tags level1 ON level1.id=cascade.level1_tag_id
+ JOIN taxonomy.tags level2 ON level2.id=cascade.level2_tag_id
  WHERE cascade.scope='SITE' AND cascade.merged_into_id IS NULL
  ORDER BY cascade.sort_order,cascade.id
 `
@@ -1543,17 +1543,17 @@ func (q *Queries) ListPublicSiteTagCascades(ctx context.Context) ([]ListPublicSi
 const listPublicSiteTags = `-- name: ListPublicSiteTags :many
 WITH assignments AS (
 	SELECT site.id AS site_id, cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, 'SYSTEM'::text AS assignment_source, NULL::smallint AS position, NULL::text AS note, site.joined_at AS created_at
-	  FROM directory.sites AS site JOIN directory.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = $1
+	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = $1
 	UNION ALL
 	SELECT site.id, cascade.level2_tag_id, 'SECONDARY'::text, 'SYSTEM'::text, NULL::smallint, NULL::text, site.joined_at
-	  FROM directory.sites AS site JOIN directory.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = $1
+	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = $1
 	UNION ALL
 	SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.position, assignment.note, assignment.created_at
-	  FROM directory.site_tags AS assignment WHERE assignment.site_id = $1 AND assignment.role IN ('TERTIARY', 'WARNING')
+	  FROM blog.site_tags AS assignment WHERE assignment.site_id = $1 AND assignment.role IN ('TERTIARY', 'WARNING')
 )
 SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.position, assignment.note, assignment.created_at, tag.name, tag.description
 	FROM assignments AS assignment
-	JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+	JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
  ORDER BY assignment.role, assignment.position NULLS LAST, tag.name
 `
 
@@ -1602,17 +1602,17 @@ func (q *Queries) ListPublicSiteTags(ctx context.Context, id pgtype.UUID) ([]Lis
 const listPublicSiteTagsBySiteIDs = `-- name: ListPublicSiteTagsBySiteIDs :many
 WITH assignments AS (
 	SELECT site.id AS site_id, cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, 'SYSTEM'::text AS assignment_source, NULL::smallint AS position, NULL::text AS note, site.joined_at AS created_at
-	  FROM directory.sites AS site JOIN directory.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = ANY($1::uuid[])
+	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = ANY($1::uuid[])
 	UNION ALL
 	SELECT site.id, cascade.level2_tag_id, 'SECONDARY'::text, 'SYSTEM'::text, NULL::smallint, NULL::text, site.joined_at
-	  FROM directory.sites AS site JOIN directory.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = ANY($1::uuid[])
+	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = ANY($1::uuid[])
 	UNION ALL
 	SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.position, assignment.note, assignment.created_at
-	  FROM directory.site_tags AS assignment WHERE assignment.site_id = ANY($1::uuid[]) AND assignment.role IN ('TERTIARY', 'WARNING')
+	  FROM blog.site_tags AS assignment WHERE assignment.site_id = ANY($1::uuid[]) AND assignment.role IN ('TERTIARY', 'WARNING')
 )
 SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.position, assignment.note, assignment.created_at, tag.name, tag.description
 	FROM assignments AS assignment
-	JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+	JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
  ORDER BY assignment.site_id, assignment.role, assignment.position NULLS LAST, tag.name
 `
 
@@ -1660,7 +1660,7 @@ func (q *Queries) ListPublicSiteTagsBySiteIDs(ctx context.Context, siteIds []pgt
 
 const listPublicSitemapsBySiteIDs = `-- name: ListPublicSitemapsBySiteIDs :many
 SELECT id, site_id, kind, location_type, url_ref, external_url, url_key, created_at, updated_at
-  FROM directory.site_resources
+  FROM blog.site_resources
  WHERE site_id = ANY($1::uuid[])
    AND kind = 'SITEMAP'
  ORDER BY site_id
@@ -1750,7 +1750,7 @@ func (q *Queries) ListRandomVisibleSites(ctx context.Context, limit int32) ([]Di
 }
 
 const listSiteFeeds = `-- name: ListSiteFeeds :many
-SELECT id, site_id, name, location_type, url_ref, external_url, url_key, format, is_enabled, is_default, created_at, updated_at FROM directory.site_feeds WHERE site_id = $1 ORDER BY is_default DESC, created_at, id
+SELECT id, site_id, name, location_type, url_ref, external_url, url_key, format, is_enabled, is_default, created_at, updated_at FROM blog.site_feeds WHERE site_id = $1 ORDER BY is_default DESC, created_at, id
 `
 
 func (q *Queries) ListSiteFeeds(ctx context.Context, siteID pgtype.UUID) ([]DirectorySiteFeed, error) {
@@ -1788,8 +1788,8 @@ func (q *Queries) ListSiteFeeds(ctx context.Context, siteID pgtype.UUID) ([]Dire
 
 const listSiteOrigins = `-- name: ListSiteOrigins :many
 SELECT origin.site_id, origin.source_id, origin.external_reference, origin.first_discovered_at, origin.metadata, source.source_key, source.name, source.base_url
-  FROM directory.site_origins AS origin
-  JOIN directory.site_sources AS source ON source.id = origin.source_id
+  FROM site_registry.site_origins AS origin
+  JOIN site_registry.site_sources AS source ON source.id = origin.source_id
  WHERE origin.site_id = $1
  ORDER BY origin.first_discovered_at, source.source_key
 `
@@ -1835,7 +1835,7 @@ func (q *Queries) ListSiteOrigins(ctx context.Context, siteID pgtype.UUID) ([]Li
 }
 
 const listSiteResources = `-- name: ListSiteResources :many
-SELECT id, site_id, kind, location_type, url_ref, external_url, url_key, created_at, updated_at FROM directory.site_resources WHERE site_id = $1 ORDER BY kind
+SELECT id, site_id, kind, location_type, url_ref, external_url, url_key, created_at, updated_at FROM blog.site_resources WHERE site_id = $1 ORDER BY kind
 `
 
 func (q *Queries) ListSiteResources(ctx context.Context, siteID pgtype.UUID) ([]DirectorySiteResource, error) {
@@ -1871,8 +1871,8 @@ func (q *Queries) ListSiteResources(ctx context.Context, siteID pgtype.UUID) ([]
 const listSiteSoftwareComponents = `-- name: ListSiteSoftwareComponents :many
 SELECT assignment.site_id, assignment.component_id, assignment.role, assignment.evidence_source, assignment.confidence, assignment.identified_by, assignment.first_identified_at, assignment.last_confirmed_at, component.name, component.normalized_name,
        component.homepage_url, component.repository_url, component.is_open_source
-  FROM directory.site_software_components AS assignment
-  JOIN directory.software_components AS component ON component.id = assignment.component_id
+  FROM blog.site_software_components AS assignment
+  JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
  WHERE assignment.site_id = $1
  ORDER BY assignment.role, component.name
 `
@@ -1929,8 +1929,8 @@ func (q *Queries) ListSiteSoftwareComponents(ctx context.Context, siteID pgtype.
 
 const listSiteTags = `-- name: ListSiteTags :many
 SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.note, assignment.created_at, assignment.position, tag.name, tag.description
-  FROM directory.site_tags AS assignment
-  JOIN directory.tags AS tag ON tag.id = assignment.tag_id
+  FROM blog.site_tags AS assignment
+  JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
  WHERE assignment.site_id = $1
  ORDER BY assignment.role, assignment.position NULLS LAST, tag.name
 `
@@ -1981,8 +1981,8 @@ const listSoftwareComponentDependencies = `-- name: ListSoftwareComponentDepende
 SELECT dependency_relation.component_id, dependency_relation.dependency_component_id, dependency_relation.role, dependency_relation.created_at, dependency.name, dependency.normalized_name,
        dependency.description, dependency.homepage_url, dependency.repository_url,
        dependency.is_open_source, dependency.is_enabled
-  FROM directory.software_component_dependencies AS dependency_relation
-  JOIN directory.software_components AS dependency
+  FROM taxonomy.software_component_dependencies AS dependency_relation
+  JOIN taxonomy.software_components AS dependency
     ON dependency.id = dependency_relation.dependency_component_id
  WHERE dependency_relation.component_id = $1
  ORDER BY dependency_relation.role, dependency.name, dependency.id
@@ -2133,14 +2133,14 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
   FROM directory.sites AS site
  WHERE site.blog_status = 'BLOG' AND site.visibility = 'VISIBLE'
    AND ($1::text = '' OR EXISTS (
-       SELECT 1 FROM directory.tag_cascades AS cascade
-       JOIN directory.tags AS tag ON tag.id = cascade.level1_tag_id
+       SELECT 1 FROM taxonomy.tag_cascades AS cascade
+       JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
        WHERE cascade.id = site.tag_cascade_id AND cascade.scope = 'SITE'
          AND tag.normalized_name=lower(btrim($1::text))
    ))
    AND ($2::text = '' OR EXISTS (
-       SELECT 1 FROM directory.tag_cascades AS cascade
-       JOIN directory.tags AS tag ON tag.id = cascade.level2_tag_id
+       SELECT 1 FROM taxonomy.tag_cascades AS cascade
+       JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
        WHERE cascade.id = site.tag_cascade_id AND cascade.scope = 'SITE'
          AND tag.normalized_name=lower(btrim($2::text))
    ))
@@ -2186,7 +2186,7 @@ func (q *Queries) PickRandomVisibleSite(ctx context.Context, arg PickRandomVisib
 }
 
 const removeSoftwareComponentDependency = `-- name: RemoveSoftwareComponentDependency :exec
-DELETE FROM directory.software_component_dependencies
+DELETE FROM taxonomy.software_component_dependencies
  WHERE component_id = $1 AND dependency_component_id = $2 AND role = $3
 `
 
@@ -2202,7 +2202,7 @@ func (q *Queries) RemoveSoftwareComponentDependency(ctx context.Context, arg Rem
 }
 
 const searchSitesForSubmission = `-- name: SearchSitesForSubmission :many
-SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle, EXISTS(SELECT FROM directory.site_ownerships WHERE site_id=s.id)::boolean AS owned,
+SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle, EXISTS(SELECT FROM site_relations.site_ownerships WHERE site_id=s.id)::boolean AS owned,
        (s.visibility='REMOVED' AND directory.former_site_owner(s.id) IS NOT NULL)::boolean AS former
   FROM directory.sites AS s
  WHERE blog_status = 'BLOG'
@@ -2319,7 +2319,7 @@ func (q *Queries) SetSiteVisibility(ctx context.Context, arg SetSiteVisibilityPa
 }
 
 const unassignAllSiteSoftwareComponents = `-- name: UnassignAllSiteSoftwareComponents :exec
-DELETE FROM directory.site_software_components WHERE site_id = $1
+DELETE FROM blog.site_software_components WHERE site_id = $1
 `
 
 func (q *Queries) UnassignAllSiteSoftwareComponents(ctx context.Context, siteID pgtype.UUID) error {
@@ -2328,7 +2328,7 @@ func (q *Queries) UnassignAllSiteSoftwareComponents(ctx context.Context, siteID 
 }
 
 const unassignAllSiteTags = `-- name: UnassignAllSiteTags :exec
-DELETE FROM directory.site_tags WHERE site_id = $1
+DELETE FROM blog.site_tags WHERE site_id = $1
 `
 
 func (q *Queries) UnassignAllSiteTags(ctx context.Context, siteID pgtype.UUID) error {
@@ -2337,7 +2337,7 @@ func (q *Queries) UnassignAllSiteTags(ctx context.Context, siteID pgtype.UUID) e
 }
 
 const unassignSiteSoftwareComponent = `-- name: UnassignSiteSoftwareComponent :exec
-DELETE FROM directory.site_software_components
+DELETE FROM blog.site_software_components
  WHERE site_id = $1 AND component_id = $2 AND role = $3
 `
 
@@ -2353,7 +2353,7 @@ func (q *Queries) UnassignSiteSoftwareComponent(ctx context.Context, arg Unassig
 }
 
 const unassignSiteTag = `-- name: UnassignSiteTag :exec
-DELETE FROM directory.site_tags WHERE site_id = $1 AND tag_id = $2
+DELETE FROM blog.site_tags WHERE site_id = $1 AND tag_id = $2
 `
 
 type UnassignSiteTagParams struct {
@@ -2367,7 +2367,7 @@ func (q *Queries) UnassignSiteTag(ctx context.Context, arg UnassignSiteTagParams
 }
 
 const unassignSiteTertiaryTags = `-- name: UnassignSiteTertiaryTags :exec
-DELETE FROM directory.site_tags WHERE site_id = $1 AND role = 'TERTIARY'
+DELETE FROM blog.site_tags WHERE site_id = $1 AND role = 'TERTIARY'
 `
 
 func (q *Queries) UnassignSiteTertiaryTags(ctx context.Context, siteID pgtype.UUID) error {
@@ -2486,7 +2486,7 @@ func (q *Queries) UpdateSiteDirectoryProfile(ctx context.Context, arg UpdateSite
 }
 
 const upsertSiteFeed = `-- name: UpsertSiteFeed :one
-INSERT INTO directory.site_feeds (
+INSERT INTO blog.site_feeds (
     site_id,
     name,
     location_type,
@@ -2551,7 +2551,7 @@ func (q *Queries) UpsertSiteFeed(ctx context.Context, arg UpsertSiteFeedParams) 
 }
 
 const upsertSiteIcon = `-- name: UpsertSiteIcon :one
-INSERT INTO directory.site_icons (
+INSERT INTO blog.site_icons (
     site_id,
     content,
     media_type,
@@ -2611,7 +2611,7 @@ func (q *Queries) UpsertSiteIcon(ctx context.Context, arg UpsertSiteIconParams) 
 }
 
 const upsertSiteResource = `-- name: UpsertSiteResource :one
-INSERT INTO directory.site_resources (
+INSERT INTO blog.site_resources (
     site_id,
     kind,
     location_type,
@@ -2661,7 +2661,7 @@ func (q *Queries) UpsertSiteResource(ctx context.Context, arg UpsertSiteResource
 }
 
 const upsertSiteSource = `-- name: UpsertSiteSource :one
-INSERT INTO directory.site_sources (source_key, name, base_url, is_enabled)
+INSERT INTO site_registry.site_sources (source_key, name, base_url, is_enabled)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (source_key) DO UPDATE
    SET name = EXCLUDED.name,
