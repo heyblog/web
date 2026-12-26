@@ -15,6 +15,8 @@ interface GraphInputHost extends Pick<
   | 'clientHeight'
   | 'getBoundingClientRect'
   | 'focus'
+  | 'setAttribute'
+  | 'removeAttribute'
   | 'setPointerCapture'
   | 'hasPointerCapture'
   | 'releasePointerCapture'
@@ -154,6 +156,7 @@ export function graphInput(
   host.addEventListener('lostpointercapture', lost);
   host.addEventListener('pointerleave', callbacks.leave);
   host.addEventListener('wheel', wheel, { passive: false });
+  host.setAttribute('tabindex', '0');
   host.addEventListener('keydown', key);
   host.addEventListener('contextmenu', context);
   return {
@@ -167,6 +170,7 @@ export function graphInput(
       host.removeEventListener('pointerleave', callbacks.leave);
       host.removeEventListener('wheel', wheel);
       host.removeEventListener('keydown', key);
+      host.removeAttribute('tabindex');
       host.removeEventListener('contextmenu', context);
     },
   };

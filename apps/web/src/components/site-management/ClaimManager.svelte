@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
 
   import type { OAuthRequest } from '@/api/auth/oauth.types';
   import { type ClaimMethod, claimMethods } from '@/api/site-management/claims.types';
@@ -29,7 +29,7 @@
     uploadOrigin?: string;
     emailChangeId?: string;
   } = $props();
-  const controller = createClaimCreator(undefined, undefined, uploadOrigin);
+  const controller = untrack(() => createClaimCreator(undefined, undefined, uploadOrigin));
   let method = $state<ClaimMethod>('BLOGSCLUB');
   let address = $state('');
   let addressInput = $state<HTMLInputElement>();

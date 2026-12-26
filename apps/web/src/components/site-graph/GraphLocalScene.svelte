@@ -199,7 +199,6 @@
     class="size-full cursor-grab"
     style:touch-action={interaction.touchActive ? 'none' : 'pan-y pinch-zoom'}
     role="group"
-    tabindex="0"
     aria-label="博客直接友链关系，方向键平移，加减键缩放，Home 适配视图"
   >
     <defs>

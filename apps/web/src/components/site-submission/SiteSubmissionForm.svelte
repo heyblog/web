@@ -83,7 +83,7 @@
     private_program_id: '',
   });
   let currentStep = $state(0);
-  let formElement: HTMLFormElement;
+  let formElement = $state<HTMLFormElement>();
   let furthestStep = $state(0);
   let pending = $state(false);
   let baseline = $state(untrack(() => JSON.stringify(form)));
@@ -204,6 +204,7 @@
     error = management && field === 'reason' ? message.replace('申请原因', '修改原因') : message;
     showFinalValidation = finalValidation;
     await tick();
+    if (!formElement) return;
     if (field && showFieldIssue(formElement, field, error)) return;
     document.querySelector<HTMLElement>('[data-submission-alert]')?.focus();
   }

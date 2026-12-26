@@ -50,7 +50,7 @@
   let pathOpen = $state(false);
   let renderFailed = $state(false);
   let renderVersion = $state(0);
-  let workspace: HTMLDivElement;
+  let workspace = $state<HTMLDivElement>();
   let fullscreenControl: ReturnType<typeof graphFullscreen> | undefined;
   const interaction = $derived({ mode, fullscreen, touchActive: fullscreen || touchActive });
   const selectedNode = $derived(explorer.index?.nodes.get(explorer.selection.focus)?.node);
@@ -194,7 +194,7 @@
               }
               if (event.key === 'ArrowDown') {
                 event.preventDefault();
-                workspace.querySelector<HTMLElement>('[data-graph-results] button')?.focus();
+                workspace?.querySelector<HTMLElement>('[data-graph-results] button')?.focus();
               }
             }}
           />

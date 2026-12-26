@@ -1,6 +1,6 @@
 <script lang="ts">
   import { IconDownload } from '@tabler/icons-svelte';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
 
   import type { CurrentBackupUpload } from '../../../api/database-backup/database-backup.uploads.ts';
   import { createBackupController } from '../../../application/database-backup/database-backup.controller.svelte.ts';
@@ -14,7 +14,7 @@
     initialError = null,
     initialUploads = null,
   }: { initialError?: string | null; initialUploads?: CurrentBackupUpload | null } = $props();
-  const controller = createBackupController(undefined, initialUploads);
+  const controller = untrack(() => createBackupController(undefined, initialUploads));
   let hydrated = $state(false);
   let dialog = $state<HTMLDialogElement>();
   let cancelButton = $state<HTMLButtonElement>();

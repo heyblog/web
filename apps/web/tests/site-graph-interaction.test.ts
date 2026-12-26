@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import type { SiteGraph } from '../src/api/sites/site-graph.types.ts';
 import { createGraphGesture } from '../src/application/site-graph/site-graph.gesture.ts';
+import { graphInput } from '../src/application/site-graph/site-graph.input.browser.ts';
 import {
   clampZoom,
   indexGraph,
@@ -33,6 +34,51 @@ const graph: SiteGraph = {
   centerId: 'center',
   stats: { nodes: 5, edges: 4, reciprocalPairs: 1 },
 };
+
+test('graph viewport is tabbable and handles shortcuts only while input is active', () => {
+  const attributes = new Map<string, string>();
+  const host = Object.assign(new EventTarget(), {
+    addEventListener(type: string, listener: EventListenerObject['handleEvent']) {
+      EventTarget.prototype.addEventListener.call(this, type, listener);
+    },
+    removeEventListener(type: string, listener: EventListenerObject['handleEvent']) {
+      EventTarget.prototype.removeEventListener.call(this, type, listener);
+    },
+    clientWidth: 640,
+    clientHeight: 480,
+    setAttribute: (name: string, value: string) => attributes.set(name, value),
+    removeAttribute: (name: string) => attributes.delete(name),
+    getBoundingClientRect: () => new DOMRect(0, 0, 640, 480),
+    focus: () => {},
+    setPointerCapture: () => {},
+    hasPointerCapture: () => false,
+    releasePointerCapture: () => {},
+  });
+  const actions: string[] = [];
+  const input = graphInput(host, {
+    interaction: () => ({ mode: 'pan', fullscreen: false, touchActive: false }),
+    pan: () => actions.push('pan'),
+    zoom: () => actions.push('zoom'),
+    reset: () => actions.push('reset'),
+    start: () => {},
+    rotate: () => {},
+    pick: () => {},
+    leave: () => {},
+  });
+  function press(key: string) {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { key });
+    host.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  assert.equal(attributes.get('tabindex'), '0');
+  assert.equal(press('Tab'), false);
+  for (const key of ['ArrowLeft', '+', '-', 'Home']) assert.equal(press(key), true);
+  input.destroy();
+  assert.equal(attributes.has('tabindex'), false);
+  assert.equal(press('Home'), false);
+  assert.deepEqual(actions, ['pan', 'zoom', 'zoom', 'reset']);
+});
 
 test('default display omits only isolated nodes without changing the source topology', () => {
   // Given a full public topology, including a real isolated blog.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
 
   import type { Claim, OwnershipDetail } from '@/api/site-management/claims.types';
   import { formFeedback } from '@/application/forms/field-feedback.browser';
@@ -26,7 +26,7 @@
     ownership: OwnershipDetail | null;
     reviewerId: string;
   } = $props();
-  const controller = createClaimReview(initial, ownership);
+  const controller = untrack(() => createClaimReview(initial, ownership));
   let reason = $state('');
   let approve = true;
   onDestroy(() => controller.dispose());

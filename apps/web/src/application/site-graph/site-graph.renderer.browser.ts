@@ -28,7 +28,6 @@ export function createGraphRenderer(
   const canvas = renderer.domElement;
   canvas.setAttribute('aria-label', '博客友链三维图谱，方向键平移，加减键缩放，Home 适配视图');
   canvas.setAttribute('role', 'group');
-  canvas.tabIndex = 0;
   host.append(canvas);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100_000);

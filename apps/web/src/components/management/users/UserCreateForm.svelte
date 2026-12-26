@@ -14,7 +14,7 @@
   let email = $state('');
   let pending = $state(false);
   let error = $state('');
-  let formElement: HTMLFormElement;
+  let formElement = $state<HTMLFormElement>();
   let created = $state<ManagedUser | null>(null);
   let mailSent = $state(false);
   let uncertain = $state(false);
@@ -50,7 +50,7 @@
               ? 'email'
               : '';
       const message = authorizationError(result.code, result.status);
-      if (!field || !showFieldIssue(formElement, field, message)) error = message;
+      if (!field || !formElement || !showFieldIssue(formElement, field, message)) error = message;
       uncertain = userMutationNeedsReload(result.code, result.status);
       return;
     }

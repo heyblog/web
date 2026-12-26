@@ -45,11 +45,7 @@
   $effect(() => availability.setContext(addressContext));
   onDestroy(() => availability.dispose());
 
-  applySnapshot(
-    form,
-    initialSnapshot,
-    untrack(() => options),
-  );
+  untrack(() => applySnapshot(form, initialSnapshot, options));
 
   async function save(): Promise<void> {
     if (pending || availability.checking || reloadRequired) return;
