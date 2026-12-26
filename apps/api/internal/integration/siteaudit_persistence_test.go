@@ -170,7 +170,7 @@ func TestSiteAuditAIOperationReview(t *testing.T) {
 	ctx := t.Context()
 	q := dbgen.New(f.pool)
 	var revision int64
-	require.NoError(t, f.pool.QueryRow(ctx, "UPDATE directory.sites SET url_invalid=true WHERE id=$1 RETURNING revision", f.site.ID).Scan(&revision))
+	require.NoError(t, f.pool.QueryRow(ctx, "SELECT revision FROM directory.sites WHERE id=$1", f.site.ID).Scan(&revision))
 	marked, unmarked := true, false
 	f.input.Site.IsAIOperated = &marked
 	pending, err := f.service.Submit(ctx, siteaudit.ActionUpdate, f.site.ShortID, f.input)
@@ -189,7 +189,7 @@ func TestSiteAuditAIOperationReview(t *testing.T) {
 	row, err = q.GetSiteByID(ctx, f.site.ID)
 	require.NoError(t, err)
 	require.True(t, row.IsAiOperated)
-	require.True(t, row.UrlInvalid)
+	require.Equal(t, "BLOG", row.BlogStatus)
 	require.Equal(t, revision+1, row.Revision)
 	history, err := q.ListSiteAnnotationHistory(ctx, dbgen.ListSiteAnnotationHistoryParams{SiteID: row.ID, PageSize: 1})
 	require.NoError(t, err)

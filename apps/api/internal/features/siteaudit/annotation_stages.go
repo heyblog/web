@@ -18,7 +18,7 @@ func (patch AnnotationPatch) checksFriendVersion() bool {
 		patch.BlogStatus != nil && *patch.BlogStatus == site.BlogExcluded
 }
 
-func (write annotationWrite) applyStages(row *dbgen.DirectorySite, before AnnotationDetail, address site.Address) error {
+func (write annotationWrite) applyStages(row *dbgen.DirectorySite, before AnnotationDetail) error {
 	patch := write.patch
 	mayEditBasic := row.BlogStatus == string(site.BlogConfirmed)
 	mayEditFriends := mayEditBasic || row.BlogStatus == string(site.BlogHybrid)
@@ -42,11 +42,6 @@ func (write annotationWrite) applyStages(row *dbgen.DirectorySite, before Annota
 	}
 	if friends && !mayEditFriends {
 		return invalidAnnotation("friend links can only be annotated for a blog or hybrid site")
-	}
-	if patch.URLInvalid != nil {
-		row.UrlInvalid = *patch.URLInvalid
-	} else if address.Scheme != row.Scheme || address.NormalizedHost != row.NormalizedHost || address.BasePath != row.BasePath {
-		row.UrlInvalid = false
 	}
 	return nil
 }

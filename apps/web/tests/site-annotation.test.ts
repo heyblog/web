@@ -16,7 +16,10 @@ import {
 } from '../src/application/site-annotation/annotation-draft.ts';
 import { validateBasicAnnotation } from '../src/application/site-annotation/annotation-validation.ts';
 import { annotationValues } from '../src/application/site-annotation/annotation-values.ts';
-import { eligiblePending } from '../src/application/site-annotation/annotation-view.ts';
+import {
+  annotationProgressLabel,
+  eligiblePending,
+} from '../src/application/site-annotation/annotation-view.ts';
 
 test('an administrator can have annotation access without management workspace access', () => {
   const user: Pick<SessionUser, 'role' | 'permissions'> = {
@@ -37,7 +40,6 @@ const detail = parseAnnotationDetail({
   quick_annotated: true,
   basic_annotated: false,
   friends_annotated: false,
-  url_invalid: false,
   is_ai_operated: false,
   non_blog_reference: null,
   access_scope: 'ALL',
@@ -139,24 +141,53 @@ test('partial annotation requests preserve saved versions and send explicit remo
   });
 });
 
-test('unannotated friends start empty and completing without links deactivates default links', () => {
-  const draft = annotationDraft(detail);
-  assert.deepEqual(draft.outgoing, []);
-  assert.equal(annotationChanges(draft, detail, '').patch, null);
+test('partial friend edits survive reload and completion only removes explicitly deleted links', () => {
+  const saved = parseAnnotationDetail({
+    ...detail,
+    outgoing: [
+      ...detail.outgoing,
+      {
+        target_host: 'new.test',
+        target_url: 'https://new.test/',
+        link_status: 'ACTIVE',
+        target_site: null,
+      },
+      {
+        target_host: 'old.test',
+        target_url: 'https://old.test/',
+        link_status: 'INACTIVE',
+        target_site: null,
+      },
+    ],
+  });
+  const draft = annotationDraft(saved);
+  assert.deepEqual(
+    draft.outgoing.map((link) => link.target_url),
+    ['https://other.test', 'https://new.test/'],
+  );
+  assert.equal(annotationChanges(draft, saved, '').patch, null);
+  draft.complete.friends = true;
+  assert.equal(annotationChanges(draft, saved, '').patch?.outgoing, undefined);
+  draft.outgoing.splice(0, 1);
+  assert.deepEqual(annotationChanges(draft, saved, '').patch?.outgoing, [
+    { target_url: 'https://new.test/', link_status: 'ACTIVE' },
+  ]);
+  draft.outgoing = [];
+  assert.deepEqual(annotationChanges(draft, saved, '').patch?.outgoing, []);
 });
 
 test('staged confirmations and edited data can save together, even when fields are unchanged', () => {
   const pending = { ...detail, blog_status: 'UNREVIEWED' as const, quick_annotated: false };
   const draft = annotationDraft(pending);
-  draft.url_invalid = true;
+  draft.blog_status = 'NON_BLOG';
+  draft.blog_status = 'URL_INVALID';
   assert.deepEqual(annotationChanges(draft, pending, '').patch, {
     expected_revision: pending.revision,
     friend_version: pending.friend_version,
-    url_invalid: true,
+    blog_status: 'URL_INVALID',
   });
 
   draft.blog_status = 'BLOG';
-  draft.url_invalid = false;
   draft.complete.friends = true;
   draft.complete.basic = true;
   assert.deepEqual(annotationChanges(draft, pending, ''), {
@@ -166,21 +197,32 @@ test('staged confirmations and edited data can save together, even when fields a
       expected_revision: pending.revision,
       friend_version: pending.friend_version,
       blog_status: 'BLOG',
-      outgoing: [],
       complete_stages: ['friends', 'basic'],
     },
   });
 });
 
-test('changing the URL leaves an unchanged invalid flag out of the patch', () => {
-  const previouslyInvalid = { ...detail, url_invalid: true };
-  const draft = annotationDraft(previouslyInvalid);
+test('invalid sites have one classification and no eligible editing stages', () => {
+  const invalid = parseAnnotationDetail({ ...detail, blog_status: 'URL_INVALID' });
+  assert.deepEqual(annotationValues({ blog_status: invalid.blog_status }), [
+    { name: '站点分类', entries: ['网址失效'] },
+  ]);
+  assert.equal(annotationProgressLabel(invalid, 'quick'), '已完成');
+  for (const mode of ['basic', 'friends'] as const) {
+    assert.equal(annotationProgressLabel(invalid, mode), '不适用');
+    assert.equal(eligiblePending(invalid, mode), false);
+  }
+  const draft = annotationDraft(invalid);
+  draft.blog_status = 'BLOG';
   draft.url = 'https://replacement.test/';
-  assert.deepEqual(annotationChanges(draft, previouslyInvalid, '').patch, {
-    expected_revision: previouslyInvalid.revision,
-    friend_version: previouslyInvalid.friend_version,
+  const patch = annotationChanges(draft, invalid, '').patch;
+  assert.deepEqual(patch, {
+    expected_revision: invalid.revision,
+    friend_version: invalid.friend_version,
+    blog_status: 'BLOG',
     url: 'https://replacement.test/',
   });
+  assert.throws(() => parseAnnotationPatch({ ...patch, url_invalid: true }));
 });
 
 test('changing a draft to hybrid keeps friend edits and flags basic edits as ineligible', () => {
@@ -436,7 +478,7 @@ test('annotation HTTP boundary forwards only permitted query and mutation fields
         expected_revision: 7,
         friend_version: detail.friend_version,
         feeds: [],
-        url_invalid: false,
+        blog_status: 'BLOG',
         complete_stages: ['friends', 'basic'],
         incoming: [],
         visibility: 'REMOVED',
@@ -452,11 +494,11 @@ test('annotation HTTP boundary forwards only permitted query and mutation fields
     expected_revision: 7,
     friend_version: detail.friend_version,
     feeds: [],
-    url_invalid: false,
+    blog_status: 'BLOG',
     complete_stages: ['friends', 'basic'],
   });
   await forwardAnnotation(
-    new Request(`${url}?mode=friends&progress=done&url_invalid=true&q=term&extra=x`, {
+    new Request(`${url}?mode=quick&progress=done&status=URL_INVALID&q=term&extra=x`, {
       headers: browserHeaders,
     }),
     '',
@@ -467,7 +509,7 @@ test('annotation HTTP boundary forwards only permitted query and mutation fields
   );
   assert.equal(
     requests[2]?.url,
-    'http://api.internal/api/web/management/site-annotations?mode=friends&progress=done&status=ALL&url_invalid=true&q=term',
+    'http://api.internal/api/web/management/site-annotations?mode=quick&progress=done&status=URL_INVALID&q=term',
   );
   assert.equal(
     requests[3]?.url,

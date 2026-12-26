@@ -182,6 +182,8 @@ func backupSourceInventory(ctx context.Context, tx pgx.Tx, version int, live col
 	switch version {
 	case schemaVersion:
 		return live, nil
+	case removalCycleSchemaVersion:
+		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema13_columns()")
 	case ledgerSchemaVersion:
 		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema12_columns()")
 	case aiOperatedSchemaVersion:

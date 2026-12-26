@@ -1,3 +1,5 @@
+import type { AnnotationItem } from '@/api/site-annotation/annotation.types';
+
 export const inputClass =
   'min-h-11 w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-sm disabled:cursor-not-allowed disabled:bg-subtle disabled:text-fg-muted sm:min-h-10';
 export const primaryClass =
@@ -13,3 +15,11 @@ export const rowClass =
   'grid min-w-0 items-end gap-3 rounded-sm border border-line p-3 sm:grid-cols-2';
 export const warningClass =
   'grid gap-2 rounded-md border border-warning-border bg-warning-bg p-4 text-sm text-warning-fg';
+
+export const statusBadgeClasses = {
+  BLOG: 'bg-success-bg text-success-fg',
+  UNREVIEWED: 'bg-warning-bg text-warning-fg',
+  HYBRID: 'bg-subtle text-tint-fg',
+  NON_BLOG: 'bg-subtle text-fg-muted',
+  URL_INVALID: 'bg-danger-bg text-danger-fg',
+} satisfies Record<AnnotationItem['blog_status'], string>;

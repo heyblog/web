@@ -20,9 +20,10 @@ type claimStore struct {
 	creates   []StoredClaim
 }
 
-func (s *claimStore) Claim(context.Context, string) (Claim, error)     { return s.claim, nil }
-func (s *claimStore) Site(context.Context, string) (Site, error)       { return s.target, nil }
-func (s *claimStore) Owner(context.Context, string) (Ownership, error) { return s.owner, nil }
+func (s *claimStore) Claim(context.Context, string) (Claim, error)              { return s.claim, nil }
+func (s *claimStore) OwnershipReviewSite(context.Context, string) (Site, error) { return s.target, nil }
+func (s *claimStore) Site(context.Context, string) (Site, error)                { return s.target, nil }
+func (s *claimStore) Owner(context.Context, string) (Ownership, error)          { return s.owner, nil }
 func (s *claimStore) Decide(_ context.Context, d Decision) (Claim, error) {
 	s.decisions++
 	s.claim.Status = d.Status

@@ -15,12 +15,11 @@ import (
 const annotationPageSize = 20
 
 type annotationListInput struct {
-	Query     string `query:"q" maxLength:"160"`
-	Status    string `query:"status" enum:"UNREVIEWED,BLOG,HYBRID,NON_BLOG,ALL"`
-	Page      string `query:"page"`
-	Mode      string `query:"mode" enum:"quick,friends,basic"`
-	Progress  string `query:"progress" enum:"pending,done,all"`
-	URLFilter string `query:"url_invalid" enum:"true,false"`
+	Query    string `query:"q" maxLength:"160"`
+	Status   string `query:"status" enum:"UNREVIEWED,BLOG,HYBRID,NON_BLOG,URL_INVALID,ALL"`
+	Page     string `query:"page"`
+	Mode     string `query:"mode" enum:"quick,friends,basic"`
+	Progress string `query:"progress" enum:"pending,done,all"`
 }
 
 type annotationHistoryInput struct {
@@ -57,7 +56,7 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 			}
 			page, err := repository.annotationSites(ctx, annotationFilter{
 				Status: status, Query: strings.TrimSpace(input.Query), Page: boundedInteger(input.Page, 1, 1, 1_000_000),
-				Mode: defaultAnnotationMode(input.Mode), Progress: progress, URLFilter: input.URLFilter,
+				Mode: defaultAnnotationMode(input.Mode), Progress: progress,
 			})
 			if !canReview(actor) {
 				for i := range page.Items {

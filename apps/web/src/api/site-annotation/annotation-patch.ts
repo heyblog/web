@@ -14,6 +14,7 @@ import {
 
 export function parseAnnotationPatch(value: unknown): AnnotationPatch {
   const input = record(value);
+  if (Object.hasOwn(input, 'url_invalid')) throw new TypeError('Use blog_status for invalid URLs');
   if (Object.hasOwn(input, 'access_scope')) throw new TypeError('Access scope is read-only');
   return {
     expected_revision: int(input.expected_revision, 1),
@@ -48,7 +49,6 @@ function parseSections(
   return {
     ...(input.name === undefined ? {} : { name: text(input.name) }),
     ...(input.url === undefined ? {} : { url: text(input.url) }),
-    ...(input.url_invalid === undefined ? {} : { url_invalid: bool(input.url_invalid) }),
     ...(input.is_ai_operated === undefined ? {} : { is_ai_operated: bool(input.is_ai_operated) }),
     ...(input.summary === undefined ? {} : { summary: text(input.summary) }),
     ...(input.blog_status === undefined

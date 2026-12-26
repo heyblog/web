@@ -67,7 +67,6 @@ function annotationItem(value: unknown): AnnotationItem {
     name: text(item.name),
     url: text(item.url),
     blog_status: oneOf(item.blog_status, blogStatuses),
-    url_invalid: bool(item.url_invalid),
     is_ai_operated: bool(item.is_ai_operated),
     quick_annotated: bool(item.quick_annotated),
     friends_annotated: bool(item.friends_annotated),
@@ -232,6 +231,7 @@ export function parseAnnotationStats(value: unknown): AnnotationStats {
     blog: int(stats.blog),
     hybrid: int(stats.hybrid),
     non_blog: int(stats.non_blog),
+    invalid_url_count: int(stats.invalid_url_count),
     actor_annotated: int(stats.actor_annotated),
     actor_today_annotated: int(stats.actor_today_annotated),
     stages: {

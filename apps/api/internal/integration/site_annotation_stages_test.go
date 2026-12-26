@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/stretchr/testify/require"
 
 	"heyblog-api/internal/domain/site"
 	"heyblog-api/internal/features/siteaudit"
@@ -62,7 +64,7 @@ func TestSiteAnnotationStageQueues(t *testing.T) {
 	checkQueue("friends", "all", false)
 	ai := true
 	save(siteaudit.AnnotationPatch{IsAIOperated: &ai})
-	if !detail.IsAIOperated || detail.QuickAnnotated || detail.BasicAnnotated || detail.FriendsAnnotated || detail.URLInvalid {
+	if !detail.IsAIOperated || detail.QuickAnnotated || detail.BasicAnnotated || detail.FriendsAnnotated {
 		t.Fatalf("AI flag changed annotation stages: %#v", detail.AnnotationSite)
 	}
 	revision := detail.Revision
@@ -71,20 +73,41 @@ func TestSiteAnnotationStageQueues(t *testing.T) {
 		t.Fatal("unchanged flag created an annotation revision")
 	}
 	checkQueue("quick", "pending", true)
-	invalid := true
-	save(siteaudit.AnnotationPatch{URLInvalid: &invalid})
-	if !detail.QuickAnnotated || !detail.URLInvalid || detail.BlogStatus != site.BlogUnreviewed {
-		t.Fatalf("flag did not complete quick annotation independently: %#v", detail.AnnotationSite)
+	invalid := site.BlogURLInvalid
+	save(siteaudit.AnnotationPatch{BlogStatus: &invalid})
+	if !detail.QuickAnnotated || detail.BlogStatus != invalid {
+		t.Fatalf("invalid URL did not complete quick annotation: %#v", detail.AnnotationSite)
 	}
 	checkQueue("quick", "pending", false)
 	checkQueue("quick", "done", true)
+	checkQueue("basic", "all", false)
+	checkQueue("friends", "all", false)
+	var stats siteaudit.AnnotationStats
+	read(root+"/stats", &stats)
+	require.EqualValues(t, 1, stats.InvalidURLCount)
+	require.Equal(t, stats.Annotated, stats.Stages.Quick.Completed)
+	require.Equal(t, stats.Total, stats.Unreviewed+stats.Blog+stats.Hybrid+stats.NonBlog+stats.InvalidURLCount)
+	var matches struct {
+		Items []siteaudit.AnnotationSite
+		Total int
+	}
+	read(root+"?status=URL_INVALID&q="+shortID, &matches)
+	require.Equal(t, 1, matches.Total)
+	require.Len(t, matches.Items, 1)
+	require.Equal(t, invalid, matches.Items[0].BlogStatus)
+	read(root+"?status=UNREVIEWED&q="+shortID, &matches)
+	require.Zero(t, matches.Total)
+	require.Empty(t, matches.Items)
 
 	blog := site.BlogConfirmed
-	newURL := "https://stages-moved.example.test/"
+	newURL := "https://stages-moved.example.test/blog/"
 	save(siteaudit.AnnotationPatch{BlogStatus: &blog, URL: &newURL})
-	if detail.URLInvalid || detail.BasicAnnotated || detail.FriendsAnnotated {
-		t.Fatalf("address edit should clear invalid flag without completing other stages: %#v", detail.AnnotationSite)
+	if detail.BlogStatus != blog || detail.BasicAnnotated || detail.FriendsAnnotated {
+		t.Fatalf("explicit reclassification should update status without completing other stages: %#v", detail.AnnotationSite)
 	}
+	read(root+"?status=BLOG&q=https://STAGES-moved.example.test/blog/", &matches)
+	require.Equal(t, 1, matches.Total)
+	require.Len(t, matches.Items, 1)
 	checkQueue("friends", "pending", true)
 	checkQueue("basic", "pending", true)
 	var next siteaudit.AnnotationNext
@@ -171,7 +194,20 @@ func TestSiteAnnotationRepeatedExclusion(t *testing.T) {
 	}
 	excluded, blog := site.BlogExcluded, site.BlogConfirmed
 	marked := true
+	require.NoError(t, q.UpsertFriendLink(ctx, dbgen.UpsertFriendLinkParams{PSourceSiteID: friendID, PTargetUrl: "https://" + host + "/", PTargetHost: host, PStatus: "ACTIVE"}))
 	save(siteaudit.AnnotationPatch{IsAIOperated: &marked})
+	invalid := site.BlogURLInvalid
+	save(siteaudit.AnnotationPatch{BlogStatus: &invalid})
+	require.Len(t, detail.Outgoing, 1)
+	require.Len(t, detail.Incoming, 1)
+	require.Nil(t, detail.NonBlogReference)
+	_, err := q.ClaimSite(ctx, detail.ShortID)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
+	save(siteaudit.AnnotationPatch{BlogStatus: &blog})
+	require.Len(t, detail.Outgoing, 1)
+	require.Len(t, detail.Incoming, 1)
+	_, err = q.ClaimSite(ctx, detail.ShortID)
+	require.NoError(t, err)
 	save(siteaudit.AnnotationPatch{BlogStatus: &excluded})
 	checkReference(1)
 	var archived struct {
@@ -197,4 +233,51 @@ func TestSiteAnnotationRepeatedExclusion(t *testing.T) {
 	checkReference(1)
 	save(siteaudit.AnnotationPatch{BlogStatus: &excluded})
 	checkReference(0)
+}
+
+func TestURLInvalidClassificationMigration(t *testing.T) {
+	ctx := t.Context()
+	f := newAuditMigrationFixture(t)
+	_, err := f.provider.UpTo(ctx, 31)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `
+    INSERT INTO identity.users(email,username,display_name,role)
+      VALUES ('annotation-migration@example.test','annotation_migration','Migration Admin','SYS_ADMIN');
+    INSERT INTO directory.sites(short_id,name,normalized_host,blog_status,url_invalid,basic_annotated,friends_annotated,revision,updated_at)
+      SELECT 'Legacy00'||n, 'Legacy site', n||'.example.test', kind, invalid,
+             kind='BLOG',kind IN ('BLOG','HYBRID'),3,'2025-07-01'
+      FROM (VALUES (1,'UNREVIEWED',true),(2,'BLOG',true),(3,'HYBRID',true),(4,'NON_BLOG',true),
+                   (5,'UNREVIEWED',false),(6,'BLOG',false),(7,'HYBRID',false),(8,'NON_BLOG',false)) v(n,kind,invalid);
+    SELECT directory.upsert_friend_link(id,'https://6.example.test/','6.example.test','ACTIVE') FROM directory.sites WHERE short_id='Legacy002';
+    SELECT directory.upsert_friend_link(id,'https://2.example.test/','2.example.test','ACTIVE') FROM directory.sites WHERE short_id='Legacy006';
+    INSERT INTO directory.site_annotation_history(site_id,actor_id,site_revision,source,before_snapshot,after_snapshot,created_at)
+      SELECT s.id,u.id,3,'ANNOTATION','{"url_invalid":false}','{"url_invalid":true}','2025-07-01'
+      FROM directory.sites s CROSS JOIN identity.users u WHERE s.url_invalid AND u.role='SYS_ADMIN';
+    INSERT INTO directory.site_changes(site_id,actor_id,kind,reason,site_revision,before_state,after_state)
+      SELECT s.id,u.id,'ANNOTATION','Invalid URL',3,
+             jsonb_set(directory.site_change_state(s.id),'{profile,url_invalid}','false'),directory.site_change_state(s.id)
+      FROM directory.sites s CROSS JOIN identity.users u WHERE s.short_id='Legacy002' AND u.role='SYS_ADMIN';
+    `)
+	require.NoError(t, err)
+	_, err = f.provider.Up(ctx)
+	require.NoError(t, err)
+	var statuses, prior []string
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT array_agg(blog_status ORDER BY short_id) FROM directory.sites WHERE revision=3 AND updated_at='2025-07-01'`).Scan(&statuses))
+	require.Equal(t, []string{"URL_INVALID", "URL_INVALID", "URL_INVALID", "URL_INVALID", "UNREVIEWED", "BLOG", "HYBRID", "NON_BLOG"}, statuses)
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT array_agg(before_snapshot->>'blog_status' ORDER BY s.short_id)
+        FROM directory.site_annotation_history h JOIN directory.sites s ON s.id=h.site_id
+        JOIN identity.users u ON u.id=h.actor_id WHERE h.site_revision=3 AND h.created_at='2025-07-01'
+        AND h.after_snapshot='{"blog_status":"URL_INVALID"}' AND u.username='annotation_migration'`).Scan(&prior))
+	require.Equal(t, []string{"UNREVIEWED", "BLOG", "HYBRID", "NON_BLOG"}, prior)
+	var preserved bool
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT NOT basic_annotated AND NOT friends_annotated
+       AND EXISTS(SELECT FROM directory.annotation_outgoing_links(id)) AND EXISTS(SELECT FROM directory.annotation_incoming_links(normalized_host))
+       FROM directory.sites WHERE short_id='Legacy002'`).Scan(&preserved))
+	require.True(t, preserved)
+	_, err = f.pool.Exec(ctx, `SELECT directory.revert_site_state(id,actor_id) FROM directory.site_changes WHERE kind='ANNOTATION'`)
+	require.NoError(t, err)
+	restored, err := dbgen.New(f.pool).GetSiteByShortID(ctx, "Legacy002")
+	require.NoError(t, err)
+	require.Equal(t, "BLOG", restored.BlogStatus)
+	require.True(t, restored.BasicAnnotated && restored.FriendsAnnotated)
 }

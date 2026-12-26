@@ -1,3 +1,7 @@
+-- name: OwnershipReviewSite :one
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM directory.sites WHERE short_id=$1 AND (blog_status = 'BLOG' OR (blog_status = 'URL_INVALID' AND EXISTS (SELECT FROM directory.site_ownerships o WHERE o.site_id=sites.id)));
+-- name: LockOwnershipReviewSite :one
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM directory.sites WHERE short_id=$1 AND (blog_status = 'BLOG' OR (blog_status = 'URL_INVALID' AND EXISTS (SELECT FROM directory.site_ownerships o WHERE o.site_id=sites.id))) FOR UPDATE;
 -- name: ClaimSite :one
 SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM directory.sites WHERE short_id=$1 AND blog_status = 'BLOG';
 -- name: LockClaimSite :one

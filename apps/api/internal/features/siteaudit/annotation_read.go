@@ -15,15 +15,17 @@ import (
 )
 
 type annotationFilter struct {
-	Status    string
-	Query     string
-	Page      int32
-	Mode      string
-	Progress  string
-	URLFilter string
+	Status   string
+	Query    string
+	Page     int32
+	Mode     string
+	Progress string
 }
 
 func (repo *Repository) annotationSites(ctx context.Context, filter annotationFilter) (annotationPage[AnnotationSite], error) {
+	if address, err := site.NormalizeAddress(filter.Query); err == nil {
+		filter.Query = address.CanonicalURL()
+	}
 	page := annotationPage[AnnotationSite]{Page: filter.Page, PageSize: annotationPageSize}
 	tx, err := repo.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -33,14 +35,14 @@ func (repo *Repository) annotationSites(ctx context.Context, filter annotationFi
 	queries := repo.queries.WithTx(tx)
 	rows, err := queries.ListAnnotationSites(ctx, dbgen.ListAnnotationSitesParams{
 		BlogStatus: filter.Status, QueryText: filter.Query, PageSize: page.PageSize, PageOffset: (page.Page - 1) * page.PageSize,
-		Mode: filter.Mode, Progress: filter.Progress, UrlFilter: filter.URLFilter,
+		Mode: filter.Mode, Progress: filter.Progress,
 	})
 	if err != nil {
 		return page, err
 	}
 	page.Total, err = queries.CountAnnotationSites(ctx, dbgen.CountAnnotationSitesParams{
 		BlogStatus: filter.Status, QueryText: filter.Query,
-		Mode: filter.Mode, Progress: filter.Progress, UrlFilter: filter.URLFilter,
+		Mode: filter.Mode, Progress: filter.Progress,
 	})
 	if err != nil {
 		return page, err
@@ -58,7 +60,7 @@ func annotationSite(row dbgen.DirectorySite, pending string) AnnotationSite {
 	return AnnotationSite{
 		ShortID: row.ShortID, Name: row.Name, URL: annotationURL(row),
 		BlogStatus: site.BlogStatus(row.BlogStatus), Revision: row.Revision, UpdatedAt: row.UpdatedAt.Time, PendingAuditID: pending,
-		IsAIOperated: row.IsAiOperated, URLInvalid: row.UrlInvalid, QuickAnnotated: row.UrlInvalid || row.BlogStatus != string(site.BlogUnreviewed),
+		IsAIOperated: row.IsAiOperated, QuickAnnotated: row.BlogStatus != string(site.BlogUnreviewed),
 		FriendsAnnotated: row.FriendsAnnotated, BasicAnnotated: row.BasicAnnotated,
 	}
 }
@@ -269,7 +271,8 @@ func (repo *Repository) annotationStats(ctx context.Context, actorIDText string)
 	}
 	return AnnotationStats{
 		Total:               statusCounts.Total,
-		Annotated:           statusCounts.Blog + statusCounts.Hybrid + statusCounts.NonBlog,
+		Annotated:           statusCounts.QuickCompleted,
+		InvalidURLCount:     statusCounts.InvalidUrlCount,
 		Unreviewed:          statusCounts.Unreviewed,
 		Blog:                statusCounts.Blog,
 		Hybrid:              statusCounts.Hybrid,

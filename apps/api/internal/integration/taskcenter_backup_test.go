@@ -109,7 +109,7 @@ func TestTaskCenterBackupResetsExecutionAndSigning(t *testing.T) {
 		t.Fatalf("inspect: %+v %v", preview, err)
 	}
 	// When restoring a current backup into an initialized database.
-	require.Equal(t, 13, preview.SchemaVersion)
+	require.Equal(t, 14, preview.SchemaVersion)
 	if _, err := restore.Restore(ctx, file, retained, preview.SHA256); err != nil {
 		t.Fatal(err)
 	}

@@ -28,6 +28,7 @@ export function canAnnotateMode(mode: AnnotationMode, status: AnnotationItem['bl
 }
 
 export function annotationCompleted(site: AnnotationItem, mode: AnnotationMode): boolean {
+  if (mode === 'quick') return site.blog_status !== 'UNREVIEWED';
   return site[`${mode}_annotated`];
 }
 
@@ -49,6 +50,7 @@ export const statusLabels = {
   BLOG: '博客',
   HYBRID: '混合',
   NON_BLOG: '非博客',
+  URL_INVALID: '网址失效',
   ALL: '全部',
 } satisfies Record<AnnotationItem['blog_status'] | 'ALL', string>;
 

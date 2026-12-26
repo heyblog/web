@@ -20,8 +20,8 @@ func seedDatabaseBackup(t *testing.T, fixture auditMigrationFixture, actor strin
 		t.Fatal(err)
 	}
 	var graphSiteID pgtype.UUID
-	if err := fixture.pool.QueryRow(ctx, `INSERT INTO directory.sites(short_id,name,normalized_host,blog_status,url_invalid,basic_annotated,friends_annotated)
-		VALUES('GraphKeep','Graph fixture','graph-keep.example.test','BLOG',true,true,true) RETURNING id`).Scan(&graphSiteID); err != nil {
+	if err := fixture.pool.QueryRow(ctx, `INSERT INTO directory.sites(short_id,name,normalized_host,blog_status)
+		VALUES('GraphKeep','Graph fixture','graph-keep.example.test','URL_INVALID') RETURNING id`).Scan(&graphSiteID); err != nil {
 		t.Fatal(err)
 	}
 	queries := dbgen.New(fixture.pool)

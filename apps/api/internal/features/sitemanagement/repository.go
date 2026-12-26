@@ -49,6 +49,13 @@ func (r *Repository) Site(ctx context.Context, shortID string) (Site, error) {
 	}
 	return Site{Pending: row.Pending, ID: row.ID, ShortID: row.ShortID, Name: row.Name, Address: row.Address, Visibility: row.Visibility}, nil
 }
+func (r *Repository) OwnershipReviewSite(ctx context.Context, shortID string) (Site, error) {
+	row, err := r.queries.OwnershipReviewSite(ctx, shortID)
+	if err != nil {
+		return Site{}, repositoryError(err)
+	}
+	return Site{Pending: row.Pending, ID: row.ID, ShortID: row.ShortID, Name: row.Name, Address: row.Address, Visibility: row.Visibility}, nil
+}
 func (r *Repository) Owner(ctx context.Context, siteID string) (Ownership, error) {
 	id, err := uuid(siteID)
 	if err != nil {

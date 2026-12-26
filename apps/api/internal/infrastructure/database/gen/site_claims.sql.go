@@ -434,6 +434,31 @@ func (q *Queries) LockClaimSiteByID(ctx context.Context, dollar_1 pgtype.UUID) (
 	return id, err
 }
 
+const lockOwnershipReviewSite = `-- name: LockOwnershipReviewSite :one
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM directory.sites WHERE short_id=$1 AND (blog_status = 'BLOG' OR (blog_status = 'URL_INVALID' AND EXISTS (SELECT FROM directory.site_ownerships o WHERE o.site_id=sites.id))) FOR UPDATE
+`
+
+type LockOwnershipReviewSiteRow struct {
+	ID         string
+	ShortID    string
+	Name       string
+	Address    string
+	Visibility string
+}
+
+func (q *Queries) LockOwnershipReviewSite(ctx context.Context, shortID string) (LockOwnershipReviewSiteRow, error) {
+	row := q.db.QueryRow(ctx, lockOwnershipReviewSite, shortID)
+	var i LockOwnershipReviewSiteRow
+	err := row.Scan(
+		&i.ID,
+		&i.ShortID,
+		&i.Name,
+		&i.Address,
+		&i.Visibility,
+	)
+	return i, err
+}
+
 const lockSiteClaim = `-- name: LockSiteClaim :one
 SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,s.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM directory.site_claims c JOIN directory.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' LEFT JOIN directory.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid FOR UPDATE OF c
 `
@@ -518,6 +543,33 @@ func (q *Queries) LockSiteOwnership(ctx context.Context, dollar_1 pgtype.UUID) (
 		&i.OUserID,
 		&i.Address,
 		&i.Revision,
+	)
+	return i, err
+}
+
+const ownershipReviewSite = `-- name: OwnershipReviewSite :one
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM directory.sites WHERE short_id=$1 AND (blog_status = 'BLOG' OR (blog_status = 'URL_INVALID' AND EXISTS (SELECT FROM directory.site_ownerships o WHERE o.site_id=sites.id)))
+`
+
+type OwnershipReviewSiteRow struct {
+	ID         string
+	ShortID    string
+	Name       string
+	Address    string
+	Visibility string
+	Pending    bool
+}
+
+func (q *Queries) OwnershipReviewSite(ctx context.Context, shortID string) (OwnershipReviewSiteRow, error) {
+	row := q.db.QueryRow(ctx, ownershipReviewSite, shortID)
+	var i OwnershipReviewSiteRow
+	err := row.Scan(
+		&i.ID,
+		&i.ShortID,
+		&i.Name,
+		&i.Address,
+		&i.Visibility,
+		&i.Pending,
 	)
 	return i, err
 }

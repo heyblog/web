@@ -47,13 +47,14 @@ export function annotationQuery(
   if (scope === 'list') {
     if (hasAnnotationProgressQuery(source)) {
       query.set('mode', annotationMode(source.get('mode')));
-      query.set('progress', annotationProgress(source.get('progress')));
+      query.set(
+        'progress',
+        source.has('progress') ? annotationProgress(source.get('progress')) : 'all',
+      );
       query.set('status', annotationStatus(source.get('status'), 'ALL'));
     } else {
       query.set('status', annotationStatus(source.get('status')));
     }
-    const invalid = source.get('url_invalid');
-    if (invalid === 'true' || invalid === 'false') query.set('url_invalid', invalid);
     const q = source.get('q')?.trim().slice(0, annotationSearchLimit);
     if (q) query.set('q', q);
   }

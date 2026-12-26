@@ -75,7 +75,7 @@ export interface BackupIssue {
 export interface BackupInspection {
   readonly sha256: string;
   readonly version: 1;
-  readonly schema_version: 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+  readonly schema_version: 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
   readonly generated_at: string;
   readonly excluded_system_admin_id: string;
   readonly retained_system_admin_id: string;
@@ -177,7 +177,8 @@ export function parseBackupInspection(value: unknown): BackupInspection | null {
       value.schema_version !== 10 &&
       value.schema_version !== 11 &&
       value.schema_version !== 12 &&
-      value.schema_version !== 13) ||
+      value.schema_version !== 13 &&
+      value.schema_version !== 14) ||
     typeof value.generated_at !== 'string' ||
     !Number.isFinite(Date.parse(value.generated_at)) ||
     !isUUID(value.excluded_system_admin_id) ||

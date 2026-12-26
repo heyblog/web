@@ -68,7 +68,7 @@ func TestDatabaseBackupRestoresLegacySiteClassification(t *testing.T) {
 	exported, err := databasebackup.New(source.pool).Export(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = exported.Close(); _ = os.Remove(exported.Name()) })
-	for version := 3; version <= 12; version++ {
+	for version := 3; version <= 13; version++ {
 		t.Run(strconv.Itoa(version), func(t *testing.T) {
 			file := legacyBackupFile(t, exported, version)
 			target := newAuditMigrationFixture(t)
@@ -127,9 +127,9 @@ func legacyBackupFile(t *testing.T, exported *os.File, version int) *os.File {
 			delete(row, "is_ai_operated")
 		}
 		if version >= 10 {
+			row["url_invalid"] = false
 			continue
 		}
-		delete(row, "url_invalid")
 		delete(row, "basic_annotated")
 		delete(row, "friends_annotated")
 		delete(row, "non_blog_reference")

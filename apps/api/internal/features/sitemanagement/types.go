@@ -188,6 +188,7 @@ type AttachmentStore interface {
 }
 type Store interface {
 	Site(context.Context, string) (Site, error)
+	OwnershipReviewSite(context.Context, string) (Site, error)
 	Owner(context.Context, string) (Ownership, error)
 	Create(context.Context, StoredClaim) (Claim, error)
 	Claim(context.Context, string) (Claim, error)

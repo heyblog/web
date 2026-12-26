@@ -7,7 +7,7 @@ import type {
   SubmissionOptions,
 } from '../site-submission/site-submission.types.ts';
 
-export const blogStatuses = ['UNREVIEWED', 'BLOG', 'HYBRID', 'NON_BLOG'] as const;
+export const blogStatuses = ['UNREVIEWED', 'BLOG', 'HYBRID', 'NON_BLOG', 'URL_INVALID'] as const;
 export const annotationModes = ['quick', 'friends', 'basic'] as const;
 export const annotationProgressFilters = ['pending', 'done', 'all'] as const;
 export const annotationCompletionStages = ['friends', 'basic'] as const;
@@ -34,7 +34,6 @@ export interface AnnotationItem {
   readonly name: string;
   readonly url: string;
   readonly blog_status: (typeof blogStatuses)[number];
-  readonly url_invalid: boolean;
   readonly is_ai_operated: boolean;
   readonly quick_annotated: boolean;
   readonly friends_annotated: boolean;
@@ -144,7 +143,6 @@ export interface AnnotationFields {
   readonly url: string;
   readonly summary: string;
   readonly blog_status: AnnotationItem['blog_status'];
-  readonly url_invalid: boolean;
   readonly is_ai_operated: boolean;
   readonly tag_cascade_id: string;
   readonly tags: readonly AnnotationTagInput[];
@@ -177,6 +175,7 @@ export interface AnnotationStats {
   readonly blog: number;
   readonly hybrid: number;
   readonly non_blog: number;
+  readonly invalid_url_count: number;
   readonly actor_annotated: number;
   readonly actor_today_annotated: number;
   readonly stages: Readonly<Record<AnnotationMode, AnnotationStageCounts>>;

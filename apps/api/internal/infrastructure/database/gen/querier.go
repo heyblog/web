@@ -245,6 +245,7 @@ type Querier interface {
 	LockIncrementalSites(ctx context.Context) error
 	LockOAuthMutation(ctx context.Context) error
 	LockOwnerSubmissionHost(ctx context.Context, host string) error
+	LockOwnershipReviewSite(ctx context.Context, shortID string) (LockOwnershipReviewSiteRow, error)
 	LockPasswordResetToken(ctx context.Context, id pgtype.UUID) (IdentityPasswordResetToken, error)
 	LockPendingCreateAuditForHost(ctx context.Context, host string) (DirectorySiteAudit, error)
 	LockRecommendationSources(ctx context.Context, auditID pgtype.UUID) error
@@ -259,6 +260,7 @@ type Querier interface {
 	MarkSiteClaimAttachmentArchived(ctx context.Context, dollar_1 pgtype.UUID) (int64, error)
 	MarkSiteClaimAttachmentDeleted(ctx context.Context, dollar_1 pgtype.UUID) (int64, error)
 	MarkSiteClaimAttachmentUploadCleaned(ctx context.Context, dollar_1 pgtype.UUID) error
+	OwnershipReviewSite(ctx context.Context, shortID string) (OwnershipReviewSiteRow, error)
 	PickNextAnnotationSite(ctx context.Context, arg PickNextAnnotationSiteParams) (string, error)
 	PickRandomVisibleSite(ctx context.Context, arg PickRandomVisibleSiteParams) (DirectorySite, error)
 	Ping(ctx context.Context) (int64, error)

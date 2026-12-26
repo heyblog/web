@@ -40,17 +40,23 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 	}
 	switch name {
 	case "directory.sites":
-		if version < 13 {
+		if version < removalCycleSchemaVersion {
 			row["removal_cycle"] = json.RawMessage("null")
 		}
 		if version < aiOperatedSchemaVersion {
 			row["is_ai_operated"] = json.RawMessage(`false`)
 		}
 		if version < annotationStagesSchemaVersion {
-			row["url_invalid"] = json.RawMessage(`false`)
 			row["basic_annotated"] = json.RawMessage(`false`)
 			row["friends_annotated"] = json.RawMessage(`false`)
 			row["non_blog_reference"] = json.RawMessage(`null`)
+		} else if version <= removalCycleSchemaVersion {
+			if string(row["url_invalid"]) == "true" {
+				row["blog_status"] = json.RawMessage(`"URL_INVALID"`)
+				row["basic_annotated"] = json.RawMessage(`false`)
+				row["friends_annotated"] = json.RawMessage(`false`)
+			}
+			delete(row, "url_invalid")
 		}
 		if version < annotationSchemaVersion {
 			if _, exists := row["blog_status"]; exists {

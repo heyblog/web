@@ -115,6 +115,12 @@ func (r *Repository) ManagedSite(ctx context.Context, user auth.User, short stri
 	if err != nil {
 		return ManagedDetail{}, err
 	}
+	if site.BlogStatus(row.BlogStatus) == site.BlogURLInvalid && canReview(user) {
+		detail, err := managedDetail(ctx, r.queries, user, row)
+		if err != nil || detail.Owned {
+			return detail, err
+		}
+	}
 	if site.BlogStatus(row.BlogStatus) != site.BlogConfirmed {
 		return ManagedDetail{}, annotationNotFound()
 	}

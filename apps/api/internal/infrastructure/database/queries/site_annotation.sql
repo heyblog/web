@@ -11,16 +11,15 @@ SELECT sqlc.embed(site), directory.site_blocker(site.id,site.normalized_host)::t
        ORDER BY audit.created_at, audit.id LIMIT 1
   ) AS pending ON true
   CROSS JOIN LATERAL directory.annotation_stage_complete(
-      sqlc.arg(mode)::text, site.blog_status, site.url_invalid, site.basic_annotated, site.friends_annotated
+      sqlc.arg(mode)::text, site.blog_status, site.basic_annotated, site.friends_annotated
   ) AS stage(completed)
  WHERE (sqlc.arg(blog_status)::text = 'ALL' OR site.blog_status = sqlc.arg(blog_status))
    AND stage.completed IS NOT NULL
    AND (sqlc.arg(progress)::text <> 'pending' OR (site.visibility<>'REMOVED' AND directory.site_blocker(site.id,site.normalized_host)=''))
    AND (sqlc.arg(progress)::text = 'all' OR stage.completed = (sqlc.arg(progress) = 'done'))
-   AND (sqlc.arg(url_filter)::text = '' OR site.url_invalid = (sqlc.arg(url_filter) = 'true'))
    AND (sqlc.arg(query_text)::text = ''
         OR strpos(lower(site.name), lower(sqlc.arg(query_text))) > 0
-        OR strpos(site.normalized_host, lower(sqlc.arg(query_text))) > 0
+        OR strpos(lower(site.scheme || '://' || site.normalized_host || site.base_path), lower(sqlc.arg(query_text))) > 0
         OR site.short_id = sqlc.arg(query_text) OR site.custom_id = sqlc.arg(query_text))
  ORDER BY site.updated_at DESC, site.id DESC
  LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset);
@@ -29,16 +28,15 @@ SELECT sqlc.embed(site), directory.site_blocker(site.id,site.normalized_host)::t
 SELECT count(*)::bigint
   FROM directory.sites AS site
   CROSS JOIN LATERAL directory.annotation_stage_complete(
-      sqlc.arg(mode)::text, site.blog_status, site.url_invalid, site.basic_annotated, site.friends_annotated
+      sqlc.arg(mode)::text, site.blog_status, site.basic_annotated, site.friends_annotated
   ) AS stage(completed)
  WHERE (sqlc.arg(blog_status)::text = 'ALL' OR site.blog_status = sqlc.arg(blog_status))
    AND stage.completed IS NOT NULL
    AND (sqlc.arg(progress)::text <> 'pending' OR (site.visibility<>'REMOVED' AND directory.site_blocker(site.id,site.normalized_host)=''))
    AND (sqlc.arg(progress)::text = 'all' OR stage.completed = (sqlc.arg(progress) = 'done'))
-   AND (sqlc.arg(url_filter)::text = '' OR site.url_invalid = (sqlc.arg(url_filter) = 'true'))
    AND (sqlc.arg(query_text)::text = ''
         OR strpos(lower(site.name), lower(sqlc.arg(query_text))) > 0
-        OR strpos(site.normalized_host, lower(sqlc.arg(query_text))) > 0
+        OR strpos(lower(site.scheme || '://' || site.normalized_host || site.base_path), lower(sqlc.arg(query_text))) > 0
         OR site.short_id = sqlc.arg(query_text) OR site.custom_id = sqlc.arg(query_text));
 
 -- name: AnnotationPendingAudit :one
@@ -61,7 +59,6 @@ UPDATE directory.sites
        summary = sqlc.arg(summary),
        blog_status = sqlc.arg(blog_status),
        is_ai_operated = sqlc.arg(is_ai_operated),
-       url_invalid = sqlc.arg(url_invalid),
        basic_annotated = sqlc.arg(basic_annotated),
        friends_annotated = sqlc.arg(friends_annotated),
        tag_cascade_id = sqlc.arg(tag_cascade_id),
@@ -115,10 +112,11 @@ SELECT count(*)::bigint AS total,
        count(*) FILTER (WHERE blog_status = 'BLOG')::bigint AS blog,
        count(*) FILTER (WHERE blog_status = 'HYBRID')::bigint AS hybrid,
        count(*) FILTER (WHERE blog_status = 'NON_BLOG')::bigint AS non_blog,
-       count(*) FILTER (WHERE blog_status <> 'UNREVIEWED' OR url_invalid)::bigint AS quick_completed,
+       count(*) FILTER (WHERE blog_status = 'URL_INVALID')::bigint AS invalid_url_count,
+       count(*) FILTER (WHERE blog_status <> 'UNREVIEWED')::bigint AS quick_completed,
        count(*) FILTER (WHERE basic_annotated)::bigint AS basic_completed,
        count(*) FILTER (WHERE friends_annotated)::bigint AS friends_completed,
-       count(*) FILTER (WHERE blog_status='UNREVIEWED' AND NOT url_invalid AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS quick_blocked,
+       count(*) FILTER (WHERE blog_status='UNREVIEWED' AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS quick_blocked,
        count(*) FILTER (WHERE blog_status='BLOG' AND NOT basic_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS basic_blocked,
        count(*) FILTER (WHERE blog_status IN ('BLOG','HYBRID') AND NOT friends_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS friends_blocked
   FROM directory.sites;
@@ -135,7 +133,7 @@ SELECT count(DISTINCT site_id)::bigint AS annotated_sites,
 SELECT short_id
   FROM directory.sites
  WHERE directory.annotation_stage_complete(
-           sqlc.arg(mode)::text, blog_status, url_invalid, basic_annotated, friends_annotated
+           sqlc.arg(mode)::text, blog_status, basic_annotated, friends_annotated
        ) = false
    AND directory.site_blocker(id,normalized_host)='' AND visibility<>'REMOVED'
    AND (sqlc.arg(exclude_short_id)::text = '' OR short_id <> sqlc.arg(exclude_short_id))

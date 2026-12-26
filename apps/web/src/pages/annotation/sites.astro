@@ -32,6 +32,7 @@ import {
   inputClass,
   linkClass,
   primaryClass,
+  statusBadgeClasses,
 } from '@/components/site-annotation/annotation.styles';
 import PageNavigation from '@/components/site-management/PageNavigation.astro';
 import AnnotationLayout from '@/layouts/AnnotationLayout.astro';
@@ -47,7 +48,6 @@ const query = annotationQuery(Astro.url.searchParams, 'list');
 const mode = annotationMode(query.get('mode'));
 const progress = query.has('progress') ? annotationProgress(query.get('progress')) : 'all';
 const status = annotationStatus(query.get('status'));
-const invalid = query.get('url_invalid') ?? '';
 const q = query.get('q') ?? '';
 const {
   data,
@@ -101,20 +101,6 @@ if (!data) Astro.response.status = responseStatus;
         ))}
       </select>
     </label>
-    <label class="grid flex-1 gap-1.5 text-sm font-medium sm:flex-none">
-      网址失效
-      <select class={inputClass} name="url_invalid">
-        <option value="" selected={invalid === ''}>
-          全部
-        </option>
-        <option value="true" selected={invalid === 'true'}>
-          已标失效
-        </option>
-        <option value="false" selected={invalid === 'false'}>
-          未标失效
-        </option>
-      </select>
-    </label>
     <button class={primaryClass} type="submit">
       筛选
     </button>
@@ -139,13 +125,7 @@ if (!data) Astro.response.status = responseStatus;
                 <span
                   class:list={[
                     'rounded-sm px-2 py-0.5 text-xs font-medium',
-                    site.blog_status === 'BLOG'
-                      ? 'bg-success-bg text-success-fg'
-                      : site.blog_status === 'UNREVIEWED'
-                        ? 'bg-warning-bg text-warning-fg'
-                        : site.blog_status === 'HYBRID'
-                          ? 'bg-subtle text-tint-fg'
-                          : 'bg-subtle text-fg-muted',
+                    statusBadgeClasses[site.blog_status],
                   ]}
                 >
                   {statusLabels[site.blog_status]}
@@ -158,11 +138,6 @@ if (!data) Astro.response.status = responseStatus;
                         ? '站长已认证'
                         : '已下架'}{' '}
                     · 只读
-                  </span>
-                )}
-                {site.url_invalid && (
-                  <span class="rounded-sm bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning-fg">
-                    网址失效
                   </span>
                 )}
                 <time class="text-fg-muted" datetime={site.updated_at}>

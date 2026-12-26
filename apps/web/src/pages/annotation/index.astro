@@ -10,7 +10,11 @@ import {
   statusLabels,
 } from '@/application/site-annotation/annotation-view';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
-import { linkClass, sectionClass } from '@/components/site-annotation/annotation.styles';
+import {
+  linkClass,
+  sectionClass,
+  statusBadgeClasses,
+} from '@/components/site-annotation/annotation.styles';
 import AnnotationStartButton from '@/components/site-annotation/AnnotationStartButton.svelte';
 import AnnotationLayout from '@/layouts/AnnotationLayout.astro';
 
@@ -38,44 +42,29 @@ function formatPercent(part: number, total: number): string {
 }
 
 const statusBreakdown = stats
-  ? [
-      {
-        status: 'UNREVIEWED' as const,
-        count: stats.unreviewed,
-        badgeClass: 'bg-warning-bg text-warning-fg',
-      },
-      {
-        status: 'BLOG' as const,
-        count: stats.blog,
-        badgeClass: 'bg-success-bg text-success-fg',
-      },
-      {
-        status: 'HYBRID' as const,
-        count: stats.hybrid,
-        badgeClass: 'bg-subtle text-tint-fg',
-      },
-      {
-        status: 'NON_BLOG' as const,
-        count: stats.non_blog,
-        badgeClass: 'bg-subtle text-fg-muted',
-      },
-    ]
+  ? ([
+      { status: 'UNREVIEWED', count: stats.unreviewed },
+      { status: 'BLOG', count: stats.blog },
+      { status: 'HYBRID', count: stats.hybrid },
+      { status: 'NON_BLOG', count: stats.non_blog },
+      { status: 'URL_INVALID', count: stats.invalid_url_count },
+    ] as const)
   : [];
 
 const labelGuides = [
   {
-    label: 'blog（博客）',
+    label: '博客',
     badgeClass: 'bg-success-bg text-success-fg',
     description:
       '明确是博客的 URL，有清晰的个人主页，发布过博文且博文内容合理（例如技术、生活等），博客明确属于一个人（和企业博客、团队博客、项目博客等形成对比）。',
   },
   {
-    label: 'nonblog（非博客）',
+    label: '非博客',
     badgeClass: 'bg-subtle text-fg-muted',
     description: '明确不是博客的 URL，例如各种企业网站、工具站点、项目站点、黄赌毒网站等。',
   },
   {
-    label: 'hybrid（混合）',
+    label: '混合',
     badgeClass: 'bg-subtle text-tint-fg',
     description:
       '有一定博客特征，但在内容、形式等方面存在一定争议或者不确定的 URL，例如用于个人商业行为的博客（属于形式上是博客，但是内容存在争议，即所有内容都是推广个人产业的博客），纯科普性质的博客，CSDN / 博客园等依附于第三方平台的博客（属于内容上是博客，但是形式上存在争议），博客聚合站点（属于内容和形式都存在争议，但是与博客强相关）等。',
@@ -83,7 +72,7 @@ const labelGuides = [
   {
     label: '网址失效',
     badgeClass: 'bg-danger-bg text-danger-fg',
-    description: '对于无法访问或者访问错误的，勾选该标签。',
+    description: '网址无法访问或打开后显示错误页面。',
   },
 ] as const;
 ---
@@ -123,11 +112,10 @@ const labelGuides = [
       <section class={sectionClass} aria-labelledby="annotation-label-guide">
         <div class="grid gap-1">
           <h2 id="annotation-label-guide" class="text-lg font-semibold">
-            标签说明
+            分类说明
           </h2>
           <p class="text-sm text-fg-muted">
-            当前阶段下，对于任意 URL，按以下依据判断其类别（目前有三种
-            tag：blog、nonblog、hybrid），无法访问时勾选网址失效：
+            每个站点只能选择一个分类。暂时无法判断时，保留“未分类”。
           </p>
         </div>
         <dl class="grid gap-3 sm:grid-cols-2">
@@ -155,7 +143,7 @@ const labelGuides = [
             进入站点目录
           </a>
         </div>
-        <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {statusBreakdown.map((item) => (
             <li class="rounded-md border border-line p-4">
               <a
@@ -163,7 +151,9 @@ const labelGuides = [
                 href={`${annotationListPath}?status=${item.status}&mode=quick&progress=all`}
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class={`rounded-sm px-2 py-0.5 text-xs font-medium ${item.badgeClass}`}>
+                  <span
+                    class={`rounded-sm px-2 py-0.5 text-xs font-medium ${statusBadgeClasses[item.status]}`}
+                  >
                     {statusLabels[item.status]}
                   </span>
                   <span class="text-xs text-fg-muted">

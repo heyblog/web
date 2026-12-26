@@ -144,7 +144,7 @@ type DirectorySite struct {
 	UpdatedAt pgtype.Timestamptz
 	// Required SITE taxonomy path.
 	TagCascadeID pgtype.UUID
-	// Whether the site is an eligible blog, a hybrid/borderline blog, a confirmed non-blog, or awaiting annotation.
+	// Manual site classification, including invalid URLs, independent of monitoring.
 	BlogStatus string
 	// Observed health: OK, WARN, DOWN; null until ten valid rounds.
 	Status *string
@@ -152,8 +152,6 @@ type DirectorySite struct {
 	MonitoringGeneration int64
 	// Latest completed monitoring round, independent of content modification time.
 	LastCheckedAt pgtype.Timestamptz
-	// Manual invalid-address annotation, independent of monitoring.
-	UrlInvalid bool
 	// Whether basic information has been confirmed while classified as a blog.
 	BasicAnnotated bool
 	// Whether friend links have been reviewed for this blog or hybrid site.

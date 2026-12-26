@@ -67,6 +67,7 @@ if (!detail) Astro.response.status = detailStatus;
   </nav>
   {detail ? (
     <AnnotationEditor
+      actorId={actor.id}
       initial={detail}
       initialMode={mode}
       options={optionsResult.data}

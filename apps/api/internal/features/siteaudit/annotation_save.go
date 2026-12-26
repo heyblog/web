@@ -195,7 +195,7 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 		}
 		row.BlogStatus = string(*patch.BlogStatus)
 	}
-	if err := write.applyStages(&row, before, address); err != nil {
+	if err := write.applyStages(&row, before); err != nil {
 		return dbgen.DirectorySite{}, err
 	}
 	cascadeID, tags, err := write.prepareTags(ctx, before)
@@ -216,7 +216,7 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 	updated, err := write.q.UpdateSiteAnnotation(ctx, dbgen.UpdateSiteAnnotationParams{
 		SiteID: row.ID, Name: row.Name, Scheme: address.Scheme, NormalizedHost: address.NormalizedHost, BasePath: address.BasePath,
 		Summary: row.Summary, BlogStatus: row.BlogStatus, TagCascadeID: cascadeID, Revision: row.Revision,
-		IsAiOperated: row.IsAiOperated, UrlInvalid: row.UrlInvalid, BasicAnnotated: row.BasicAnnotated, FriendsAnnotated: row.FriendsAnnotated,
+		IsAiOperated: row.IsAiOperated, BasicAnnotated: row.BasicAnnotated, FriendsAnnotated: row.FriendsAnnotated,
 	})
 	if isNotFound(err) {
 		return dbgen.DirectorySite{}, annotationConflict()

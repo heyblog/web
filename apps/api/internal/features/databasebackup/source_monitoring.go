@@ -25,6 +25,13 @@ func validateMonitoringSource(name string, raw json.RawMessage, version int) err
 	var fields []sourceField
 	switch name {
 	case "directory.sites":
+		if version >= annotationSchemaVersion && version <= removalCycleSchemaVersion {
+			fields = append(fields, sourceField{"blog_status", "enum", false, []string{"UNREVIEWED", "BLOG", "HYBRID", "NON_BLOG"}})
+		}
+		if version >= annotationStagesSchemaVersion && version <= removalCycleSchemaVersion {
+			fields = append(fields, sourceField{"url_invalid", "bool", false, nil},
+				sourceField{"basic_annotated", "bool", false, nil}, sourceField{"friends_annotated", "bool", false, nil})
+		}
 		values := []string{"CN", "GL", "ALL"}
 		if version < monitoringSchemaVersion {
 			values = []string{"CN_ONLY", "GLOBAL_ONLY", "ALL"}

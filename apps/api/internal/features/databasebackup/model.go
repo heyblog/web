@@ -18,7 +18,8 @@ const (
 	annotationStagesSchemaVersion       = 10
 	aiOperatedSchemaVersion             = 11
 	ledgerSchemaVersion                 = 12
-	schemaVersion                       = 13
+	removalCycleSchemaVersion           = 13
+	schemaVersion                       = 14
 )
 
 var (

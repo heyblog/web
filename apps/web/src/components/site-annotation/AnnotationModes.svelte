@@ -8,6 +8,7 @@
   import {
     annotationModeLabels,
     annotationProgressLabel,
+    canAnnotateMode,
   } from '@/application/site-annotation/annotation-view';
 
   let {
@@ -69,7 +70,9 @@
     >
       <span>{annotationModeLabels[item]}</span>
       <span class="text-xs font-normal text-fg-muted">
-        {item !== 'quick' && complete[item] ? '待保存' : annotationProgressLabel(detail, item)}
+        {item !== 'quick' && complete[item] && canAnnotateMode(item, detail.blog_status)
+          ? '待保存'
+          : annotationProgressLabel(detail, item)}
       </span>
     </button>
   {/each}

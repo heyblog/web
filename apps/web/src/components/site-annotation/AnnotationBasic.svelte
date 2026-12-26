@@ -33,13 +33,7 @@
 <div class="grid min-w-0 gap-4">
   <section class={sectionClass} aria-labelledby="annotation-basics">
     <h2 id="annotation-basics" class="text-xl font-semibold">站点资料</h2>
-    <SiteDetailsFields bind:name={draft.name} bind:url={draft.url} bind:summary={draft.summary}>
-      {#snippet afterAddress()}
-        {#if detail.url_invalid && draft.url_invalid && draft.url.trim() !== detail.url}
-          <p class="text-sm text-fg-muted">保存新网址时，系统会清除原网址的失效标记。</p>
-        {/if}
-      {/snippet}
-    </SiteDetailsFields>
+    <SiteDetailsFields bind:name={draft.name} bind:url={draft.url} bind:summary={draft.summary} />
     <SiteAiCheckbox bind:checked={draft.is_ai_operated} />
     <div class={fieldClass}>
       <span>检测访问范围</span>

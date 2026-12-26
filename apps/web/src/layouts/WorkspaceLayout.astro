@@ -194,10 +194,17 @@ const activeNavigation = navigation.find((item) => isActive(item.href));
   </div>
 
   <script>
+    import { clearAnnotationDrafts } from '@/application/site-annotation/annotation-session.browser';
     import {
       type AnimatedDetailsController,
       setupAnimatedDetails,
     } from '@/shared/animated-details.browser';
+
+    document
+      .querySelector('form[action="/api/web/auth/logout"]')
+      ?.addEventListener('submit', (event) => {
+        if (!event.defaultPrevented) clearAnnotationDrafts();
+      });
 
     const navigationControllers: Array<{
       controller: AnimatedDetailsController;

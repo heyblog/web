@@ -136,7 +136,7 @@ func (r *Repository) Decide(ctx context.Context, input Decision) (Claim, error) 
 }
 func (r *Repository) Revoke(ctx context.Context, target Site, input OwnershipInput, actor string) error {
 	return r.transaction(ctx, func(q *dbgen.Queries) error {
-		current, err := q.LockClaimSite(ctx, target.ShortID)
+		current, err := q.LockOwnershipReviewSite(ctx, target.ShortID)
 		if err != nil {
 			return repositoryError(err)
 		}

@@ -14,13 +14,21 @@
   } from '@/api/site-annotation/annotation.types';
   import { annotationMode } from '@/api/site-annotation/annotation-contract';
   import { showFieldIssue } from '@/application/forms/field-feedback.browser';
-  import { protectFormDraft } from '@/application/navigation/form-navigation.browser';
   import {
     annotationChanges,
     type AnnotationDraft,
     annotationDraft,
   } from '@/application/site-annotation/annotation-draft';
+  import {
+    protectAnnotationExit,
+    savePrompt,
+  } from '@/application/site-annotation/annotation-navigation.browser';
   import { createAnnotationPreview } from '@/application/site-annotation/annotation-preview.browser';
+  import {
+    type AnnotationRecovery,
+    readAnnotationDraft,
+    storeAnnotationDraft,
+  } from '@/application/site-annotation/annotation-session.browser';
   import {
     basicAnnotationIssue,
     validateBasicAnnotation,
@@ -45,17 +53,20 @@
     warningClass,
   } from './annotation.styles';
   import AnnotationBasic from './AnnotationBasic.svelte';
+  import AnnotationDialog from './AnnotationDialog.svelte';
   import AnnotationFriends from './AnnotationFriends.svelte';
   import AnnotationModes from './AnnotationModes.svelte';
   import AnnotationQuick from './AnnotationQuick.svelte';
   import AnnotationValues from './AnnotationValues.svelte';
 
   let {
+    actorId,
     initial,
     options: initialOptions,
     canReview,
     initialMode,
   }: {
+    actorId: string;
     initial: AnnotationDetail;
     options: AnnotationOptions | null;
     canReview: boolean;
@@ -78,6 +89,10 @@
   let loading = $state(false);
   let navigatingNext = $state(false);
   let ready = $state(false);
+  let dialog: AnnotationDialog;
+  let recovery = $state.raw<AnnotationRecovery | null>(null);
+  let storageFailed = $state(false);
+  let historyIndex = 0;
   const preview = createAnnotationPreview();
   let previewLinked = $state(false);
   let previewNotice = $state('');
@@ -90,7 +105,52 @@
     annotationChanges(draft, detail, reason, options),
   );
   const dirty = $derived(Boolean(patch || hasIneligibleChanges || unsavedClassification));
+  const hasDraft = $derived(dirty || Boolean(reason.trim()) || Boolean(recovery));
+  const busy = $derived(saving || loading || navigatingNext);
   const siteHref = $derived(externalHref(draft.url));
+
+  $effect(() => {
+    if (!ready || recovery) return;
+    const snapshot = hasDraft ? { draft, mode, reason } : null;
+    storageFailed = !storeAnnotationDraft(actorId, detail, snapshot);
+  });
+
+  function checkRecovery() {
+    recovery = readAnnotationDraft(actorId, detail, draft);
+    if (recovery && !recovery.stale) void recoverDraft();
+  }
+
+  async function recoverDraft() {
+    const saved = recovery;
+    if (!saved) return;
+    if (saved.stale) {
+      if ((await confirmDiscard('丢弃草稿')) && saved === recovery) recovery = null;
+      return;
+    }
+    const choice = await dialog.ask({
+      title: '恢复未保存的标注？',
+      message: '此标签页中有该站点的草稿。恢复后可继续编辑，保存后才会生效。',
+      action: '恢复草稿',
+      recover: true,
+    });
+    if (choice === 'cancel' || saved !== recovery) return;
+    recovery = null;
+    if (choice === 'accept') {
+      draft = saved.draft;
+      reason = saved.reason;
+      setMode(saved.mode);
+    }
+  }
+
+  async function confirmDiscard(action: string) {
+    return (
+      (await dialog.ask({
+        title: '放弃未保存的改动？',
+        message: '当前站点的草稿也会被清除。',
+        action,
+      })) === 'accept'
+    );
+  }
 
   function externalHref(value: string): string | null {
     const trimmed = value.trim();
@@ -102,7 +162,7 @@
     mode = nextMode;
     if (updateURL) {
       window.history.replaceState(
-        { shortId: detail.short_id },
+        { shortId: detail.short_id, historyIndex },
         '',
         annotationDetailPath(detail.short_id, mode),
       );
@@ -155,23 +215,30 @@
     syncHistoryLink(nextDetail.short_id);
     if (options?.pushHistory !== false) {
       window.history.pushState(
-        { shortId: nextDetail.short_id },
+        { shortId: nextDetail.short_id, historyIndex: ++historyIndex },
         '',
         annotationDetailPath(nextDetail.short_id, mode),
       );
     }
     if (previewLinked) openInPreview(externalHref(nextDetail.url), 'linked');
+    checkRecovery();
     window.scrollTo({ top: 0, behavior: 'auto' });
     void prefetchNext(nextDetail.short_id);
   }
 
   onMount(() => {
+    checkRecovery();
     ready = true;
     syncHistoryLink(detail.short_id);
-    window.history.replaceState({ shortId: detail.short_id }, '', window.location.href);
+    historyIndex = window.history.state?.historyIndex ?? 0;
+    window.history.replaceState(
+      { shortId: detail.short_id, historyIndex },
+      '',
+      window.location.href,
+    );
     void prefetchNext(detail.short_id);
 
-    const onPopState = () => {
+    const onPopState = async (event: PopStateEvent) => {
       const match = /^\/annotation\/([^/]+)\/?$/u.exec(window.location.pathname);
       const targetId = match?.[1] ? decodeURIComponent(match[1]) : '';
       if (!targetId) return;
@@ -179,19 +246,22 @@
       loading = false;
       navigatingNext = false;
       const nextMode = annotationMode(new URLSearchParams(window.location.search).get('mode'));
+      const targetIndex = event.state?.historyIndex ?? historyIndex;
       if (targetId === detail.short_id) {
+        historyIndex = targetIndex;
         setMode(nextMode, false);
         return;
       }
-      if (
-        saving ||
-        ((dirty || reason.trim()) && !window.confirm('有未保存的改动。要放弃改动并切换站点吗？'))
-      ) {
-        window.history.pushState(
-          { shortId: detail.short_id },
-          '',
-          annotationDetailPath(detail.short_id, mode),
-        );
+      const blocked = saving || (hasDraft && !(await confirmDiscard('放弃并切换')));
+      if (token !== navigation) return;
+      if (blocked) {
+        if (historyIndex !== targetIndex) window.history.go(historyIndex - targetIndex);
+        else
+          window.history.replaceState(
+            { shortId: detail.short_id, historyIndex },
+            '',
+            annotationDetailPath(detail.short_id, mode),
+          );
         return;
       }
       loading = true;
@@ -199,6 +269,7 @@
         if (token !== navigation) return;
         loading = false;
         if (result.kind === 'ready') {
+          historyIndex = targetIndex;
           mode = nextMode;
           switchToDetail(result.detail, { pushHistory: false });
         } else {
@@ -207,15 +278,25 @@
         }
       });
     };
+    // A restored document may still contain a discarded draft or a previous account.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener('pageshow', onPageShow);
     window.addEventListener('popstate', onPopState);
     window.addEventListener('pagehide', closePreview);
-    const cleanupGuard = protectFormDraft(() => ({
-      dirty: dirty || Boolean(reason.trim()),
-      busy: saving,
-    }));
+    const cleanupGuard = protectAnnotationExit(
+      () => ({ dirty: hasDraft, busy }),
+      async () => {
+        if (!(await confirmDiscard('放弃并离开'))) return false;
+        storeAnnotationDraft(actorId, detail, null);
+        return true;
+      },
+    );
     return () => {
       navigation++;
       prefetchToken++;
+      window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('popstate', onPopState);
       window.removeEventListener('pagehide', closePreview);
       closePreview();
@@ -228,6 +309,8 @@
   }
 
   function replaceDraft(value: AnnotationDetail) {
+    storeAnnotationDraft(actorId, detail, null);
+    recovery = null;
     detail = value;
     clearFieldError();
     draft = annotationDraft(value, options);
@@ -239,9 +322,7 @@
 
   async function goNext(skipDirtyCheck = false) {
     if (navigatingNext || saving || loading) return;
-    if (!skipDirtyCheck && (dirty || Boolean(reason.trim()))) {
-      if (!window.confirm('有未保存的改动。要放弃改动并切换站点吗？')) return;
-    }
+    if (!skipDirtyCheck && hasDraft && !(await confirmDiscard('放弃并切换'))) return;
 
     const token = ++navigation;
     const candidate = prefetched;
@@ -356,27 +437,18 @@
       );
       return;
     }
-    if (
-      patch.blog_status === 'NON_BLOG' &&
-      !window.confirm(
-        '标记为非博客会移除所有指向本站和从本站出发的友链，并保存一份供复核的快照。确定继续吗？',
-      )
-    )
-      return;
-    if (
-      hasIneligibleChanges &&
-      !window.confirm('新分类下有些阶段不适用。要放弃这些阶段的改动并保存其余内容吗？')
-    )
-      return;
+    const prompt = savePrompt(patch.blog_status === 'NON_BLOG', hasIneligibleChanges);
+    if (prompt && (await dialog.ask(prompt)) !== 'accept') return;
     saving = true;
     latest = null;
     message = '';
     error = '';
     let saved = false;
     let saveIssue: ReturnType<typeof basicAnnotationIssue> = null;
-    const pendingClassification = unsavedClassification
-      ? draft.tags.filter((tag) => tag.role === 'PRIMARY' || tag.role === 'SECONDARY')
-      : null;
+    const pendingClassification =
+      unsavedClassification && !hasIneligibleChanges && canAnnotateMode('basic', draft.blog_status)
+        ? draft.tags.filter((tag) => tag.role === 'PRIMARY' || tag.role === 'SECONDARY')
+        : null;
     const addsCatalogEntries =
       patch.tags?.some((tag) => 'name' in tag) ||
       patch.program?.some((program) => Boolean(program.suggested_name));
@@ -441,7 +513,38 @@
   }
 </script>
 
+<AnnotationDialog bind:this={dialog} />
+
 <div class="grid min-w-0 gap-6">
+  {#if recovery?.stale}
+    <div class={warningClass}>
+      <p role="alert">站点或友链已更新，旧草稿无法直接恢复。请先复制需要保留的内容。</p>
+      <details>
+        <summary class="cursor-pointer">查看旧草稿</summary>
+        <AnnotationValues
+          values={{
+            ...recovery.draft,
+            resources: [
+              ...recovery.draft.resources,
+              ...(recovery.draft.sitemap ? [{ kind: 'SITEMAP', url: recovery.draft.sitemap }] : []),
+            ],
+          }}
+        />
+        {#if recovery.draft.program.kind !== 'none'}<p>
+            站点程序 · {recovery.draft.program.name}
+          </p>{/if}
+        {#if recovery.reason}<p class="wrap-anywhere">变更原因 · {recovery.reason}</p>{/if}
+      </details>
+      <button class={buttonClass} type="button" onclick={recoverDraft}>丢弃旧草稿</button>
+    </div>
+  {:else if recovery}
+    <div class={warningClass}>
+      <p>当前站点有未处理的草稿。</p>
+      <button class={buttonClass} type="button" onclick={recoverDraft}>处理草稿</button>
+    </div>
+  {:else if storageFailed && hasDraft}
+    <p class={warningClass} role="alert">无法在此标签页暂存改动。请在刷新前保存标注。</p>
+  {/if}
   <a href={'/management/sites/' + detail.short_id + '#history'} class={linkClass}>查看变更与回滚</a>
   {#if detail.blocker}
     <div class={warningClass}>
@@ -449,9 +552,16 @@
         {detail.blocker === 'pending'
           ? '请先处理待审申请。'
           : detail.blocker === 'owned'
-            ? '站长已认证，请由站长提交变更。'
+            ? detail.blog_status === 'URL_INVALID'
+              ? '站长已认证，请联系审核员核查认证记录。'
+              : '站长已认证，请由站长提交变更。'
             : '站点已下架。'} 当前仅可查看。
       </p>
+      {#if canReview && detail.blocker === 'owned'}
+        <a class={linkClass} href={'/management/sites/' + detail.short_id + '#ownership-title'}>
+          查看认证记录
+        </a>
+      {/if}
       {#if canReview && detail.pending_audit_id}
         <a class={linkClass} href={`/management/site-submissions/${detail.pending_audit_id}`}>
           查看待审核申请
@@ -511,15 +621,15 @@
 
     <AnnotationModes
       {mode}
-      {detail}
+      detail={{ ...detail, blog_status: draft.blog_status }}
       complete={draft.complete}
       onSelect={setMode}
-      disabled={!ready || saving || loading || navigatingNext}
+      disabled={!ready || busy || Boolean(recovery)}
     />
 
     <fieldset
       class="grid min-w-0 gap-6"
-      disabled={saving || loading || navigatingNext || Boolean(detail.blocker)}
+      disabled={busy || Boolean(detail.blocker) || Boolean(recovery)}
     >
       {#key detail.short_id}
         {#each annotationModes as stage (stage)}
@@ -631,8 +741,8 @@
           class={buttonClass}
           type="button"
           disabled={loading || saving || navigatingNext}
-          onclick={() => {
-            if (latest && !loading && !saving && !navigatingNext) {
+          onclick={async () => {
+            if (latest && !busy && (!hasDraft || (await confirmDiscard('放弃并载入')))) {
               replaceDraft(latest);
               if (previewLinked) openInPreview(externalHref(latest.url), 'linked');
             }

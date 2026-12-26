@@ -364,9 +364,7 @@ UPDATE directory.sites
        tag_cascade_id = $9,
        revision = revision + 1,
        blog_status = CASE WHEN sqlc.arg(approve_blog)::boolean THEN 'BLOG' ELSE blog_status END,
-       basic_annotated = basic_annotated OR sqlc.arg(approve_blog)::boolean,
-       url_invalid = CASE WHEN (scheme, normalized_host, base_path) IS DISTINCT FROM ($3, $4, $5)
-                          THEN false ELSE url_invalid END
+       basic_annotated = basic_annotated OR sqlc.arg(approve_blog)::boolean
  WHERE id = $1 AND revision = $10
 RETURNING *;
 

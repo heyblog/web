@@ -14,7 +14,6 @@ type AnnotationSite struct {
 	Name             string          `json:"name"`
 	URL              string          `json:"url"`
 	BlogStatus       site.BlogStatus `json:"blog_status"`
-	URLInvalid       bool            `json:"url_invalid"`
 	QuickAnnotated   bool            `json:"quick_annotated"`
 	FriendsAnnotated bool            `json:"friends_annotated"`
 	BasicAnnotated   bool            `json:"basic_annotated"`
@@ -114,8 +113,7 @@ type AnnotationPatch struct {
 	Name                 *string                 `json:"name,omitempty" maxLength:"160"`
 	URL                  *string                 `json:"url,omitempty" maxLength:"2048"`
 	Summary              *string                 `json:"summary,omitempty" maxLength:"2000"`
-	BlogStatus           *site.BlogStatus        `json:"blog_status,omitempty" enum:"UNREVIEWED,BLOG,HYBRID,NON_BLOG"`
-	URLInvalid           *bool                   `json:"url_invalid,omitempty"`
+	BlogStatus           *site.BlogStatus        `json:"blog_status,omitempty" enum:"UNREVIEWED,BLOG,HYBRID,NON_BLOG,URL_INVALID"`
 	CompleteStages       []string                `json:"complete_stages,omitempty" maxItems:"2"`
 	TagCascadeID         *string                 `json:"tag_cascade_id,omitempty" format:"uuid"`
 	Tags                 []AnnotationTagInput    `json:"tags,omitempty" maxItems:"40"`
@@ -154,6 +152,7 @@ type AnnotationStats struct {
 	Blog                int64            `json:"blog"`
 	Hybrid              int64            `json:"hybrid"`
 	NonBlog             int64            `json:"non_blog"`
+	InvalidURLCount     int64            `json:"invalid_url_count"`
 	ActorAnnotated      int64            `json:"actor_annotated"`
 	ActorTodayAnnotated int64            `json:"actor_today_annotated"`
 	Stages              AnnotationStages `json:"stages"`

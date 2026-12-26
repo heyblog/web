@@ -220,7 +220,7 @@ func (s *Service) Revoke(ctx context.Context, user auth.User, shortID string, in
 	if input.OwnershipID == "" || input.Revision < 1 {
 		return failure("ownership_changed", "Current ownership and revision are required", 409)
 	}
-	target, err := s.store.Site(ctx, shortID)
+	target, err := s.store.OwnershipReviewSite(ctx, shortID)
 	if err != nil {
 		return err
 	}

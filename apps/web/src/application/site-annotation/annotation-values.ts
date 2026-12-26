@@ -48,7 +48,6 @@ const fields = [
   ['url', '网址', (value) => [string(value)]],
   ['summary', '简介', (value) => [string(value)]],
   ['blog_status', '站点分类', (value) => [label(value, statusLabels)]],
-  ['url_invalid', '网址失效', (value) => [value === true ? '是' : '否']],
   ['is_ai_operated', '全站由 AI 或机器人运营', (value) => [value === true ? '是' : '否']],
   ['quick_annotated', '快速标注', (value) => [value === true ? '已完成' : '待标注']],
   ['friends_annotated', '友链标注', (value) => [value === true ? '已完成' : '待标注']],

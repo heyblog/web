@@ -102,6 +102,21 @@ func TestLegacySiteConversionRejectsExplicitClassification(t *testing.T) {
 	}
 }
 
+func TestLegacyInvalidURLConversionRejectsMalformedSource(t *testing.T) {
+	doc := document{header: Header{SchemaVersion: 13}}
+	for _, fields := range []string{
+		`"url_invalid":true,"blog_status":"URL_INVALID"`,
+		`"url_invalid":true,"blog_status":"UNKNOWN"`,
+		`"url_invalid":null,"blog_status":"BLOG"`,
+		`"url_invalid":"true","blog_status":"BLOG"`,
+	} {
+		row := json.RawMessage(`{"access_scope":null,"status":null,"last_checked_at":null,"basic_annotated":false,"friends_annotated":false,` + fields + `}`)
+		if _, err := doc.convertRow("directory.sites", row); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("accepted invalid legacy classification %s: %v", fields, err)
+		}
+	}
+}
+
 func TestEmailChangeClaimBackupConversion(t *testing.T) {
 	legacy, err := convertSiteClaim(7, json.RawMessage(`{"status":"PENDING","reviewed_at":null}`))
 	if err != nil || string(legacy) != `{"email_change_id":null,"email_change_ownership_id":null,"reviewed_at":null,"status":"PENDING"}` {

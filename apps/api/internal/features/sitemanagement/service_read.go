@@ -103,7 +103,7 @@ func (s *Service) Ownership(ctx context.Context, user auth.User, shortID string)
 	if !canReview(user) {
 		return OwnershipDetail{}, failure("forbidden", "Site verification review permission is required", 403)
 	}
-	target, err := s.store.Site(ctx, shortID)
+	target, err := s.store.OwnershipReviewSite(ctx, shortID)
 	if err != nil {
 		return OwnershipDetail{}, err
 	}

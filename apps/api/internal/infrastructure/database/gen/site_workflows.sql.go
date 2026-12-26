@@ -50,7 +50,7 @@ func (q *Queries) FinishFriendNotice(ctx context.Context, requestID pgtype.UUID)
 }
 
 const getFormerSite = `-- name: GetFormerSite :one
-SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.url_invalid, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s WHERE s.short_id=$1 AND s.visibility='REMOVED'
+SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s WHERE s.short_id=$1 AND s.visibility='REMOVED'
  AND s.blog_status='BLOG' AND directory.former_site_owner(s.id)=$2::uuid
 `
 
@@ -82,7 +82,6 @@ func (q *Queries) GetFormerSite(ctx context.Context, arg GetFormerSiteParams) (D
 		&i.Status,
 		&i.MonitoringGeneration,
 		&i.LastCheckedAt,
-		&i.UrlInvalid,
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
