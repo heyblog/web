@@ -91,7 +91,7 @@ type AnnotationReference struct {
 type AnnotationDetail struct {
 	AnnotationSite
 	Summary             string                `json:"summary"`
-	AccessScope         *string               `json:"access_scope" enum:"CN,GL,ALL"`
+	AccessScope         *string               `json:"access_scope" enum:"CN,GL,ALL,NONE"`
 	TagCascadeID        string                `json:"tag_cascade_id"`
 	Visibility          string                `json:"visibility"`
 	Tags                []AnnotationTag       `json:"tags"`

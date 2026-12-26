@@ -3,7 +3,6 @@ package taskcenter
 import (
 	"context"
 	"errors"
-	"time"
 
 	"heyblog-api/internal/features/monitoring"
 
@@ -39,7 +38,7 @@ func (e *Execution) Finish(ctx context.Context, id string, in taskprotocol.Finis
 		if err := taskLock(ctx, tx); err != nil {
 			return err
 		}
-		if err := (&Repository{db: tx, now: r.now}).worker(ctx, in.WorkerInput, false); err != nil {
+		if err := r.scoped(tx).worker(ctx, in.WorkerInput, false); err != nil {
 			return err
 		}
 		var finished bool
@@ -76,20 +75,31 @@ func (e *Execution) Finish(ctx context.Context, id string, in taskprotocol.Finis
 			}
 			return r.aggregate(ctx, tx, runID)
 		}
-		l, err := (&Repository{db: tx, now: r.now}).loadLease(ctx, tx, id, in.Fence)
+		l, err := r.scoped(tx).loadLease(ctx, tx, id, in.Fence)
 		if err != nil {
 			return err
 		}
 		if len(l.Route) == 0 {
 			return conflict()
 		}
-		expired := l.Target.Kind == "monitor" && l.Target.SampleStartedAt != nil && r.now().Sub(*l.Target.SampleStartedAt) > 5*time.Minute
+		expired := l.roundExpired(r.now())
 		for _, platform := range l.Route {
 			p := l.Progress[platform]
+			// An interrupted primary request never started the fallback route.
+			if l.Target.Kind != "monitor" && len(result.Paths) > 0 && p.Attempts == 0 && !p.Done && in.Reason == "interrupted" && len(in.Failures) > 0 && in.Failures[0].Platform != platform {
+				break
+			}
 			if !p.Done {
-				if expired || in.Reason == "interrupted" || p.Attempts > l.Configuration.Retries {
+				if p.Path.ErrorKind == "interrupted" && p.Attempts > 0 && in.Reason == "" {
+					p.Path.ErrorKind = "unknown_delivery"
+				} else if expired || in.Reason == "interrupted" || p.Attempts > l.Configuration.Retries {
 					p.Done = true
 					p.Path.Platform, p.Path.Outcome, p.Path.ErrorKind = platform, "UNKNOWN", "interrupted"
+					for _, failure := range in.Failures {
+						if failure.Platform == platform {
+							p.Path.ErrorKind = failure.Failure
+						}
+					}
 					if expired {
 						p.Path.ErrorKind = "round_expired"
 					}
@@ -107,9 +117,12 @@ func (e *Execution) Finish(ctx context.Context, id string, in taskprotocol.Finis
 		}
 		result.Fallback = l.Target.Kind != "monitor" && len(result.Paths) > 1
 		state, reason, usable := executionState(l.Target.Kind, result)
-		if l.Target.Kind == "monitor" && l.Target.SampleStartedAt != nil {
+		if l.Target.Kind == "monitor" && l.Target.SampleStartedAt != nil && !l.Configuration.ExcludeSample && l.Target.SiteID != "" {
 			round := monitoring.Round{SiteID: l.Target.SiteID, Generation: l.Target.Generation, ID: l.Target.RoundID,
 				StartedAt: *l.Target.SampleStartedAt, CN: monitoring.Unknown, GL: monitoring.Unknown}
+			if len(l.Route) == 1 {
+				round.SinglePlatform = l.Route[0]
+			}
 			for _, p := range result.Paths {
 				if p.Platform == "EO" {
 					round.CN = monitoring.Outcome(p.Outcome)
@@ -143,7 +156,7 @@ func executionState(kind string, result ExecutionResult) (string, string, bool) 
 			usable = true
 		}
 	}
-	if kind == "monitor" && len(result.Paths) == 2 && complete || kind != "monitor" && result.BusinessValid {
+	if kind == "monitor" && len(result.Paths) > 0 && complete || kind != "monitor" && result.BusinessValid {
 		return "succeeded", "", true
 	}
 	if usable {

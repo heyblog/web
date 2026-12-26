@@ -48,7 +48,7 @@ func TestTaskRecoveryCountsOnlyReservedAttempts(t *testing.T) {
 func TestMonitorSampleStartsWithFirstConfirmedSend(t *testing.T) {
 	// Given a monitoring target that has only been authorized.
 	h := newTaskHarness(t, "monitor")
-	insertSite(t.Context(), t, h.fixture.pool, "Sample001", "Sample", "sample.example.test")
+	insertBlogSite(t.Context(), t, h.fixture.pool, "Sample001", "Sample", "sample.example.test")
 	_, err := h.fixture.pool.Exec(t.Context(), `UPDATE operations.request_configs SET parameters=jsonb_set(parameters,'{retries}','1') WHERE purpose='monitor'`)
 	require.NoError(t, err)
 	w := h.start(t)
@@ -109,7 +109,7 @@ func TestMonitorSampleStartsWithFirstConfirmedSend(t *testing.T) {
 func TestStatistics_countLogicalRetriesRedirectHopsAndFallbackTargets(t *testing.T) {
 	// Given several observed request hops for one fallback target.
 	h := newTaskHarness(t, "monitor")
-	insertSite(t.Context(), t, h.fixture.pool, "Stats0001", "Statistics", "statistics.example.test")
+	insertBlogSite(t.Context(), t, h.fixture.pool, "Stats0001", "Statistics", "statistics.example.test")
 	w := h.start(t)
 	add := func(retry, hop int, fallback bool, duration int64) {
 		t.Helper()

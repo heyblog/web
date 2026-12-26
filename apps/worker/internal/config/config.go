@@ -6,18 +6,15 @@ import (
 	"net/url"
 	"os"
 	"strings"
-
-	"heyblog.local/edgerequest"
 )
 
 var ErrConfiguration = errors.New("invalid worker configuration")
 
 type Config struct {
-	APIURL    string
-	Token     string
-	Health    string
-	Version   string
-	Endpoints map[edgerequest.Provider]edgerequest.Endpoint
+	APIURL  string
+	Token   string
+	Health  string
+	Version string
 }
 
 func Load() (Config, error) { return Parse(os.Getenv) }
@@ -28,25 +25,15 @@ func Parse(getenv func(string) string) (Config, error) {
 		version = "unknown"
 	}
 	c := Config{
-		APIURL:    getenv("TASK_WORKER_API_URL"),
-		Token:     getenv("API_TASK_WORKER_TOKEN"),
-		Health:    "127.0.0.1:10202",
-		Version:   version,
-		Endpoints: make(map[edgerequest.Provider]edgerequest.Endpoint),
+		APIURL:  getenv("TASK_WORKER_API_URL"),
+		Token:   getenv("API_TASK_WORKER_TOKEN"),
+		Health:  "127.0.0.1:10202",
+		Version: version,
 	}
 	issues := []error{
 		validateURL("TASK_WORKER_API_URL", c.APIURL, true),
 		validateToken("API_TASK_WORKER_TOKEN", c.Token),
 		validateVersion(c.Version),
-	}
-	for _, platform := range []edgerequest.Provider{edgerequest.Cloudflare, edgerequest.EdgeOne} {
-		prefix := "API_EDGE_" + string(platform)
-		endpoint := edgerequest.Endpoint{URL: getenv(prefix + "_URL"), Token: getenv(prefix + "_TOKEN")}
-		if endpoint.URL == "" && endpoint.Token == "" {
-			continue
-		}
-		issues = append(issues, validateURL(prefix+"_URL", endpoint.URL, false), validateToken(prefix+"_TOKEN", endpoint.Token))
-		c.Endpoints[platform] = endpoint
 	}
 	if err := errors.Join(issues...); err != nil {
 		return Config{}, fmt.Errorf("%w: %w", ErrConfiguration, err)

@@ -6,7 +6,7 @@ import (
 )
 
 func scheduleFixture() ScheduleInput {
-	return ScheduleInput{Name: "Check", Kind: "monitor", Configuration: Configuration{Mode: "interval", IntervalSeconds: 3600, Timezone: "Asia/Shanghai", Scope: "all", SiteIDs: []string{}, UserAgent: "HeyBlog-Test", Headers: map[string]string{}, TimeoutSeconds: 8, IntervalMS: 1000, Concurrency: 2}}
+	return ScheduleInput{Name: "Check", Kind: "monitor", Configuration: Configuration{Mode: "interval", IntervalSeconds: 3600, Timezone: "Asia/Shanghai", Scope: "all", SiteIDs: []string{}, Headers: map[string]string{}, TimeoutSeconds: 8, IntervalMS: 1000, Concurrency: 2}}
 }
 func TestScheduleNextHandlesCronTimezoneAndRejectsInvalidInputs(t *testing.T) {
 	now := time.Date(2026, 10, 19, 0, 1, 0, 0, time.UTC)
@@ -24,6 +24,7 @@ func TestScheduleNextHandlesCronTimezoneAndRejectsInvalidInputs(t *testing.T) {
 		{"excess retries", func(s *ScheduleInput) { s.Configuration.Retries = 3 }, false, time.Time{}},
 		{"empty selected", func(s *ScheduleInput) { s.Configuration.Scope = "selected" }, false, time.Time{}},
 		{"header injection", func(s *ScheduleInput) { s.Configuration.Headers["Accept"] = "x\r\nAuthorization: secret" }, false, time.Time{}},
+		{"UA override", func(s *ScheduleInput) { s.Configuration.Headers["uSer-Agent"] = "custom" }, false, time.Time{}},
 		{"proof override", func(s *ScheduleInput) { s.Configuration.Headers["x-heyblog-proof"] = "fake" }, false, time.Time{}},
 		{"worker secret", func(s *ScheduleInput) { s.Configuration.Headers["authorization"] = "Bearer secret" }, false, time.Time{}},
 		{"forwarded header", func(s *ScheduleInput) { s.Configuration.Headers["X-Forwarded-For"] = "1.1.1.1" }, false, time.Time{}},

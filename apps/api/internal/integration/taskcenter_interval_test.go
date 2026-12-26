@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestTaskDispatchIntervalCoversRepeatedAttemptsAndPlatformChanges(t *testing.T) {
+func TestTaskDispatchIntervalPacesTargetsButNotPairedRoutes(t *testing.T) {
 	// Given two paths sharing persisted run pacing.
 	h := newTaskHarness(t, "monitor")
-	insertSite(t.Context(), t, h.fixture.pool, "PacedSite", "Paced site", "paced.example.test")
+	insertBlogSite(t.Context(), t, h.fixture.pool, "PacedSite", "Paced site", "paced.example.test")
 	configs, err := h.repo.Configurations(t.Context())
 	require.NoError(t, err)
 	for _, c := range configs {
@@ -22,6 +22,7 @@ func TestTaskDispatchIntervalCoversRepeatedAttemptsAndPlatformChanges(t *testing
 			require.NoError(t, err)
 		}
 	}
+	insertBlogSite(t.Context(), t, h.fixture.pool, "PacedNext", "Paced next", "next.example.test")
 	w := h.start(t)
 	first := h.authorization(w, "EO", 0)
 	p, err := h.signing.Permit(t.Context(), w.ID, first)
@@ -32,14 +33,20 @@ func TestTaskDispatchIntervalCoversRepeatedAttemptsAndPlatformChanges(t *testing
 	require.Equal(t, p.ID, repeated.ID)
 	second, err := h.signing.Permit(t.Context(), w.ID, h.authorization(w, "CF", 0))
 	require.NoError(t, err)
-	// Then retransmission consumes no second attempt and pacing crosses platforms.
-	require.Empty(t, second.ID)
-	require.NotNil(t, second.RetryAt)
-	require.Equal(t, "request_interval", second.Reason)
-	h.now = h.now.Add(200 * time.Millisecond)
-	second, err = h.signing.Permit(t.Context(), w.ID, h.authorization(w, "CF", 0))
-	require.NoError(t, err)
+	// A pair can start together. The following target still observes the interval.
 	require.NotEmpty(t, second.ID)
+	other, err := h.repo.Claim(t.Context(), h.worker)
+	require.NoError(t, err)
+	require.NotNil(t, other)
+	wait, err := h.signing.Permit(t.Context(), other.ID, h.authorization(other, "CF", 0))
+	require.NoError(t, err)
+	require.Empty(t, wait.ID)
+	require.NotNil(t, wait.RetryAt)
+	require.Equal(t, "request_interval", wait.Reason)
+	h.now = h.now.Add(200 * time.Millisecond)
+	next, err := h.signing.Permit(t.Context(), other.ID, h.authorization(other, "CF", 0))
+	require.NoError(t, err)
+	require.NotEmpty(t, next.ID)
 	var count int
 	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `SELECT count(*) FROM operations.request_attempts WHERE target_id=$1`, w.ID).Scan(&count))
 	require.Equal(t, 2, count)

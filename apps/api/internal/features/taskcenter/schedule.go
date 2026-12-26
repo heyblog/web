@@ -28,8 +28,8 @@ func (input ScheduleInput) Validate(now time.Time) (time.Time, error) {
 	if c.TimeoutSeconds < 1 || c.TimeoutSeconds > 30 || c.IntervalMS < 0 || c.IntervalMS > 60000 || c.Concurrency < 1 || c.Concurrency > 16 || c.Retries < 0 || c.Retries > 2 {
 		return time.Time{}, fmt.Errorf("request limits are invalid")
 	}
-	if len(c.UserAgent) < 1 || len(c.UserAgent) > 256 || !httpguts.ValidHeaderFieldValue(c.UserAgent) {
-		return time.Time{}, fmt.Errorf("invalid user agent")
+	if input.Kind != "monitor" && (c.ForceDual || c.ExcludeSample) {
+		return time.Time{}, fmt.Errorf("only monitoring supports node and sampling options")
 	}
 	if len(c.Headers) > 16 {
 		return time.Time{}, fmt.Errorf("too many headers")

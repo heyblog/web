@@ -25,15 +25,18 @@ type Worker struct {
 }
 
 func New(c config.Config, logger *slog.Logger) *Worker {
+	// Edge endpoints and short-lived credentials are supplied by the API per request.
+	// Advertise both supported capabilities so the API can route against its managed state.
+	platforms := []string{"CF", "EO"}
 	return &Worker{config: c, logger: logger,
-		instance: taskprotocol.Instance{InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion, Version: c.Version},
+		instance: taskprotocol.Instance{Platforms: platforms, InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion, Version: c.Version},
 		client: &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{MaxIdleConns: 32, MaxIdleConnsPerHost: 20,
 			IdleConnTimeout: time.Minute, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 8 * time.Second},
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 func (w *Worker) identity() taskprotocol.WorkerInput {
-	return taskprotocol.WorkerInput{InstanceID: w.instance.InstanceID, Protocol: w.instance.Protocol}
+	return taskprotocol.WorkerInput{Platforms: w.instance.Platforms, InstanceID: w.instance.InstanceID, Protocol: w.instance.Protocol}
 }
 
 func (w *Worker) Run(ctx context.Context) {
@@ -66,6 +69,22 @@ func (w *Worker) run(ctx context.Context, poll, heartbeat <-chan time.Time) {
 		workers.Go(func() { w.claimLoop(ctx, executions) })
 	}
 	workers.Go(func() { w.heartbeatLoop(ctx, heartbeat) })
+	if len(w.instance.Platforms) > 0 {
+		workers.Go(func() {
+			ticks := time.NewTicker(5 * time.Second)
+			defer ticks.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticks.C:
+					if w.ready.Load() && !w.draining.Load() {
+						w.pollProbe(ctx)
+					}
+				}
+			}
+		})
+	}
 	for {
 		w.schedule(ctx)
 		select {

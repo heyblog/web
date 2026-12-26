@@ -16,6 +16,7 @@ const cardImagePath = siteOgImagePath(profile);
 const accessScopeLabels: Record<NonNullable<SiteProfile['accessScope']>, string> = {
   ALL: '全球可访问',
   CN: '仅中国大陆可访问',
+  NONE: '两地均不可用',
   GL: '仅海外可访问',
 };
 const healthLabels = { OK: '访问正常', WARN: '访问不稳定', DOWN: '持续无法访问' } as const;

@@ -8,6 +8,7 @@ export const requestSchema = z.strictObject({
     .record(z.string().max(128), z.string().max(8192))
     .refine((headers) => Object.keys(headers).length <= 32),
   headerEncoding: z.enum(['utf8', 'latin1']).optional(),
+  statusOnly: z.boolean().optional(),
   maxBytes: z
     .number()
     .int()
@@ -28,7 +29,8 @@ export type EdgeResult = {
 };
 export type Adapter = {
   readonly platform: Platform;
-  readonly token: string;
+  readonly token?: unknown;
+  readonly trustedPublicKeys?: readonly import('./jwt.ts').TrustedPublicKey[];
   readonly node: Readonly<Record<string, string>>;
   // A platform can decline an unsafe target before calling native Fetch.
   readonly fetch: (request: EdgeRequest, init: RequestInit) => Promise<Response | null>;

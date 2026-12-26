@@ -51,20 +51,15 @@ func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, new
 				}
 			}
 			if table == "operations.signing_policy" {
-				row["enabled"] = true
+				row["initialized"], row["suspended"] = true, true
 				revision, err := row["revision"].(json.Number).Int64()
 				if err != nil {
 					t.Fatal(err)
 				}
 				row["revision"] = json.Number(strconv.FormatInt(revision+1, 10))
 			}
-			if table == "operations.request_configs" {
+			if table == "operations.request_configs" || table == "operations.schedules" {
 				row["enabled"] = false
-				parameters, ok := row["parameters"].(map[string]any)
-				if !ok {
-					t.Fatal("invalid request configuration")
-				}
-				parameters["signed"] = true
 			}
 			for _, field := range []string{"created_by", "updated_by", "granted_by", "revoked_by", "reviewed_by", "published_by", "archived_by", "changed_by", "owner_id", "user_id", "actor_id", "submitter_user_id", "identified_by"} {
 				if row[field] == oldAdmin {

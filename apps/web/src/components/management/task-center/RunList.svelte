@@ -5,6 +5,7 @@
     actionLabels,
     date,
     kindLabels,
+    reason,
     sourceLabels,
     state as stateLabel,
   } from '@/application/task-center/model';
@@ -148,6 +149,7 @@
             </h2>
             <p class="text-sm text-fg-muted">{sourceLabels[run.source]} · {date(run.created_at)}</p>
             <p class="text-xs break-all text-fg-muted">{run.id}</p>
+            {#if run.reason}<p class="text-sm text-warning-fg">{reason(run.reason)}</p>{/if}
             <p class="text-sm">
               成功 {run.counts.succeeded} · 失败 {run.counts.failed} · 跳过 {run.counts.skipped} · 取消
               {run.counts.cancelled} · 待处理 {run.counts.pending}

@@ -10,14 +10,15 @@ import (
 )
 
 type newRun struct {
-	Schedule      *string
-	Kind          string
-	Configuration Configuration
-	At            time.Time
-	Source        string
-	Actor         Actor
-	Parent        *Run
-	Selection     string
+	Schedule             *string
+	Kind                 string
+	Configuration        Configuration
+	At                   time.Time
+	Source               string
+	Actor                Actor
+	Parent               *Run
+	Selection            string
+	CandidateID, Address string
 }
 
 func (r *Repository) createRun(ctx context.Context, tx pgx.Tx, input newRun) (string, error) {
@@ -48,13 +49,17 @@ func (r *Repository) createRun(ctx context.Context, tx pgx.Tx, input newRun) (st
 	if err != nil {
 		return "", err
 	}
-	if parent != nil {
+	if input.CandidateID != "" {
+		_, err = tx.Exec(ctx, `INSERT INTO operations.targets(run_id,candidate_id,kind,address,generation) VALUES($1,$2,'monitor',$3,0)`, id, input.CandidateID, input.Address)
+	} else if parent != nil {
 		_, err = tx.Exec(ctx, `INSERT INTO operations.targets(run_id,site_id,feed_id,kind,address,generation,access_scope)
 			SELECT $1,t.site_id,t.feed_id,t.kind,s.scheme||'://'||s.normalized_host||s.base_path,s.monitoring_generation,s.access_scope
-			FROM operations.targets t JOIN directory.sites s ON s.id=t.site_id WHERE t.run_id=$2 AND
-			($3='all' OR $3='failed' AND t.state IN ('failed','partial_failed','timed_out')
+			FROM operations.targets t JOIN site_registry.sites s ON s.id=t.site_id WHERE t.run_id=$2
+			AND s.blog_status='BLOG' AND (s.visibility='VISIBLE' OR $4 AND s.visibility='HIDDEN')
+			AND (t.kind<>'rss' OR EXISTS(SELECT FROM directory.site_feeds f WHERE f.id=t.feed_id AND f.site_id=s.id AND f.is_enabled))
+			AND ($3='all' OR $3='failed' AND t.state IN ('failed','partial_failed','timed_out')
 			 OR $3='unfinished' AND t.state IN ('pending','retry_wait','running','cancelled','timed_out','failed','partial_failed'))`,
-			id, *parent, input.Selection)
+			id, *parent, input.Selection, input.Configuration.IncludeHidden)
 		// Feed identities remain fixed but current addresses are revalidated on claim.
 		if err == nil && input.Kind == "rss" {
 			_, err = tx.Exec(ctx, `UPDATE operations.targets t SET address=CASE WHEN f.location_type='EXTERNAL' THEN f.external_url
@@ -69,20 +74,23 @@ func (r *Repository) createRun(ctx context.Context, tx pgx.Tx, input newRun) (st
 		if input.Kind == "monitor" {
 			_, err = tx.Exec(ctx, `INSERT INTO operations.targets(run_id,site_id,kind,address,generation,access_scope)
 				SELECT $1,id,'monitor',scheme||'://'||normalized_host||base_path,monitoring_generation,access_scope
-				FROM directory.sites WHERE visibility='VISIBLE' AND ($2::uuid[] IS NULL OR id=ANY($2))`, id, ids)
+				FROM site_registry.sites WHERE blog_status='BLOG' AND (visibility='VISIBLE' OR $3 AND visibility='HIDDEN') AND ($2::uuid[] IS NULL OR id=ANY($2))`, id, ids, input.Configuration.IncludeHidden)
 		} else {
 			_, err = tx.Exec(ctx, `INSERT INTO operations.targets(run_id,site_id,feed_id,kind,address,generation,access_scope)
 				SELECT $1,s.id,f.id,'rss',CASE WHEN f.location_type='EXTERNAL' THEN f.external_url
 				ELSE s.scheme||'://'||s.normalized_host||f.url_ref END,s.monitoring_generation,s.access_scope
-				FROM directory.sites s JOIN directory.site_feeds f ON f.site_id=s.id WHERE s.visibility='VISIBLE'
+				FROM site_registry.sites s JOIN directory.site_feeds f ON f.site_id=s.id WHERE s.blog_status='BLOG' AND (s.visibility='VISIBLE' OR $4 AND s.visibility='HIDDEN')
 				AND f.is_enabled AND ($2::uuid[] IS NULL OR s.id=ANY($2)) AND ($3='all' OR f.is_default)`,
-				id, ids, input.Configuration.FeedMode)
+				id, ids, input.Configuration.FeedMode, input.Configuration.IncludeHidden)
 		}
 	}
 	if err != nil {
 		return "", err
 	}
 	if input.Kind != "verification" {
+		if err := r.scoped(tx).prepareRun(ctx, id); err != nil {
+			return "", err
+		}
 		if err := r.aggregate(ctx, tx, id); err != nil {
 			return "", err
 		}
@@ -92,18 +100,35 @@ func (r *Repository) createRun(ctx context.Context, tx pgx.Tx, input newRun) (st
 }
 
 func (r *Repository) Manual(ctx context.Context, actor Actor, scheduleID string) (string, error) {
+	return r.ManualWithScope(ctx, actor, scheduleID, nil)
+}
+
+func (r *Repository) ManualWithScope(ctx context.Context, actor Actor, scheduleID string, includeHidden *bool) (string, error) {
+	return r.manual(ctx, actor, scheduleID, manualOverride{IncludeHidden: includeHidden})
+}
+func (r *Repository) manual(ctx context.Context, actor Actor, scheduleID string, override manualOverride) (string, error) {
 	var id string
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
-		s, err := scanSchedule(tx.QueryRow(ctx, `SELECT `+scheduleColumns+` FROM operations.schedules WHERE id=$1 AND NOT archived FOR UPDATE`, scheduleID))
+		if err := taskLock(ctx, tx); err != nil {
+			return err
+		}
+		s, err := scanSchedule(tx.QueryRow(ctx, `SELECT `+scheduleColumns+` FROM operations.schedules WHERE id=$1 AND NOT archived AND NOT builtin FOR UPDATE`, scheduleID))
 		if err != nil {
 			return taskLookup(err)
+		}
+		var active bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM operations.runs WHERE schedule_id=$1 AND state IN ('queued','running','pausing','paused','cancelling'))`, s.ID).Scan(&active); err != nil {
+			return err
+		}
+		if active {
+			return conflict()
 		}
 		p, err := loadConfiguration(ctx, tx, s.Configuration.RequestConfigID, s.Kind)
 		if err != nil {
 			return err
 		}
-		if !p.Signed && !actor.System {
-			return unsignedDenied()
+		if err := override.apply(s.Kind, &s.Configuration); err != nil {
+			return err
 		}
 		s.Configuration = bindParameters(s.Configuration, p)
 		id, err = r.createRun(ctx, tx, newRun{Schedule: &s.ID, Kind: s.Kind, Configuration: s.Configuration, At: r.now(), Source: "manual", Actor: actor})
@@ -123,9 +148,6 @@ func (r *Repository) Create(ctx context.Context, actor Actor, input ManualInput)
 		p, err := loadConfiguration(ctx, tx, input.Configuration.RequestConfigID, input.Kind)
 		if err != nil {
 			return err
-		}
-		if !p.Signed && !actor.System {
-			return unsignedDenied()
 		}
 		c := bindParameters(input.Configuration, p)
 		check := c

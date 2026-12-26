@@ -25,7 +25,10 @@ func New(config Config) *Client {
 func (c *Client) Execute(ctx context.Context, request Request) (result Result, err error) {
 	result.Platform = request.Platform
 	endpoint, configured := c.config.Endpoints[request.Platform]
-	if !configured || endpoint.URL == "" || endpoint.Token == "" {
+	if c.config.EndpointResolver != nil {
+		endpoint, configured = c.config.EndpointResolver(request.Platform)
+	}
+	if (!configured || endpoint.URL == "" || endpoint.Token == "") && c.config.EndpointResolver == nil {
 		return result, &Error{Kind: Platform, Cause: errors.New("edge platform is not configured")}
 	}
 	if request.Method != "GET" && request.Method != "HEAD" || request.MaxBytes < 1 || request.MaxBytes > 4<<20 || request.Timeout < time.Millisecond || request.Timeout > 60*time.Second || request.MaxRedirects < 0 || request.MaxRedirects > 10 || (request.Platform != Cloudflare && request.Platform != EdgeOne) {
@@ -44,8 +47,10 @@ func (c *Client) Execute(ctx context.Context, request Request) (result Result, e
 		if ctx.Err() != nil {
 			return result, &Error{Kind: Cancelled, Cause: ctx.Err()}
 		}
+		dnsStart := time.Now()
 		network, finish := budget.start(ctx)
 		target, ip, err := c.target(network, current)
+		dnsTime := time.Since(dnsStart)
 		finish()
 		if err != nil {
 			return result, err
@@ -103,23 +108,26 @@ func (c *Client) Execute(ctx context.Context, request Request) (result Result, e
 		// expiry itself remains indeterminate and never establishes target failure.
 		returnAllowance := min(250*time.Millisecond, remaining/4)
 		targetTimeoutMS := max(int64(1), (remaining - returnAllowance).Milliseconds())
-		wire := wireRequest{URL: current, Method: request.Method, Platform: request.Platform, Headers: map[string]string{}, MaxBytes: request.MaxBytes, TimeoutMS: targetTimeoutMS, ResolvedIP: ip}
+		wire := wireRequest{StatusOnly: request.StatusOnly, URL: current, Method: request.Method, Platform: request.Platform, Headers: map[string]string{}, MaxBytes: request.MaxBytes, TimeoutMS: targetTimeoutMS, ResolvedIP: ip}
 		for name, values := range headers {
 			wire.Headers[name] = values[0]
 		}
 		result.Requests++
+		sent := time.Now()
 		response, err := c.dispatch(network, wire)
+		result.PlatformStatus = response.PlatformStatus
 		finish()
 		if c.config.Record != nil {
 			observation := Observation{URL: current, Method: request.Method, Platform: request.Platform,
-				Result: Result{Status: response.Status, Headers: make(http.Header), Body: response.Body,
-					Platform: request.Platform, Node: response.Node, Duration: time.Since(started), FinalURL: current}}
+				Result: Result{PlatformStatus: response.PlatformStatus, Status: response.Status, Headers: make(http.Header), Body: response.Body,
+					Platform: request.Platform, Node: response.Node, Duration: dnsTime + time.Since(sent), FinalURL: current}}
 			for name, value := range response.Headers {
 				observation.Result.Headers.Set(name, value)
 			}
 			var failure *Error
 			if errors.As(err, &failure) {
 				observation.Error = failure.Kind
+				observation.Reason = observationReason(response, failure)
 			}
 			if recordErr := c.config.Record(ctx, observation); recordErr != nil {
 				return result, &Error{Kind: Platform, Cause: recordErr}

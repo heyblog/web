@@ -20,7 +20,8 @@ const (
 	ledgerSchemaVersion                  = 12
 	removalCycleSchemaVersion            = 13
 	urlClassificationSchemaVersion       = 14
-	schemaVersion                        = 15
+	registrySchemaVersion                = 15
+	schemaVersion                        = 16
 )
 
 var (
@@ -110,7 +111,7 @@ type Restoration struct {
 
 func tablesForSchema(version int) []string {
 	names := legacyTableNames
-	if version >= schemaVersion {
+	if version >= registrySchemaVersion {
 		return tableNames
 	}
 	result := make([]string, 0, len(names))

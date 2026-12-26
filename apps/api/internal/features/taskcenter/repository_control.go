@@ -123,6 +123,9 @@ func (r *Repository) Control(ctx context.Context, actor Actor, id, action string
 }
 
 func (r *Repository) Retry(ctx context.Context, actor Actor, id, selection string) (string, error) {
+	return r.retry(ctx, actor, id, selection, manualOverride{})
+}
+func (r *Repository) retry(ctx context.Context, actor Actor, id, selection string, override manualOverride) (string, error) {
 	var created string
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
 		if err := taskLock(ctx, tx); err != nil {
@@ -138,8 +141,15 @@ func (r *Repository) Retry(ctx context.Context, actor Actor, id, selection strin
 		if !slices.Contains([]string{"failed", "unfinished", "all"}, selection) {
 			return invalid(errors.New("invalid retry selection"))
 		}
-		if !item.Snapshot.Signed && !actor.System {
-			return unsignedDenied()
+		if err := override.apply(item.Kind, &item.Snapshot); err != nil {
+			return err
+		}
+		var candidate bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM operations.targets WHERE run_id=$1 AND candidate_id IS NOT NULL)`, id).Scan(&candidate); err != nil {
+			return err
+		}
+		if candidate {
+			return conflict()
 		}
 		source := "retry"
 		if selection == "all" {
@@ -154,7 +164,7 @@ func (r *Repository) Retry(ctx context.Context, actor Actor, id, selection strin
 
 func (r *Repository) Cleanup(ctx context.Context, actor Actor, id, confirmation string) (Run, error) {
 	if !actor.System {
-		return Run{}, unsignedDenied()
+		return Run{}, adminRequired()
 	}
 	if confirmation != id {
 		return Run{}, invalid(errors.New("confirmation must match the run identity"))

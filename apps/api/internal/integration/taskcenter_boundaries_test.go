@@ -19,7 +19,7 @@ func TestMonitorRejectsIncompleteRedirects(t *testing.T) {
 		t.Run(location, func(t *testing.T) {
 			// Given a monitoring path with redirect following disabled.
 			h := newTaskHarness(t, "monitor")
-			insertSite(t.Context(), t, h.fixture.pool, "Redirect1", "Redirect", "redirect.example.test")
+			insertBlogSite(t.Context(), t, h.fixture.pool, "Redirect1", "Redirect", "redirect.example.test")
 			_, err := h.fixture.pool.Exec(t.Context(), `UPDATE operations.request_configs
 				SET parameters=jsonb_set(parameters,'{max_redirects}','0')`)
 			require.NoError(t, err)
@@ -45,7 +45,7 @@ func TestMonitorRejectsIncompleteRedirects(t *testing.T) {
 func TestPauseBeforeExecutionDoesNotExtendDeadline(t *testing.T) {
 	// Given an unstarted queued run paused for one hour.
 	h := newTaskHarness(t, "monitor")
-	insertSite(t.Context(), t, h.fixture.pool, "Pause0001", "Pause", "pause.example.test")
+	insertBlogSite(t.Context(), t, h.fixture.pool, "Pause0001", "Pause", "pause.example.test")
 	id, err := h.repo.Manual(t.Context(), taskAdministrator, h.schedule.ID)
 	require.NoError(t, err)
 	run, err := h.repo.Control(t.Context(), taskAdministrator, id, "pause")
@@ -67,7 +67,7 @@ func TestCancelAcknowledgementSettlesOutstandingAttempts(t *testing.T) {
 		t.Run(map[bool]string{false: "authorized", true: "sent"}[sent], func(t *testing.T) {
 			// Given an active target with an outstanding request permit.
 			h := newTaskHarness(t, "monitor")
-			insertSite(t.Context(), t, h.fixture.pool, "Cancel001", "Cancel", "cancel.example.test")
+			insertBlogSite(t.Context(), t, h.fixture.pool, "Cancel001", "Cancel", "cancel.example.test")
 			w := h.start(t)
 			permit, err := h.signing.Permit(t.Context(), w.ID, h.authorization(w, "EO", 0))
 			require.NoError(t, err)

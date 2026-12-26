@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"time"
 
 	"heyblog.local/taskprotocol"
@@ -50,6 +51,9 @@ func (r *Repository) run(ctx context.Context, id string) (Run, error) {
 	}
 	item.QueueMS = max(0, start.Sub(item.CreatedAt).Milliseconds())
 	item.AllowedActions = item.State.Actions(item.Archived)
+	if item.Kind == "verification" || item.Source == "event" && item.Snapshot.ExcludeSample {
+		item.AllowedActions = slices.DeleteFunc(item.AllowedActions, func(action string) bool { return action == "retry" || action == "rerun" })
+	}
 	if item.CleanedAt != nil {
 		item.AllowedActions = []string{"unarchive"}
 	}
@@ -123,13 +127,14 @@ func (r *Repository) Runs(ctx context.Context, input Query) (Page[Run], error) {
 	return page, nil
 }
 
-const targetColumns = `id::text,run_id::text,site_id::text,feed_id::text,claim_id::text,kind,address,generation,
-	access_scope,state,round_id::text,sample_started_at,reason,usable,recoveries,result`
+const targetColumns = `id::text,run_id::text,COALESCE(site_id::text,''),feed_id::text,claim_id::text,kind,address,generation,
+	access_scope,state,round_id::text,sample_started_at,reason,usable,recoveries,result,route_reason,COALESCE((SELECT short_id FROM site_registry.sites WHERE id=t.site_id),'')`
 
 func scanTarget(row pgx.Row) (Target, error) {
 	var t Target
 	err := row.Scan(&t.ID, &t.RunID, &t.SiteID, &t.FeedID, &t.ClaimID, &t.Kind, &t.Address, &t.Generation,
-		&t.AccessScope, &t.State, &t.RoundID, &t.SampleStartedAt, &t.Reason, &t.Usable, &t.Recoveries, &t.Result)
+		&t.AccessScope, &t.State, &t.RoundID, &t.SampleStartedAt, &t.Reason, &t.Usable, &t.Recoveries, &t.Result, &t.RouteReason, &t.ShortID)
+	t.Address = safeAddress(t.Address)
 	return t, err
 }
 
@@ -139,11 +144,17 @@ func (r *Repository) Targets(ctx context.Context, id string, input Query) (Page[
 	if err != nil {
 		return page, err
 	}
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM operations.targets WHERE run_id=$1 AND ($2='' OR state=$2)`, id, q.State).Scan(&page.Total); err != nil {
+	where := ` FROM operations.targets t WHERE run_id=$1 AND ($2='' OR state=$2)
+		AND ($3='' OR site_id=(SELECT id FROM site_registry.sites WHERE short_id=$3))
+		AND (($4='' AND $5='' AND ($6='' OR t.reason=$6)) OR EXISTS(
+		SELECT FROM jsonb_array_elements(t.result->'paths') p WHERE ($4='' OR p->>'platform'=$4)
+		AND ($5='' OR p->>'outcome'=$5) AND ($6='' OR p->>'error_kind'=$6 OR t.reason=$6)))`
+	args := []any{id, q.State, q.Site, q.Platform, q.Outcome, q.Reason}
+	if err := r.db.QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	rows, err := r.db.Query(ctx, `SELECT `+targetColumns+` FROM operations.targets WHERE run_id=$1
-		AND ($2='' OR state=$2) ORDER BY id LIMIT $3 OFFSET $4`, id, q.State, q.PageSize, (q.Page-1)*q.PageSize)
+	args = append(args, q.PageSize, (q.Page-1)*q.PageSize)
+	rows, err := r.db.Query(ctx, `SELECT `+targetColumns+where+` ORDER BY t.id LIMIT $7 OFFSET $8`, args...)
 	if err != nil {
 		return page, err
 	}
@@ -153,7 +164,6 @@ func (r *Repository) Targets(ctx context.Context, id string, input Query) (Page[
 		if err != nil {
 			return page, err
 		}
-		t.Address = safeAddress(t.Address)
 		page.Items = append(page.Items, t)
 	}
 	return page, rows.Err()

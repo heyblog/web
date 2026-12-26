@@ -19,6 +19,7 @@ import (
 var taskAdministrator = taskcenter.Actor{System: true}
 
 type taskHarness struct {
+	actor     string
 	fixture   auditMigrationFixture
 	repo      *taskcenter.Repository
 	signing   *taskcenter.Signing
@@ -30,19 +31,25 @@ type taskHarness struct {
 
 func newTaskHarness(t *testing.T, kind string) *taskHarness {
 	t.Helper()
-	h := &taskHarness{fixture: newAuditMigrationFixture(t), now: time.Now().UTC()}
+	return taskHarnessWithFixture(t, newAuditMigrationFixture(t), kind)
+}
+func taskHarnessWithFixture(t *testing.T, fixture auditMigrationFixture, kind string) *taskHarness {
+	t.Helper()
+	h := &taskHarness{fixture: fixture, now: time.Now().UTC()}
 	_, err := h.fixture.provider.Up(t.Context())
 	require.NoError(t, err)
-	h.repo = taskcenter.NewRepository(h.fixture.pool, func() time.Time { return h.now })
+	h.repo = taskcenter.NewRepository(h.fixture.pool, func() time.Time { return h.now }).WithRuntime(make([]byte, 32), true)
 	h.signing = taskcenter.NewSigning(h.repo, make([]byte, 32))
+	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name,role) VALUES('signing@example.test','signing_admin','Signing','SYS_ADMIN') RETURNING id::text`).Scan(&h.actor))
+	require.NoError(t, h.signing.Maintain(t.Context()))
 	h.execution = taskcenter.NewExecution(h.repo)
-	h.worker = taskprotocol.WorkerInput{InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion}
-	_, err = h.repo.Register(t.Context(), taskprotocol.Instance{InstanceID: h.worker.InstanceID, Protocol: h.worker.Protocol, Version: "integration"})
+	h.worker = taskprotocol.WorkerInput{Platforms: []string{"CF", "EO"}, InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion}
+	_, err = h.repo.Register(t.Context(), taskprotocol.Instance{Platforms: []string{"CF", "EO"}, InstanceID: h.worker.InstanceID, Protocol: h.worker.Protocol, Version: "integration"})
 	require.NoError(t, err)
 	configs, err := h.repo.Configurations(t.Context())
 	require.NoError(t, err)
 	for _, c := range configs {
-		c.Parameters.Signed = false
+
 		c.Parameters.IntervalMS = 0
 		_, err = h.repo.SaveConfiguration(t.Context(), taskAdministrator, c.ID, c.RequestConfigInput)
 		require.NoError(t, err)
@@ -50,7 +57,7 @@ func newTaskHarness(t *testing.T, kind string) *taskHarness {
 	schedules, err := h.repo.Schedules(t.Context())
 	require.NoError(t, err)
 	for _, s := range schedules {
-		if s.Kind == kind {
+		if s.Kind == kind && !s.Builtin {
 			h.schedule = s
 		}
 	}

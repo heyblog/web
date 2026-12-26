@@ -137,3 +137,27 @@ func TestExecute_when_EdgeEnvelopeExceedsLimit(t *testing.T) {
 	require.ErrorAs(t, err, &failure)
 	require.Equal(t, Platform, failure.Kind)
 }
+
+func TestPlatformRejectionIsNotATargetStatus(t *testing.T) {
+	for _, code := range []int{401, 429, 200} {
+		client, _ := wireClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(code)
+			if code == 200 {
+				_ = json.NewEncoder(w).Encode(wireResponse{Status: 429})
+			}
+		})
+		var observed Observation
+		client.config.Record = func(_ context.Context, o Observation) error { observed = o; return nil }
+		result, err := client.Execute(t.Context(), probe())
+		require.Equal(t, code, result.PlatformStatus)
+		if code == 200 {
+			require.NoError(t, err)
+			require.Equal(t, 429, observed.Result.Status)
+			require.Empty(t, observed.Reason)
+		} else {
+			require.Error(t, err)
+			require.Zero(t, observed.Result.Status)
+			require.Equal(t, map[int]string{401: "platform_auth", 429: "platform_rate_limited"}[code], observed.Reason)
+		}
+	}
+}

@@ -8,7 +8,7 @@ export interface SiteCardBase {
   isAiOperated: boolean;
   host: string;
   homepageUrl: string;
-  accessScope: 'CN' | 'GL' | 'ALL' | null;
+  accessScope: 'CN' | 'GL' | 'NONE' | 'ALL' | null;
   healthStatus: 'OK' | 'WARN' | 'DOWN' | null;
   lastCheckedAt: string | null;
   directoryStatus: 'normal' | 'abnormal';

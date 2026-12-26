@@ -61,7 +61,7 @@ func legacyDataset(name string) string {
 }
 
 func (doc document) restoreDataset(name string) string {
-	if doc.header.SchemaVersion < schemaVersion && name == "directory.sites" {
+	if doc.header.SchemaVersion < registrySchemaVersion && name == "directory.sites" {
 		return name
 	}
 	return registryDataset(name)

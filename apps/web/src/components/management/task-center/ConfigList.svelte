@@ -8,11 +8,9 @@
   import { buttonClass } from './styles';
   let {
     controller,
-    system,
     onedit,
   }: {
     controller: TasksController;
-    system: boolean;
     onedit: (value: RequestConfig, copy?: boolean) => void;
   } = $props();
   let archived = $state(false);
@@ -23,7 +21,9 @@
     <input type="checkbox" bind:checked={archived} />显示已归档配置
   </label>
   {#each controller.configs.filter((c) => archived || !c.archived) as config (config.id)}
-    {@const permitted = system || config.parameters.signed}
+    {@const builtin = controller.schedules.find((s) => s.builtin)}
+    {@const isMonitoringDefault = builtin?.configuration.request_config_id === config.id}
+    {@const protectedConfig = isMonitoringDefault || config.verification_default}
     <article class="grid gap-3 border-b border-line py-4">
       <div class="flex flex-wrap justify-between gap-3">
         <div class="grid min-w-0 gap-2">
@@ -33,20 +33,16 @@
               ? '已归档'
               : config.enabled
                 ? '已启用'
-                : '已停用'} · {config.parameters.signed ? '签名开启' : '未签名'}
+                : '已停用'}
           </p>
+          {#if isMonitoringDefault}<p class="text-sm text-tint-fg">站点地址自动检测默认配置</p>{/if}
           {#if config.verification_default}<p class="text-sm text-tint-fg">当前认证默认配置</p>{/if}
           <p class="text-sm break-all">
-            {config.parameters.user_agent} · {config.parameters.timeout_seconds} 秒 · 间隔 {config
-              .parameters.interval_ms} 毫秒
+            {config.parameters.timeout_seconds} 秒 · 间隔 {config.parameters.interval_ms} 毫秒
           </p>
         </div>
         <div class="flex flex-wrap items-start gap-2">
-          <button
-            class={buttonClass}
-            disabled={controller.busy || !permitted}
-            onclick={() => onedit(config)}
-          >
+          <button class={buttonClass} disabled={controller.busy} onclick={() => onedit(config)}>
             <IconEdit size={16} />编辑
           </button>
           <button
@@ -60,7 +56,7 @@
           </button>
           <button
             class={buttonClass}
-            disabled={controller.busy || !permitted || config.archived}
+            disabled={controller.busy || (protectedConfig && config.enabled) || config.archived}
             onclick={() =>
               controller.saveConfig({ ...config, enabled: !config.enabled }, config.id)}
           >
@@ -68,7 +64,7 @@
           </button>
           <button
             class={buttonClass}
-            disabled={controller.busy || !permitted}
+            disabled={controller.busy || (protectedConfig && !config.archived)}
             onclick={() =>
               controller.saveConfig(
                 { ...config, enabled: false, archived: !config.archived },
@@ -77,12 +73,25 @@
           >
             {config.archived ? '取消归档' : '归档'}
           </button>
+          {#if config.purpose === 'monitor' && builtin && !isMonitoringDefault}
+            <button
+              class={buttonClass}
+              disabled={controller.busy || !config.enabled || config.archived}
+              onclick={() =>
+                controller.save(
+                  {
+                    ...builtin,
+                    configuration: { ...builtin.configuration, request_config_id: config.id },
+                  },
+                  builtin.id,
+                )}
+            >
+              用于站点地址自动检测
+            </button>
+          {/if}
           {#if config.purpose === 'verification' && !config.verification_default}<button
               class={buttonClass}
-              disabled={controller.busy ||
-                !config.enabled ||
-                config.archived ||
-                !config.parameters.signed}
+              disabled={controller.busy || !config.enabled || config.archived}
               onclick={() => controller.bindVerification(config.id)}
             >
               设为认证默认

@@ -1,8 +1,10 @@
 import type {
   ManualInput,
+  MonitorOptions,
   RequestConfig,
   RequestConfigInput,
 } from '../../api/task-center/configuration.types.ts';
+import type { Readiness } from '../../api/task-center/edge.types.ts';
 import type { Overview, Statistics, Worker } from '../../api/task-center/observability.types.ts';
 import {
   createTaskMutations,
@@ -24,6 +26,10 @@ import { active, message } from './model.ts';
 import { emptyPage, RunDetailsState } from './run-details.svelte.ts';
 
 export class TasksController {
+  view = $state<'overview' | 'schedules' | 'configs' | 'runs' | 'stats' | 'workers' | 'signing'>(
+    'overview',
+  );
+  readiness = $state<Readiness | null>(null);
   schedules = $state<Schedule[]>([]);
   configs = $state<RequestConfig[]>([]);
   runs = $state<Run[]>([]);
@@ -46,34 +52,46 @@ export class TasksController {
   private polling: Promise<void> | null = null;
   get shouldPoll() {
     return (
-      this.workers.some((w) => w.online) ||
-      this.runs.some((r) => active(r.state)) ||
-      (this.details.selected !== null && active(this.details.selected.state))
+      this.view !== 'signing' &&
+      (this.workers.some((w) => w.online) ||
+        this.runs.some((r) => active(r.state)) ||
+        (this.details.selected !== null && active(this.details.selected.state)))
     );
   }
   async refresh() {
     return this.perform();
   }
   private async load(polling = false) {
-    const [schedules, runs, configs, overview, workers, stats] = await Promise.all([
-      taskAPI.schedules(),
-      taskAPI.runs(this.query),
-      taskAPI.configs(),
-      taskAPI.overview(),
-      taskAPI.workers(),
-      taskAPI.stats(this.statsQuery),
-    ]);
+    const current = (view: TasksController['view']) => !polling || this.view === view;
+    const [schedules, runs, configs, overview, workers, stats, readiness] =
+      await Promise.allSettled([
+        current('schedules') ? taskAPI.schedules() : undefined,
+        current('runs') ? taskAPI.runs(this.query) : undefined,
+        current('configs') ? taskAPI.configs() : undefined,
+        current('overview') ? taskAPI.overview() : undefined,
+        current('workers') || current('overview') ? taskAPI.workers() : undefined,
+        current('stats') ? taskAPI.stats(this.statsQuery) : undefined,
+        current('overview') ? taskAPI.readiness() : undefined,
+      ]);
     if (this.disposed) return;
-    this.schedules = schedules;
-    this.runPage = runs;
-    this.runs = runs.items;
-    this.configs = configs;
-    this.overview = overview;
-    this.workers = workers;
-    this.stats = stats;
+    if (schedules.status === 'fulfilled' && schedules.value) this.schedules = schedules.value;
+    if (runs.status === 'fulfilled' && runs.value) {
+      this.runPage = runs.value;
+      this.runs = runs.value.items;
+    }
+    if (configs.status === 'fulfilled' && configs.value) this.configs = configs.value;
+    if (overview.status === 'fulfilled' && overview.value) this.overview = overview.value;
+    if (workers.status === 'fulfilled' && workers.value) this.workers = workers.value;
+    if (stats.status === 'fulfilled' && stats.value) this.stats = stats.value;
+    if (readiness.status === 'fulfilled' && readiness.value) this.readiness = readiness.value;
+    if (readiness.status === 'rejected') this.readiness = null;
     this.loaded = true;
     if (this.details.selected && (!polling || active(this.details.selected.state)))
       await this.details.load();
+    const failure = [schedules, runs, configs, overview, workers, stats, readiness].find(
+      (v) => v.status === 'rejected',
+    );
+    if (failure) throw failure.reason;
     this.refreshError = '';
   }
   private async perform(action?: () => Promise<void | string>, notice = ''): Promise<boolean> {
@@ -144,10 +162,10 @@ export class TasksController {
   async archiveSchedule(value: Schedule) {
     return this.save({ ...value, enabled: false, archived: !value.archived }, value.id);
   }
-  async run(value: Schedule) {
+  async run(value: Schedule, includeHidden?: boolean, options?: MonitorOptions) {
     return this.perform(async () => {
-      const id = await this.mutations.run(value.id);
-      await this.acceptedRefresh();
+      const id = await this.mutations.run(value.id, includeHidden, options);
+      await this.acceptedRefresh(id);
       return `运行已创建：${id}`;
     });
   }
@@ -181,11 +199,11 @@ export class TasksController {
       await this.acceptedRefresh();
     }, '操作已受理，当前状态已更新。');
   }
-  async retry(value: Run, selection: RetrySelection) {
+  async retry(value: Run, selection: RetrySelection, options?: MonitorOptions) {
     return this.perform(async () => {
-      const id = await this.mutations.retry(value.id, selection);
+      const id = await this.mutations.retry(value.id, selection, options);
       await this.acceptedRefresh(id);
-      return `已沿用原参数创建新运行：${id}`;
+      return `已创建新运行：${id}`;
     });
   }
   async batch(action: Control) {
@@ -237,6 +255,9 @@ export class TasksController {
       this.checked = [];
       await this.load();
     }, '');
+  }
+  async filterDetails(query: TaskQuery) {
+    return this.perform(() => this.details.filter(query));
   }
   async detailPage(kind: 'targets' | 'attempts' | 'events', page: number) {
     return this.perform(() => this.details.page(kind, page), '');

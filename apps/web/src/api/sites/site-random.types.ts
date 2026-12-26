@@ -35,6 +35,7 @@ function isRandomSite(site: unknown): site is RandomSite {
     isSiteMetricCounts(site.metrics) &&
     (site.accessScope === null ||
       site.accessScope === 'ALL' ||
+      site.accessScope === 'NONE' ||
       site.accessScope === 'GL' ||
       site.accessScope === 'CN') &&
     (site.classification === null ||

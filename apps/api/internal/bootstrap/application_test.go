@@ -189,6 +189,7 @@ func (address stubAddress) Network() string { return string(address) }
 func (address stubAddress) String() string  { return string(address) }
 
 type stubRuntimeDependencies struct {
+	cache *redis.Client
 	close func() error
 	pool  *pgxpool.Pool
 	views publicview.Reader
@@ -200,7 +201,7 @@ func (dependencies *stubRuntimeDependencies) PublicViews() publicview.Reader {
 }
 func (dependencies *stubRuntimeDependencies) Close() error                { return dependencies.close() }
 func (dependencies *stubRuntimeDependencies) DatabasePool() *pgxpool.Pool { return dependencies.pool }
-func (*stubRuntimeDependencies) RedisClient() *redis.Client               { return nil }
+func (dependencies *stubRuntimeDependencies) RedisClient() *redis.Client  { return dependencies.cache }
 func (*stubRuntimeDependencies) Mail() mail.Sender                        { return nil }
 func (*stubRuntimeDependencies) Verification() *mail.VerificationMailer   { return nil }
 

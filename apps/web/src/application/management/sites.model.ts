@@ -15,6 +15,7 @@ export const siteVisibilityLabels: Readonly<Record<SiteVisibility, string>> = {
 export const siteAccessScopeLabels: Readonly<Record<ManagedSite['access_scope'], string>> = {
   '': '未知',
   CN: '中国大陆',
+  NONE: '两地均不可用',
   GL: '境外',
   ALL: '全球',
 };

@@ -32,6 +32,7 @@
   const accessScopeLabels = {
     ALL: '全球可访问',
     CN: '仅中国大陆可访问',
+    NONE: '两地均不可用',
     GL: '仅海外可访问',
   } as const satisfies Record<NonNullable<HomeSiteCard['accessScope']>, string>;
   const tagClasses = {

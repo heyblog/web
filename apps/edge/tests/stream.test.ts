@@ -104,3 +104,31 @@ for (const scenario of ['timeout', 'oversized', 'complete'] as const) {
     }
   });
 }
+
+test('monitor GET keeps the status and redirect without buffering a large body', async () => {
+  let cancelled = false;
+  const result = await execute(
+    { ...request, statusOnly: true },
+    {
+      platform: 'CF',
+      token: 'unused-at-execution-boundary',
+      node: {},
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array(request.maxBytes + 1));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 302, headers: { location: '/next' } },
+        ),
+    },
+  );
+  assert.equal(result.status, 302);
+  assert.equal(result.headers['location'], '/next');
+  assert.equal(result.body, '');
+  assert.equal(cancelled, true);
+});

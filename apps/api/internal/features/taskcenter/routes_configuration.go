@@ -8,6 +8,12 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
+type manualOverride struct {
+	ForceDual     *bool `json:"force_dual,omitempty"`
+	ExcludeSample *bool `json:"exclude_sample,omitempty"`
+	IncludeHidden *bool `json:"include_hidden,omitempty"`
+}
+
 func registerConfigurationRoutes(api huma.API, r Routes) {
 	httpapi.Register(api, r.operation("bind-verification-request-config", "POST", "tasks/request-configs/{id}/verification-default"), func(ctx context.Context, in *controlInput) (*output[accepted], error) {
 		return mutationResponse(ctx, r, in.Key, "config:verification:"+in.ID, in.ID, func(repo *Repository, a Actor) (accepted, error) {
@@ -30,9 +36,9 @@ func registerConfigurationRoutes(api huma.API, r Routes) {
 			return repo.Save(ctx, a, in.ID, in.Body)
 		})
 	})
-	httpapi.Register(api, r.operation("run-task-schedule", "POST", "tasks/schedules/{id}/run"), func(ctx context.Context, in *controlInput) (*output[accepted], error) {
-		return mutationResponse(ctx, r, in.Key, "schedule:run:"+in.ID, in.ID, func(repo *Repository, a Actor) (accepted, error) {
-			id, err := repo.Manual(ctx, a, in.ID)
+	httpapi.Register(api, r.operation("run-task-schedule", "POST", "tasks/schedules/{id}/run"), func(ctx context.Context, in *idBodyInput[manualOverride]) (*output[accepted], error) {
+		return mutationResponse(ctx, r, in.Key, "schedule:run:"+in.ID, in.Body, func(repo *Repository, a Actor) (accepted, error) {
+			id, err := repo.manual(ctx, a, in.ID, in.Body)
 			return accepted{id}, err
 		})
 	})
@@ -52,4 +58,20 @@ func registerConfigurationRoutes(api huma.API, r Routes) {
 			return repo.SaveConfiguration(ctx, a, in.ID, in.Body)
 		})
 	})
+}
+
+func (o manualOverride) apply(kind string, c *Configuration) error {
+	if kind != "monitor" && (o.ForceDual != nil && *o.ForceDual || o.ExcludeSample != nil && *o.ExcludeSample) {
+		return conflict()
+	}
+	if o.IncludeHidden != nil {
+		c.IncludeHidden = *o.IncludeHidden
+	}
+	if o.ForceDual != nil {
+		c.ForceDual = *o.ForceDual
+	}
+	if o.ExcludeSample != nil {
+		c.ExcludeSample = *o.ExcludeSample
+	}
+	return nil
 }

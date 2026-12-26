@@ -36,6 +36,9 @@ func validateMonitoringSource(name string, raw json.RawMessage, version int) err
 		if version < monitoringSchemaVersion {
 			values = []string{"CN_ONLY", "GLOBAL_ONLY", "ALL"}
 		}
+		if version >= schemaVersion {
+			values = append(values, "NONE")
+		}
 		fields = append(fields, sourceField{"access_scope", "enum", version >= monitoringSchemaVersion, values})
 		if version >= monitoringSchemaVersion {
 			fields = append(fields, sourceField{"status", "enum", true, []string{"OK", "WARN", "DOWN"}}, sourceField{"last_checked_at", "time", true, nil})
@@ -62,6 +65,11 @@ func validateMonitoringSource(name string, raw json.RawMessage, version int) err
 		var parameters map[string]json.RawMessage
 		if json.Unmarshal(row["parameters"], &parameters) != nil || parameters == nil {
 			return ErrInvalid
+		}
+		if version >= schemaVersion {
+			if _, exists := parameters["signed"]; !exists {
+				break
+			}
 		}
 		if err := validateSourceFields(parameters, []sourceField{{"signed", "bool", false, nil}}); err != nil {
 			return err

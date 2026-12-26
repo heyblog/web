@@ -1,16 +1,12 @@
 ---
-import { managementNavigation } from '@/application/management/navigation';
+import { canManageTasks, managementNavigation } from '@/application/management/navigation';
 import TaskManager from '@/components/management/task-center/TaskManager.svelte';
 import ManagementLayout from '@/layouts/ManagementLayout.astro';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const actor = Astro.locals.sessionUser;
 if (!actor) return Astro.redirect('/login?next=%2Fmanagement%2Ftasks');
-if (
-  actor.role !== 'SYS_ADMIN' &&
-  !(actor.role === 'ADMIN' && actor.permissions.includes('task.manage'))
-)
-  return Astro.redirect('/forbidden');
+if (!canManageTasks(actor)) return Astro.redirect('/forbidden');
 ---
 
 <ManagementLayout

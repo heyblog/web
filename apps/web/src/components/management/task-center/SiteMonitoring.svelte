@@ -1,0 +1,180 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+
+  import type { RequestConfig } from '@/api/task-center/configuration.types';
+  import type { Monitoring } from '@/api/task-center/edge.types';
+  import {
+    createTaskMutations,
+    taskAPI,
+    TaskTransportError,
+  } from '@/api/task-center/task-center.browser';
+  import type { Target } from '@/api/task-center/tasks.types';
+  import {
+    active,
+    applyRequestConfig,
+    date,
+    message,
+    newSchedule,
+    outcomeLabels,
+    reason,
+    state as stateLabel,
+  } from '@/application/task-center/model';
+  import { TaskTracker } from '@/application/task-center/tracker.svelte';
+
+  import MonitorOptions from './MonitorOptions.svelte';
+  import PathSummary from './PathSummary.svelte';
+  import { buttonClass, fieldClass, inputClass, panelClass, primaryClass } from './styles';
+
+  let { shortId }: { shortId: string } = $props();
+  let options = $state({ force_dual: false, exclude_sample: false });
+  const mutations = createTaskMutations();
+  const health = { OK: '正常', WARN: '异常', DOWN: '不可用' };
+  const access = { CN: '仅大陆', GL: '仅境外', ALL: '大陆和境外', NONE: '两地均不可用' };
+  let data = $state.raw<Monitoring | null>(null);
+  let last = $state.raw<Target | null>(null);
+  let configs = $state.raw<RequestConfig[]>([]);
+  let config = $state('');
+  let error = $state('');
+  let unavailable = $state(false);
+  let loading = $state(false);
+  const tracker = new TaskTracker(async (id) => {
+    const run = await taskAPI.detail(id);
+    if (!active(run.state)) {
+      const targets = await taskAPI.targets(id);
+      last = targets.items[0] ?? null;
+      await refresh();
+    }
+    return run;
+  });
+  async function refresh() {
+    loading = true;
+    error = '';
+    const [r, c] = await Promise.allSettled([taskAPI.monitoring(shortId), taskAPI.configs()]);
+    if (r.status === 'fulfilled') data = r.value;
+    else if (r.reason instanceof TaskTransportError && r.reason.status === 404) unavailable = true;
+    else error = message(r.reason);
+    configs =
+      c.status === 'fulfilled'
+        ? c.value.filter((v) => v.purpose === 'monitor' && v.enabled && !v.archived)
+        : [];
+    if (c.status === 'rejected') error = message(c.reason);
+    if (!configs.some((v) => v.id === config)) config = configs[0]?.id ?? '';
+    loading = false;
+  }
+  onMount(() => {
+    void refresh();
+    return tracker.mount();
+  });
+  function submit() {
+    const chosen = configs.find((c) => c.id === config);
+    if (!chosen || !data) return;
+    const configuration = applyRequestConfig(newSchedule().configuration, chosen);
+    Object.assign(configuration, options);
+    configuration.scope = 'selected';
+    configuration.site_ids = [data.site.id];
+    configuration.include_hidden = data.site.visibility === 'HIDDEN';
+    void tracker.start(async () => {
+      const id = await mutations.create({ kind: 'monitor', configuration });
+      last = null;
+      return id;
+    });
+  }
+</script>
+
+{#if !unavailable}
+  <section class={panelClass}>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-lg font-semibold">站点检测</h2>
+      <button
+        class={buttonClass}
+        disabled={loading || tracker.busy || tracker.loading}
+        onclick={refresh}
+      >
+        刷新检测记录
+      </button>
+    </div>
+    {#if error}<p role="alert" class="text-danger-fg">{error}</p>{/if}
+    {#if data}
+      <div class="grid gap-2 text-sm">
+        <p>
+          健康状态：{data.status ? health[data.status] : '待判定'}（{data.health_samples} / 10 轮） ·
+          访问范围：{data.access_scope ? access[data.access_scope] : '待判定'}（{data.scope_samples} /
+          5 轮）
+        </p>
+        <p class="text-fg-muted">
+          最近检测：{date(data.last_checked_at)}。首轮给出初始结论，后续按最近 10 轮健康样本和 5
+          轮双节点样本更新。
+        </p>
+      </div>
+      <MonitorOptions bind:options busy={loading || tracker.busy || tracker.following} />
+      <div class="flex flex-wrap items-end gap-3">
+        <label class={fieldClass}>
+          请求配置<select
+            class={inputClass}
+            bind:value={config}
+            disabled={loading || tracker.busy || tracker.following}
+          >
+            {#each configs as c (c.id)}<option value={c.id}>
+                {c.name}
+              </option>{:else}<option value="">暂无可用检测配置</option>{/each}
+          </select>
+        </label>
+        <button
+          class={primaryClass}
+          disabled={loading || tracker.busy || tracker.following || !config}
+          onclick={submit}
+        >
+          立即检测
+        </button>
+      </div>
+      {#if tracker.error}<p role="alert" class="text-danger-fg">{tracker.error}</p>{/if}
+      {#if tracker.id}
+        <div class="grid gap-3 border-t border-line pt-4 text-sm">
+          <h3 role="status" class="font-medium">
+            本轮检测 · {tracker.current?.snapshot?.exclude_sample
+              ? '不计入采样 · '
+              : ''}{tracker.current ? stateLabel(tracker.current.state) : '等待结果'}
+          </h3>
+          {#if tracker.current?.reason}<p class="text-warning-fg">
+              {reason(tracker.current.reason)}
+            </p>{/if}
+          {#if last?.reason}<p class="text-warning-fg">{reason(last.reason)}</p>{/if}
+          {#each last?.result?.paths ?? [] as path (path.platform)}<PathSummary {path} />{/each}
+          <a class="text-tint-fg underline" href={'/management/tasks?run=' + tracker.id}>
+            查看本轮运行详情
+          </a>
+          {#if tracker.paused}<button
+              class={buttonClass}
+              disabled={tracker.loading}
+              onclick={() => tracker.refresh()}
+            >
+              刷新本轮结果
+            </button>{/if}
+        </div>
+      {:else if data.latest?.result}
+        <div class="grid gap-3 text-sm">
+          <h3 class="font-medium">最近一次检测结果</h3>
+          {#each data.latest.result.paths as path (path.platform)}<PathSummary {path} />{/each}
+        </div>
+      {/if}
+      <details class="text-sm">
+        <summary class="cursor-pointer">最近采样记录（{data.rounds.length}）</summary>
+        {#each data.rounds as round (round.round_id)}
+          <div class="flex flex-wrap gap-3 border-b border-line py-3">
+            <span>{date(round.round_at)}</span><span>
+              大陆：{round.single_platform === 'CF' ? '未检测' : outcomeLabels[round.cn_outcome]}
+            </span><span>
+              境外：{round.single_platform === 'EO' ? '未检测' : outcomeLabels[round.gl_outcome]}
+            </span>
+            {#if round.run_id}<a
+                class="text-tint-fg underline"
+                href={'/management/tasks?run=' + round.run_id}
+              >
+                运行详情
+              </a>{/if}
+          </div>
+        {:else}<p>暂无采样记录。</p>{/each}
+      </details>
+    {/if}
+  </section>
+{/if}

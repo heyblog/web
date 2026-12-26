@@ -5,9 +5,10 @@ import (
 )
 
 type Instance struct {
-	InstanceID string `json:"instance_id" format:"uuid"`
-	Protocol   int    `json:"protocol"`
-	Version    string `json:"version" maxLength:"120"`
+	Platforms  []string `json:"platforms,omitempty" maxItems:"2" uniqueItems:"true"`
+	InstanceID string   `json:"instance_id" format:"uuid"`
+	Protocol   int      `json:"protocol"`
+	Version    string   `json:"version" maxLength:"120"`
 }
 
 type Worker struct {
@@ -20,8 +21,9 @@ type Worker struct {
 }
 
 type WorkerInput struct {
-	InstanceID string `json:"instance_id" format:"uuid"`
-	Protocol   int    `json:"protocol"`
+	Platforms  []string `json:"platforms,omitempty" maxItems:"2" uniqueItems:"true"`
+	InstanceID string   `json:"instance_id" format:"uuid"`
+	Protocol   int      `json:"protocol"`
 }
 
 type Fence struct {
@@ -30,15 +32,17 @@ type Fence struct {
 }
 
 type PathResult struct {
-	Platform   string            `json:"platform"`
-	Outcome    string            `json:"outcome"`
-	HTTPStatus int               `json:"http_status"`
-	ErrorKind  string            `json:"error_kind,omitempty"`
-	Requests   int               `json:"requests"`
-	DurationMS int64             `json:"duration_ms"`
-	Redirects  []string          `json:"redirects"`
-	Node       map[string]string `json:"node"`
-	ObservedAt *time.Time        `json:"observed_at"`
+	UserAgent      string            `json:"user_agent,omitempty"`
+	Platform       string            `json:"platform"`
+	Outcome        string            `json:"outcome"`
+	PlatformStatus int               `json:"platform_status,omitempty"`
+	HTTPStatus     int               `json:"http_status"`
+	ErrorKind      string            `json:"error_kind,omitempty"`
+	Requests       int               `json:"requests"`
+	DurationMS     int64             `json:"duration_ms"`
+	Redirects      []string          `json:"redirects"`
+	Node           map[string]string `json:"node"`
+	ObservedAt     *time.Time        `json:"observed_at"`
 }
 
 type ExecutionResult struct {
@@ -115,17 +119,21 @@ type Permit struct {
 	ExpiresAt time.Time         `json:"expires_at"`
 	RetryAt   *time.Time        `json:"retry_at"`
 	Reason    string            `json:"reason"`
+	EdgeURL   string            `json:"edge_url,omitempty"`
+	EdgeToken string            `json:"edge_token,omitempty"`
 }
 
 type Report struct {
 	Fence
-	AttemptID  string            `json:"attempt_id" format:"uuid"`
-	Status     int               `json:"status" minimum:"0" maximum:"599"`
-	Headers    map[string][]byte `json:"headers"`
-	Body       []byte            `json:"body"`
-	ErrorKind  string            `json:"error_kind" enum:",target,platform,security,signature,cancelled,resolver,backoff"`
-	DurationMS int64             `json:"duration_ms" minimum:"0"`
-	Node       map[string]string `json:"node"`
+	AttemptID      string            `json:"attempt_id" format:"uuid"`
+	PlatformStatus int               `json:"platform_status,omitempty" minimum:"0" maximum:"599"`
+	Reason         string            `json:"reason,omitempty" enum:"target_network,target_timeout,response_limit,platform,platform_auth,platform_rate_limited,platform_timeout,security,unknown_delivery"`
+	Status         int               `json:"status" minimum:"0" maximum:"599"`
+	Headers        map[string][]byte `json:"headers"`
+	Body           []byte            `json:"body"`
+	ErrorKind      string            `json:"error_kind" enum:",target,platform,security,signature,cancelled,resolver,backoff"`
+	DurationMS     int64             `json:"duration_ms" minimum:"0"`
+	Node           map[string]string `json:"node"`
 }
 
 type Evaluation struct {
@@ -137,5 +145,12 @@ type Evaluation struct {
 
 type Finish struct {
 	Fence
-	Reason string `json:"reason" enum:",cancelled,interrupted,round_expired"`
+	Reason   string         `json:"reason" enum:",cancelled,interrupted,round_expired"`
+	Failures []RouteFailure `json:"failures,omitempty" maxItems:"2"`
+}
+
+// A route can stop before any receipt exists, independently of the other route.
+type RouteFailure struct {
+	Platform string `json:"platform" enum:"EO,CF"`
+	Failure  string `json:"failure" enum:"platform_unconfigured,authorization_unavailable,authorization_denied,signature,security,resolver,cancelled,unknown_delivery,platform,platform_timeout,incomplete_redirect"`
 }

@@ -1,6 +1,6 @@
 import type { Attempt, TaskEvent } from '../../api/task-center/observability.types.ts';
 import { taskAPI } from '../../api/task-center/task-center.browser.ts';
-import type { Page, Run, Target } from '../../api/task-center/tasks.types.ts';
+import type { Page, Run, Target, TaskQuery } from '../../api/task-center/tasks.types.ts';
 
 export function emptyPage<T>(): Page<T> {
   return { items: [], page: 1, page_size: 20, total: 0 };
@@ -11,7 +11,7 @@ export class RunDetailsState {
   targetPage = $state<Page<Target>>(emptyPage());
   attemptPage = $state<Page<Attempt>>(emptyPage());
   eventPage = $state<Page<TaskEvent>>(emptyPage());
-  targetState = $state('');
+  filters = $state<TaskQuery>({});
   private disposed = false;
 
   async select(value: Run) {
@@ -20,17 +20,27 @@ export class RunDetailsState {
     this.targetPage = emptyPage();
     this.attemptPage = emptyPage();
     this.eventPage = emptyPage();
-    this.targetState = '';
+    this.filters = {};
     await this.load();
   }
 
+  private get attemptFilters() {
+    const { site, platform, outcome, reason } = this.filters;
+    return { site, platform, outcome, reason };
+  }
+  async filter(filters: TaskQuery) {
+    this.filters = filters;
+    this.targetPage = emptyPage();
+    this.attemptPage = emptyPage();
+    await this.load();
+  }
   async load() {
     if (!this.selected) return;
     const id = this.selected.id;
     const [run, targets, attempts, events] = await Promise.all([
       taskAPI.detail(id),
-      taskAPI.targets(id, { page: this.targetPage.page, state: this.targetState }),
-      taskAPI.attempts(id, { page: this.attemptPage.page }),
+      taskAPI.targets(id, { page: this.targetPage.page, ...this.filters }),
+      taskAPI.attempts(id, { page: this.attemptPage.page, ...this.attemptFilters }),
       taskAPI.events(id, { page: this.eventPage.page }),
     ]);
     if (this.disposed || this.selected?.id !== id) return;
@@ -45,12 +55,12 @@ export class RunDetailsState {
     const id = this.selected.id;
     switch (kind) {
       case 'targets': {
-        const targets = await taskAPI.targets(id, { page, state: this.targetState });
+        const targets = await taskAPI.targets(id, { page, ...this.filters });
         if (!this.disposed && this.selected?.id === id) this.targetPage = targets;
         break;
       }
       case 'attempts': {
-        const attempts = await taskAPI.attempts(id, { page });
+        const attempts = await taskAPI.attempts(id, { page, ...this.attemptFilters });
         if (!this.disposed && this.selected?.id === id) this.attemptPage = attempts;
         break;
       }
@@ -65,7 +75,7 @@ export class RunDetailsState {
   async download(format: 'csv' | 'json') {
     if (!this.selected) return;
     const id = this.selected.id;
-    const blob = await taskAPI.export(id, format, { state: this.targetState });
+    const blob = await taskAPI.export(id, format, { ...this.filters });
     if (this.disposed) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

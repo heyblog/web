@@ -150,7 +150,8 @@
     selected: boolean,
   ): readonly SiteDirectoryAccess[] {
     return toggleValues(values, value, selected).filter(
-      (item): item is SiteDirectoryAccess => item === 'ALL' || item === 'CN' || item === 'GL',
+      (item): item is SiteDirectoryAccess =>
+        item === 'ALL' || item === 'CN' || item === 'NONE' || item === 'GL',
     );
   }
 

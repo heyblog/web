@@ -6,29 +6,44 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// Both recovery and every lease operation use the same applicant, ownership
+// and challenge fence. Only the Worker settling a verified proof may finish it.
+const currentChallenge = `EXISTS (
+		SELECT FROM site_relations.site_claims c
+		JOIN identity.users u ON u.id=c.user_id
+		JOIN site_registry.sites site ON site.id=c.site_id
+		LEFT JOIN site_relations.site_ownerships owner ON owner.site_id=c.site_id
+		WHERE c.id=t.claim_id AND c.site_id=t.site_id AND c.expires_at>$1
+		AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND u.access_status='ACTIVE'
+		AND (c.status='PENDING' OR c.status='VERIFIED' AND
+			(COALESCE((t.progress->'CF'->>'valid')::boolean,false) OR COALESCE((t.progress->'EO'->>'valid')::boolean,false)))
+		AND c.token_hash=t.claim_snapshot->>'token_hash' AND c.user_id::text=t.claim_snapshot->>'user_id'
+		AND c.address=t.claim_snapshot->>'address' AND c.method=t.claim_snapshot->>'method'
+		AND c.email_change_id::text IS NOT DISTINCT FROM t.claim_snapshot->>'email_change_id'
+		AND c.email_change_ownership_id::text IS NOT DISTINCT FROM t.claim_snapshot->>'email_change_ownership_id'
+		AND (owner.user_id=c.user_id OR owner.id IS NULL AND c.address=site.scheme||'://'||site.normalized_host||site.base_path)
+		AND (c.status='VERIFIED' OR c.email_change_id IS NULL OR
+			owner.id=c.email_change_ownership_id AND c.address=site.scheme||'://'||site.normalized_host||site.base_path
+			AND EXISTS (SELECT FROM identity.email_change_requests e WHERE e.id=c.email_change_id
+				AND e.user_id=c.user_id AND e.auth_version=u.auth_version AND e.expires_at>clock_timestamp())))`
+
 func (r *Repository) sweep(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `UPDATE operations.targets t SET state='skipped',reason='challenge_changed',
 		finished_at=$1,lease_token=NULL,lease_until=NULL,worker_id=NULL WHERE kind='verification'
-		AND state IN ('pending','running','retry_wait') AND NOT EXISTS(SELECT 1 FROM directory.site_claims c
-		WHERE c.id=t.claim_id AND (c.status='PENDING' OR c.status='VERIFIED' AND
-		 (COALESCE((t.progress->'CF'->>'valid')::boolean,false) OR COALESCE((t.progress->'EO'->>'valid')::boolean,false)))
-		AND c.expires_at>$1
-		AND c.token_hash=t.claim_snapshot->>'token_hash' AND c.user_id::text=t.claim_snapshot->>'user_id'
-		AND c.address=t.claim_snapshot->>'address' AND c.method=t.claim_snapshot->>'method'
-        AND c.email_change_id::text IS NOT DISTINCT FROM t.claim_snapshot->>'email_change_id'
-        AND c.email_change_ownership_id::text IS NOT DISTINCT FROM t.claim_snapshot->>'email_change_ownership_id'
-        AND (c.status='VERIFIED' OR c.email_change_id IS NULL OR EXISTS (
-            SELECT 1 FROM identity.email_change_requests e JOIN identity.users u ON u.id=e.user_id
-            WHERE e.id=c.email_change_id AND e.user_id=c.user_id AND e.auth_version=u.auth_version
-            AND e.expires_at>clock_timestamp() AND u.access_status='ACTIVE'
-            AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL)))`, r.now()); err != nil {
+		AND state IN ('pending','running','retry_wait') AND NOT `+currentChallenge, r.now()); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE operations.targets t SET state='skipped',reason='target_changed',finished_at=$1,
+ lease_token=NULL,lease_until=NULL,worker_id=NULL WHERE candidate_id IS NOT NULL AND state IN ('pending','running','retry_wait')
+ AND NOT EXISTS(SELECT FROM site_review.site_audits a WHERE a.id=t.candidate_id AND a.status='PENDING' AND t.address=`+candidateAddress+`)`, r.now()); err != nil {
 		return err
 	}
 	// Retire stale identities before accounting for outstanding authorizations.
 	if _, err := tx.Exec(ctx, `UPDATE operations.targets t SET state='skipped',reason='target_changed',finished_at=$1,
 		lease_token=NULL,lease_until=NULL,worker_id=NULL
-		FROM directory.sites s WHERE s.id=t.site_id AND t.state IN ('pending','running','retry_wait') AND
-		(s.monitoring_generation<>t.generation OR s.visibility<>'VISIBLE' OR
+		FROM site_registry.sites s,operations.runs r WHERE r.id=t.run_id AND s.id=t.site_id AND t.state IN ('pending','running','retry_wait') AND
+		(s.monitoring_generation<>t.generation OR s.blog_status<>'BLOG' OR
+		NOT (s.visibility='VISIBLE' OR s.visibility='HIDDEN' AND (t.kind='verification' OR COALESCE((r.snapshot->>'include_hidden')::boolean,false))) OR
 		 t.kind='rss' AND NOT EXISTS(SELECT 1 FROM directory.site_feeds f WHERE f.id=t.feed_id AND f.is_enabled
 		   AND f.site_id=t.site_id AND t.address=CASE WHEN f.location_type='EXTERNAL' THEN f.external_url
 		    ELSE s.scheme||'://'||s.normalized_host||f.url_ref END))`, r.now()); err != nil {
@@ -73,25 +88,27 @@ func (r *Repository) sweep(ctx context.Context, tx pgx.Tx) error {
 		AND a.state IN ('authorized','sent')`); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT id::text FROM operations.runs WHERE state IN ('queued','running','pausing','cancelling') ORDER BY id`)
+	rows, err := tx.Query(ctx, `SELECT id::text,state IN ('queued','running') AND (condition_retry_at IS NULL OR condition_retry_at<=$1)
+ AND EXISTS(SELECT FROM operations.targets WHERE run_id=r.id AND state IN ('pending','retry_wait'))
+ FROM operations.runs r WHERE state IN ('queued','running','pausing','cancelling') ORDER BY id`, r.now())
 	if err != nil {
 		return err
 	}
-	ids := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
+	type active struct {
+		ID    string
+		Check bool
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[active])
+	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if err := r.aggregate(ctx, tx, id); err != nil {
+	for _, a := range items {
+		if a.Check {
+			if err := r.scoped(tx).prepareRun(ctx, a.ID); err != nil {
+				return err
+			}
+		}
+		if err := r.aggregate(ctx, tx, a.ID); err != nil {
 			return err
 		}
 	}

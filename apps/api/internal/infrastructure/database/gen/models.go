@@ -298,6 +298,8 @@ type DirectorySiteMonitoringRound struct {
 	CnOutcome string
 	// Overseas outcome: OK, FAIL, UNKNOWN.
 	GlOutcome string
+	// Selected single node; empty for dual checks including partially observed checks.
+	SinglePlatform string
 }
 
 // Many-to-many provenance between sites and discovery sources.

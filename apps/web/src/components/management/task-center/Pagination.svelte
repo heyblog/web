@@ -22,6 +22,7 @@
   <span class="text-fg-muted">共 {total} 条 · 第 {page} / {pages} 页</span>
   <div class="flex gap-2">
     <button
+      type="button"
       class={buttonClass}
       title="上一页"
       aria-label="上一页"
@@ -31,6 +32,7 @@
       <IconChevronLeft size={16} />
     </button>
     <button
+      type="button"
       class={buttonClass}
       title="下一页"
       aria-label="下一页"

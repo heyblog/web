@@ -10,14 +10,15 @@ const (
 	Unknown Outcome = "UNKNOWN"
 )
 
-// Round identifies a logical dual-region check, shared by retries and recovery.
+// Round identifies a logical monitoring check, shared by retries and recovery.
 type Round struct {
-	SiteID     string
-	Generation int64
-	ID         string
-	StartedAt  time.Time
-	CN         Outcome
-	GL         Outcome
+	SinglePlatform string
+	SiteID         string
+	Generation     int64
+	ID             string
+	StartedAt      time.Time
+	CN             Outcome
+	GL             Outcome
 }
 
 func (outcome Outcome) valid() bool {
@@ -35,7 +36,7 @@ func Summarize(health, scope []Round) (status, access *string) {
 	if len(health) >= 10 {
 		failures := 0
 		for _, round := range health[:10] {
-			if round.CN == Fail && round.GL == Fail {
+			if failed(round) {
 				failures++
 			}
 		}
@@ -63,6 +64,8 @@ func Summarize(health, scope []Round) (status, access *string) {
 
 func scopeCandidate(round Round) string {
 	switch {
+	case round.CN == Fail && round.GL == Fail:
+		return "NONE"
 	case round.CN == OK && round.GL == OK:
 		return "ALL"
 	case round.CN == OK && round.GL == Fail:
@@ -72,4 +75,8 @@ func scopeCandidate(round Round) string {
 	default:
 		return ""
 	}
+}
+
+func failed(r Round) bool {
+	return r.CN == Fail && r.GL == Fail || r.SinglePlatform == "EO" && r.CN == Fail || r.SinglePlatform == "CF" && r.GL == Fail
 }

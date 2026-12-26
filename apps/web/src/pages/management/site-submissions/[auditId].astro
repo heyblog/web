@@ -5,6 +5,7 @@ import { managementNavigation } from '@/application/management/navigation';
 import { auditLabel, auditStatusLabels } from '@/application/site-management/messages';
 import AuditActionView from '@/components/management/site-submissions/AuditActionView.astro';
 import AuditReviewPanel from '@/components/management/site-submissions/AuditReviewPanel.svelte';
+import CandidateCheck from '@/components/management/task-center/CandidateCheck.svelte';
 import ManagementLayout from '@/layouts/ManagementLayout.astro';
 
 export const prerender = false;
@@ -110,6 +111,9 @@ const canManageTaxonomy =
         ]}
       >
         <div class="min-w-0">
+          {(detail.action === 'CREATE' || detail.action === 'UPDATE') && (
+            <CandidateCheck auditId={detail.id} client:load />
+          )}
           <AuditActionView {detail} />
         </div>
         {detail.status === 'PENDING' &&

@@ -82,7 +82,7 @@ func (service *Service) inspect(ctx context.Context, file *os.File, actor string
 		return Inspection{}, document{}, err
 	}
 	convertedInventory := inventory
-	if doc.header.SchemaVersion < schemaVersion {
+	if doc.header.SchemaVersion < registrySchemaVersion {
 		legacy, inventoryErr := readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema14_columns()")
 		if inventoryErr != nil {
 			return Inspection{}, document{}, inventoryErr
@@ -100,6 +100,9 @@ func (service *Service) inspect(ctx context.Context, file *os.File, actor string
 		converted, conversionErr := doc.convertRow(name, row)
 		if conversionErr != nil {
 			return conversionErr
+		}
+		if converted == nil {
+			return nil
 		}
 		return validateRow(doc.restoreDataset(name), converted, convertedInventory)
 	})
@@ -194,6 +197,8 @@ func backupSourceInventory(ctx context.Context, tx pgx.Tx, version int, live col
 	switch version {
 	case schemaVersion:
 		return live, nil
+	case registrySchemaVersion:
+		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema15_columns()")
 	case urlClassificationSchemaVersion:
 		return readColumns(ctx, tx, "SELECT dataset,column_name,type_name FROM directory.backup_schema14_columns()")
 	case removalCycleSchemaVersion:

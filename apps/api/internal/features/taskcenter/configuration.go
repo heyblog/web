@@ -29,10 +29,9 @@ type RequestConfig struct {
 	VerificationDefault bool     `json:"verification_default"`
 }
 
-func unsignedDenied() error {
-	return apperror.New(apperror.KindForbidden, "unsigned_requires_sys_admin", "unsigned requests require system administrator approval")
+func adminRequired() error {
+	return apperror.New(apperror.KindForbidden, "forbidden", "system administrator role required")
 }
-
 func requestParameters(input RequestConfigInput) (Configuration, error) {
 	c := input.Parameters
 	if strings.TrimSpace(input.Name) == "" || len(input.Name) > 120 ||
@@ -45,7 +44,7 @@ func requestParameters(input RequestConfigInput) (Configuration, error) {
 	if _, err := (ScheduleInput{Name: input.Name, Kind: "monitor", Configuration: check}).Validate(time.Time{}); err != nil {
 		return c, invalid(err)
 	}
-	if c.MaxRedirects < 0 || c.MaxRedirects > 3 || c.TTLSeconds < 60 || c.TTLSeconds > 300 || (c.Carrier != "both" && c.Carrier != "header") {
+	if c.MaxRedirects < 0 || c.MaxRedirects > 3 {
 		return c, invalid(errors.New("invalid redirect or proof settings"))
 	}
 	return c, nil
@@ -73,12 +72,9 @@ func (r *Repository) Configurations(ctx context.Context) ([]RequestConfig, error
 
 func (r *Repository) BindVerification(ctx context.Context, actor Actor, id string) error {
 	return r.transaction(ctx, func(tx pgx.Tx) error {
-		c, err := loadConfiguration(ctx, tx, id, "verification")
+		_, err := loadConfiguration(ctx, tx, id, "verification")
 		if err != nil {
 			return err
-		}
-		if !c.Signed {
-			return unsignedDenied()
 		}
 		if _, err := tx.Exec(ctx, `UPDATE operations.task_settings SET verification_config_id=$1 WHERE id=1`, id); err != nil {
 			return err
@@ -91,12 +87,6 @@ func (r *Repository) SaveConfiguration(ctx context.Context, actor Actor, id stri
 	parameters, validationErr := requestParameters(input)
 	if validationErr != nil && (id == "" || input.Enabled) {
 		return RequestConfig{}, validationErr
-	}
-	if !parameters.Signed && !actor.System {
-		return RequestConfig{}, unsignedDenied()
-	}
-	if !actor.System && (parameters.Carrier != "both" || parameters.TTLSeconds != 300) && id == "" {
-		return RequestConfig{}, unsignedDenied()
 	}
 	result := RequestConfig{ID: id, RequestConfigInput: input, References: []string{}}
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
@@ -116,8 +106,15 @@ func (r *Repository) SaveConfiguration(ctx context.Context, actor Actor, id stri
 			if err != nil {
 				return taskLookup(err)
 			}
-			if !actor.System && (!old.Parameters.Signed || old.Parameters.Carrier != parameters.Carrier || old.Parameters.TTLSeconds != parameters.TTLSeconds) {
-				return unsignedDenied()
+			if input.Archived || !input.Enabled || input.Purpose != old.Purpose {
+				var protected bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM operations.task_settings WHERE verification_config_id=$1)
+ OR EXISTS(SELECT FROM operations.schedules WHERE builtin AND request_config_id=$1)`, id).Scan(&protected); err != nil {
+					return err
+				}
+				if protected {
+					return apperror.New(apperror.KindConflict, "request_config_in_use", "select another default configuration first")
+				}
 			}
 			// Compare only request fields, treating omitted and empty headers alike.
 			candidate := bindParameters(old.Parameters, parameters)
@@ -157,9 +154,9 @@ func loadConfiguration(ctx context.Context, tx pgx.Tx, id, kind string) (Configu
 }
 
 func bindParameters(c, p Configuration) Configuration {
-	c.UserAgent, c.Headers = p.UserAgent, p.Headers
+	c.Headers = p.Headers
 	c.TimeoutSeconds, c.IntervalMS, c.Retries = p.TimeoutSeconds, p.IntervalMS, p.Retries
-	c.MaxRedirects, c.Signed, c.Carrier, c.TTLSeconds = p.MaxRedirects, p.Signed, p.Carrier, p.TTLSeconds
+	c.MaxRedirects = p.MaxRedirects
 	return c
 }
 

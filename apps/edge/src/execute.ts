@@ -27,7 +27,7 @@ export async function execute(request: EdgeRequest, adapter: Adapter): Promise<E
     let length = 0;
     if (reader) {
       try {
-        for (;;) {
+        while (!request.statusOnly) {
           const chunk = await reader.read();
           if (chunk.done) break;
           length += chunk.value.byteLength;

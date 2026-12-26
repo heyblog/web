@@ -189,6 +189,11 @@ test('site workspace validates permissions, editable records and history before 
   };
   const record = { site: snapshot, blocker: 'pending', owned: true };
   const parsed = parseManagedDetail(record, site.short_id);
+  assert.equal(parsed.monitorable, false);
+  assert.equal(
+    parseManagedDetail({ ...record, monitorable: true }, site.short_id).monitorable,
+    true,
+  );
   assert.equal(parsed.site.is_ai_operated, true);
   assert.equal('site_id' in parsed.site, false);
   assert.throws(() => parseManagedDetail({ ...record, blocker: '' }, site.short_id));

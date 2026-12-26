@@ -111,9 +111,13 @@ func TestOwnerAccountHTTPWorkflow(t *testing.T) {
 	if _, err := fixture.pool.Exec(ctx, `INSERT INTO directory.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) SELECT id,'Review RSS','RELATIVE',path,path,path='/a.xml' FROM directory.sites CROSS JOIN (VALUES('/a.xml'),('/b.xml')) AS feeds(path) WHERE short_id='HTTPown01'`); err != nil {
 		t.Fatal(err)
 	}
-	tasks := taskcenter.NewRepository(fixture.pool, time.Now)
-	worker := taskprotocol.WorkerInput{InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion}
-	if _, err := tasks.Register(ctx, taskprotocol.Instance{InstanceID: worker.InstanceID, Protocol: worker.Protocol, Version: "integration"}); err != nil {
+	master := make([]byte, 32)
+	tasks := taskcenter.NewRepository(fixture.pool, time.Now).WithRuntime(master, true)
+	if err := taskcenter.NewSigning(tasks, master).Maintain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	worker := taskprotocol.WorkerInput{Platforms: []string{"CF", "EO"}, InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion}
+	if _, err := tasks.Register(ctx, taskprotocol.Instance{Platforms: []string{"CF", "EO"}, InstanceID: worker.InstanceID, Protocol: worker.Protocol, Version: "integration"}); err != nil {
 		t.Fatal(err)
 	}
 	var rssID string

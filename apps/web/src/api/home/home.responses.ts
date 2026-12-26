@@ -22,6 +22,7 @@ function isSite(value: unknown): value is HomeSiteCard {
     (value.accessScope === null ||
       value.accessScope === 'ALL' ||
       value.accessScope === 'CN' ||
+      value.accessScope === 'NONE' ||
       value.accessScope === 'GL') &&
     (value.healthStatus === null ||
       value.healthStatus === 'OK' ||

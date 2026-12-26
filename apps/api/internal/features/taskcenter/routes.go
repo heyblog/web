@@ -17,6 +17,7 @@ type Authenticator interface {
 	Current(context.Context, *http.Request) (auth.User, error)
 }
 type Routes struct {
+	Probes      *Probes
 	Repository  *Repository
 	Signing     *Signing
 	Execution   *Execution
@@ -60,6 +61,13 @@ func response[T any](value T, err error) (*output[T], error) {
 	return &output[T]{CacheControl: "private, no-store", Body: value}, nil
 }
 func (r Routes) authorize(ctx context.Context, admin bool) (auth.User, error) {
+	permission := auth.PermissionTaskManage
+	if admin {
+		permission = ""
+	}
+	return r.authorizePermission(ctx, permission)
+}
+func (r Routes) authorizePermission(ctx context.Context, permission auth.Permission) (auth.User, error) {
 	user, err := r.Auth.Current(ctx, httpapi.Request(ctx))
 	if err != nil {
 		var failure *auth.AuthError
@@ -75,10 +83,10 @@ func (r Routes) authorize(ctx context.Context, admin bool) (auth.User, error) {
 	if user.Role == auth.RoleSysAdmin {
 		return user, nil
 	}
-	if !admin && user.Role == auth.RoleAdmin && slices.Contains(user.Permissions, auth.PermissionTaskManage) {
+	if permission != "" && user.Role == auth.RoleAdmin && slices.Contains(user.Permissions, permission) {
 		return user, nil
 	}
-	return user, apperror.New(apperror.KindForbidden, "forbidden", "task management permission is required")
+	return user, apperror.New(apperror.KindForbidden, "forbidden", "management permission is required")
 }
 func actor(user auth.User) Actor { return Actor{ID: user.ID, System: user.Role == auth.RoleSysAdmin} }
 
@@ -89,11 +97,14 @@ func (r Routes) operation(id, method, path string) huma.Operation {
 }
 func RegisterRoutes(api huma.API, r Routes) {
 	registerConfigurationRoutes(api, r)
+	registerSiteRoutes(api, r)
 	registerRunRoutes(api, r)
 	registerHistoryRoutes(api, r)
 	registerObservabilityRoutes(api, r)
 	registerSigningRoutes(api, r)
 	registerWorkerRoutes(api, r)
+	registerProbeRoutes(api, r)
+	registerEdgeRoutes(api, r)
 }
 
 func mutationResponse[T any](ctx context.Context, r Routes, key, operation string, payload any, fn func(*Repository, Actor) (T, error)) (*output[T], error) {

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"heyblog-api/internal/domain/proof"
 	"heyblog-api/internal/features/auth"
 	"heyblog-api/internal/features/sitemanagement"
 
@@ -27,16 +26,12 @@ func TestHTTPClaimsRequireWorkerAttempts(t *testing.T) {
 			require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name,role)
 				VALUES('claim@example.test','claim_worker','Claim','SYS_ADMIN') RETURNING id::text`).Scan(&userID))
 			user := auth.User{ID: userID, Role: auth.RoleSysAdmin}
-			_, err := h.fixture.pool.Exec(t.Context(), `UPDATE operations.request_configs SET parameters=jsonb_set(parameters,'{signed}','true') WHERE purpose='verification'`)
-			require.NoError(t, err)
-			for _, platform := range []proof.Platform{proof.Cloudflare, proof.EdgeOne} {
-				key, err := h.signing.Generate(t.Context(), userID, platform)
-				require.NoError(t, err)
-				for _, action := range []string{"publish", "activate"} {
-					require.NoError(t, h.signing.Transition(t.Context(), userID, key, action))
-				}
-			}
+			var err error
 			insertBlogSite(t.Context(), t, h.fixture.pool, "HTTPprf01", "HTTP proof", "proof.example.test")
+			if method == sitemanagement.File {
+				_, err = h.fixture.pool.Exec(t.Context(), `UPDATE directory.sites SET visibility='HIDDEN',visibility_reason='test' WHERE short_id='HTTPprf01'`)
+				require.NoError(t, err)
+			}
 			store := sitemanagement.NewRepository(h.fixture.pool)
 			// A nil synchronous verifier ensures HTTP checks can only use the queue.
 			service := sitemanagement.NewService(store, nil, nil)
@@ -132,15 +127,6 @@ func TestWorkerEmailChangeProofRejectsStaleResults(t *testing.T) {
 	require.NoError(t, err)
 	_, err = service.Check(ctx, user, ordinary.Claim.ID)
 	require.NoError(t, err)
-	_, err = h.fixture.pool.Exec(ctx, `UPDATE operations.request_configs SET parameters=jsonb_set(parameters,'{signed}','true') WHERE purpose='verification'`)
-	require.NoError(t, err)
-	for _, platform := range []proof.Platform{proof.Cloudflare, proof.EdgeOne} {
-		key, err := h.signing.Generate(ctx, user.ID, platform)
-		require.NoError(t, err)
-		for _, action := range []string{"publish", "activate"} {
-			require.NoError(t, h.signing.Transition(ctx, user.ID, key, action))
-		}
-	}
 	for _, change := range []string{"regenerated", "cancelled", "expired", "verified"} {
 		t.Run(change, func(t *testing.T) {
 			ctx := t.Context()

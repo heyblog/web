@@ -12,6 +12,11 @@ export function canManageSites(user: Pick<SessionUser, 'role' | 'permissions'>):
   );
 }
 
+export function canManageTasks(user: Pick<SessionUser, 'role' | 'permissions'>): boolean {
+  return (
+    user.role === 'SYS_ADMIN' || (user.role === 'ADMIN' && user.permissions.includes('task.manage'))
+  );
+}
 export function canViewDeploymentStatus(user: Pick<SessionUser, 'role'>): boolean {
   return user.role === 'SYS_ADMIN';
 }
@@ -72,22 +77,20 @@ export function managementNavigation(
       description: '管理账号、资料与授权',
     });
   }
-  if (
-    user.role === 'SYS_ADMIN' ||
-    (user.role === 'ADMIN' && user.permissions.includes('task.manage'))
-  ) {
+  if (canManageTasks(user)) {
     items.push({
       label: '后台任务中心',
       href: '/management/tasks',
       description: '管理检测、RSS 调度与执行记录',
     });
+    items.push({
+      label: user.role === 'SYS_ADMIN' ? 'Edge 管理' : 'Edge 诊断',
+      href: '/management/edge',
+      description:
+        user.role === 'SYS_ADMIN' ? '管理连接、公钥与试请求' : '检查平台配置，发送试请求',
+    });
   }
   if (user.role === 'SYS_ADMIN') {
-    items.push({
-      label: '请求签名管理',
-      href: '/management/request-signing',
-      description: '管理对外请求签名与公钥',
-    });
     items.push({
       label: '数据备份',
       href: '/management/database-backup',

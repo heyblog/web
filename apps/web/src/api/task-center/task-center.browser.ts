@@ -1,8 +1,22 @@
 import {
   type ManualInput,
+  type MonitorOptions,
   parseRequestConfig,
   type RequestConfigInput,
 } from './configuration.types.ts';
+import {
+  parseMonitoring,
+  parseProbe,
+  parseReadiness,
+  parseTaskSite,
+  type ProbeInput,
+} from './edge.types.ts';
+import {
+  type EdgePlatform,
+  parseEdgeConnections,
+  parseEdgeEvents,
+  parseEdgeRevision,
+} from './edge-management.types.ts';
 import {
   parseAttempt,
   parseOverview,
@@ -10,13 +24,21 @@ import {
   parseTaskEvent,
   parseWorker,
 } from './observability.types.ts';
-import { choice, list, ProtocolError, record } from './parse.ts';
-import { parseEvent, parseKey, parsePolicy, parseProof, type Policy } from './signing.types.ts';
+import { choice, list, ProtocolError, record, text } from './parse.ts';
+import {
+  parseEvent,
+  parseKey,
+  parsePolicy,
+  parseProof,
+  parseSigningStatus,
+  type Policy,
+} from './signing.types.ts';
 import {
   type Control,
   parseAccepted,
   parseBatchItem,
   parsePage,
+  parsePath,
   parseRun,
   parseSchedule,
   parseTarget,
@@ -92,6 +114,24 @@ async function request<T>(
 const tasks = 'management/tasks',
   signing = 'management/request-signing';
 export const taskAPI = {
+  candidate: (auditId: string) =>
+    request(tasks + '/candidates/' + encodeURIComponent(auditId), (value) => {
+      const v = record(value);
+      return { state: text(v.state), paths: list(v.paths ?? [], parsePath) };
+    }),
+  sites: (q: string, includeHidden: boolean, page = 1, pageSize = 10) => {
+    const query = new URLSearchParams({
+      q,
+      include_hidden: String(includeHidden),
+      page: String(page),
+      page_size: String(pageSize),
+    });
+    return request(`${tasks}/sites?${query}`, (v) => parsePage(v, parseTaskSite));
+  },
+  monitoring: (shortId: string) =>
+    request(`${tasks}/sites/${encodeURIComponent(shortId)}/monitoring`, parseMonitoring),
+  readiness: () => request(`${tasks}/readiness`, parseReadiness),
+  probe: (id: string) => request(`${tasks}/probes/${encodeURIComponent(id)}`, parseProbe),
   schedules: () => request(`${tasks}/schedules`, (v) => list(v, parseSchedule)),
   runs: (query: TaskQuery = {}) =>
     request(`${tasks}/runs${taskQuery(query)}`, (v) => parsePage(v, parseRun)),
@@ -113,6 +153,8 @@ export const taskAPI = {
   workers: () => request(`${tasks}/workers`, (v) => list(v, parseWorker)),
   stats: (query: TaskQuery = {}) =>
     request(`${tasks}/stats${taskQuery(query)}`, (v) => list(v, parseStatistics)),
+  edge: () => request(`${tasks}/edge`, parseEdgeConnections),
+  edgeEvents: () => request(`${tasks}/edge/events`, parseEdgeEvents),
   export: async (id: string, format: 'json' | 'csv', query: TaskQuery = {}) => {
     const params = new URLSearchParams(taskQuery(query).slice(1));
     params.set('format', format);
@@ -133,6 +175,7 @@ export const taskAPI = {
   },
 };
 export const signingAPI = {
+  status: () => request(signing + '/status', parseSigningStatus),
   policy: () => request(`${signing}/policy`, parsePolicy),
   keys: () => request(`${signing}/keys`, (v) => list(v, parseKey)),
   events: () => request(`${signing}/events`, (v) => list(v, parseEvent)),
@@ -185,16 +228,22 @@ export function createTaskMutations() {
         },
         id ? 'PUT' : 'POST',
       ),
-    run: (id: string) =>
-      mutate(`${tasks}/schedules/${encodeURIComponent(id)}/run`, parseAccepted, {}, 'POST'),
+    run: (id: string, includeHidden?: boolean, options?: MonitorOptions) =>
+      mutate(
+        `${tasks}/schedules/${encodeURIComponent(id)}/run`,
+        parseAccepted,
+        { include_hidden: includeHidden, ...options },
+        'POST',
+      ),
+    probe: (input: ProbeInput) => mutate(`${tasks}/probes`, parseAccepted, input, 'POST'),
     control: (id: string, action: Control) =>
       mutate(`${tasks}/runs/${encodeURIComponent(id)}/${action}`, parseRun, {}, 'POST'),
     create: (value: ManualInput) => mutate(`${tasks}/runs`, parseAccepted, value, 'POST'),
-    retry: (id: string, selection: RetrySelection) =>
+    retry: (id: string, selection: RetrySelection, options?: MonitorOptions) =>
       mutate(
         `${tasks}/runs/${encodeURIComponent(id)}/${selection === 'all' ? 'rerun' : 'retry'}`,
         parseAccepted,
-        { selection },
+        { selection, ...options },
         'POST',
       ),
     batch: (ids: readonly string[], action: Control) =>
@@ -224,14 +273,26 @@ export function createTaskMutations() {
       ),
     worker: (id: string, action: 'drain' | 'resume') =>
       mutate(`${tasks}/workers/${encodeURIComponent(id)}/${action}`, parseAccepted, {}, 'POST'),
+    edge: (
+      platform: EdgePlatform,
+      action: 'generate' | 'discard' | 'verify' | 'activate' | 'disable' | 'check',
+      revision: number,
+      url?: string,
+    ) =>
+      mutate(
+        `${tasks}/edge/${platform}/${action}`,
+        parseEdgeRevision,
+        { revision, ...(action === 'verify' && url ? { url } : {}) },
+        'POST',
+      ),
   };
 }
 export function createSigningMutations() {
   const mutate = managementMutation();
   return {
     savePolicy: (value: Policy) => mutate(`${signing}/policy`, parsePolicy, value, 'PUT'),
-    generate: (platform: 'CF' | 'EO') =>
-      mutate(`${signing}/keys`, parseAccepted, { platform }, 'POST'),
+    publish: () => mutate(signing + '/publish', parseAccepted, {}, 'POST'),
+    rotate: () => mutate(signing + '/rotate', parseAccepted, {}, 'POST'),
     transition: (id: string, action: 'publish' | 'activate' | 'revoke') =>
       mutate(`${signing}/keys/${encodeURIComponent(id)}/${action}`, parseAccepted, {}, 'POST'),
   };

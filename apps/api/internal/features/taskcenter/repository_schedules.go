@@ -12,11 +12,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const scheduleColumns = `id::text,name,kind,enabled,configuration,revision,next_at,archived`
+const scheduleColumns = `id::text,name,kind,enabled,configuration,revision,next_at,archived,builtin,blocked_count,blocked_reason,blocked_at`
 
 func scanSchedule(row pgx.Row) (Schedule, error) {
 	var s Schedule
-	err := row.Scan(&s.ID, &s.Name, &s.Kind, &s.Enabled, &s.Configuration, &s.Revision, &s.NextAt, &s.Archived)
+	err := row.Scan(&s.ID, &s.Name, &s.Kind, &s.Enabled, &s.Configuration, &s.Revision, &s.NextAt, &s.Archived, &s.Builtin, &s.BlockedCount, &s.BlockedReason, &s.BlockedAt)
 	return s, err
 }
 
@@ -40,19 +40,32 @@ func (r *Repository) Schedules(ctx context.Context) ([]Schedule, error) {
 func (r *Repository) Save(ctx context.Context, actor Actor, id string, input ScheduleInput) (Schedule, error) {
 	var saved Schedule
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
+		if err := taskLock(ctx, tx); err != nil {
+			return err
+		}
+		var builtin bool
 		if id != "" {
 			var old ScheduleInput
-			var signed bool
 			err := tx.QueryRow(ctx, `SELECT s.name,s.kind,s.enabled,s.archived,s.configuration,
-				COALESCE(c.parameters->'signed'='true'::jsonb,false) FROM operations.schedules s
+				s.builtin FROM operations.schedules s
 				JOIN operations.request_configs c ON c.id=s.request_config_id
 				WHERE s.id=$1 AND s.revision=$2 FOR UPDATE OF s FOR SHARE OF c`, id, input.Revision).
-				Scan(&old.Name, &old.Kind, &old.Enabled, &old.Archived, &old.Configuration, &signed)
+				Scan(&old.Name, &old.Kind, &old.Enabled, &old.Archived, &old.Configuration, &builtin)
 			if err != nil {
 				return taskLookup(err)
 			}
-			if !signed && !actor.System {
-				return unsignedDenied()
+			if builtin {
+				if input.Archived || input.Kind != old.Kind || input.Name != old.Name {
+					return conflict()
+				}
+				profile := input.Configuration.RequestConfigID
+				input.Configuration = old.Configuration
+				input.Configuration.RequestConfigID = profile
+				if !input.Enabled {
+					if _, err := tx.Exec(ctx, `DELETE FROM runtime_cache.address_checks`); err != nil {
+						return err
+					}
+				}
 			}
 			candidate := bindParameters(input.Configuration, old.Configuration)
 			if len(old.Configuration.SiteIDs) == 0 && len(candidate.SiteIDs) == 0 {
@@ -75,9 +88,6 @@ func (r *Repository) Save(ctx context.Context, actor Actor, id string, input Sch
 		if err != nil {
 			return err
 		}
-		if !c.Signed && !actor.System {
-			return unsignedDenied()
-		}
 		input.Configuration = bindParameters(input.Configuration, c)
 		if input.Configuration.RunTimeoutSeconds == 0 {
 			input.Configuration.RunTimeoutSeconds = 86400
@@ -91,7 +101,7 @@ func (r *Repository) Save(ctx context.Context, actor Actor, id string, input Sch
 			return invalid(err)
 		}
 		var nextAt *time.Time
-		if input.Enabled && !input.Archived {
+		if input.Enabled && !input.Archived && !builtin {
 			nextAt = &next
 		}
 		if id == "" {
@@ -110,7 +120,10 @@ func (r *Repository) Save(ctx context.Context, actor Actor, id string, input Sch
 				 AND configuration->'cron'=($5::jsonb)->'cron'
 				 AND configuration->'timezone'=($5::jsonb)->'timezone'
 				 THEN next_at ELSE $6 END,
-				request_config_id=$7,archived=$8,revision=revision+1 WHERE id=$1 AND revision=$9 RETURNING `+scheduleColumns,
+				blocked_count=CASE WHEN NOT enabled AND $4 THEN 0 ELSE blocked_count END,
+ blocked_reason=CASE WHEN NOT enabled AND $4 THEN '' ELSE blocked_reason END,
+ blocked_at=CASE WHEN NOT enabled AND $4 THEN NULL ELSE blocked_at END,
+ request_config_id=$7,archived=$8,revision=revision+1 WHERE id=$1 AND revision=$9 RETURNING `+scheduleColumns,
 				id, input.Name, input.Kind, input.Enabled, input.Configuration, nextAt, input.Configuration.RequestConfigID, input.Archived, input.Revision))
 		}
 		if err != nil {
@@ -127,7 +140,7 @@ func (r *Repository) Due(ctx context.Context, worker taskprotocol.WorkerInput) (
 		return result, err
 	}
 	rows, err := r.db.Query(ctx, `SELECT id::text,revision,next_at,configuration FROM operations.schedules
-		WHERE enabled AND NOT archived AND next_at<=$1 ORDER BY next_at,id LIMIT 100`, result.ServerTime)
+		WHERE enabled AND NOT builtin AND NOT archived AND next_at<=$1 ORDER BY next_at,id LIMIT 100`, result.ServerTime)
 	if err != nil {
 		return result, err
 	}
@@ -143,17 +156,28 @@ func (r *Repository) Due(ctx context.Context, worker taskprotocol.WorkerInput) (
 }
 
 func (r *Repository) Dispatch(ctx context.Context, in taskprotocol.Dispatch) (accepted, error) {
+	return r.dispatch(ctx, in, true)
+}
+func (r *Repository) dispatch(ctx context.Context, in taskprotocol.Dispatch, worker bool) (accepted, error) {
 	var receipt accepted
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
-		scoped := &Repository{db: tx, now: r.now}
-		if err := scoped.worker(ctx, in.WorkerInput, true); err != nil {
+		scoped := r.scoped(tx)
+		if err := taskLock(ctx, tx); err != nil {
 			return err
+		}
+		if worker {
+			if err := scoped.worker(ctx, in.WorkerInput, true); err != nil {
+				return err
+			}
 		}
 		s, err := scanSchedule(tx.QueryRow(ctx, `SELECT `+scheduleColumns+` FROM operations.schedules WHERE id=$1 FOR UPDATE`, in.ID))
 		if err != nil {
 			return taskLookup(err)
 		}
-		if !s.Enabled || s.Archived || s.Revision != in.Revision || s.NextAt == nil || !s.NextAt.Equal(in.At) || in.At.After(r.now()) {
+		if !worker && (s.NextAt == nil || !s.NextAt.Equal(in.At) || s.Revision != in.Revision) {
+			return nil
+		}
+		if !s.Enabled || s.Builtin || s.Archived || s.Revision != in.Revision || s.NextAt == nil || !s.NextAt.Equal(in.At) || in.At.After(r.now()) {
 			return conflict()
 		}
 		// Recompute using server time: downtime produces at most one catch-up.
@@ -161,7 +185,7 @@ func (r *Repository) Dispatch(ctx context.Context, in taskprotocol.Dispatch) (ac
 		if err != nil {
 			return err
 		}
-		if in.NextAt.Before(r.now()) || in.NextAt.After(next.Add(time.Minute)) {
+		if worker && (in.NextAt.Before(r.now()) || in.NextAt.After(next.Add(time.Minute))) {
 			return conflict()
 		}
 		var active bool
@@ -174,18 +198,17 @@ func (r *Repository) Dispatch(ctx context.Context, in taskprotocol.Dispatch) (ac
 				return err
 			}
 		} else {
-			p, err := loadConfiguration(ctx, tx, s.Configuration.RequestConfigID, s.Kind)
-			if err == nil {
-				s.Configuration = bindParameters(s.Configuration, p)
-				receipt.ID, err = scoped.createRun(ctx, tx, newRun{Schedule: &s.ID, Kind: s.Kind, Configuration: s.Configuration, At: in.At, Source: "scheduled"})
-			}
+			p, err := scheduledParameters(ctx, tx, s.Configuration.RequestConfigID)
 			if err != nil {
-				if err := recordEvent(ctx, tx, taskEvent{Entity: s.ID, Action: "scheduled_config_unavailable", Outcome: "skipped"}); err != nil {
-					return err
-				}
+				return err
+			}
+			s.Configuration = bindParameters(s.Configuration, p)
+			receipt.ID, err = scoped.createRun(ctx, tx, newRun{Schedule: &s.ID, Kind: s.Kind, Configuration: s.Configuration, At: in.At, Source: "scheduled"})
+			if err != nil {
+				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `UPDATE operations.schedules SET next_at=$2 WHERE id=$1`, s.ID, next)
+		_, err = tx.Exec(ctx, `UPDATE operations.schedules SET next_at=$2 WHERE id=$1 AND enabled`, s.ID, next)
 		return err
 	})
 	return receipt, err

@@ -2,6 +2,7 @@
   import { date, kindLabels, reason, state as stateLabel } from '@/application/task-center/model';
   import type { TasksController } from '@/application/task-center/tasks.controller.svelte';
 
+  import Readiness from './Readiness.svelte';
   import { buttonClass, fieldClass, inputClass } from './styles';
   let {
     controller,
@@ -35,20 +36,17 @@
         0,
       )}
     </p>
-    <h2 class="text-lg font-semibold">平台状态</h2>
-    {#each controller.overview?.backoff ?? [] as backoff (backoff.platform)}
-      <div class="flex flex-wrap justify-between gap-3 border-b border-line pb-3 text-sm">
-        <strong>{backoff.platform}</strong>
-        <span>{backoff.retry_at ? `等待恢复 · ${date(backoff.retry_at)}` : '可请求'}</span>
-        {#if backoff.reason}<span class="text-warning-fg">{reason(backoff.reason)}</span>{/if}
-      </div>
-    {/each}
+    <Readiness data={controller.readiness} />
+    <a class={`${buttonClass} w-fit`} href="/management/edge">打开 Edge 诊断</a>
     <h2 class="text-lg font-semibold">近期异常</h2>
     {#each controller.overview?.recent ?? [] as run (run.id)}
       <div
         class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3 text-sm"
       >
-        <p>{kindLabels[run.kind]} · {date(run.created_at)} · {stateLabel(run.state)}</p>
+        <p>
+          {kindLabels[run.kind]} · {date(run.created_at)} · {stateLabel(run.state)}{#if run.reason}
+            · {reason(run.reason)}{/if}
+        </p>
         <button
           class={buttonClass}
           disabled={controller.busy}
@@ -79,9 +77,9 @@
             </button>{/if}
         </div>
         <p class="text-fg-muted">
-          版本 {worker.version} · 注册 {date(worker.registered_at)} · 心跳 {date(
-            worker.heartbeat_at,
-          )}
+          支持平台：{worker.platforms.join('、') || '未报告'} · 版本 {worker.version} · 注册 {date(
+            worker.registered_at,
+          )} · 心跳 {date(worker.heartbeat_at)}
         </p>
       </article>
     {:else}<p class="py-8 text-sm text-fg-muted">暂无 worker 实例。</p>{/each}

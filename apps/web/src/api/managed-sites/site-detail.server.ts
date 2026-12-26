@@ -5,6 +5,7 @@ import { bool, int, list, oneOf, record, text, timestamp } from '../sites/site-p
 
 export interface ManagedDetail {
   site: EditableSite;
+  monitorable: boolean;
   blocker: '' | 'owned' | 'pending';
   owned: boolean;
   pending_id?: string;
@@ -70,6 +71,7 @@ export function parseManagedDetail(value: unknown, shortId: string): ManagedDeta
     throw new TypeError('Inconsistent site permissions');
   return {
     site: parseEditableSite(data.site, shortId),
+    monitorable: data.monitorable === undefined ? false : bool(data.monitorable),
     blocker,
     owned,
     ...(data.pending_id === undefined ? {} : { pending_id: uuid(data.pending_id) }),

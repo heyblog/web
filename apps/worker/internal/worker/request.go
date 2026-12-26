@@ -14,15 +14,17 @@ import (
 var errDeferred = errors.New("target deferred by API")
 
 type requestSession struct {
-	worker             *Worker
-	work               taskprotocol.Work
-	fence              taskprotocol.Fence
-	platform           string
-	retry, hop         int
-	parentID           string
-	permit             taskprotocol.Permit
-	progress           taskprotocol.PathProgress
-	released, reported bool
+	worker               *Worker
+	work                 taskprotocol.Work
+	fence                taskprotocol.Fence
+	platform             string
+	authorizationFailure string
+	retry, hop           int
+	parentID             string
+	permit               taskprotocol.Permit
+	progress             taskprotocol.PathProgress
+	released, reported   bool
+	endpoint             edgerequest.Endpoint
 }
 
 func (s *requestSession) Authorize(ctx context.Context, _ edgerequest.Provider, method, address string, _ http.Header) (http.Header, error) {
@@ -32,7 +34,11 @@ func (s *requestSession) Authorize(ctx context.Context, _ edgerequest.Provider, 
 			Fence: s.fence, RequestKey: fmt.Sprintf("%s:%d:%d", s.platform, s.retry, s.hop), Platform: s.platform,
 			URL: address, Method: method, Retry: s.retry, Hop: s.hop, ParentID: s.parentID})
 		if err != nil {
-			return nil, &edgerequest.Error{Kind: edgerequest.Signature, Cause: err}
+			return nil, s.authorizationError(err)
+		}
+		if permit.Reason == "blocked" {
+			s.released = true
+			return nil, errDeferred
 		}
 		if permit.RetryAt != nil {
 			if permit.Reason == "platform_backoff" || permit.Reason == "request_interval_deferred" {
@@ -52,6 +58,7 @@ func (s *requestSession) Authorize(ctx context.Context, _ edgerequest.Provider, 
 			return nil, &edgerequest.Error{Kind: edgerequest.Signature, Cause: errDeferred}
 		}
 		s.permit = permit
+		s.endpoint = edgerequest.Endpoint{URL: permit.EdgeURL, Token: permit.EdgeToken}
 		headers := make(http.Header)
 		for name, value := range permit.Headers {
 			headers.Set(name, string(value))
@@ -60,13 +67,22 @@ func (s *requestSession) Authorize(ctx context.Context, _ edgerequest.Provider, 
 	}
 }
 
+func (s *requestSession) authorizationError(err error) error {
+	s.authorizationFailure = "authorization_unavailable"
+	var failure *APIError
+	if errors.As(err, &failure) && failure.Status >= 400 && failure.Status < 500 {
+		s.authorizationFailure = "authorization_denied"
+	}
+	return &edgerequest.Error{Kind: edgerequest.Cancelled, Cause: err}
+}
+
 func (s *requestSession) beforeSend(ctx context.Context, _ edgerequest.Provider) error {
 	_, err := call[struct{}](ctx, s.worker, "targets/"+s.work.ID+"/sent", struct {
 		taskprotocol.Fence
 		AttemptID string `json:"attempt_id"`
 	}{s.fence, s.permit.ID})
 	if err != nil {
-		return &edgerequest.Error{Kind: edgerequest.Cancelled, Cause: err}
+		return s.authorizationError(err)
 	}
 	return nil
 }
@@ -79,8 +95,14 @@ func (s *requestSession) record(ctx context.Context, observation edgerequest.Obs
 			headers[name] = []byte(observation.Result.Headers.Get(name))
 		}
 	}
+	if observation.Result.Body == nil {
+		observation.Result.Body = []byte{}
+	}
+	if observation.Result.Node == nil {
+		observation.Result.Node = map[string]string{}
+	}
 	evaluation, err := call[taskprotocol.Evaluation](ctx, s.worker, "targets/"+s.work.ID+"/report", taskprotocol.Report{
-		Fence: s.fence, AttemptID: s.permit.ID, Status: observation.Result.Status, Headers: headers, Body: observation.Result.Body,
+		Fence: s.fence, AttemptID: s.permit.ID, PlatformStatus: observation.Result.PlatformStatus, Reason: observation.Reason, Status: observation.Result.Status, Headers: headers, Body: observation.Result.Body,
 		ErrorKind: string(observation.Error), DurationMS: observation.Result.Duration.Milliseconds(), Node: observation.Result.Node})
 	if err != nil {
 		return err

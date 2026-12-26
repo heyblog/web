@@ -69,3 +69,5 @@ flowchart TD
 mise run //apps/web:build
 mise run //apps/web:preview
 ```
+
+在本机直接运行 Node 独立构建时，通过 `http://localhost:<实际端口>` 访问后台。使用 `127.0.0.1` 打开页面时，服务端会将请求来源识别为 `localhost`，提交表单可能因同源校验失败而返回 403。

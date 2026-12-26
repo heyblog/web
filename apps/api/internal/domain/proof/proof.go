@@ -33,6 +33,7 @@ var (
 )
 
 type Claims struct {
+	Purpose   string   `json:"purpose"`
 	Method    string   `json:"method"`
 	URL       string   `json:"url"`
 	Platform  Platform `json:"platform"`
@@ -146,7 +147,7 @@ func Verify(token string, verification Verification) (Claims, error) {
 	if !ecdsa.Verify(key, hash[:], new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])) {
 		return Claims{}, ErrInvalid
 	}
-	if expected := verification.Expected; expected != nil && (claims.Method != expected.Method || claims.URL != expected.URL || claims.Platform != expected.Platform || (expected.ID != "" && claims.ID != expected.ID)) {
+	if expected := verification.Expected; expected != nil && (claims.Method != expected.Method || claims.URL != expected.URL || claims.Platform != expected.Platform || claims.Purpose != expected.Purpose || (expected.ID != "" && claims.ID != expected.ID)) {
 		return Claims{}, ErrInvalid
 	}
 	if verification.Revoked {
@@ -161,5 +162,10 @@ func Verify(token string, verification Verification) (Claims, error) {
 	return claims, nil
 }
 func validClaims(c Claims) bool {
+	switch c.Purpose {
+	case "monitor", "rss", "verification", "probe":
+	default:
+		return false
+	}
 	return (c.Method == "GET" || c.Method == "HEAD") && (c.Platform == Cloudflare || c.Platform == EdgeOne) && c.URL != "" && c.ID != "" && c.IssuedAt > 0 && c.ExpiresAt-c.IssuedAt >= 60 && c.ExpiresAt-c.IssuedAt <= 300
 }

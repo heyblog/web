@@ -34,3 +34,9 @@ export function choice<const T extends readonly string[]>(value: unknown, choice
   if (!found) throw new ProtocolError('invalid_response');
   return found;
 }
+
+export function maskedUserAgent(value: unknown): string {
+  const ua = text(value ?? '');
+  // Never render a live proof from a diagnostic or preview.
+  return ua.replace(/HeyBlog-Proof\/(?!<signature>$).*$/isu, 'HeyBlog-Proof/<redacted>');
+}

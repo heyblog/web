@@ -32,6 +32,7 @@
     ['ALL', '全球可访问'],
     ['CN', '仅中国大陆'],
     ['GL', '仅海外'],
+    ['NONE', '两地均不可用'],
   ]);
   const labels = $derived(
     new Map([

@@ -73,6 +73,7 @@ export function parseManagedSite(value: unknown): ManagedSite | null {
     !value.name ||
     !isURL(value.url) ||
     (value.access_scope !== 'CN' &&
+      value.access_scope !== 'NONE' &&
       value.access_scope !== 'GL' &&
       value.access_scope !== 'ALL' &&
       value.access_scope !== '') ||

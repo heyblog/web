@@ -19,7 +19,11 @@ type ScheduleInput struct {
 	Revision      int           `json:"revision"`
 }
 type Schedule struct {
-	ID string `json:"id"`
+	Builtin       bool       `json:"builtin"`
+	BlockedCount  int        `json:"blocked_count"`
+	BlockedAt     *time.Time `json:"blocked_at"`
+	BlockedReason string     `json:"blocked_reason"`
+	ID            string     `json:"id"`
 	ScheduleInput
 	NextAt *time.Time `json:"next_at"`
 }
@@ -50,6 +54,8 @@ type Run struct {
 	AllowedActions []string                `json:"allowed_actions"`
 }
 type Target struct {
+	RouteReason     string          `json:"route_reason,omitempty"`
+	ShortID         string          `json:"short_id"`
 	ID              string          `json:"id"`
 	RunID           string          `json:"run_id"`
 	SiteID          string          `json:"site_id"`
@@ -77,11 +83,16 @@ type Lease struct {
 	Progress      map[string]taskprotocol.PathProgress
 	Route         []string
 }
+
+func (l Lease) roundExpired(now time.Time) bool {
+	return l.Target.Kind == "monitor" && l.Target.SampleStartedAt != nil && now.Sub(*l.Target.SampleStartedAt) > 5*time.Minute
+}
+
 type Policy struct {
-	Enabled    bool   `json:"enabled"`
-	Carrier    string `json:"carrier" enum:"both,header"`
-	TTLSeconds int    `json:"ttl_seconds" minimum:"60" maximum:"300"`
-	Revision   int    `json:"revision"`
+	Enabled      bool `json:"enabled"`
+	RotationDays int  `json:"rotation_days" minimum:"1" maximum:"365"`
+	TTLSeconds   int  `json:"ttl_seconds" minimum:"60" maximum:"300"`
+	Revision     int  `json:"revision"`
 }
 type Page[T any] struct {
 	Items    []T `json:"items"`
@@ -90,6 +101,10 @@ type Page[T any] struct {
 	PageSize int `json:"page_size"`
 }
 type Query struct {
+	Site     string `query:"site" maxLength:"64"`
+	Platform string `query:"platform" enum:",CF,EO"`
+	Outcome  string `query:"outcome" enum:",OK,FAIL,UNKNOWN"`
+	Reason   string `query:"reason" maxLength:"256"`
 	Page     int    `query:"page" minimum:"1" default:"1"`
 	PageSize int    `query:"page_size" minimum:"1" maximum:"100" default:"20"`
 	Kind     string `query:"kind" enum:",monitor,rss,verification"`

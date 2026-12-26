@@ -1,9 +1,10 @@
-import { bool, list, nullable, number, record, text } from './parse.ts';
+import { bool, list, maskedUserAgent, nullable, number, record, strings, text } from './parse.ts';
 import { parseRun } from './tasks.types.ts';
 
 export function parseWorker(value: unknown) {
   const v = record(value);
   return {
+    platforms: list(v.platforms ?? [], text),
     instance_id: text(v.instance_id),
     protocol: number(v.protocol),
     version: text(v.version),
@@ -56,6 +57,17 @@ export function parseStatistics(value: unknown) {
   };
 }
 export type Statistics = ReturnType<typeof parseStatistics>;
+function parseAttemptMeta(value: unknown) {
+  const v = record(value);
+  return {
+    status: number(v.status),
+    platform_status: number(v.platform_status ?? 0),
+    error_kind: text(v.error_kind ?? ''),
+    reason: text(v.reason ?? ''),
+    duration_ms: number(v.duration_ms),
+    node: strings(v.node ?? {}),
+  };
+}
 export function parseAttempt(value: unknown) {
   const v = record(value);
   return {
@@ -63,6 +75,7 @@ export function parseAttempt(value: unknown) {
     target_id: nullable(v.target_id),
     platform: text(v.platform),
     signed: bool(v.signed),
+    user_agent: maskedUserAgent(v.user_agent),
     state: text(v.state),
     url: text(v.url),
     method: text(v.method),
@@ -75,6 +88,7 @@ export function parseAttempt(value: unknown) {
     sent_at: nullable(v.sent_at),
     received_at: nullable(v.received_at),
     accepted: bool(v.accepted),
+    meta: v.meta == null ? null : parseAttemptMeta(v.meta),
   };
 }
 export type Attempt = ReturnType<typeof parseAttempt>;

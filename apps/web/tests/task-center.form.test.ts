@@ -6,14 +6,13 @@ import { invalidScheduleField } from '../src/application/task-center/schedule-fo
 
 const input = { ...newSchedule(), name: '检测' };
 test('form accepts request limits at the API boundary', () => {
-  // Given the maximum API-supported timeout/concurrency and a 255-byte UTF-8 UA.
+  // Given the maximum API-supported timeout/concurrency.
   const value = {
     ...input,
     configuration: {
       ...input.configuration,
       timeout_seconds: 30,
       concurrency: 16,
-      user_agent: '中'.repeat(85),
     },
   };
   // When validating a draft before sending it.
@@ -34,17 +33,6 @@ test('form rejects values that exceed the API limits', () => {
     assert.equal(error, field);
   }
 });
-test('Unicode limits count UTF-8 bytes rather than character length', () => {
-  // Given a 258-byte UA whose 86 characters fit the HTML character limit.
-  const draft = {
-    ...input,
-    configuration: { ...input.configuration, user_agent: '中'.repeat(86) },
-  };
-  // When validating the request configuration.
-  const field = invalidScheduleField(draft);
-  // Then the draft cannot reach the API with an oversized UA.
-  assert.equal(field, 'user_agent');
-});
 test('Unicode schedule names respect the API byte limit', () => {
   // Given a 123-byte name that fits the 120-character HTML limit.
   // When validating the schedule draft.
@@ -53,7 +41,7 @@ test('Unicode schedule names respect the API byte limit', () => {
   assert.equal(field, 'name');
 });
 
-test('request config copies reset lifecycle and apply signing defaults only for ordinary managers', () => {
+test('request config copies reset lifecycle and preserve request settings without offering identity overrides', () => {
   const source = {
     name: 'Custom',
     purpose: 'rss',
@@ -62,23 +50,16 @@ test('request config copies reset lifecycle and apply signing defaults only for 
     archived: false,
     parameters: {
       ...input.configuration,
-      user_agent: 'Reader',
-      signed: false,
-      carrier: 'header' as const,
-      ttl_seconds: 100,
+      headers: { Accept: 'text/xml' },
     },
   } as const;
-  const draft = copyRequestConfig(source, false);
+  const draft = copyRequestConfig(source);
   assert.equal(draft.revision, 0);
   assert.equal(draft.enabled, false);
   assert.equal(draft.archived, false);
   assert.equal(draft.purpose, 'rss');
-  assert.deepEqual(draft.parameters, {
-    ...source.parameters,
-    signed: true,
-    carrier: 'both',
-    ttl_seconds: 300,
-  });
-  assert.deepEqual(copyRequestConfig(source, true).parameters, source.parameters);
-  assert.equal(source.parameters.signed, false);
+  assert.deepEqual(draft.parameters, source.parameters);
+  assert.notEqual(draft.parameters.headers, source.parameters.headers);
+  for (const key of ['user_agent', 'signed', 'carrier', 'ttl_seconds'])
+    assert.equal(key in draft.parameters, false);
 });

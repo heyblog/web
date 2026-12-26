@@ -46,12 +46,13 @@ type Authorizer interface {
 	Authorize(context.Context, Provider, string, string, http.Header) (http.Header, error)
 }
 type Config struct {
-	Endpoints      map[Provider]Endpoint
-	Resolver       Resolver
-	Authorizer     Authorizer
-	BeforeDispatch func(context.Context, Provider) error
-	Record         func(context.Context, Observation) error
-	HTTPClient     *http.Client
+	Endpoints        map[Provider]Endpoint
+	EndpointResolver func(Provider) (Endpoint, bool)
+	Resolver         Resolver
+	Authorizer       Authorizer
+	BeforeDispatch   func(context.Context, Provider) error
+	Record           func(context.Context, Observation) error
+	HTTPClient       *http.Client
 }
 type Observation struct {
 	URL      string
@@ -59,6 +60,7 @@ type Observation struct {
 	Platform Provider
 	Result   Result
 	Error    Kind
+	Reason   string
 }
 type Client struct{ config Config }
 type Request struct {
@@ -68,21 +70,24 @@ type Request struct {
 	Headers      http.Header
 	MaxBytes     int64
 	Timeout      time.Duration
+	StatusOnly   bool
 	MaxRedirects int
 	SameOrigin   bool
 }
 type Result struct {
-	Status    int
-	Headers   http.Header
-	Body      []byte
-	Platform  Provider
-	Node      map[string]string
-	Requests  int
-	Redirects []string
-	Duration  time.Duration
-	FinalURL  string
+	PlatformStatus int
+	Status         int
+	Headers        http.Header
+	Body           []byte
+	Platform       Provider
+	Node           map[string]string
+	Requests       int
+	Redirects      []string
+	Duration       time.Duration
+	FinalURL       string
 }
 type wireRequest struct {
+	StatusOnly     bool              `json:"statusOnly,omitempty"`
 	URL            string            `json:"url"`
 	Method         string            `json:"method"`
 	Platform       Provider          `json:"platform"`
@@ -93,9 +98,10 @@ type wireRequest struct {
 	ResolvedIP     string            `json:"resolvedIP"`
 }
 type wireResponse struct {
-	Status  int               `json:"status"`
-	Headers map[string]string `json:"headers"`
-	Body    []byte            `json:"body"`
-	Node    map[string]string `json:"node"`
-	Error   string            `json:"error,omitempty"`
+	PlatformStatus int               `json:"-"`
+	Status         int               `json:"status"`
+	Headers        map[string]string `json:"headers"`
+	Body           []byte            `json:"body"`
+	Node           map[string]string `json:"node"`
+	Error          string            `json:"error,omitempty"`
 }

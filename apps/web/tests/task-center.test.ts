@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { parseProbe, parseTaskSite } from '../src/api/task-center/edge.types.ts';
 import { ProtocolError } from '../src/api/task-center/parse.ts';
-import { parseProof } from '../src/api/task-center/signing.types.ts';
+import { parseProof, parseSigningStatus } from '../src/api/task-center/signing.types.ts';
 import { createTaskMutations } from '../src/api/task-center/task-center.browser.ts';
 import { forwardTask } from '../src/api/task-center/task-center.proxy.server.ts';
 import { parseTarget } from '../src/api/task-center/tasks.types.ts';
@@ -12,7 +13,15 @@ import { newSchedule } from '../src/application/task-center/model.ts';
 const id = '11111111-1111-4111-8111-111111111111';
 test('schedule edits serialize only writable fields while preserving revision', async (t) => {
   const input = { ...newSchedule(), name: 'Check', revision: 3 };
-  const schedule = { ...input, id, next_at: null };
+  const schedule = {
+    ...input,
+    id,
+    next_at: null,
+    builtin: false,
+    blocked_count: 0,
+    blocked_at: null,
+    blocked_reason: '',
+  };
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     calls++;
@@ -125,6 +134,9 @@ test('public proof inspection does not require a management cookie', async () =>
     status: 'missing',
     binding: 'unbound',
     claims: null,
+    key_id: null,
+    key_state: null,
+    expired: false,
   });
 });
 test('target parsing excludes leases and raw diagnostics', () => {
@@ -200,5 +212,184 @@ test('navigation separates task management from system signing authority', () =>
   );
   // Then only the ordinary task surface is available.
   assert.equal(paths.includes('/management/tasks'), true);
+  assert.equal(paths.includes('/management/edge'), true);
+  assert.equal(
+    managementNavigation({ role: 'ADMIN', permissions: ['site.manage'] }).some(
+      (item) => item.href === '/management/edge',
+    ),
+    false,
+  );
   assert.equal(paths.includes('/management/request-signing'), false);
+});
+
+test('manual runs can include or exclude hidden blogs without changing the schedule', async (t) => {
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, '/api/web/management/tasks/schedules/' + id + '/run');
+    bodies.push(JSON.parse(String(init.body)));
+    return Response.json({ id });
+  });
+  const requests = createTaskMutations();
+  await requests.run(id);
+  await requests.run(id, true);
+  await requests.run(id, false);
+  assert.deepEqual(bodies, [{}, { include_hidden: true }, { include_hidden: false }]);
+  assert.equal(newSchedule().configuration.include_hidden, false);
+});
+
+test('the task proxy bounds blog scope and Edge filters to their operations', async () => {
+  const headers = {
+    Cookie: 'session=test',
+    Accept: 'application/json',
+    Referer: 'https://web.example.test/management/edge',
+  };
+  const get = async (path: string, query = '') => {
+    const request = new Request(
+      'https://web.example.test/api/web/management/tasks/' + path + query,
+      { headers },
+    );
+    return (await forwardTask(request, 'tasks', path, async () => Response.json({}))).status;
+  };
+  assert.equal(await get('sites', '?include_hidden=true&q=blog'), 200);
+  assert.equal(await get('sites', '?include_hidden=removed'), 400);
+  assert.equal(await get('sites/abc123456/monitoring'), 200);
+  assert.equal(await get('probes/' + id), 200);
+  assert.equal(await get('candidates/' + id), 200);
+  assert.equal(await get('candidates/' + id, '?q=private'), 400);
+  assert.equal(await get('probes/' + id, '?url=example.test'), 400);
+  assert.equal(
+    await get('runs/' + id + '/targets', '?platform=EO&outcome=FAIL&reason=target_timeout'),
+    200,
+  );
+  assert.equal(await get('runs/' + id + '/attempts', '?platform=CF&platform=EO'), 400);
+  assert.equal(await get('runs/' + id + '/events', '?platform=EO'), 400);
+  assert.equal(await get('probes/claim'), 404);
+});
+
+test('removed sites and raw probe diagnostics are excluded from task controls', () => {
+  const site = {
+    id,
+    short_id: 'abc123456',
+    name: 'Site',
+    address: 'https://example.test',
+    visibility: 'REMOVED',
+  };
+  assert.throws(() => parseTaskSite(site), ProtocolError);
+  const probe = parseProbe({
+    id,
+    state: 'failed',
+    diagnostic: 'private',
+    paths: [
+      {
+        platform: 'EO',
+        outcome: 'UNKNOWN',
+        platform_status: 429,
+        http_status: 0,
+        requests: 1,
+        duration_ms: 5,
+        redirects: null,
+        node: null,
+        error_kind: 'platform_rate_limited',
+        body: 'private',
+        user_agent: 'HeyBlogBot/1.0 HeyBlog-Proof/private',
+      },
+    ],
+  });
+  assert.equal(probe.paths[0]?.platform_status, 429);
+  assert.equal(probe.paths[0]?.http_status, 0);
+  assert.equal(probe.paths[0]?.user_agent, 'HeyBlogBot/1.0 HeyBlog-Proof/<redacted>');
+  assert.equal(JSON.stringify(probe).includes('private'), false);
+});
+
+test('JWKS can be fetched outside the browser without forwarding credentials or weakening key management', async () => {
+  const request = new Request('https://web.example.test/api/web/public/request-signing/jwks', {
+    headers: { Cookie: 'test=session', Authorization: 'test' },
+  });
+  const response = await forwardTask(
+    request,
+    'public-signing',
+    'jwks',
+    async (upstream, path, init) => {
+      assert.equal(path, '/api/web/public/request-signing/jwks');
+      assert.equal(init?.method, 'GET');
+      assert.equal(upstream.headers.has('Cookie'), false);
+      assert.equal(upstream.headers.has('Authorization'), false);
+      return Response.json({ keys: [] }, { headers: { 'Set-Cookie': 'test=renewed' } });
+    },
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.has('Set-Cookie'), false);
+  const denied = async () => assert.fail('unexpected upstream dispatch');
+  assert.equal((await forwardTask(request, 'public-signing', 'keys', denied)).status, 403);
+  assert.equal((await forwardTask(request, 'request-signing', 'status', denied)).status, 403);
+  assert.equal((await forwardTask(mutation(), 'public-signing', 'jwks', denied)).status, 405);
+  assert.equal((await forwardTask(mutation(), 'public-signing', 'rotate', denied)).status, 404);
+  assert.equal(
+    (await forwardTask(new Request(request.url + '?q=private'), 'public-signing', 'jwks', denied))
+      .status,
+    400,
+  );
+});
+
+test('proof state preserves expiry and binding independently of revocation', () => {
+  const claims = {
+    method: 'HEAD',
+    url: 'https://example.test/',
+    platform: 'CF',
+    purpose: 'monitor',
+    jti: id,
+    iat: 10,
+    exp: 70,
+  };
+  const proof = {
+    status: 'expired',
+    key_id: id,
+    key_state: 'retired',
+    expired: true,
+    binding: 'matched',
+    claims,
+  };
+  assert.deepEqual(parseProof(proof), proof);
+  const revoked = { ...proof, status: 'revoked', key_state: 'revoked', binding: 'mismatch' };
+  assert.deepEqual(parseProof(revoked), revoked);
+  assert.throws(() => parseProof({ ...revoked, status: 'valid' }), ProtocolError);
+  assert.throws(() => parseProof({ status: 'valid' }), ProtocolError);
+  assert.equal(parseProof({ ...proof, status: 'invalid' }).claims, null);
+});
+
+test('signing status displays platform counts and masked previews only', () => {
+  const group = { purpose: 'monitor', platform: 'EO' };
+  const status = {
+    reasons: ['master_key_missing'],
+    next_rotation_at: null,
+    last_attempt_at: null,
+    rotation_error: 'master_key_missing',
+    affected_schedules: 1,
+    active_runs: 0,
+    previews: [{ ...group, user_agent: 'HeyBlog-Proof/<signature>' }],
+    stats: [{ ...group, issued: 2, failed: 1, last_issued_at: null }],
+  };
+  assert.deepEqual(parseSigningStatus({ ...status, secret: 'private' }), status);
+  assert.throws(
+    () => parseSigningStatus({ ...status, stats: [{ ...group, issued: 1 }] }),
+    ProtocolError,
+  );
+});
+
+test('manual overrides and retries retain the explicit route and sample selection', async (t) => {
+  const seen: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    seen.push([url.split('/').at(-1), JSON.parse(String(init.body))]);
+    return Response.json({ id });
+  });
+  const requests = createTaskMutations();
+  const options = { force_dual: true, exclude_sample: true };
+  await requests.run(id, true, options);
+  await requests.retry(id, 'failed', options);
+  await requests.retry(id, 'all', { force_dual: false, exclude_sample: false });
+  assert.deepEqual(seen, [
+    ['run', { include_hidden: true, ...options }],
+    ['retry', { selection: 'failed', ...options }],
+    ['rerun', { selection: 'all', force_dual: false, exclude_sample: false }],
+  ]);
 });

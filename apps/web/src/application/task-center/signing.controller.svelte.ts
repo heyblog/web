@@ -1,9 +1,15 @@
-import type { Policy, SigningEvent, SigningKey } from '../../api/task-center/signing.types.ts';
+import type {
+  Policy,
+  SigningEvent,
+  SigningKey,
+  SigningStatus,
+} from '../../api/task-center/signing.types.ts';
 import { createSigningMutations, signingAPI } from '../../api/task-center/task-center.browser.ts';
 
 import { message } from './model.ts';
 export class SigningController {
   policy = $state<Policy | null>(null);
+  status = $state<SigningStatus | null>(null);
   keys = $state<SigningKey[]>([]);
   events = $state<SigningEvent[]>([]);
   busy = $state(false);
@@ -12,13 +18,15 @@ export class SigningController {
   refreshError = $state('');
   private readonly mutations = createSigningMutations();
   private async load() {
-    const [policy, keys, events] = await Promise.all([
+    const [policy, keys, events, status] = await Promise.all([
       signingAPI.policy(),
       signingAPI.keys(),
       signingAPI.events(),
+      signingAPI.status(),
     ]);
     this.policy = policy;
     this.keys = keys;
+    this.status = status;
     this.events = events;
   }
 
@@ -53,10 +61,16 @@ export class SigningController {
       return '签名策略已保存。';
     });
   }
-  async generate(platform: 'CF' | 'EO') {
+  async publish() {
     await this.action(async () => {
-      const id = await this.mutations.generate(platform);
-      return `新密钥已生成：${id}。请先发布公钥再启用。`;
+      const id = await this.mutations.publish();
+      return '已发布新公钥：' + id + '。启用后，新请求将使用此密钥签名。';
+    });
+  }
+  async rotate() {
+    await this.action(async () => {
+      const id = await this.mutations.rotate();
+      return '已轮换密钥并发布公钥：' + id + '。';
     });
   }
   async transition(key: SigningKey, action: 'publish' | 'activate' | 'revoke') {

@@ -8,10 +8,13 @@
     IconRestore,
     IconTrash,
   } from '@tabler/icons-svelte';
+  import { untrack } from 'svelte';
 
+  import type { MonitorOptions as Options } from '@/api/task-center/configuration.types';
   import type { Control, RetrySelection, Run } from '@/api/task-center/tasks.types';
   import { actionLabels } from '@/application/task-center/model';
 
+  import MonitorOptions from './MonitorOptions.svelte';
   import { buttonClass, inputClass } from './styles';
   let {
     run,
@@ -26,10 +29,20 @@
     busy: boolean;
     system: boolean;
     oncontrol: (action: Control) => void;
-    onretry: (selection: RetrySelection) => void;
+    onretry: (selection: RetrySelection, options?: Options) => void;
     oncleanup: (confirmation: string) => void;
     oncopy: () => void;
   } = $props();
+  let options = $state(
+    untrack(() => ({
+      force_dual: run.snapshot?.force_dual ?? false,
+      exclude_sample: run.snapshot?.exclude_sample ?? false,
+    })),
+  );
+  const candidate = $derived(run.source === 'event' && run.snapshot?.exclude_sample);
+  function rerun(selection: RetrySelection) {
+    onretry(selection, run.kind === 'monitor' ? options : undefined);
+  }
   let confirmation = $state('');
   let cleaning = $state(false);
   const icons = {
@@ -51,6 +64,16 @@
 </script>
 
 <div class="grid gap-4">
+  {#if !candidate && run.kind === 'monitor' && run.snapshot && (run.allowed_actions.includes('retry') || run.allowed_actions.includes('rerun'))}
+    <details>
+      <summary class="min-h-11 cursor-pointer py-3 text-sm">
+        重跑设置 · {options.force_dual ? '强制双节点' : '按访问范围'} · {options.exclude_sample
+          ? '不计入'
+          : '计入'}采样
+      </summary>
+      <MonitorOptions bind:options {busy} />
+    </details>
+  {/if}
   <div class="flex flex-wrap gap-2">
     {#each actions.filter((a) => run.allowed_actions.includes(a)) as action (action)}
       {@const Icon = icons[action]}
@@ -58,13 +81,13 @@
         <Icon size={16} />{actionLabels[action]}
       </button>
     {/each}
-    {#if run.kind !== 'verification' && run.snapshot && !run.cleaned_at && (system || run.snapshot.signed)}
+    {#if !candidate && run.kind !== 'verification' && run.snapshot && !run.cleaned_at}
       {#if run.allowed_actions.includes('retry')}
         <button
           class={buttonClass}
           disabled={busy}
           onclick={() => {
-            if (window.confirm('沿用原参数，创建新的运行并重试失败或超时目标？')) onretry('failed');
+            if (window.confirm('创建新的运行并重试失败或超时目标？')) rerun('failed');
           }}
         >
           <IconRestore size={16} />重试失败目标
@@ -73,7 +96,7 @@
             class={buttonClass}
             disabled={busy}
             onclick={() => {
-              if (window.confirm('沿用原参数，重新执行未完成目标？')) onretry('unfinished');
+              if (window.confirm('重新执行未完成目标？')) rerun('unfinished');
             }}
           >
             重跑未完成目标
@@ -84,7 +107,7 @@
           class={buttonClass}
           disabled={busy}
           onclick={() => {
-            if (window.confirm('沿用原参数，全部重新运行？')) onretry('all');
+            if (window.confirm('全部重新运行？')) rerun('all');
           }}
         >
           <IconRepeat size={16} />全部重跑

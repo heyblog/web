@@ -8,10 +8,12 @@ export function parseConfiguration(value: unknown) {
     cron: text(v.cron ?? ''),
     timezone: text(v.timezone || 'Asia/Shanghai'),
     scope: choice(v.scope || 'all', ['all', 'selected']),
+    include_hidden: v.include_hidden === undefined ? false : bool(v.include_hidden),
     site_ids: v.site_ids == null ? [] : list(v.site_ids, text),
     request_config_id: text(v.request_config_id ?? ''),
     feed_mode: choice(v.feed_mode || 'default', ['default', 'all']),
-    user_agent: text(v.user_agent),
+    force_dual: bool(v.force_dual ?? false),
+    exclude_sample: bool(v.exclude_sample ?? false),
     headers: v.headers === null ? {} : strings(v.headers),
     timeout_seconds: number(v.timeout_seconds),
     interval_ms: number(v.interval_ms),
@@ -19,11 +21,9 @@ export function parseConfiguration(value: unknown) {
     retries: number(v.retries),
     max_redirects: number(v.max_redirects ?? 3),
     run_timeout_seconds: number(v.run_timeout_seconds ?? 86400),
-    signed: bool(v.signed),
-    carrier: choice(v.carrier || 'both', ['both', 'header']),
-    ttl_seconds: number(v.ttl_seconds),
   };
 }
+export type MonitorOptions = Pick<Configuration, 'force_dual' | 'exclude_sample'>;
 export type Configuration = ReturnType<typeof parseConfiguration>;
 export interface ScheduleInput {
   readonly name: string;
@@ -44,6 +44,10 @@ export function parseSchedule(value: unknown) {
     revision: number(v.revision),
     configuration: parseConfiguration(v.configuration),
     next_at: nullable(v.next_at),
+    builtin: bool(v.builtin ?? false),
+    blocked_count: number(v.blocked_count ?? 0),
+    blocked_reason: text(v.blocked_reason ?? ''),
+    blocked_at: nullable(v.blocked_at ?? null),
   };
 }
 export type Schedule = ReturnType<typeof parseSchedule>;

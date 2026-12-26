@@ -26,12 +26,12 @@ func TestHealthBoundaries(t *testing.T) {
 	}
 }
 
-func TestScopeRequiresFiveMatchingNonemptyCandidates(t *testing.T) {
+func TestScopeRequiresFiveMatchingCompleteCandidates(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
 		round Round
 		want  string
-	}{{Round{CN: OK, GL: OK}, "ALL"}, {Round{CN: OK, GL: Fail}, "CN"}, {Round{CN: Fail, GL: OK}, "GL"}} {
+	}{{Round{CN: OK, GL: OK}, "ALL"}, {Round{CN: OK, GL: Fail}, "CN"}, {Round{CN: Fail, GL: OK}, "GL"}, {Round{CN: Fail, GL: Fail}, "NONE"}} {
 		rounds := []Round{test.round, test.round, test.round, test.round, test.round}
 		_, scope := Summarize(nil, rounds)
 		if scope == nil || *scope != test.want {
@@ -42,9 +42,12 @@ func TestScopeRequiresFiveMatchingNonemptyCandidates(t *testing.T) {
 			t.Fatal("short scope window updated")
 		}
 		rounds[2] = Round{CN: Fail, GL: Fail}
+		if test.want == "NONE" {
+			rounds[2] = Round{CN: OK, GL: OK}
+		}
 		_, scope = Summarize(nil, rounds)
 		if scope != nil {
-			t.Fatal("empty candidate did not block update")
+			t.Fatal("mixed candidates did not block update")
 		}
 		rounds[2] = Round{CN: Unknown, GL: OK}
 		_, scope = Summarize(nil, rounds)

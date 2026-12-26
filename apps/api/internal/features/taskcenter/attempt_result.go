@@ -14,12 +14,14 @@ import (
 )
 
 type attemptMeta struct {
-	Status     int                     `json:"status"`
-	Location   string                  `json:"location,omitempty"`
-	ErrorKind  string                  `json:"error_kind"`
-	Evaluation taskprotocol.Evaluation `json:"evaluation"`
-	DurationMS int64                   `json:"duration_ms"`
-	Node       map[string]string       `json:"node"`
+	PlatformStatus int                     `json:"platform_status"`
+	Outcome        string                  `json:"outcome"`
+	Status         int                     `json:"status"`
+	Location       string                  `json:"location,omitempty"`
+	ErrorKind      string                  `json:"error_kind"`
+	Evaluation     taskprotocol.Evaluation `json:"evaluation"`
+	DurationMS     int64                   `json:"duration_ms"`
+	Node           map[string]string       `json:"node"`
 }
 
 func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Report) (taskprotocol.Evaluation, error) {
@@ -35,11 +37,11 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 		}
 		var previous *string
 		var meta *attemptMeta
-		var platform, state string
+		var platform, state, address string
 		var retry, hop int
-		if err := tx.QueryRow(ctx, `SELECT response_digest,response_meta,platform,state,logical_retry,hop
+		if err := tx.QueryRow(ctx, `SELECT response_digest,response_meta,platform,state,logical_retry,hop,url
 			FROM operations.request_attempts WHERE id=$1 AND target_id=$2 AND worker_id=$3 AND lease_token=$4 FOR UPDATE`,
-			in.AttemptID, id, in.InstanceID, in.Token).Scan(&previous, &meta, &platform, &state, &retry, &hop); err != nil {
+			in.AttemptID, id, in.InstanceID, in.Token).Scan(&previous, &meta, &platform, &state, &retry, &hop, &address); err != nil {
 			return taskLookup(err)
 		}
 		if previous != nil {
@@ -53,9 +55,12 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 			evaluation = meta.Evaluation
 			return nil
 		}
-		l, err := (&Repository{db: tx, now: r.now}).loadLease(ctx, tx, id, in.Fence)
+		l, err := r.scoped(tx).loadLease(ctx, tx, id, in.Fence)
 		if err != nil {
 			return err
+		}
+		if l.roundExpired(r.now()) {
+			return conflict()
 		}
 		if state != "sent" || len(in.Body) > 1<<20 || in.DurationMS < 0 || in.DurationMS > 90000 || len(in.Headers) > 16 {
 			return invalid(errors.New("invalid attempt result"))
@@ -72,6 +77,22 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 		}
 		outcome, reason, valid := "UNKNOWN", in.ErrorKind, false
 		redirect := in.ErrorKind == "" && isRedirect(in.Status) && hop < l.Configuration.MaxRedirects && headers.Get("Location") != ""
+		var next *url.URL
+		if redirect {
+			base, parseErr := url.Parse(address)
+			if parseErr != nil {
+				return parseErr
+			}
+			next, parseErr = base.Parse(headers.Get("Location"))
+			if parseErr != nil {
+				redirect = false
+			} else {
+				next.Fragment = ""
+			}
+		}
+		if in.Reason != "" && in.ErrorKind != "" {
+			reason = in.Reason
+		}
 		if !redirect {
 			switch {
 			case in.ErrorKind == "target":
@@ -84,7 +105,7 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 				case "monitor":
 					outcome, valid = "OK", true
 				case "rss":
-					scoped := &Execution{repository: &Repository{db: tx, now: r.now}}
+					scoped := &Execution{repository: r.scoped(tx)}
 					valid, err = scoped.storeFeed(ctx, l, edgerequest.Result{Status: in.Status, Headers: headers, Body: in.Body})
 					if err != nil {
 						return err
@@ -113,7 +134,7 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 			}
 		}
 		evaluation = taskprotocol.Evaluation{Valid: valid, Continue: redirect, Reason: reason}
-		resultMeta := attemptMeta{Status: in.Status, Location: headers.Get("Location"), ErrorKind: in.ErrorKind,
+		resultMeta := attemptMeta{PlatformStatus: in.PlatformStatus, Outcome: outcome, Status: in.Status, Location: headers.Get("Location"), ErrorKind: in.ErrorKind,
 			Evaluation: evaluation, DurationMS: in.DurationMS, Node: map[string]string{}}
 		if platform == "CF" && len(in.Node["colo"]) <= 16 {
 			resultMeta.Node["colo"] = in.Node["colo"]
@@ -122,32 +143,20 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 		progress.Attempts = max(progress.Attempts, retry+1)
 		progress.Path.Platform, progress.Path.Outcome, progress.Path.HTTPStatus = platform, outcome, in.Status
 		progress.Path.ErrorKind, progress.Path.Node = reason, resultMeta.Node
+		progress.Path.PlatformStatus = in.PlatformStatus
 		progress.Path.Requests++
 		progress.Path.DurationMS += in.DurationMS
 		now := r.now()
 		progress.Path.ObservedAt = &now
 		if redirect {
 			progress.Path.Redirects = append(progress.Path.Redirects, safeAddress(headers.Get("Location")))
-			var address string
-			if err := tx.QueryRow(ctx, `SELECT url FROM operations.request_attempts WHERE id=$1`, in.AttemptID).Scan(&address); err != nil {
-				return err
-			}
-			base, parseErr := url.Parse(address)
-			if parseErr != nil {
-				return parseErr
-			}
-			next, parseErr := base.Parse(headers.Get("Location"))
-			if parseErr != nil {
-				return invalid(parseErr)
-			}
-			next.Fragment = ""
 			progress.Pending = &taskprotocol.PendingHop{URL: next.String(), Retry: retry, Hop: hop + 1, ParentID: in.AttemptID}
 		} else {
 			progress.Pending = nil
 			progress.Valid = valid
 			// Business-invalid RSS can use a backup route, never a network retry.
-			progress.Done = valid || l.Target.Kind == "verification" && outcome == "OK" || reason == "invalid_feed" ||
-				retry >= l.Configuration.Retries || (in.ErrorKind != "target" && in.ErrorKind != "platform" && outcome != "FAIL")
+			retryable := outcome == "FAIL" || in.ErrorKind == "platform" && reason == "platform"
+			progress.Done = !retryable || retry >= l.Configuration.Retries
 		}
 		evaluation.Progress = &progress
 		resultMeta.Evaluation = evaluation
@@ -166,10 +175,10 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 			return err
 		}
 		platformReason := ""
-		if in.ErrorKind == "platform" && (in.Status == 429 || in.Status == 402) {
+		if in.ErrorKind == "platform" && (in.PlatformStatus == 429 || in.PlatformStatus == 402) {
 			platformReason = "platform_rate_limited"
 		}
-		if in.ErrorKind == "" || platformReason != "" {
+		if in.PlatformStatus == 200 || in.ErrorKind == "" || platformReason != "" {
 			return updatePlatform(ctx, tx, platform, in.AttemptID, platformReason, now)
 		}
 		return nil

@@ -16,7 +16,7 @@ export type AnnotationProgress = (typeof annotationProgressFilters)[number];
 export type AnnotationCompletionStage = (typeof annotationCompletionStages)[number];
 
 export const annotationFilters = [...blogStatuses, 'ALL'] as const;
-export const accessScopes = ['ALL', 'CN', 'GL'] as const;
+export const accessScopes = ['ALL', 'CN', 'GL', 'NONE'] as const;
 export const tagRoles = ['TERTIARY', 'WARNING'] as const;
 export const componentRoles = [
   'SITE_PROGRAM',

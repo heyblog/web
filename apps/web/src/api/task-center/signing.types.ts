@@ -1,9 +1,19 @@
-import { bool, choice, nullable, number, record, text } from './parse.ts';
+import {
+  bool,
+  choice,
+  list,
+  maskedUserAgent,
+  nullable,
+  number,
+  ProtocolError,
+  record,
+  text,
+} from './parse.ts';
 export function parsePolicy(value: unknown) {
   const v = record(value);
   return {
     enabled: bool(v.enabled),
-    carrier: choice(v.carrier, ['both', 'header']),
+    rotation_days: number(v.rotation_days),
     ttl_seconds: number(v.ttl_seconds),
     revision: number(v.revision),
   };
@@ -14,7 +24,7 @@ export function parseKey(value: unknown) {
     key = record(v.public_key);
   return {
     id: text(v.id),
-    platform: choice(v.platform, ['CF', 'EO']),
+    activated_at: nullable(v.activated_at),
     state: text(v.state),
     created_at: text(v.created_at),
     published_at: nullable(v.published_at),
@@ -31,6 +41,15 @@ export function parseKey(value: unknown) {
   };
 }
 export type SigningKey = ReturnType<typeof parseKey>;
+function parseDetails(value: unknown) {
+  const v = record(value);
+  return {
+    before: v.before == null ? null : parsePolicy(v.before),
+    after: v.after == null ? null : parsePolicy(v.after),
+    retired_id: nullable(v.retired_id ?? null),
+    reason: nullable(v.reason ?? null),
+  };
+}
 export function parseEvent(value: unknown) {
   const v = record(value);
   return {
@@ -38,6 +57,7 @@ export function parseEvent(value: unknown) {
     key_id: nullable(v.key_id),
     actor_id: nullable(v.actor_id),
     action: text(v.action),
+    details: v.details == null ? null : parseDetails(v.details),
     created_at: text(v.created_at),
   };
 }
@@ -45,7 +65,8 @@ export type SigningEvent = ReturnType<typeof parseEvent>;
 export function parseClaims(value: unknown) {
   const v = record(value);
   return {
-    method: text(v.method),
+    method: choice(v.method, ['GET', 'HEAD']),
+    purpose: text(v.purpose),
     url: text(v.url),
     platform: choice(v.platform, ['CF', 'EO']),
     iat: number(v.iat),
@@ -55,10 +76,62 @@ export function parseClaims(value: unknown) {
 }
 export function parseProof(value: unknown) {
   const v = record(value);
+  const status = choice(v.status, ['valid', 'invalid', 'expired', 'revoked', 'missing']);
+  if (status === 'invalid' || status === 'missing')
+    return {
+      status,
+      binding: 'unbound' as const,
+      claims: null,
+      key_id: null,
+      key_state: null,
+      expired: false,
+    };
+  const key_state = choice(v.key_state, ['active', 'retired', 'revoked']);
+  const expired = bool(v.expired);
+  if (
+    (status === 'revoked') !== (key_state === 'revoked') ||
+    (status !== 'revoked' && expired !== (status === 'expired'))
+  )
+    throw new ProtocolError('invalid_response');
   return {
-    status: choice(v.status, ['valid', 'invalid', 'expired', 'revoked', 'missing']),
-    binding: choice(v.binding || 'unbound', ['unbound', 'matched', 'mismatch']),
-    claims: v.claims == null ? null : parseClaims(v.claims),
+    status,
+    binding: choice(v.binding, ['unbound', 'matched', 'mismatch']),
+    key_id: text(v.key_id),
+    key_state,
+    expired,
+    claims: parseClaims(v.claims),
   };
 }
 export type ProofCheck = ReturnType<typeof parseProof>;
+
+function signingGroup(v: Record<string, unknown>) {
+  return {
+    purpose: choice(v.purpose, ['monitor', 'rss', 'verification', 'probe']),
+    platform: choice(v.platform, ['CF', 'EO']),
+  };
+}
+export function parseSigningStatus(value: unknown) {
+  const v = record(value);
+  return {
+    reasons: list(v.reasons, text),
+    next_rotation_at: nullable(v.next_rotation_at),
+    last_attempt_at: nullable(v.last_attempt_at),
+    rotation_error: text(v.rotation_error),
+    affected_schedules: number(v.affected_schedules),
+    active_runs: number(v.active_runs),
+    previews: list(v.previews, (item) => {
+      const row = record(item);
+      return { ...signingGroup(row), user_agent: maskedUserAgent(row.user_agent) };
+    }),
+    stats: list(v.stats, (item) => {
+      const row = record(item);
+      return {
+        ...signingGroup(row),
+        issued: number(row.issued),
+        failed: number(row.failed),
+        last_issued_at: nullable(row.last_issued_at),
+      };
+    }),
+  };
+}
+export type SigningStatus = ReturnType<typeof parseSigningStatus>;

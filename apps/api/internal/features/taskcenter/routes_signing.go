@@ -4,22 +4,20 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 
-	"heyblog-api/internal/domain/proof"
+	"heyblog-api/internal/platform/apperror"
 	"heyblog-api/internal/platform/httpapi"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 )
 
-type generateInput struct {
-	KeyInput
-	Body struct {
-		Platform proof.Platform `json:"platform" enum:"CF,EO"`
-	}
-}
+type signingKeyRequest struct{}
+
 type verifyInput struct {
 	Body struct {
-		Token  string `json:"token" maxLength:"8192"`
+		Token  string `json:"token" maxLength:"16384"`
 		Method string `json:"method,omitempty" enum:",GET,HEAD"`
 		URL    string `json:"url,omitempty" maxLength:"16384"`
 	}
@@ -46,12 +44,26 @@ func registerSigningRoutes(api huma.API, r Routes) {
 		}
 		return response(r.Signing.Keys(ctx, false))
 	})
-	httpapi.Register(api, r.operation("generate-request-signing-key", "POST", "request-signing/keys"), func(ctx context.Context, in *generateInput) (*output[accepted], error) {
-		return signingMutation(ctx, r, in.Key, "generate", in.Body, func(signing *Signing, actor string) (accepted, error) {
-			id, err := signing.Generate(ctx, actor, in.Body.Platform)
-			return accepted{id}, err
-		})
+
+	httpapi.Register(api, r.operation("request-signing-status", "GET", "request-signing/status"), func(ctx context.Context, _ *emptyInput) (*output[SigningStatus], error) {
+		if _, err := r.authorize(ctx, true); err != nil {
+			return nil, err
+		}
+		return response(r.Signing.Status(ctx))
 	})
+	for _, operation := range []struct {
+		name, path        string
+		publish, activate bool
+	}{
+		{"generate", "keys", false, false}, {"prepare", "publish", true, false}, {"rotate", "rotate", true, true},
+	} {
+		httpapi.Register(api, r.operation(operation.name+"-request-signing-key", "POST", "request-signing/"+operation.path), func(ctx context.Context, in *bodyInput[signingKeyRequest]) (*output[accepted], error) {
+			return signingMutation(ctx, r, in.Key, operation.name, in.Body, func(signing *Signing, actor string) (accepted, error) {
+				id, err := signing.issue(ctx, actor, operation.publish, operation.activate)
+				return accepted{id}, err
+			})
+		})
+	}
 	for _, action := range []string{"publish", "activate", "revoke"} {
 		httpapi.Register(api, r.operation(action+"-request-signing-key", "POST", "request-signing/keys/{id}/"+action), func(ctx context.Context, in *controlInput) (*output[accepted], error) {
 			return signingMutation(ctx, r, in.Key, action+":"+in.ID, in.ID, func(signing *Signing, actor string) (accepted, error) {
@@ -71,6 +83,9 @@ func registerSigningRoutes(api huma.API, r Routes) {
 	httpapi.Register(api, public("public-request-signing-keys", "GET", "keys"), func(ctx context.Context, _ *emptyInput) (*output[[]SigningKey], error) {
 		return response(r.Signing.Keys(ctx, true))
 	})
+	httpapi.Register(api, public("public-request-signing-jwks", "GET", "jwks"), func(ctx context.Context, _ *emptyInput) (*output[PublicKeySet], error) {
+		return response(r.Signing.JWKS(ctx))
+	})
 	httpapi.Register(api, public("verify-request-signature", "POST", "verify"), func(ctx context.Context, in *verifyInput) (*output[ProofCheck], error) {
 		if (in.Body.Method == "") != (in.Body.URL == "") {
 			return nil, invalid(errors.New("method and URL must be supplied together"))
@@ -83,7 +98,7 @@ func registerSigningRoutes(api huma.API, r Routes) {
 		}
 		check, err := r.Signing.Verify(ctx, in.Body.Token)
 		check.Binding = "unbound"
-		if check.Status == "valid" && check.Claims != nil && in.Body.Method != "" {
+		if check.Claims != nil && in.Body.Method != "" {
 			check.Binding = "mismatch"
 			if check.Claims.Method == in.Body.Method && check.Claims.URL == in.Body.URL {
 				check.Binding = "matched"
@@ -102,6 +117,13 @@ func signingMutation[T any](ctx context.Context, r Routes, key, operation string
 	if err != nil {
 		return nil, err
 	}
-	return response(mutate(ctx, r.Repository, mutation[T]{Scope: user.ID + ":signing:" + operation, Key: key, Digest: digest},
-		func(repo *Repository) (T, error) { return fn(NewSigning(repo, r.Signing.master), user.ID) }))
+	value, err := mutate(ctx, r.Repository, mutation[T]{Scope: user.ID + ":signing:" + operation, Key: key, Digest: digest},
+		func(repo *Repository) (T, error) { return fn(NewSigning(repo, r.Signing.master), user.ID) })
+	var failure *apperror.Error
+	if (operation == "rotate" || operation == "prepare" || strings.HasPrefix(operation, "activate:")) && errors.As(err, &failure) && (failure.Code() == "signing_key_invalid" || failure.Code() == "master_key_missing") {
+		if auditErr := r.Repository.transaction(ctx, func(tx pgx.Tx) error { return rotationFailure(ctx, tx, user.ID, r.Repository.now(), err) }); auditErr != nil {
+			return nil, auditErr
+		}
+	}
+	return response(value, err)
 }

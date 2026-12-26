@@ -1,6 +1,10 @@
 ---
 import { readSiteWorkspace } from '@/api/managed-sites/site-detail.server';
-import { canManageSites, managementNavigation } from '@/application/management/navigation';
+import {
+  canManageSites,
+  canManageTasks,
+  managementNavigation,
+} from '@/application/management/navigation';
 import {
   managedSitesPath,
   managedSitesQuery,
@@ -12,6 +16,7 @@ import {
   canAnnotateSites,
   canReviewSiteAudits,
 } from '@/application/site-annotation/annotation-access';
+import SiteMonitoring from '@/components/management/task-center/SiteMonitoring.svelte';
 import SiteOperation from '@/components/site-management/SiteOperation.svelte';
 import SiteOwnership from '@/components/site-management/SiteOwnership.svelte';
 import SiteSubmissionForm from '@/components/site-submission/SiteSubmissionForm.svelte';
@@ -88,6 +93,9 @@ const linkClass = 'text-sm text-tint-fg underline underline-offset-4';
       {site &&
         ` · ${site.scheme}://${site.normalized_host}${site.base_path} · ${siteVisibilityLabels[site.visibility as keyof typeof siteVisibilityLabels]} · 修订 ${site.revision}`}
     </p>
+    {site && !removed && data.monitorable && canManageTasks(user) && (
+      <SiteMonitoring {shortId} client:load />
+    )}
     {detail && !data && (
       <p role="alert">
         {detail.status === 404 ? '此站点不在收录管理范围内。' : '站点资料加载失败，请刷新重试。'}

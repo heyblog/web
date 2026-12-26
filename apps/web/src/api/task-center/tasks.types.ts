@@ -3,6 +3,7 @@ import {
   bool,
   choice,
   list,
+  maskedUserAgent,
   nullable,
   number,
   ProtocolError,
@@ -34,6 +35,10 @@ export const controls = ['pause', 'resume', 'cancel', 'archive', 'unarchive'] as
 export type Control = (typeof controls)[number];
 export type RetrySelection = 'failed' | 'unfinished' | 'all';
 export interface TaskQuery {
+  readonly site?: string;
+  readonly platform?: string;
+  readonly outcome?: string;
+  readonly reason?: string;
   readonly page?: number;
   readonly page_size?: number;
   readonly kind?: string;
@@ -110,9 +115,11 @@ export function parsePath(value: unknown) {
     platform: choice(v.platform, ['CF', 'EO']),
     outcome: choice(v.outcome, ['OK', 'FAIL', 'UNKNOWN']),
     http_status: number(v.http_status),
+    platform_status: number(v.platform_status ?? 0),
     error_kind: v.error_kind === undefined ? '' : text(v.error_kind),
     requests: number(v.requests),
     duration_ms: number(v.duration_ms),
+    user_agent: maskedUserAgent(v.user_agent),
     redirects: v.redirects === null ? [] : list(v.redirects, text),
     node: v.node === null ? {} : strings(v.node),
     observed_at: v.observed_at == null ? null : text(v.observed_at),
@@ -132,6 +139,7 @@ export function parseTarget(value: unknown) {
   return {
     id: text(v.id),
     site_id: text(v.site_id),
+    short_id: text(v.short_id ?? ''),
     address: text(v.address),
     kind: text(v.kind),
     state: text(v.state),
@@ -139,6 +147,9 @@ export function parseTarget(value: unknown) {
     reason: text(v.reason),
     usable: bool(v.usable),
     recoveries: number(v.recoveries),
+    route_reason: v.route_reason
+      ? choice(v.route_reason, ['forced', 'CN', 'GL', 'ALL', 'NONE', 'unknown', 'down'])
+      : null,
     round_id: text(v.round_id),
     result: parseResult(v.result),
   };

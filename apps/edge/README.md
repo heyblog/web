@@ -13,14 +13,18 @@ mise run //apps/edge:build
 
 ### 连接配置
 
-每个平台通过加密的运行时变量 `EDGE_SERVICE_TOKEN` 提供服务令牌。令牌至少 32 个字符，不含空白字符。两个平台使用不同的令牌。
+每个平台通过加密的运行时变量 `EDGE_TRUSTED_PUBLIC_KEYS` 提供 API 签名公钥 JSON。每个平台只接受 `EC/P-256/ES256`、`use=sig` 且带 UUID `kid` 的 1 至 2 个公钥。私钥只保存在 API 中，执行器不会保存或发放私钥。
 
-API 和 Worker 按启用的平台填写对应的地址和令牌。地址使用完整的 HTTPS 接口地址，路径为 `/v1/execute`。
+系统管理员在 Web 后台录入完整的 HTTPS 执行器地址并完成配对。Worker 在每次授权时从 API 获取地址和短期令牌，路径固定为 `/v1/execute`。
 
-| 平台       | 地址              | 令牌                |
-| ---------- | ----------------- | ------------------- |
-| Cloudflare | `API_EDGE_CF_URL` | `API_EDGE_CF_TOKEN` |
-| EdgeOne    | `API_EDGE_EO_URL` | `API_EDGE_EO_TOKEN` |
+| 平台       | Edge 运行时配置                   |
+| ---------- | --------------------------------- |
+| Cloudflare | `EDGE_TRUSTED_PUBLIC_KEYS` secret |
+| EdgeOne    | `EDGE_TRUSTED_PUBLIC_KEYS` secret |
+
+执行请求使用短时 ES256 JWT。JWT 的 `aud` 是执行器完整 HTTPS 地址加 `/v1/execute`，`platform` 必须匹配当前平台，`purpose` 为 `execute`，有效期不超过 60 秒。`binding` 是 `method`、原始 URL 和 `X-HeyBlog-Proof` 值以换行连接后计算 SHA-256 的 Base64URL 值。执行器在解析正文前先验证 JWT，再验证绑定值。
+
+配对流程使用 `POST /v1/pair/challenge` 获取 32 字节随机 Base64URL challenge。API 使用 `purpose=pair` 的短时 JWT 回传 challenge 后调用 `POST /v1/pair/verify`。配对接口不访问目标站点，成功响应只包含平台、challenge 和公钥 `kid`。
 
 ## 目录结构
 
@@ -40,7 +44,7 @@ apps/edge/
 
 ## 请求与响应
 
-[执行接口](./src/app.ts)接收 `POST /v1/execute`。调用方使用 `Authorization: Bearer <服务令牌>` 认证。目标站点只接收校验过的请求头，不会收到服务令牌。
+[执行接口](./src/app.ts)接收 `POST /v1/execute`。调用方使用 API 签发的短时 ES256 JWT 认证。目标站点只接收校验过的请求头，不会收到 JWT 或其他调用凭据。
 
 以下示例取自[本地测试](./tests/app.test.ts)，使用模拟请求展示 JSON 结构。实际请求中的 `resolvedIP` 应来自对目标域名的解析和校验。
 
@@ -57,6 +61,8 @@ apps/edge/
 ```
 
 [协议](./src/protocol.ts)允许的最大超时为 60 秒。`maxBytes` 限制目标响应在 Base64 编码前的正文大小，上限为 4 MiB。Go 客户端使用 `headerEncoding: "latin1"` 保留请求头的原始字节。
+
+正式检测和后台试请求会发送 `statusOnly: true`。执行器收到响应头后取消正文读取，保留状态码、重定向地址和节点信息。RSS 和 HTTP 认证仍读取受限正文。升级时先更新两端 Edge，再更新 API 和 Worker；旧执行器会拒绝含新字段的请求。
 
 先检查执行器的 HTTP 状态，再读取 JSON。
 

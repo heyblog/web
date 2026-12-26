@@ -10,19 +10,13 @@ import (
 
 // EdgeConfig separates service authentication from target request signing.
 type EdgeConfig struct {
-	WorkerToken     string
-	MasterKey       []byte
-	CloudflareURL   string
-	CloudflareToken string
-	EdgeOneURL      string
-	EdgeOneToken    string
+	WorkerToken string
+	MasterKey   []byte
 }
 
 func (env *environment) edgeConfig() EdgeConfig {
 	c := EdgeConfig{WorkerToken: env.getenv("API_TASK_WORKER_TOKEN")}
 	env.checkServiceToken(environmentField{"API_TASK_WORKER_TOKEN", c.WorkerToken})
-	c.CloudflareURL, c.CloudflareToken = env.edgeEndpoint("API_EDGE_CF")
-	c.EdgeOneURL, c.EdgeOneToken = env.edgeEndpoint("API_EDGE_EO")
 	raw := env.getenv("API_REQUEST_SIGNING_MASTER_KEY")
 	if raw != "" {
 		key, err := base64.StdEncoding.DecodeString(raw)
@@ -43,21 +37,6 @@ func (env *environment) checkServiceToken(field environmentField) {
 	case len(field.value) < 32:
 		env.issue(field.key, "must contain at least 32 bytes")
 	}
-}
-
-func (env *environment) edgeEndpoint(prefix string) (string, string) {
-	endpoint := environmentField{prefix + "_URL", env.getenv(prefix + "_URL")}
-	token := environmentField{prefix + "_TOKEN", env.getenv(prefix + "_TOKEN")}
-	env.requirePair(endpoint, token, false)
-	env.checkServiceToken(token)
-	if endpoint.value != "" {
-		parsed, err := url.Parse(endpoint.value)
-		if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil ||
-			parsed.ForceQuery || parsed.RawQuery != "" || strings.Contains(endpoint.value, "#") {
-			env.issue(endpoint.key, "must be an HTTPS endpoint without credentials, query, or fragment")
-		}
-	}
-	return endpoint.value, token.value
 }
 
 type WorkerConfig struct {

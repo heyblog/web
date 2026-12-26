@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"heyblog-api/internal/domain/proof"
 	"heyblog-api/internal/features/databasebackup"
 	"heyblog-api/internal/features/monitoring"
 	"heyblog-api/internal/features/taskcenter"
@@ -30,10 +29,10 @@ func TestTaskCenterBackupResetsExecutionAndSigning(t *testing.T) {
 	if err := source.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name,role) VALUES('backup-task@example.test','backup_task','Backup','SYS_ADMIN') RETURNING id::text`).Scan(&actor); err != nil {
 		t.Fatal(err)
 	}
-	site := integrationUUIDText(t, insertSite(ctx, t, source.pool, "BackupTsk", "Backup task", "backup-task.example.test"))
-	repository := taskcenter.NewRepository(source.pool, time.Now)
+	site := integrationUUIDText(t, insertBlogSite(ctx, t, source.pool, "BackupTsk", "Backup task", "backup-task.example.test"))
+	repository := taskcenter.NewRepository(source.pool, time.Now).WithRuntime(make([]byte, 32), true)
 	signing := taskcenter.NewSigning(repository, make([]byte, 32))
-	key, err := signing.Generate(ctx, actor, proof.Cloudflare)
+	key, err := signing.Generate(ctx, actor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +47,7 @@ func TestTaskCenterBackupResetsExecutionAndSigning(t *testing.T) {
 	}
 	var schedule taskcenter.Schedule
 	for _, s := range schedules {
-		if s.Kind == "monitor" {
+		if s.Kind == "monitor" && !s.Builtin {
 			schedule = s
 		}
 	}
@@ -57,11 +56,11 @@ func TestTaskCenterBackupResetsExecutionAndSigning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.Manual(ctx, taskAdministrator, schedule.ID); err != nil {
+	worker := taskprotocol.WorkerInput{Platforms: []string{"CF", "EO"}, InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion}
+	if _, err := repository.Register(ctx, taskprotocol.Instance{Platforms: []string{"CF", "EO"}, InstanceID: worker.InstanceID, Protocol: worker.Protocol, Version: "integration"}); err != nil {
 		t.Fatal(err)
 	}
-	worker := taskprotocol.WorkerInput{InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion}
-	if _, err := repository.Register(ctx, taskprotocol.Instance{InstanceID: worker.InstanceID, Protocol: worker.Protocol, Version: "integration"}); err != nil {
+	if _, err := repository.Manual(ctx, taskAdministrator, schedule.ID); err != nil {
 		t.Fatal(err)
 	}
 	lease, err := repository.Claim(ctx, worker)
@@ -109,7 +108,7 @@ func TestTaskCenterBackupResetsExecutionAndSigning(t *testing.T) {
 		t.Fatalf("inspect: %+v %v", preview, err)
 	}
 	// When restoring a current backup into an initialized database.
-	require.Equal(t, 15, preview.SchemaVersion)
+	require.Equal(t, 16, preview.SchemaVersion)
 	if _, err := restore.Restore(ctx, file, retained, preview.SHA256); err != nil {
 		t.Fatal(err)
 	}
@@ -149,11 +148,57 @@ func TestTaskCenterBackupResetsExecutionAndSigning(t *testing.T) {
 	require.NoError(t, target.pool.QueryRow(ctx, `SELECT authorized AND sent AND received AND succeeded AND NOT unknown AND duration_ms=123
 		FROM operations.request_statistics WHERE attempt_id=$1`, statistic).Scan(&reset))
 	require.True(t, reset)
-	require.NoError(t, target.pool.QueryRow(ctx, `SELECT bool_and(NOT enabled AND parameters->>'signed'='true') FROM operations.request_configs`).Scan(&reset))
+	require.NoError(t, target.pool.QueryRow(ctx, `SELECT bool_and(NOT enabled AND NOT parameters ? 'signed') FROM operations.request_configs`).Scan(&reset))
 	require.True(t, reset)
 	require.NoError(t, target.pool.QueryRow(ctx, `SELECT draining AND heartbeat_at='1970-01-01'::timestamptz FROM operations.workers WHERE id=$1`, worker.InstanceID).Scan(&reset))
 	require.True(t, reset)
 	require.NoError(t, target.pool.QueryRow(ctx, `SELECT bool_and(retry_at IS NULL AND reason='' AND stage=0 AND probe_id IS NULL AND probe_until IS NULL)
 		FROM operations.platform_backoff`).Scan(&reset))
+	require.True(t, reset)
+}
+
+func TestTaskIdentityUpgradeAndLegacyRestore(t *testing.T) {
+	ctx := t.Context()
+	source := newAuditMigrationFixture(t)
+	_, err := source.provider.UpTo(ctx, 35)
+	require.NoError(t, err)
+	var admin string
+	require.NoError(t, source.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name,role)
+ VALUES('source-task@example.test','task_source','Source','SYS_ADMIN') RETURNING id::text`).Scan(&admin))
+	site := insertBlogSite(ctx, t, source.pool, "OldTask01", "Old", "old.example.test")
+	_, err = source.pool.Exec(ctx, `INSERT INTO monitoring.site_monitoring_rounds(site_id,generation,round_id,round_at,cn_outcome,gl_outcome)
+ VALUES($1,1,'old',now(),'OK','FAIL')`, site)
+	require.NoError(t, err)
+	_, err = source.pool.Exec(ctx, `INSERT INTO operations.runs(kind,snapshot,scheduled_at) VALUES('monitor','{}',now())`)
+	require.NoError(t, err)
+	archive := deployedAnnotationArchive(t, source, admin, 15)
+	_, err = source.provider.Up(ctx)
+	require.NoError(t, err)
+	var reset bool
+	require.NoError(t, source.pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM operations.runs)
+ AND EXISTS(SELECT FROM monitoring.site_monitoring_rounds WHERE site_id=$1 AND single_platform='')
+ AND EXISTS(SELECT FROM operations.schedules WHERE builtin AND enabled)`, site).Scan(&reset))
+	require.True(t, reset)
+	target := newAuditMigrationFixture(t)
+	_, err = target.provider.Up(ctx)
+	require.NoError(t, err)
+	var retained string
+	require.NoError(t, target.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name,role)
+ VALUES('target-task@example.test','task_target','Target','SYS_ADMIN') RETURNING id::text`).Scan(&retained))
+	signing := taskcenter.NewSigning(taskcenter.NewRepository(target.pool, time.Now), make([]byte, 32))
+	require.NoError(t, signing.Maintain(ctx))
+	service := databasebackup.New(target.pool)
+	file := archive.file(t)
+	preview, err := service.Inspect(ctx, file, retained)
+	require.NoError(t, err)
+	require.True(t, preview.CanRestore, "%+v", preview.Issues)
+	_, err = service.Restore(ctx, file, retained, preview.SHA256)
+	require.NoError(t, err)
+	require.NoError(t, signing.Maintain(ctx))
+	require.NoError(t, target.pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM operations.runs)
+ AND EXISTS(SELECT FROM site_registry.sites WHERE id=$1)
+ AND NOT EXISTS(SELECT FROM operations.signing_keys)
+ AND (SELECT suspended FROM operations.signing_policy)
+ AND (SELECT count(*)=3 AND bool_and(NOT enabled) FROM operations.schedules)`, site).Scan(&reset))
 	require.True(t, reset)
 }

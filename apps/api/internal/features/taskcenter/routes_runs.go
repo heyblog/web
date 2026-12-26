@@ -14,7 +14,10 @@ type runQuery struct {
 	Query
 }
 type retryInput struct {
-	Selection string `json:"selection" enum:"failed,unfinished,all" default:"failed"`
+	IncludeHidden *bool  `json:"include_hidden,omitempty"`
+	ForceDual     *bool  `json:"force_dual,omitempty"`
+	ExcludeSample *bool  `json:"exclude_sample,omitempty"`
+	Selection     string `json:"selection" enum:"failed,unfinished,all" default:"failed"`
 }
 
 func registerRunRoutes(api huma.API, r Routes) {
@@ -60,7 +63,7 @@ func registerRunRoutes(api huma.API, r Routes) {
 				if action == "rerun" {
 					selection = "all"
 				}
-				id, err := repo.Retry(ctx, a, in.ID, selection)
+				id, err := repo.retry(ctx, a, in.ID, selection, manualOverride{IncludeHidden: in.Body.IncludeHidden, ForceDual: in.Body.ForceDual, ExcludeSample: in.Body.ExcludeSample})
 				return accepted{id}, err
 			})
 		})

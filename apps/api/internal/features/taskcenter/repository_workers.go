@@ -10,17 +10,40 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func savePlatforms(ctx context.Context, tx pgx.Tx, id string, platforms []string) error {
+	if platforms == nil {
+		platforms = []string{}
+	}
+	seen := map[string]bool{}
+	for _, p := range platforms {
+		if (p != "CF" && p != "EO") || seen[p] {
+			return conflict()
+		}
+		seen[p] = true
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO runtime_cache.worker_platforms(worker_id,platforms)
+		VALUES($1,$2) ON CONFLICT(worker_id) DO UPDATE SET platforms=EXCLUDED.platforms`, id, platforms)
+	return err
+}
+
 func (r *Repository) Register(ctx context.Context, in taskprotocol.Instance) (taskprotocol.Worker, error) {
 	var result taskprotocol.Worker
 	if in.Protocol != taskprotocol.ProtocolVersion || len(in.Version) < 1 || len(in.Version) > 120 {
 		return result, conflict()
 	}
-	err := r.db.QueryRow(ctx, `INSERT INTO operations.workers(id,protocol,version,registered_at,heartbeat_at)
+	err := r.transaction(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `INSERT INTO operations.workers(id,protocol,version,registered_at,heartbeat_at)
 		VALUES($1,$2,$3,$4,$4) ON CONFLICT(id) DO UPDATE SET heartbeat_at=EXCLUDED.heartbeat_at
 		WHERE operations.workers.protocol=EXCLUDED.protocol AND operations.workers.version=EXCLUDED.version
 		RETURNING id::text,protocol,version,registered_at,heartbeat_at,draining`,
-		in.InstanceID, in.Protocol, in.Version, r.now()).Scan(&result.InstanceID, &result.Protocol, &result.Version,
-		&result.RegisteredAt, &result.HeartbeatAt, &result.Draining)
+			in.InstanceID, in.Protocol, in.Version, r.now()).Scan(&result.InstanceID, &result.Protocol, &result.Version,
+			&result.RegisteredAt, &result.HeartbeatAt, &result.Draining)
+		if err != nil {
+			return err
+		}
+		return savePlatforms(ctx, tx, in.InstanceID, in.Platforms)
+	})
+	result.Platforms = in.Platforms
 	result.Online = err == nil
 	return result, taskLookup(err)
 }
@@ -30,9 +53,9 @@ func (r *Repository) worker(ctx context.Context, in taskprotocol.WorkerInput, cl
 		return conflict()
 	}
 	var valid bool
-	err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM operations.workers WHERE id=$1 AND protocol=$2
+	err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM operations.workers w JOIN runtime_cache.worker_platforms p ON p.worker_id=w.id WHERE w.id=$1 AND protocol=$2 AND p.platforms=COALESCE($5::text[],ARRAY[]::text[])
 		AND heartbeat_at>$3 AND (NOT $4 OR NOT draining))`,
-		in.InstanceID, in.Protocol, r.now().Add(-time.Minute), claiming).Scan(&valid)
+		in.InstanceID, in.Protocol, r.now().Add(-time.Minute), claiming, in.Platforms).Scan(&valid)
 	if err != nil {
 		return err
 	}
@@ -57,16 +80,20 @@ func (r *Repository) WorkerHeartbeat(ctx context.Context, in taskprotocol.Worker
 		if err := taskLock(ctx, tx); err != nil {
 			return err
 		}
+		if err := savePlatforms(ctx, tx, in.InstanceID, in.Platforms); err != nil {
+			return err
+		}
 		return r.sweep(ctx, tx)
 	})
+	item.Platforms = in.Platforms
 	item.Online = err == nil
 	return item, err
 }
 
 func (r *Repository) Workers(ctx context.Context) ([]taskprotocol.Worker, error) {
-	rows, err := r.db.Query(ctx, `SELECT w.id::text,w.protocol,w.version,w.registered_at,w.heartbeat_at,w.draining,
+	rows, err := r.db.Query(ctx, `SELECT w.id::text,w.protocol,w.version,w.registered_at,w.heartbeat_at,w.draining,p.platforms,
 		(SELECT count(*) FROM operations.targets t WHERE t.worker_id=w.id AND t.state='running' AND lease_until>$1)
-		FROM operations.workers w ORDER BY heartbeat_at DESC LIMIT 100`, r.now())
+		FROM operations.workers w LEFT JOIN runtime_cache.worker_platforms p ON p.worker_id=w.id ORDER BY heartbeat_at DESC LIMIT 100`, r.now())
 	if err != nil {
 		return nil, err
 	}
@@ -74,10 +101,13 @@ func (r *Repository) Workers(ctx context.Context) ([]taskprotocol.Worker, error)
 	items := []taskprotocol.Worker{}
 	for rows.Next() {
 		var item taskprotocol.Worker
-		if err := rows.Scan(&item.InstanceID, &item.Protocol, &item.Version, &item.RegisteredAt, &item.HeartbeatAt, &item.Draining, &item.Active); err != nil {
+		if err := rows.Scan(&item.InstanceID, &item.Protocol, &item.Version, &item.RegisteredAt, &item.HeartbeatAt, &item.Draining, &item.Platforms, &item.Active); err != nil {
 			return nil, err
 		}
-		item.Online = item.HeartbeatAt.After(r.now().Add(-time.Minute))
+		item.Online = item.Protocol == taskprotocol.ProtocolVersion && item.Platforms != nil && item.HeartbeatAt.After(r.now().Add(-time.Minute))
+		if item.Platforms == nil {
+			item.Platforms = []string{}
+		}
 		items = append(items, item)
 	}
 	return items, rows.Err()
@@ -85,7 +115,7 @@ func (r *Repository) Workers(ctx context.Context) ([]taskprotocol.Worker, error)
 
 func (r *Repository) Drain(ctx context.Context, actor Actor, id string, draining bool) error {
 	if !actor.System {
-		return unsignedDenied()
+		return adminRequired()
 	}
 	return r.transaction(ctx, func(tx pgx.Tx) error {
 		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.workers SET draining=$2 WHERE id=$1`, id, draining)); err != nil {
@@ -102,7 +132,7 @@ func (r *Repository) Drain(ctx context.Context, actor Actor, id string, draining
 func (r *Repository) Heartbeat(ctx context.Context, id string, fence taskprotocol.Fence) (string, error) {
 	var state string
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
-		if err := (&Repository{db: tx, now: r.now}).worker(ctx, fence.WorkerInput, false); err != nil {
+		if err := r.scoped(tx).worker(ctx, fence.WorkerInput, false); err != nil {
 			return err
 		}
 		if err := taskLock(ctx, tx); err != nil {

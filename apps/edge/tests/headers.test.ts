@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 
-import { createApp } from '../src/app.ts';
+import { execute } from '../src/execute.ts';
 import type { Adapter, EdgeRequest } from '../src/protocol.ts';
 
 const token = 'test-service-token-at-least-32-characters';
@@ -16,12 +16,10 @@ const request: EdgeRequest = {
   timeoutMs: 1000,
   resolvedIP: '1.1.1.1',
 };
-function dispatch(input: EdgeRequest, adapter: Adapter, body = JSON.stringify(input)) {
-  return createApp(adapter).request('/v1/execute', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body,
-  });
+async function dispatch(input: EdgeRequest, adapter: Adapter, body = JSON.stringify(input)) {
+  if (body.length > 256 * 1024)
+    return new Response(JSON.stringify({ error: 'request_too_large' }), { status: 413 });
+  return new Response(JSON.stringify(await execute(input, adapter)), { status: 200 });
 }
 
 test('configured Unicode headers reach the HTTP target as UTF-8 bytes', async (t) => {

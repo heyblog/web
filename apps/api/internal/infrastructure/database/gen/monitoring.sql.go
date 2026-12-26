@@ -12,18 +12,19 @@ import (
 )
 
 const insertMonitoringRound = `-- name: InsertMonitoringRound :execrows
-INSERT INTO monitoring.site_monitoring_rounds (site_id, generation, round_id, round_at, cn_outcome, gl_outcome)
-VALUES ($1,$2,$3,$4,$5,$6)
+INSERT INTO monitoring.site_monitoring_rounds (site_id, generation, round_id, round_at, cn_outcome, gl_outcome,single_platform)
+VALUES ($1,$2,$3,$4,$5,$6,$7)
 ON CONFLICT (site_id,generation,round_id) DO NOTHING
 `
 
 type InsertMonitoringRoundParams struct {
-	SiteID     pgtype.UUID
-	Generation int64
-	RoundID    string
-	RoundAt    pgtype.Timestamptz
-	CnOutcome  string
-	GlOutcome  string
+	SiteID         pgtype.UUID
+	Generation     int64
+	RoundID        string
+	RoundAt        pgtype.Timestamptz
+	CnOutcome      string
+	GlOutcome      string
+	SinglePlatform string
 }
 
 func (q *Queries) InsertMonitoringRound(ctx context.Context, arg InsertMonitoringRoundParams) (int64, error) {
@@ -34,6 +35,7 @@ func (q *Queries) InsertMonitoringRound(ctx context.Context, arg InsertMonitorin
 		arg.RoundAt,
 		arg.CnOutcome,
 		arg.GlOutcome,
+		arg.SinglePlatform,
 	)
 	if err != nil {
 		return 0, err
@@ -42,8 +44,8 @@ func (q *Queries) InsertMonitoringRound(ctx context.Context, arg InsertMonitorin
 }
 
 const listMonitoringHealthWindow = `-- name: ListMonitoringHealthWindow :many
-SELECT site_id, generation, round_id, round_at, cn_outcome, gl_outcome FROM monitoring.site_monitoring_rounds
-WHERE site_id=$1 AND generation=$2 AND (cn_outcome='OK' OR gl_outcome='OK' OR (cn_outcome='FAIL' AND gl_outcome='FAIL'))
+SELECT site_id, generation, round_id, round_at, cn_outcome, gl_outcome, single_platform FROM monitoring.site_monitoring_rounds
+WHERE site_id=$1 AND generation=$2 AND ((single_platform='CF' AND gl_outcome='FAIL') OR (single_platform='EO' AND cn_outcome='FAIL') OR cn_outcome='OK' OR gl_outcome='OK' OR (cn_outcome='FAIL' AND gl_outcome='FAIL'))
 ORDER BY round_at DESC,round_id DESC LIMIT 10
 `
 
@@ -68,6 +70,7 @@ func (q *Queries) ListMonitoringHealthWindow(ctx context.Context, arg ListMonito
 			&i.RoundAt,
 			&i.CnOutcome,
 			&i.GlOutcome,
+			&i.SinglePlatform,
 		); err != nil {
 			return nil, err
 		}
@@ -80,8 +83,8 @@ func (q *Queries) ListMonitoringHealthWindow(ctx context.Context, arg ListMonito
 }
 
 const listMonitoringScopeWindow = `-- name: ListMonitoringScopeWindow :many
-SELECT site_id, generation, round_id, round_at, cn_outcome, gl_outcome FROM monitoring.site_monitoring_rounds
-WHERE site_id=$1 AND generation=$2 AND cn_outcome<>'UNKNOWN' AND gl_outcome<>'UNKNOWN'
+SELECT site_id, generation, round_id, round_at, cn_outcome, gl_outcome, single_platform FROM monitoring.site_monitoring_rounds
+WHERE site_id=$1 AND generation=$2 AND single_platform='' AND cn_outcome<>'UNKNOWN' AND gl_outcome<>'UNKNOWN'
 ORDER BY round_at DESC,round_id DESC LIMIT 5
 `
 
@@ -106,6 +109,7 @@ func (q *Queries) ListMonitoringScopeWindow(ctx context.Context, arg ListMonitor
 			&i.RoundAt,
 			&i.CnOutcome,
 			&i.GlOutcome,
+			&i.SinglePlatform,
 		); err != nil {
 			return nil, err
 		}
@@ -118,7 +122,7 @@ func (q *Queries) ListMonitoringScopeWindow(ctx context.Context, arg ListMonitor
 }
 
 const updateMonitoringSummary = `-- name: UpdateMonitoringSummary :exec
-UPDATE directory.sites SET status=COALESCE($1::text,status),
+UPDATE site_registry.sites SET status=COALESCE($1::text,status),
 access_scope=COALESCE($2::text,access_scope),
 last_checked_at=GREATEST(last_checked_at,$3::timestamptz)
 WHERE id=$4::uuid AND monitoring_generation=$5::bigint

@@ -15,9 +15,8 @@ func TestLoadReportsAllEnvironmentProblemsWithoutValues(t *testing.T) {
 	values := map[string]string{
 		"API_DATABASE_URL": marker, "API_WEB_TOKEN": marker, "API_AUTH_ACCESS_SECRET": marker,
 		"API_TASK_WORKER_TOKEN": marker, "API_REQUEST_SIGNING_MASTER_KEY": marker,
-		"API_EDGE_CF_URL":   "https://user:" + marker + "@example.test",
-		"API_EDGE_EO_TOKEN": marker, "API_GITHUB_CLIENT_SECRET": marker,
-		"API_BLOGSCLUB_CLIENT_ID": marker, "API_BACKUP_COS_SECRET_KEY": marker,
+		"API_GITHUB_CLIENT_SECRET": marker,
+		"API_BLOGSCLUB_CLIENT_ID":  marker, "API_BACKUP_COS_SECRET_KEY": marker,
 		"AWS_SESSION_TOKEN": marker,
 	}
 	paths := writeConfigPair(t, testDefaultYAML, "mode: production\nauth:\n  web_base_url: https://example.test\n")
@@ -33,8 +32,7 @@ func TestLoadReportsAllEnvironmentProblemsWithoutValues(t *testing.T) {
 	require.ElementsMatch(t, []string{
 		"API_MIGRATION_DATABASE_URL", "API_DATABASE_URL", "API_REDIS_URL", "API_HEALTHCHECK_TOKEN",
 		"API_WEB_TOKEN", "API_AUTH_ACCESS_SECRET", "API_AUTH_REFRESH_SECRET", "API_TASK_WORKER_TOKEN",
-		"API_REQUEST_SIGNING_MASTER_KEY", "API_EDGE_CF_URL", "API_EDGE_CF_TOKEN", "API_EDGE_EO_URL",
-		"API_EDGE_EO_TOKEN", "API_GITHUB_CLIENT_ID", "API_BLOGSCLUB_CLIENT_SECRET",
+		"API_REQUEST_SIGNING_MASTER_KEY", "API_GITHUB_CLIENT_ID", "API_BLOGSCLUB_CLIENT_SECRET",
 		"API_BACKUP_COS_SECRET_ID", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
 	}, keys)
 	require.True(t, slices.IsSorted(keys), "diagnostics should be ordered by variable name")
@@ -65,21 +63,4 @@ func TestLoadRequiresBothCOSCredentialsWhenEnabled(t *testing.T) {
 	_, err := load(paths, serviceEnvironment)
 	require.ErrorContains(t, err, "API_BACKUP_COS_SECRET_ID")
 	require.ErrorContains(t, err, "API_BACKUP_COS_SECRET_KEY")
-}
-
-func TestLoadRejectsMalformedEdgeEndpoints(t *testing.T) {
-	t.Parallel()
-	paths := writeConfigPair(t, testDefaultYAML, testDevelopmentOverrideYAML)
-	for _, endpoint := range []string{"https://:443", "https://example.test/execute?", "https://example.test/execute#"} {
-		_, err := load(paths, func(key string) string {
-			switch key {
-			case "API_EDGE_CF_URL":
-				return endpoint
-			case "API_EDGE_CF_TOKEN":
-				return strings.Repeat("t", 32)
-			}
-			return serviceEnvironment(key)
-		})
-		require.ErrorContains(t, err, "API_EDGE_CF_URL")
-	}
 }

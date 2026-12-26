@@ -14,7 +14,7 @@ func TestProof_when_RequestChangesOrKeyIsRevoked(t *testing.T) {
 	key, err := GenerateKey()
 	require.NoError(t, err)
 	now := time.Unix(1700000000, 0)
-	claims := Claims{Method: "GET", URL: "https://example.com/a", Platform: Cloudflare, IssuedAt: now.Unix(), ExpiresAt: now.Add(5 * time.Minute).Unix(), ID: "unique-request"}
+	claims := Claims{Purpose: "monitor", Method: "GET", URL: "https://example.com/a", Platform: Cloudflare, IssuedAt: now.Unix(), ExpiresAt: now.Add(5 * time.Minute).Unix(), ID: "unique-request"}
 	token, err := Sign(key, "key-1", claims)
 	require.NoError(t, err)
 	cases := []struct {
@@ -26,8 +26,9 @@ func TestProof_when_RequestChangesOrKeyIsRevoked(t *testing.T) {
 		{"valid", token, Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now, Expected: &claims}, nil},
 		{"expired", token, Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now.Add(5 * time.Minute)}, ErrExpired},
 		{"revoked", token, Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now, Revoked: true}, ErrRevoked},
-		{"different target", token, Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now, Expected: &Claims{Method: "GET", URL: "https://example.com/b", Platform: Cloudflare}}, ErrInvalid},
-		{"different platform", token, Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now, Expected: &Claims{Method: "GET", URL: claims.URL, Platform: EdgeOne}}, ErrInvalid},
+		{"different target", token, Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now, Expected: &Claims{Purpose: "monitor", Method: "GET", URL: "https://example.com/b", Platform: Cloudflare}}, ErrInvalid},
+		{"different platform", token, Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now, Expected: &Claims{Purpose: "monitor", Method: "GET", URL: claims.URL, Platform: EdgeOne}}, ErrInvalid},
+		{"different purpose", token, Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now, Expected: &Claims{Purpose: "probe", Method: "GET", URL: claims.URL, Platform: Cloudflare}}, ErrInvalid},
 		{"tampered", token[:strings.LastIndex(token, ".")+1] + strings.Repeat("A", 86), Verification{Key: &key.PublicKey, KeyID: "key-1", Now: now}, ErrInvalid},
 		{"missing", "", Verification{}, ErrMissing},
 	}
@@ -74,7 +75,7 @@ func TestSign_when_RequestWouldProduceUnverifiableToken(t *testing.T) {
 	// Given a legal redirect URL shorter than the Edge's 8192-byte URL limit.
 	key, err := GenerateKey()
 	require.NoError(t, err)
-	claims := Claims{Method: "GET", URL: "https://example.com/" + strings.Repeat("a", 7000), Platform: Cloudflare, IssuedAt: 1700000000, ExpiresAt: 1700000300, ID: "unique-request"}
+	claims := Claims{Purpose: "monitor", Method: "GET", URL: "https://example.com/" + strings.Repeat("a", 7000), Platform: Cloudflare, IssuedAt: 1700000000, ExpiresAt: 1700000300, ID: "unique-request"}
 	// When signing would exceed the verifier and request-header token limit.
 	token, err := Sign(key, "key-1", claims)
 	// Then signing fails before the caller can reserve dispatch quota.

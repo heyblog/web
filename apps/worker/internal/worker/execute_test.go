@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"heyblog-worker/internal/config"
 
-	"heyblog.local/edgerequest"
 	"heyblog.local/taskprotocol"
 )
 
@@ -48,9 +48,7 @@ func TestExecuteResumesCompletedProofDecision(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			w := New(config.Config{APIURL: server.URL, Endpoints: map[edgerequest.Provider]edgerequest.Endpoint{
-				edgerequest.EdgeOne: {URL: server.URL, Token: "test-service"},
-			}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			w := New(config.Config{APIURL: server.URL}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			defer w.client.CloseIdleConnections()
 			work := taskprotocol.Work{ID: "target", Kind: "verification", Address: "https://1.1.1.1/",
 				MaxBytes: 512, Configuration: taskprotocol.Configuration{TimeoutSeconds: 8},
@@ -84,9 +82,20 @@ func TestExecuteUsesBusinessCompletionAcrossRoutes(t *testing.T) {
 	} {
 		t.Run(tc.kind+"/"+tc.reason, func(t *testing.T) {
 			// Given two routes and API-owned business evaluations.
-			requests, finished := 0, 0
+			var requests atomic.Int32
+			finished := 0
+			both := make(chan struct{})
 			edge := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
-				requests++
+				if requests.Add(1) == 2 {
+					close(both)
+				}
+				if tc.kind == "monitor" {
+					select {
+					case <-both:
+					case <-time.After(3 * time.Second):
+						t.Error("monitor did not start both routes concurrently")
+					}
+				}
 				_, _ = io.WriteString(rw, `{"status":200,"headers":{},"body":""}`)
 			}))
 			defer edge.Close()
@@ -94,7 +103,7 @@ func TestExecuteUsesBusinessCompletionAcrossRoutes(t *testing.T) {
 				var result any
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/authorize"):
-					result = taskprotocol.Permit{ID: "attempt", ExpiresAt: time.Now().Add(time.Minute)}
+					result = taskprotocol.Permit{ID: "attempt", EdgeURL: edge.URL, EdgeToken: "test-service", ExpiresAt: time.Now().Add(time.Minute)}
 				case strings.HasSuffix(r.URL.Path, "/sent"):
 					result = struct{}{}
 				case strings.HasSuffix(r.URL.Path, "/report"):
@@ -111,17 +120,70 @@ func TestExecuteUsesBusinessCompletionAcrossRoutes(t *testing.T) {
 				}
 			}))
 			defer api.Close()
-			w := New(config.Config{APIURL: api.URL, Endpoints: map[edgerequest.Provider]edgerequest.Endpoint{
-				edgerequest.Cloudflare: {URL: edge.URL, Token: "test-service"}, edgerequest.EdgeOne: {URL: edge.URL, Token: "test-service"},
-			}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			w := New(config.Config{APIURL: api.URL}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			defer w.client.CloseIdleConnections()
 			// When a fresh target executes through the HTTP protocol and Edge transport.
 			w.execute(t.Context(), taskprotocol.Work{ID: "target", Kind: tc.kind, Address: "https://1.1.1.1/",
 				Route: []string{"CF", "EO"}, MaxBytes: 512, Configuration: taskprotocol.Configuration{TimeoutSeconds: 8}})
 			// Then completion, fallback and policy stops preserve their request boundaries.
-			if requests != tc.requests || finished != 1 {
-				t.Fatalf("requests=%d finishes=%d, want %d and 1", requests, finished, tc.requests)
+			if int(requests.Load()) != tc.requests || finished != 1 {
+				t.Fatalf("requests=%d finishes=%d, want %d and 1", requests.Load(), finished, tc.requests)
 			}
 		})
+	}
+}
+
+func TestRecoveryDoesNotReplayUncertainSendWithRetriesLeft(t *testing.T) {
+	finished := false
+	api := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/finish") {
+			t.Errorf("unexpected replay: %s", r.URL.Path)
+			rw.WriteHeader(409)
+			return
+		}
+		finished = true
+		_, _ = io.WriteString(rw, "{}")
+	}))
+	defer api.Close()
+	w := New(config.Config{APIURL: api.URL}, slog.Default())
+	defer w.client.CloseIdleConnections()
+	w.execute(t.Context(), taskprotocol.Work{ID: "target", Kind: "rss", Address: "https://1.1.1.1/", MaxBytes: 512,
+		Configuration: taskprotocol.Configuration{TimeoutSeconds: 8, Retries: 2}, Route: []string{"CF"},
+		Progress: map[string]taskprotocol.PathProgress{"CF": {Attempts: 1, Path: taskprotocol.PathResult{Outcome: "UNKNOWN", ErrorKind: "interrupted"}}}})
+	if !finished {
+		t.Fatal("recovered target was not settled")
+	}
+}
+
+func TestMonitorPreservesBothAuthorizationFailures(t *testing.T) {
+	var result taskprotocol.Finish
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/authorize"):
+			var a taskprotocol.Authorization
+			if err := json.NewDecoder(r.Body).Decode(&a); err != nil {
+				t.Error(err)
+			}
+			if a.Platform == "CF" {
+				w.WriteHeader(409)
+			} else {
+				w.WriteHeader(503)
+			}
+		case strings.HasSuffix(r.URL.Path, "/finish"):
+			if err := json.NewDecoder(r.Body).Decode(&result); err != nil {
+				t.Error(err)
+			}
+			_, _ = io.WriteString(w, "{}")
+		default:
+			t.Errorf("unexpected send: %s", r.URL.Path)
+		}
+	}))
+	defer api.Close()
+	w := New(config.Config{APIURL: api.URL}, slog.Default())
+	defer w.client.CloseIdleConnections()
+	w.execute(t.Context(), taskprotocol.Work{ID: "target", Kind: "monitor", Address: "https://1.1.1.1/", MaxBytes: 512,
+		Configuration: taskprotocol.Configuration{TimeoutSeconds: 8}, Route: []string{"CF", "EO"}})
+	if result.Reason != "interrupted" || len(result.Failures) != 2 || result.Failures[0].Failure != "authorization_denied" || result.Failures[1].Failure != "authorization_unavailable" {
+		t.Fatal("missing per-route authorization diagnostics")
 	}
 }

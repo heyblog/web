@@ -27,6 +27,7 @@
     { value: 'ALL', label: '全球可访问' },
     { value: 'CN', label: '仅中国大陆' },
     { value: 'GL', label: '仅海外' },
+    { value: 'NONE', label: '两地均不可用' },
   ] as const satisfies readonly { value: SiteDirectoryAccess; label: string }[];
   let { options, query, onToggle, onClassificationChange, onFeedChange }: Props = $props();
   const id = $props.id();

@@ -13,7 +13,7 @@ import (
 func (r *Repository) Claim(ctx context.Context, in taskprotocol.WorkerInput) (*taskprotocol.Work, error) {
 	var work *taskprotocol.Work
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
-		scoped := &Repository{db: tx, now: r.now}
+		scoped := r.scoped(tx)
 		if err := scoped.worker(ctx, in, true); err != nil {
 			return err
 		}
@@ -26,11 +26,15 @@ func (r *Repository) Claim(ctx context.Context, in taskprotocol.WorkerInput) (*t
 		var id string
 		err := tx.QueryRow(ctx, `SELECT t.id::text FROM operations.targets t JOIN operations.runs r ON r.id=t.run_id
 			WHERE t.state IN ('pending','retry_wait') AND t.available_at<=$1 AND r.state IN ('queued','running')
+			AND r.condition_retry_at IS NULL
+ AND CASE WHEN t.progress ? 'route' THEN $3::text[] @> ARRAY(SELECT jsonb_array_elements_text(t.progress->'route'))
+			WHEN t.route_reason='CN' THEN 'EO'=ANY($3) WHEN t.route_reason='GL' THEN 'CF'=ANY($3)
+ WHEN t.kind='monitor' THEN cardinality($3)=2 ELSE EXISTS(SELECT FROM operations.platform_backoff WHERE platform=ANY($3) AND (retry_at IS NULL OR retry_at<=$1)) END
 			AND NOT EXISTS(SELECT 1 FROM operations.targets a WHERE a.site_id=t.site_id AND a.kind=t.kind AND a.state='running')
 			AND (SELECT count(*) FROM operations.targets a WHERE a.run_id=t.run_id AND a.state='running')<
 			 COALESCE((r.snapshot->>'concurrency')::int,1)
 			AND (SELECT count(*) FROM operations.targets a WHERE a.worker_id=$2 AND a.state='running')<16
-			ORDER BY r.created_at,t.id FOR UPDATE OF t,r SKIP LOCKED LIMIT 1`, r.now(), in.InstanceID).Scan(&id)
+			ORDER BY r.created_at,t.id FOR UPDATE OF t,r SKIP LOCKED LIMIT 1`, r.now(), in.InstanceID, in.Platforms).Scan(&id)
 		if noRows(err) {
 			return nil
 		}
@@ -50,7 +54,7 @@ func (r *Repository) Claim(ctx context.Context, in taskprotocol.WorkerInput) (*t
 		if err != nil {
 			return err
 		}
-		route, err := scoped.platforms(ctx, tx, l)
+		route, err := scoped.platforms(ctx, tx, l, in.Platforms)
 		if err != nil {
 			return err
 		}
@@ -66,6 +70,7 @@ func (r *Repository) Claim(ctx context.Context, in taskprotocol.WorkerInput) (*t
 		for k := range headers {
 			w.Headers[k] = headers.Get(k)
 		}
+		w.SameOrigin = l.Target.SiteID == ""
 		if l.Target.Kind == "verification" {
 			w.SameOrigin = true
 			var method string
@@ -88,17 +93,28 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 	if err := r.worker(ctx, f.WorkerInput, false); err != nil {
 		return l, err
 	}
-	err := tx.QueryRow(ctx, `SELECT t.id::text,t.run_id::text,t.site_id::text,t.feed_id::text,t.claim_id::text,t.kind,
+	err := tx.QueryRow(ctx, `SELECT t.id::text,t.run_id::text,COALESCE(t.site_id::text,''),t.feed_id::text,t.claim_id::text,t.kind,
 		t.address,t.generation,t.access_scope,t.state,t.lease_token::text,t.lease_until,t.round_id::text,t.sample_started_at,
-		t.worker_id::text,r.snapshot,r.started_at,t.progress-'route',COALESCE(t.progress->'route','[]')
+		t.worker_id::text,t.route_reason,r.snapshot,r.started_at,t.progress-'route',COALESCE(t.progress->'route','[]')
 		FROM operations.targets t JOIN operations.runs r ON r.id=t.run_id
 		WHERE t.id=$1 AND t.worker_id=$2 AND t.lease_token=$3 AND t.state='running' AND t.lease_until>$4
 		AND r.state IN ('running','pausing') AND r.cleaned_at IS NULL FOR UPDATE OF r,t`,
 		id, f.InstanceID, f.Token, r.now()).Scan(&t.ID, &t.RunID, &t.SiteID, &t.FeedID, &t.ClaimID, &t.Kind,
 		&t.Address, &t.Generation, &t.AccessScope, &t.State, &t.LeaseToken, &t.LeaseUntil, &t.RoundID, &t.SampleStartedAt,
-		&t.WorkerID, &l.Configuration, &l.StartedAt, &l.Progress, &l.Route)
+		&t.WorkerID, &t.RouteReason, &l.Configuration, &l.StartedAt, &l.Progress, &l.Route)
 	if err != nil {
 		return l, taskLookup(err)
+	}
+	if t.SiteID == "" {
+		var valid bool
+		err := tx.QueryRow(ctx, `SELECT a.status='PENDING' AND t.address=`+candidateAddress+` FROM operations.targets t JOIN site_review.site_audits a ON a.id=t.candidate_id WHERE t.id=$1 FOR SHARE OF a`, id).Scan(&valid)
+		if err != nil {
+			return l, err
+		}
+		if !valid || !l.Configuration.ExcludeSample || !l.Configuration.ForceDual {
+			return l, errStaleTarget
+		}
+		return l, nil
 	}
 	// Decisions lock the applicant before the site. Follow that order when
 	// a worker result and the claim decision share this transaction.
@@ -106,7 +122,7 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 		var applicant string
 		if err := tx.QueryRow(ctx, `SELECT u.id::text FROM identity.users u
             JOIN directory.site_claims c ON c.user_id=u.id
-            WHERE c.id=$1 AND u.deleted_at IS NULL AND u.access_status='ACTIVE' FOR UPDATE OF u`,
+            WHERE c.id=$1 AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND u.access_status='ACTIVE' FOR UPDATE OF u`,
 			t.ClaimID).Scan(&applicant); err != nil {
 			if noRows(err) {
 				return l, errStaleTarget
@@ -115,8 +131,9 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 		}
 	}
 	var valid bool
-	if err := tx.QueryRow(ctx, `SELECT generation=monitoring_generation AND visibility='VISIBLE'
-		FROM directory.sites s JOIN operations.targets t ON t.site_id=s.id WHERE t.id=$1 FOR UPDATE OF s`, id).Scan(&valid); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT generation=monitoring_generation AND blog_status='BLOG' AND
+			(visibility='VISIBLE' OR visibility='HIDDEN' AND (t.kind='verification' OR $2))
+			FROM site_registry.sites s JOIN operations.targets t ON t.site_id=s.id WHERE t.id=$1 FOR UPDATE OF s`, id, l.Configuration.IncludeHidden).Scan(&valid); err != nil {
 		return l, err
 	}
 	if !valid {
@@ -134,14 +151,7 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 		}
 	}
 	if t.Kind == "verification" {
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM directory.site_claims c JOIN operations.targets t ON t.claim_id=c.id
-			WHERE t.id=$1 AND (c.status='PENDING' OR c.status='VERIFIED' AND
-			 (COALESCE((t.progress->'CF'->>'valid')::boolean,false) OR COALESCE((t.progress->'EO'->>'valid')::boolean,false)))
-			AND c.expires_at>$2 AND c.token_hash=t.claim_snapshot->>'token_hash'
-			AND c.user_id::text=t.claim_snapshot->>'user_id' AND c.address=t.claim_snapshot->>'address'
-            AND c.method=t.claim_snapshot->>'method'
-            AND c.email_change_id::text IS NOT DISTINCT FROM t.claim_snapshot->>'email_change_id'
-            AND c.email_change_ownership_id::text IS NOT DISTINCT FROM t.claim_snapshot->>'email_change_ownership_id')`, id, r.now()).Scan(&valid); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT `+currentChallenge+` FROM operations.targets t WHERE t.id=$2`, r.now(), id).Scan(&valid); err != nil {
 			return l, err
 		}
 		if !valid {
@@ -151,22 +161,27 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 	return l, nil
 }
 
-func (r *Repository) platforms(ctx context.Context, tx pgx.Tx, l Lease) ([]string, error) {
+func (r *Repository) platforms(ctx context.Context, tx pgx.Tx, l Lease, supported []string) ([]string, error) {
 	if len(l.Route) > 0 {
 		return l.Route, nil
 	}
 	route := []string{"EO", "CF"}
-	if l.Target.Kind != "monitor" {
-		var scope *string
-		if err := tx.QueryRow(ctx, `SELECT access_scope FROM directory.sites WHERE id=$1`, l.Target.SiteID).Scan(&scope); err != nil {
-			return nil, err
-		}
-		switch {
-		case scope != nil && *scope == "CN":
-			route = []string{"EO"}
-		case scope != nil && *scope == "GL":
-			route = []string{"CF"}
-		default:
+	switch l.Target.RouteReason {
+	case "CN":
+		route = []string{"EO"}
+	case "GL":
+		route = []string{"CF"}
+	default:
+		if l.Target.Kind != "monitor" {
+			var available []string
+			if err := tx.QueryRow(ctx, `SELECT ARRAY(SELECT platform FROM operations.platform_backoff WHERE platform=ANY($1) AND (retry_at IS NULL OR retry_at<=$2))`, supported, r.now()).Scan(&available); err != nil {
+				return nil, err
+			}
+			supported = available
+			if len(supported) == 1 {
+				route = supported
+				break
+			}
 			var first bool
 			if err := tx.QueryRow(ctx, `INSERT INTO operations.route_state(site_id,operation,next_cf) VALUES($1,$2,false)
 				ON CONFLICT(site_id,operation) DO UPDATE SET next_cf=NOT operations.route_state.next_cf RETURNING NOT next_cf`,

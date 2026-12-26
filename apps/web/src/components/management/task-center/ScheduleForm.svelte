@@ -2,14 +2,16 @@
   import { untrack } from 'svelte';
 
   import type { RequestConfig, ScheduleInput } from '@/api/task-center/configuration.types';
+  import { applyRequestConfig } from '@/application/task-center/model';
   import { utf8Length } from '@/shared/text-length';
 
+  import MonitorOptions from './MonitorOptions.svelte';
+  import SitePicker from './SitePicker.svelte';
   import { buttonClass, fieldClass, inputClass, primaryClass } from './styles';
   let {
     initial,
     configs,
     busy,
-    system = false,
     manual = false,
     onsave,
     oncancel,
@@ -17,19 +19,14 @@
     initial: ScheduleInput;
     configs: readonly RequestConfig[];
     busy: boolean;
-    system?: boolean;
     manual?: boolean;
     onsave: (value: ScheduleInput) => Promise<void>;
     oncancel: () => void;
   } = $props();
   let draft = $state(untrack(() => $state.snapshot(initial)));
-  let sites = $state(untrack(() => initial.configuration.site_ids.join('\n')));
   let error = $state('');
   const choices = $derived(
-    configs.filter(
-      (c) =>
-        c.purpose === draft.kind && c.enabled && !c.archived && (system || c.parameters.signed),
-    ),
+    configs.filter((c) => c.purpose === draft.kind && c.enabled && !c.archived),
   );
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -43,21 +40,18 @@
       error = '请选择已启用的请求配置。';
       return;
     }
+    if (draft.configuration.scope === 'selected' && !draft.configuration.site_ids.length) {
+      error = '请至少选择一个博客。';
+      return;
+    }
     await onsave({
       ...draft,
       enabled: Boolean(initial.revision && !initial.archived && draft.enabled),
       configuration: {
-        ...draft.configuration,
-        user_agent: config.parameters.user_agent,
-        headers: config.parameters.headers,
-        timeout_seconds: config.parameters.timeout_seconds,
-        retries: config.parameters.retries,
-        interval_ms: config.parameters.interval_ms,
-        signed: config.parameters.signed,
-        carrier: config.parameters.carrier,
-        ttl_seconds: config.parameters.ttl_seconds,
-        max_redirects: config.parameters.max_redirects,
-        site_ids: sites.split(/[\s,]+/u).filter(Boolean),
+        ...applyRequestConfig(draft.configuration, config),
+        force_dual: draft.kind === 'monitor' && draft.configuration.force_dual,
+        exclude_sample: draft.kind === 'monitor' && draft.configuration.exclude_sample,
+        site_ids: draft.configuration.scope === 'selected' ? draft.configuration.site_ids : [],
       },
     });
   }
@@ -86,7 +80,7 @@
       >
         <option value="" disabled>请选择</option>
         {#each choices as config (config.id)}<option value={config.id}>
-            {config.name}{config.parameters.signed ? '' : '（未签名）'}
+            {config.name}
           </option>{/each}
       </select>
     </label>
@@ -122,18 +116,29 @@
     {/if}
     <label class={fieldClass}>
       目标范围<select class={inputClass} bind:value={draft.configuration.scope}>
-        <option value="all">全部可见站点</option><option value="selected">指定站点</option>
+        <option value="all">
+          {draft.configuration.include_hidden ? '全部可见和隐藏博客' : '全部可见博客'}
+        </option><option value="selected">指定博客</option>
       </select>
     </label>
+    <label class="flex min-h-11 items-center gap-3 text-sm">
+      <input
+        type="checkbox"
+        bind:checked={draft.configuration.include_hidden}
+      />包含隐藏博客（不含已下架）
+    </label>
     {#if draft.configuration.scope === 'selected'}
-      <label class={`${fieldClass} sm:col-span-2`}>
-        站点 ID（每行一个）<textarea
-          class={`${inputClass} py-3`}
-          rows="3"
-          required
-          bind:value={sites}></textarea>
-      </label>
+      <div class="grid gap-2 sm:col-span-2">
+        {#key draft.configuration.include_hidden}
+          <SitePicker
+            includeHidden={draft.configuration.include_hidden}
+            bind:ids={draft.configuration.site_ids}
+          />
+        {/key}
+        <p class="text-sm text-fg-muted">运行时将跳过不在上述范围内的博客。</p>
+      </div>
     {/if}
+    {#if draft.kind === 'monitor'}<MonitorOptions bind:options={draft.configuration} />{/if}
     {#if draft.kind === 'rss'}
       <label class={fieldClass}>
         订阅源范围<select class={inputClass} bind:value={draft.configuration.feed_mode}>

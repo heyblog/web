@@ -2,11 +2,19 @@ package taskcenter
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 )
 
+type AttemptDetails struct {
+	Status         int               `json:"status"`
+	PlatformStatus int               `json:"platform_status"`
+	ErrorKind      string            `json:"error_kind"`
+	Reason         string            `json:"reason"`
+	DurationMS     int64             `json:"duration_ms"`
+	Node           map[string]string `json:"node"`
+}
 type Attempt struct {
+	UserAgent      string          `json:"user_agent"`
 	ID             string          `json:"id"`
 	TargetID       *string         `json:"target_id"`
 	Platform       string          `json:"platform"`
@@ -23,7 +31,7 @@ type Attempt struct {
 	SentAt         *time.Time      `json:"sent_at"`
 	ReceivedAt     *time.Time      `json:"received_at"`
 	Accepted       bool            `json:"accepted"`
-	Meta           json.RawMessage `json:"meta"`
+	Meta           *AttemptDetails `json:"meta"`
 }
 type TaskEvent struct {
 	ID        string    `json:"id"`
@@ -40,22 +48,34 @@ func (r *Repository) Attempts(ctx context.Context, runID string, input Query) (P
 	if err != nil {
 		return page, err
 	}
-	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM operations.request_attempts a JOIN operations.targets t ON t.id=a.target_id
-		WHERE t.run_id=$1 AND ($2='' OR a.state=$2)`, runID, q.State).Scan(&page.Total); err != nil {
+	where := ` FROM operations.request_attempts a JOIN operations.targets t ON t.id=a.target_id
+		WHERE t.run_id=$1 AND ($2='' OR a.state=$2)
+		AND ($3='' OR t.site_id=(SELECT id FROM site_registry.sites WHERE short_id=$3))
+		AND ($4='' OR a.platform=$4)
+		AND ($5='' OR COALESCE(a.response_meta->>'outcome',CASE
+		WHEN a.response_meta->>'error_kind'='target' OR a.response_meta->'evaluation'->>'reason' IN ('target_http','incomplete_redirect') THEN 'FAIL'
+		WHEN a.response_meta->'evaluation'->>'valid'='true' OR a.response_meta->'evaluation'->>'reason'='proof_mismatch' THEN 'OK'
+		ELSE 'UNKNOWN' END)=$5)
+		AND ($6='' OR a.response_meta->'evaluation'->>'reason'=$6 OR a.response_meta->>'error_kind'=$6 OR (a.state='unknown' AND $6='unknown_delivery'))`
+	args := []any{runID, q.State, q.Site, q.Platform, q.Outcome, q.Reason}
+	if err := r.db.QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.target_id::text,a.platform,a.signed,a.state,a.url,a.method,
+	args = append(args, q.PageSize, (q.Page-1)*q.PageSize)
+	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.target_id::text,a.platform,a.signed,a.user_agent,a.state,a.url,a.method,
 		a.logical_retry,a.hop,a.parent_id::text,a.key_id::text,a.policy_revision,a.created_at,a.sent_at,a.received_at,a.accepted,
-		a.response_meta-'location' FROM operations.request_attempts a JOIN operations.targets t ON t.id=a.target_id
-		WHERE t.run_id=$1 AND ($2='' OR a.state=$2) ORDER BY a.created_at,a.id LIMIT $3 OFFSET $4`,
-		runID, q.State, q.PageSize, (q.Page-1)*q.PageSize)
+		CASE WHEN a.response_meta IS NOT NULL THEN jsonb_build_object(
+		'status',a.response_meta->'status','platform_status',a.response_meta->'platform_status',
+		'error_kind',a.response_meta->'error_kind','reason',a.response_meta->'evaluation'->'reason',
+		'duration_ms',a.response_meta->'duration_ms','node',a.response_meta->'node') END`+where+
+		` ORDER BY a.created_at,a.id LIMIT $7 OFFSET $8`, args...)
 	if err != nil {
 		return page, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var a Attempt
-		if err := rows.Scan(&a.ID, &a.TargetID, &a.Platform, &a.Signed, &a.State, &a.URL, &a.Method, &a.Retry, &a.Hop,
+		if err := rows.Scan(&a.ID, &a.TargetID, &a.Platform, &a.Signed, &a.UserAgent, &a.State, &a.URL, &a.Method, &a.Retry, &a.Hop,
 			&a.ParentID, &a.KeyID, &a.PolicyRevision, &a.CreatedAt, &a.SentAt, &a.ReceivedAt, &a.Accepted, &a.Meta); err != nil {
 			return page, err
 		}

@@ -18,7 +18,7 @@ import (
 func TestTaskCenterConcurrentClaimsRecoveryAndAggregation(t *testing.T) {
 	// Given one due schedule and a visible site.
 	h := newTaskHarness(t, "monitor")
-	siteID := integrationUUIDText(t, insertSite(t.Context(), t, h.fixture.pool, "TaskCheck", "Task check", "task.example.test"))
+	siteID := integrationUUIDText(t, insertBlogSite(t.Context(), t, h.fixture.pool, "TaskCheck", "Task check", "task.example.test"))
 	h.schedule.Configuration.Scope = "selected"
 	h.schedule.Configuration.SiteIDs = []string{siteID}
 	h.schedule.Enabled = true
@@ -102,8 +102,8 @@ func TestTaskCenterConcurrentClaimsRecoveryAndAggregation(t *testing.T) {
 func TestTaskControlDrainsPausesAndCancels(t *testing.T) {
 	// Given a running target and a pending target.
 	h := newTaskHarness(t, "monitor")
-	insertSite(t.Context(), t, h.fixture.pool, "Control01", "Control one", "control-one.example.test")
-	insertSite(t.Context(), t, h.fixture.pool, "Control02", "Control two", "control-two.example.test")
+	insertBlogSite(t.Context(), t, h.fixture.pool, "Control01", "Control one", "control-one.example.test")
+	insertBlogSite(t.Context(), t, h.fixture.pool, "Control02", "Control two", "control-two.example.test")
 	w := h.start(t)
 	// When pause is requested, acquisition stops until the leased target drains.
 	run, err := h.repo.Control(t.Context(), taskAdministrator, w.RunID, "pause")
@@ -132,7 +132,7 @@ func TestTaskControlDrainsPausesAndCancels(t *testing.T) {
 
 func TestTaskScheduleCanStopWithUnavailableRequestConfig(t *testing.T) {
 	ctx := t.Context()
-	h := newTaskHarness(t, "monitor")
+	h := newTaskHarness(t, "rss")
 	input := h.schedule.ScheduleInput
 	input.Enabled = true
 	created, err := h.repo.Save(ctx, taskAdministrator, "", input)
@@ -157,9 +157,6 @@ func TestTaskScheduleCanStopWithUnavailableRequestConfig(t *testing.T) {
 	}
 	stop := running.ScheduleInput
 	stop.Enabled = false
-	// The live unsigned configuration still requires system authority.
-	_, err = h.repo.Save(ctx, taskcenter.Actor{}, running.ID, stop)
-	require.ErrorContains(t, err, "unsigned_requires_sys_admin")
 	edit := stop
 	edit.Name = "changed"
 	_, err = h.repo.Save(ctx, taskAdministrator, running.ID, edit)
@@ -190,7 +187,7 @@ func TestTaskScheduleCanStopWithUnavailableRequestConfig(t *testing.T) {
 }
 
 func TestTaskInvalidConfigCanBeArchivedButNotActivated(t *testing.T) {
-	h := newTaskHarness(t, "monitor")
+	h := newTaskHarness(t, "rss")
 	ctx := t.Context()
 	id := h.schedule.Configuration.RequestConfigID
 	// Simulate settings that no longer satisfy the current request policy.
@@ -213,7 +210,7 @@ func TestTaskInvalidConfigCanBeArchivedButNotActivated(t *testing.T) {
 	input.Archived = true
 	manager := taskcenter.Actor{}
 	edited := input
-	edited.Parameters.UserAgent = "new"
+	edited.Parameters.TimeoutSeconds = 98
 	_, err = h.repo.SaveConfiguration(ctx, manager, id, edited)
 	require.ErrorContains(t, err, "invalid_task")
 	saved, err := h.repo.SaveConfiguration(ctx, manager, id, input)

@@ -104,7 +104,9 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 		if json.Unmarshal(row["parameters"], &parameters) != nil {
 			return nil, ErrInvalid
 		}
-		parameters["signed"] = json.RawMessage(`true`)
+		for _, k := range []string{"signed", "user_agent", "ttl_seconds", "carrier"} {
+			delete(parameters, k)
+		}
 		var err error
 		row["parameters"], err = json.Marshal(parameters)
 		if err != nil {
@@ -117,7 +119,7 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 		row["retry_at"], row["probe_id"], row["probe_until"] = json.RawMessage(`null`), json.RawMessage(`null`), json.RawMessage(`null`)
 		row["reason"], row["stage"] = json.RawMessage(`""`), json.RawMessage(`0`)
 	case "operations.signing_policy":
-		row["enabled"] = json.RawMessage(`true`)
+		row["initialized"], row["suspended"] = json.RawMessage(`true`), json.RawMessage(`true`)
 	case "operations.signing_keys":
 		row["state"] = json.RawMessage(`"revoked"`)
 		row["revoked_at"], _ = json.Marshal(convertedAt.UTC().Format("2006-01-02T15:04:05.999999+00:00"))

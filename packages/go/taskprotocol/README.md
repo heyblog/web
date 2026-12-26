@@ -45,11 +45,15 @@ func main() {
 
 | 环节 | 主要类型 | 作用 |
 | --- | --- | --- |
-| 注册与心跳 | `Instance`、`WorkerInput` | 标识进程及协议版本 |
+| 注册与心跳 | `Instance`、`WorkerInput` | 标识进程、协议版本及已配置的 Edge 平台 |
 | 计划调度 | `Due`、`Dispatch` | 传递到期计划、服务端时间和下次执行时间 |
 | 领取与续租 | `Work`、`Fence` | 传递目标和执行进度，用实例及租约标识约束后续写入 |
 | 逐跳执行 | `Authorization`、`Permit`、`Report` | 申请单次许可并上报结果 |
 | 结束执行 | `Finish`、`ExecutionResult` | 提交完成原因，返回执行结果 |
+
+API 和 Worker 必须同时使用协议版本 4。Worker 在注册和心跳中报告可用平台。双路检测中，如果某一路在收到响应前中断，Worker 会在 `Finish.failures` 中按平台分别上报原因。API 为每一跳生成带签名的 `User-Agent`，请求配置不再接受自定义 UA 或签名参数。
+
+`Report.status` 表示目标 HTTP 状态，`platform_status` 表示 Edge 接口状态；目标未响应时前者为 0。后台试请求使用[独立消息](./probes.go)，不持有正式任务的租约。
 
 消息字段见 [worker.go](./worker.go)。Worker 在领取目标时收到租约令牌，后续操作通过 `Fence` 携带实例、协议版本和令牌，供 API 校验。
 

@@ -3,17 +3,30 @@ import { requestAuthAPI } from '../auth/auth.server.ts';
 import { ProtocolError, record } from './parse.ts';
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export type TaskAudience = 'tasks' | 'request-signing' | 'public-signing';
+const edgeAction = /^edge\/(CF|EO)\/(generate|discard|verify|activate|disable|check)$/u;
 function methods(scope: TaskAudience, path: string): readonly string[] {
   if (scope === 'public-signing')
-    return path === 'keys' ? ['GET'] : path === 'verify' ? ['POST'] : [];
+    return path === 'keys' || path === 'jwks' ? ['GET'] : path === 'verify' ? ['POST'] : [];
   if (scope === 'request-signing') {
     if (path === 'policy') return ['GET', 'PUT'];
     if (path === 'keys') return ['GET', 'POST'];
-    if (path === 'events') return ['GET'];
+    if (path === 'events' || path === 'status') return ['GET'];
+    if (path === 'publish' || path === 'rotate') return ['POST'];
     return new RegExp(`^keys/${uuid}/(?:publish|activate|revoke)$`, 'iu').test(path)
       ? ['POST']
       : [];
   }
+  if (path === 'edge' || path === 'edge/events' || /^edge\/(?:CF|EO)\/events$/u.test(path))
+    return ['GET'];
+  if (edgeAction.test(path)) return ['POST'];
+  if (path === 'probes') return ['POST'];
+  if (
+    path === 'readiness' ||
+    path === 'sites' ||
+    /^sites\/[a-zA-Z0-9]{9}\/monitoring$/u.test(path) ||
+    new RegExp(`^(?:probes|candidates)/${uuid}$`, 'iu').test(path)
+  )
+    return ['GET'];
   if (path === 'schedules') return ['GET', 'POST'];
   if (path === 'request-configs' || path === 'runs') return ['GET', 'POST'];
   if (['overview', 'stats', 'workers'].includes(path)) return ['GET'];
@@ -31,6 +44,7 @@ function methods(scope: TaskAudience, path: string): readonly string[] {
 function acceptsQuery(path: string, query: URLSearchParams): boolean {
   if (!query.size) return true;
   if (!(
+    path === 'sites' ||
     path === 'runs' ||
     path === 'stats' ||
     new RegExp(`^runs/${uuid}/(?:targets|attempts|events|export)$`, 'iu').test(path)
@@ -47,6 +61,12 @@ function acceptsQuery(path: string, query: URLSearchParams): boolean {
     'to',
     'archived',
   ]);
+  if (path === 'sites') {
+    allowed.clear();
+    for (const key of ['page', 'page_size', 'q', 'include_hidden']) allowed.add(key);
+  }
+  if (/\/(?:targets|attempts|export)$/u.test(path))
+    for (const key of ['site', 'platform', 'outcome', 'reason']) allowed.add(key);
   if (path.endsWith('/export')) allowed.add('format');
   for (const [key, value] of query) {
     if (!allowed.has(key) || query.getAll(key).length !== 1 || value.length > 120) return false;
@@ -55,6 +75,11 @@ function acceptsQuery(path: string, query: URLSearchParams): boolean {
       return false;
     if (key === 'format' && !['csv', 'json'].includes(value)) return false;
     if (key === 'schedule' && !new RegExp(`^${uuid}$`, 'iu').test(value)) return false;
+    if (key === 'site' && !/^[a-zA-Z0-9]{9}$/u.test(value)) return false;
+    if (key === 'platform' && !['CF', 'EO'].includes(value)) return false;
+    if (key === 'outcome' && !['OK', 'FAIL', 'UNKNOWN'].includes(value)) return false;
+    if (key === 'reason' && !/^[a-z_]+$/u.test(value)) return false;
+    if (key === 'include_hidden' && !['true', 'false'].includes(value)) return false;
     if (key === 'archived' && !['true', 'false'].includes(value)) return false;
     if (['kind', 'state', 'source'].includes(key) && !/^[a-z_]+$/u.test(value)) return false;
     if (['from', 'to'].includes(key) && !Number.isFinite(Date.parse(value))) return false;
@@ -94,9 +119,10 @@ export async function forwardTask(
   const url = new URL(request.url);
   if ((request.method !== 'GET' && url.search) || !acceptsQuery(path, url.searchParams))
     return failure(400, 'bad_request');
+  const publicKeySet = scope === 'public-signing' && path === 'jwks';
   if (
     request.method === 'GET'
-      ? !pageRead(request)
+      ? !publicKeySet && !pageRead(request)
       : request.headers.get('Origin') !== url.origin ||
         request.headers.get('Sec-Fetch-Site') !== 'same-origin'
   )
@@ -135,10 +161,11 @@ export async function forwardTask(
   }
   const prefix = scope === 'public-signing' ? 'public/request-signing' : `management/${scope}`;
   const method = request.method === 'PUT' ? 'PUT' : request.method === 'POST' ? 'POST' : 'GET';
-  const key = request.headers.get('Idempotency-Key');
+  const upstream = publicKeySet ? new Request(request.url, { signal: request.signal }) : request;
+  const key = upstream.headers.get('Idempotency-Key');
   if (key !== null && !/^[a-zA-Z0-9_-]{1,120}$/u.test(key))
     return failure(422, 'validation_failed');
-  const response = await forward(request, `/api/web/${prefix}/${path}${url.search}`, {
+  const response = await forward(upstream, `/api/web/${prefix}/${path}${url.search}`, {
     method,
     body,
     ...(key ? { idempotencyKey: key } : {}),
@@ -147,6 +174,7 @@ export async function forwardTask(
     await response.body?.cancel();
     return failure(502, 'bad_gateway');
   }
+  if (publicKeySet) response.headers.delete('Set-Cookie');
   response.headers.set('Cache-Control', 'private, no-store');
   if (path.endsWith('/export') && response.ok) {
     const id = path.split('/')[1];

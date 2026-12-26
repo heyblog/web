@@ -39,11 +39,13 @@ test('inspection parsing validates the dataset inventory and restoration readine
     { ...inspectionFixture, schema_version: 1 },
     { ...inspectionFixture, schema_version: 2 },
     { ...inspectionFixture, schema_version: 6 },
-    { ...inspectionFixture, schema_version: 16 },
+    { ...inspectionFixture, schema_version: 17 },
   ];
   assert.equal(inspectionFixture.datasets.length, 56);
   // When / Then
   assert.deepEqual(parseBackupInspection(inspectionFixture), inspectionFixture);
+  const current = { ...inspectionFixture, schema_version: 16 };
+  assert.deepEqual(parseBackupInspection(current), current);
   const legacyDatasets = legacyBackupDatasetNames.map((name) => ({ name, count: 0 }));
   for (const schema_version of [12, 13, 14]) {
     const ledger = { ...inspectionFixture, schema_version, datasets: legacyDatasets };

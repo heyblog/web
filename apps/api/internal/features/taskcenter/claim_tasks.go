@@ -62,9 +62,6 @@ func (r *Repository) EnqueueClaim(ctx context.Context, claim sitemanagement.Clai
 		if err != nil {
 			return err
 		}
-		if !c.Signed {
-			return unsignedDenied()
-		}
 		c.RequestConfigID, c.Concurrency, c.RunTimeoutSeconds = configID, 1, 86400
 		c.TimeoutSeconds = min(c.TimeoutSeconds, 8)
 		result.ID, err = r.createRun(ctx, tx, newRun{Kind: "verification", Configuration: c, At: r.now(), Source: "event", Actor: Actor{ID: current.UserID}})
@@ -76,11 +73,19 @@ func (r *Repository) EnqueueClaim(ctx context.Context, claim sitemanagement.Clai
 			address = strings.TrimRight(address, "/") + "/.well-known/heyblog-site-verification.txt"
 		}
 		snapshot := snapshotClaim(current)
-		_, err = tx.Exec(ctx, `INSERT INTO operations.targets(run_id,site_id,kind,address,generation,access_scope,claim_id,challenge_digest,claim_snapshot)
-			SELECT $1,id,'verification',$2,monitoring_generation,access_scope,$3,$4,$5 FROM directory.sites WHERE id=$6`,
-			result.ID, address, current.ID, digest, snapshot, current.SiteID)
-		result.State = "queued"
-		return err
+		err = requireUpdated(tx.Exec(ctx, `INSERT INTO operations.targets(run_id,site_id,kind,address,generation,access_scope,claim_id,challenge_digest,claim_snapshot)
+			SELECT $1,id,'verification',$2,monitoring_generation,access_scope,$3,$4,$5 FROM site_registry.sites WHERE id=$6 AND blog_status='BLOG' AND visibility IN ('VISIBLE','HIDDEN')`,
+			result.ID, address, current.ID, digest, snapshot, current.SiteID))
+		if err != nil {
+			return err
+		}
+		if err := r.scoped(tx).prepareRun(ctx, result.ID); err != nil {
+			return err
+		}
+		if err := r.aggregate(ctx, tx, result.ID); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT state,reason FROM operations.runs WHERE id=$1`, result.ID).Scan(&result.State, &result.Reason)
 	})
 	result.StatusURL = "/api/web/account/site-claims/" + claim.ID + "/task"
 	return result, err

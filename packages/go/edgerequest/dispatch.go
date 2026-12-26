@@ -12,6 +12,9 @@ import (
 func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, error) {
 	var response wireResponse
 	endpoint, ok := c.config.Endpoints[wire.Platform]
+	if c.config.EndpointResolver != nil {
+		endpoint, ok = c.config.EndpointResolver(wire.Platform)
+	}
 	if !ok || endpoint.URL == "" || endpoint.Token == "" {
 		return response, &Error{Kind: Platform, Cause: errors.New("edge platform is not configured")}
 	}
@@ -43,8 +46,8 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 		return response, &Error{Kind: kind, Cause: err}
 	}
 	defer func() { _ = upstream.Body.Close() }()
+	response.PlatformStatus = upstream.StatusCode
 	if upstream.StatusCode != http.StatusOK {
-		response.Status = upstream.StatusCode
 		response.Headers = map[string]string{"Retry-After": upstream.Header.Get("Retry-After")}
 		return response, &Error{Kind: Platform, Cause: errors.New("edge service rejected request")}
 	}
@@ -61,7 +64,7 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 		return response, &Error{Kind: Platform, Cause: errors.New("invalid edge response size")}
 	}
 	if json.Unmarshal(encoded, &response) != nil {
-		return response, &Error{Kind: Platform, Cause: errors.New("invalid edge response")}
+		return wireResponse{PlatformStatus: upstream.StatusCode}, &Error{Kind: Platform, Cause: errors.New("invalid edge response")}
 	}
 	for name, value := range response.Headers {
 		decoded, err := decodeHeaderBytes(value)
@@ -73,7 +76,7 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 	if response.Error != "" {
 		kind := Platform
 		switch response.Error {
-		case "target_network", "target_timeout", "response_limit":
+		case "target_network", "target_timeout":
 			kind = Target
 		case "unsafe_target":
 			kind = Security
@@ -81,7 +84,29 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 		return response, &Error{Kind: kind, Cause: errors.New("edge execution failed: " + response.Error)}
 	}
 	if response.Status < 100 || response.Status > 599 || int64(len(response.Body)) > wire.MaxBytes {
-		return response, &Error{Kind: Platform, Cause: errors.New("invalid edge target response")}
+		return wireResponse{PlatformStatus: upstream.StatusCode}, &Error{Kind: Platform, Cause: errors.New("invalid edge target response")}
 	}
 	return response, nil
+}
+
+func observationReason(response wireResponse, failure *Error) string {
+	switch response.Error {
+	case "target_network", "target_timeout", "response_limit", "platform":
+		return response.Error
+	case "unsafe_target":
+		return "security"
+	}
+	switch response.PlatformStatus {
+	case 401, 403:
+		return "platform_auth"
+	case 429, 402:
+		return "platform_rate_limited"
+	}
+	if errors.Is(failure, context.DeadlineExceeded) {
+		return "platform_timeout"
+	}
+	if response.PlatformStatus == 0 || response.PlatformStatus == 200 {
+		return "unknown_delivery"
+	}
+	return "platform"
 }

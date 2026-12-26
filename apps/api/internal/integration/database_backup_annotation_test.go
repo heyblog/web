@@ -52,7 +52,7 @@ func TestDatabaseBackupRestoresSchemaNineAnnotationStagesAndArchive(t *testing.T
 	t.Run("current version rejects excluded edges atomically", func(t *testing.T) {
 		_, err := source.provider.Up(t.Context())
 		require.NoError(t, err)
-		current := deployedAnnotationArchive(t, source, admin, 15)
+		current := deployedAnnotationArchive(t, source, admin, 16)
 		current.Graph = archive.Graph
 		file := current.file(t)
 		preview, err := service.Inspect(t.Context(), file, retained)

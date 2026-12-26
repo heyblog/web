@@ -24,10 +24,11 @@ type ManagementInput struct {
 }
 
 type ManagedDetail struct {
-	Site      Snapshot `json:"site"`
-	Blocker   string   `json:"blocker"`
-	Owned     bool     `json:"owned"`
-	PendingID string   `json:"pending_id,omitempty"`
+	Monitorable bool     `json:"monitorable"`
+	Site        Snapshot `json:"site"`
+	Blocker     string   `json:"blocker"`
+	Owned       bool     `json:"owned"`
+	PendingID   string   `json:"pending_id,omitempty"`
 }
 
 type Change struct {
@@ -100,6 +101,7 @@ func managedDetail(ctx context.Context, q *dbgen.Queries, user auth.User, row db
 	if err != nil {
 		return result, err
 	}
+	result.Monitorable = row.BlogStatus == "BLOG" && row.Visibility != "REMOVED"
 	result.Blocker, result.Owned = control.Blocker, control.Owned
 	if canReview(user) && control.Blocker == "pending" {
 		result.PendingID, err = q.AnnotationPendingAudit(ctx, dbgen.AnnotationPendingAuditParams{SiteID: row.ID, Host: row.NormalizedHost})

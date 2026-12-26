@@ -18,10 +18,12 @@ type Configuration struct {
 	Cron              string            `json:"cron"`
 	Timezone          string            `json:"timezone"`
 	Scope             string            `json:"scope" enum:"all,selected"`
+	ForceDual         bool              `json:"force_dual,omitempty"`
+	ExcludeSample     bool              `json:"exclude_sample,omitempty"`
+	IncludeHidden     bool              `json:"include_hidden,omitempty"`
 	SiteIDs           []string          `json:"site_ids"`
 	RequestConfigID   string            `json:"request_config_id"`
 	FeedMode          string            `json:"feed_mode" enum:"default,all"`
-	UserAgent         string            `json:"user_agent"`
 	Headers           map[string]string `json:"headers"`
 	TimeoutSeconds    int               `json:"timeout_seconds"`
 	IntervalMS        int               `json:"interval_ms"`
@@ -29,9 +31,6 @@ type Configuration struct {
 	Retries           int               `json:"retries"`
 	MaxRedirects      int               `json:"max_redirects"`
 	RunTimeoutSeconds int               `json:"run_timeout_seconds"`
-	Signed            bool              `json:"signed"`
-	Carrier           string            `json:"carrier"`
-	TTLSeconds        int               `json:"ttl_seconds"`
 }
 
 func (c Configuration) Next(now time.Time) (time.Time, error) {

@@ -13,8 +13,11 @@ import (
 )
 
 type Repository struct {
-	db  taskDatabase
-	now func() time.Time
+	webBaseURL     string
+	master         []byte
+	workerDisabled bool
+	db             taskDatabase
+	now            func() time.Time
 }
 type taskDatabase interface {
 	Begin(context.Context) (pgx.Tx, error)
@@ -24,7 +27,22 @@ type taskDatabase interface {
 }
 
 func NewRepository(pool *pgxpool.Pool, now func() time.Time) *Repository {
-	return &Repository{db: pool, now: now}
+	return &Repository{db: pool, now: now, webBaseURL: "https://www.heyblog.net"}
+}
+func (r *Repository) WithWebBaseURL(base string) *Repository {
+	copy := *r
+	copy.webBaseURL = base
+	return &copy
+}
+func (r *Repository) WithRuntime(master []byte, workerEnabled bool) *Repository {
+	copy := *r
+	copy.master, copy.workerDisabled = master, !workerEnabled
+	return &copy
+}
+func (r *Repository) scoped(tx pgx.Tx) *Repository {
+	copy := *r
+	copy.db = tx
+	return &copy
 }
 func conflict() *apperror.Error {
 	return apperror.New(apperror.KindConflict, "task_conflict", "task state changed; refresh and retry")
@@ -49,7 +67,7 @@ func mutate[T any](ctx context.Context, r *Repository, request mutation[T], exec
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
 		var err error
 		result, err = idempotent(ctx, tx, request, func() (T, error) {
-			return execute(&Repository{db: tx, now: r.now})
+			return execute(r.scoped(tx))
 		})
 		return err
 	})

@@ -9,7 +9,7 @@ import { newSchedule } from '../src/application/task-center/model.ts';
 
 const receipt = '11111111-1111-4111-8111-111111111111';
 const modules = new Map<string, string>();
-for (const name of ['tasks.controller', 'run-details', 'signing.controller']) {
+for (const name of ['tasks.controller', 'run-details', 'signing.controller', 'tracker']) {
   const url = new URL(`../src/application/task-center/${name}.svelte.ts`, import.meta.url);
   modules.set(
     url.href,
@@ -32,6 +32,7 @@ const { TasksController } =
   await import('../src/application/task-center/tasks.controller.svelte.ts');
 const { SigningController } =
   await import('../src/application/task-center/signing.controller.svelte.ts');
+const { TaskTracker } = await import('../src/application/task-center/tracker.svelte.ts');
 hooks.deregister();
 
 for (const outcome of ['loaded', 'unavailable', 'disposed'] as const) {
@@ -62,14 +63,17 @@ for (const outcome of ['loaded', 'unavailable', 'disposed'] as const) {
       }
       if (path.endsWith('/runs'))
         return Response.json({ items: [], page: 1, page_size: 20, total: 0 });
+      if (path.endsWith('/readiness')) return Response.json({ platforms: [], dual_workers: 0 });
       if (path.endsWith('/overview'))
         return Response.json({ states: {}, recent: [], workers: [], backoff: [] });
       return Response.json([]);
     });
     const controller = new TasksController();
+    controller.view = 'schedules';
     controller.workers = [
       {
         instance_id: 'worker',
+        platforms: ['CF', 'EO'],
         protocol: 2,
         version: 'test',
         registered_at: '',
@@ -144,6 +148,10 @@ test('a rejected save preserves its draft and existing revision', async (t) => {
     id: '11111111-1111-4111-8111-111111111111',
     revision: 3,
     next_at: null,
+    builtin: false,
+    blocked_count: 0,
+    blocked_at: null,
+    blocked_reason: '',
   };
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ code: 'conflict' }, { status: 409 }),
@@ -185,7 +193,7 @@ test('accepted manual creation is retained when subsequent reads fail', async (t
 
 test('signing retains an accepted policy revision and key receipt across a failed refresh', async (t) => {
   let writes = 0;
-  const policy = { enabled: true, carrier: 'both', ttl_seconds: 300, revision: 2 } as const;
+  const policy = { enabled: true, rotation_days: 90, ttl_seconds: 300, revision: 2 } as const;
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     if (init.method === 'GET') throw new TypeError('offline');
     writes++;
@@ -197,7 +205,7 @@ test('signing retains an accepted policy revision and key receipt across a faile
   assert.equal(controller.error, '');
   assert.ok(controller.refreshError);
   assert.ok(controller.notice);
-  await controller.generate('CF');
+  await controller.publish();
   assert.equal(writes, 2);
   assert.equal(controller.error, '');
   assert.ok(controller.notice.includes(receipt));
@@ -218,15 +226,15 @@ test('only explicit retries of unresolved signing operations reuse their keys', 
     return Response.json({ id: receipt });
   });
   const controller = new SigningController();
-  await controller.generate('CF');
+  await controller.publish();
   assert.equal(keys.length, 1);
   assert.ok(controller.error);
   assert.equal(controller.notice, '');
   await controller.refresh();
-  await controller.generate('EO');
-  await controller.generate('CF');
-  await controller.generate('CF');
-  await controller.generate('CF');
+  await controller.rotate();
+  await controller.publish();
+  await controller.publish();
+  await controller.publish();
   assert.equal(keys.length, 5);
   assert.ok(keys[0]);
   assert.notEqual(keys[1], keys[0]);
@@ -260,4 +268,28 @@ test('degraded task creation keeps a stable key for an unchanged payload only', 
   assert.ok(controller.notice.includes(receipt));
   assert.equal(controller.error, '');
   assert.ok(controller.refreshError);
+});
+
+test('an accepted probe stays attached to the same receipt across a failed status read', async () => {
+  let reads = 0,
+    starts = 0;
+  const tracker = new TaskTracker(async (id) => {
+    assert.equal(id, receipt);
+    if (++reads === 1) throw new Error('read unavailable');
+    return { state: reads === 2 ? 'running' : 'succeeded' };
+  });
+  const create = async () => {
+    starts++;
+    return receipt;
+  };
+  await tracker.start(create);
+  assert.equal(tracker.paused, true);
+  assert.equal(tracker.id, receipt);
+  await tracker.refresh();
+  assert.equal(tracker.following, true);
+  await tracker.start(create);
+  await tracker.refresh();
+  assert.equal(tracker.following, false);
+  assert.equal(tracker.current?.state, 'succeeded');
+  assert.equal(starts, 1);
 });

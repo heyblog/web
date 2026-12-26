@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { z } from 'zod';
 
-import { serviceTokenSchema } from '../src/service-token.ts';
+import { trustedPublicKeysSchema } from '../src/jwt.ts';
 
 import { deploymentEnvironment, requiredSetting } from './deployment-env.mjs';
 
@@ -14,7 +14,13 @@ const env = deploymentEnvironment({
   CLOUDFLARE_WORKER_NAME: requiredSetting.pipe(
     z.string().regex(/^[a-z0-9-]+$/u, 'must contain only lowercase letters, digits and hyphens'),
   ),
-  EDGE_SERVICE_TOKEN: serviceTokenSchema,
+  EDGE_TRUSTED_PUBLIC_KEYS: requiredSetting.pipe(
+    z
+      .string()
+      .transform((value) => JSON.parse(value))
+      .pipe(trustedPublicKeysSchema)
+      .transform((value) => JSON.stringify(value)),
+  ),
 });
 const metadata = z
   .object({
@@ -34,7 +40,11 @@ body.set(
       JSON.stringify({
         ...metadata,
         bindings: [
-          { type: 'secret_text', name: 'EDGE_SERVICE_TOKEN', text: env.EDGE_SERVICE_TOKEN },
+          {
+            type: 'secret_text',
+            name: 'EDGE_TRUSTED_PUBLIC_KEYS',
+            text: env.EDGE_TRUSTED_PUBLIC_KEYS,
+          },
         ],
       }),
     ],

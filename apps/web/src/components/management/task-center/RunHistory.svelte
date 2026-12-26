@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { date, state as stateLabel } from '@/application/task-center/model';
+  import { date, reason, state as stateLabel } from '@/application/task-center/model';
   import type { TasksController } from '@/application/task-center/tasks.controller.svelte';
 
   import Pagination from './Pagination.svelte';
@@ -57,7 +57,25 @@
             ? '结果已接受'
             : '尚未接受结果'}
         </p>
+        {#if attempt.meta}
+          <p>
+            目标 HTTP {attempt.meta.status || '—'} · 平台 HTTP {attempt.meta.platform_status || '—'} ·
+            {attempt.meta.duration_ms} 毫秒{#if attempt.meta.node.colo}
+              · 节点 {attempt.meta.node.colo}{/if}
+          </p>
+          {#if attempt.meta.error_kind || attempt.meta.reason}<p class="text-warning-fg">
+              {reason(attempt.meta.reason || attempt.meta.error_kind)}
+            </p>{/if}
+        {/if}
         <dl class="grid gap-2 text-xs text-fg-muted">
+          <div>
+            <dt>实际 User-Agent（签名已隐藏）</dt>
+            <dd class="break-all">{attempt.user_agent || '—'}</dd>
+          </div>
+          <div>
+            <dt>密钥 ID · 策略版本</dt>
+            <dd class="break-all">{attempt.key_id ?? '—'} · {attempt.policy_revision}</dd>
+          </div>
           <div>
             <dt>请求 ID</dt>
             <dd class="break-all">{attempt.id}</dd>

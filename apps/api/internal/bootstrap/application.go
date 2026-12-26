@@ -49,6 +49,7 @@ type managedHTTPServer interface {
 }
 
 type applicationOperations struct {
+	maintenance      func(context.Context, *pgxpool.Pool, config.Config, *slog.Logger) func()
 	listen           func(string, string) (net.Listener, error)
 	openDependencies func(context.Context, config.Config) (runtimeDependencies, error)
 	newHandler       func(httpapi.Options, runtimeDependencies, config.Config) (http.Handler, error)
@@ -57,7 +58,8 @@ type applicationOperations struct {
 
 func Run(ctx context.Context, configuration config.Config, logger *slog.Logger) error {
 	return run(ctx, configuration, logger, applicationOperations{
-		listen: net.Listen,
+		maintenance: startTaskMaintenance,
+		listen:      net.Listen,
 		openDependencies: func(ctx context.Context, configuration config.Config) (runtimeDependencies, error) {
 			return Open(ctx, configuration, logger)
 		},
@@ -99,6 +101,10 @@ func run(ctx context.Context, configuration config.Config, logger *slog.Logger, 
 	listener, err := operations.listen("tcp", configuration.ListenAddress())
 	if err != nil {
 		return withStage("listener_bind", err)
+	}
+	if operations.maintenance != nil {
+		stop := operations.maintenance(ctx, dependencies.DatabasePool(), configuration, logger)
+		defer stop()
 	}
 	listenerOwnedByServer := false
 	defer func() {
@@ -223,7 +229,7 @@ func newApplicationHandler(options httpapi.Options, dependencies runtimeDependen
 			return nil, err
 		}
 	}
-	taskRepository := registerTaskCenter(router.API, dependencies.DatabasePool(), authService, configuration)
+	taskRepository := registerTaskCenter(router.API, dependencies.DatabasePool(), dependencies.RedisClient(), authService, configuration)
 	deploymentstatus.RegisterRoutes(
 		router.API,
 		deploymentstatus.New(dependencies.DatabasePool(), dependencies.RedisClient(), taskRepository, configuration.Build, time.Now()),

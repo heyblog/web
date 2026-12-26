@@ -12,6 +12,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"heyblog-api/internal/features/publicview"
 	"heyblog-api/internal/platform/config"
@@ -22,9 +23,11 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 	t.Parallel()
 
 	configuration := applicationTestConfig()
+	configuration.Edge.WorkerToken = "worker-token"
 	dependencies := &stubRuntimeDependencies{
 		close: func() error { return nil },
 		pool:  &pgxpool.Pool{},
+		cache: &redis.Client{},
 		views: publicview.New(nil, nil),
 	}
 	handler, err := newApplicationHandler(httpapi.Options{
@@ -125,6 +128,13 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/web/management/taxonomy/tags", "/api/web/management/taxonomy/tags/{id}",
 		"/api/web/management/taxonomy/cascades",
 		"/api/web/management/taxonomy/changes/preview", "/api/web/management/taxonomy/changes/apply",
+		"/api/internal/v1/tasks/register", "/api/internal/v1/tasks/heartbeat", "/api/internal/v1/tasks/due",
+		"/api/internal/v1/tasks/dispatch", "/api/internal/v1/tasks/claim", "/api/internal/v1/tasks/targets/{id}/heartbeat",
+		"/api/internal/v1/tasks/targets/{id}/authorize", "/api/internal/v1/tasks/targets/{id}/sent",
+		"/api/internal/v1/tasks/targets/{id}/report", "/api/internal/v1/tasks/targets/{id}/finish",
+		"/api/internal/v1/tasks/probes/claim", "/api/internal/v1/tasks/probes/{id}/authorize", "/api/internal/v1/tasks/probes/{id}/report",
+		"/api/web/management/tasks/readiness", "/api/web/management/tasks/sites", "/api/web/management/tasks/sites/{short_id}/monitoring",
+		"/api/web/management/tasks/probes", "/api/web/management/tasks/probes/{id}",
 		"/api/web/management/tasks/schedules", "/api/web/management/tasks/schedules/{id}",
 		"/api/web/management/tasks/schedules/{id}/run", "/api/web/management/tasks/runs",
 		"/api/web/management/tasks/runs/{id}/targets", "/api/web/management/tasks/runs/{id}/cancel",
@@ -140,11 +150,19 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/web/management/tasks/workers", "/api/web/management/tasks/workers/{id}/drain",
 		"/api/web/management/tasks/workers/{id}/resume",
 		"/api/web/account/site-claims/{claimId}/task",
+		"/api/web/management/tasks/candidates/{id}",
+		"/api/web/management/request-signing/status", "/api/web/management/request-signing/publish",
+		"/api/web/management/request-signing/rotate", "/api/web/public/request-signing/jwks",
 		"/api/web/management/request-signing/policy",
 		"/api/web/management/request-signing/keys", "/api/web/management/request-signing/keys/{id}/publish",
 		"/api/web/management/request-signing/keys/{id}/activate", "/api/web/management/request-signing/keys/{id}/revoke",
 		"/api/web/management/request-signing/events", "/api/web/public/request-signing/keys",
 		"/api/web/public/request-signing/verify",
+		"/api/web/management/tasks/edge", "/api/web/management/tasks/edge/{platform}/events",
+		"/api/web/management/tasks/edge/events",
+		"/api/web/management/tasks/edge/{platform}/generate", "/api/web/management/tasks/edge/{platform}/discard",
+		"/api/web/management/tasks/edge/{platform}/activate", "/api/web/management/tasks/edge/{platform}/disable",
+		"/api/web/management/tasks/edge/{platform}/verify", "/api/web/management/tasks/edge/{platform}/check",
 	}
 	if len(raw.Paths) != len(wantedPaths) {
 		t.Fatalf("documented path count = %d, want %d", len(raw.Paths), len(wantedPaths))
@@ -176,6 +194,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		{method: "get", path: "/api/web/public/sitemap", schemes: []string{"webToken"}},
 		{method: "get", path: "/api/web/management/announcements", schemes: []string{"webToken", "accessCookie"}},
 		{method: "post", path: "/api/web/management/announcements/{id}/publish", schemes: []string{"webToken", "accessCookie"}},
+		{method: "post", path: "/api/internal/v1/tasks/probes/claim", schemes: []string{"apiBearer"}},
+		{method: "post", path: "/api/web/management/tasks/probes", schemes: []string{"webToken", "accessCookie"}},
 		{method: "get", path: "/api/web/management/site-annotations", schemes: []string{"webToken", "accessCookie"}},
 		{method: "patch", path: "/api/web/management/site-annotations/{shortId}", schemes: []string{"webToken", "accessCookie"}},
 		{method: "patch", path: "/api/web/management/sites/{shortId}", schemes: []string{"webToken", "accessCookie"}},
@@ -254,8 +274,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			operationIDs[operation.OperationID] = method + " " + path
 		}
 	}
-	if operationCount != 198 {
-		t.Fatalf("documented operation count = %d, want 198", operationCount)
+	if operationCount != 230 {
+		t.Fatalf("documented operation count = %d, want 230", operationCount)
 	}
 	importOperation := raw.Paths["/api/internal/v1/data-import"]["post"]
 	if !strings.Contains(string(importOperation), `"multipart/form-data"`) ||

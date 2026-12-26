@@ -33,6 +33,21 @@ func (doc *document) prepareConversion(ctx context.Context, file *os.File) error
 
 func (doc document) convertRow(name string, raw json.RawMessage) (json.RawMessage, error) {
 	name = legacyDataset(name)
+	// Legacy task ledgers have no shared signing identity. Keep feeds, validate the
+	// original transfer, then use fresh disabled profiles at restore completion.
+	if doc.header.SchemaVersion < schemaVersion {
+		if name == "directory.site_monitoring_rounds" {
+			var row map[string]json.RawMessage
+			if json.Unmarshal(raw, &row) != nil || row == nil {
+				return nil, ErrInvalid
+			}
+			row["single_platform"] = json.RawMessage(`""`)
+			return json.Marshal(row)
+		}
+		if strings.HasPrefix(name, "operations.") && name != "operations.feed_items" && name != "operations.feed_documents" {
+			return nil, validateMonitoringSource(name, raw, doc.header.SchemaVersion)
+		}
+	}
 	if name == "directory.sites" || strings.HasPrefix(name, "operations.") {
 		if err := validateMonitoringSource(name, raw, doc.header.SchemaVersion); err != nil {
 			return nil, err

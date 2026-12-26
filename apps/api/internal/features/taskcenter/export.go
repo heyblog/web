@@ -37,7 +37,7 @@ func (r *Repository) Export(ctx context.Context, id, format string, q Query) ([]
 	if format == "csv" {
 		var out bytes.Buffer
 		writer := csv.NewWriter(&out)
-		if err := writer.Write([]string{"id", "site_id", "kind", "address", "state", "reason", "sample_started_at"}); err != nil {
+		if err := writer.Write([]string{"id", "site_id", "short_id", "kind", "address", "state", "reason", "sample_started_at"}); err != nil {
 			return nil, err
 		}
 		for _, t := range targets {
@@ -45,7 +45,7 @@ func (r *Repository) Export(ctx context.Context, id, format string, q Query) ([]
 			if t.SampleStartedAt != nil {
 				at = t.SampleStartedAt.UTC().Format("2006-01-02T15:04:05Z")
 			}
-			if err := writer.Write([]string{t.ID, t.SiteID, t.Kind, csvText(t.Address), t.State, csvText(t.Reason), at}); err != nil {
+			if err := writer.Write([]string{t.ID, t.SiteID, csvText(t.ShortID), t.Kind, csvText(t.Address), t.State, csvText(t.Reason), at}); err != nil {
 				return nil, err
 			}
 		}

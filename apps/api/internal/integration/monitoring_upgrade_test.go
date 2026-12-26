@@ -24,7 +24,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	// When the remaining migrations are applied.
 	results, err := upgraded.provider.Up(t.Context())
 	require.NoError(t, err)
-	require.Len(t, results, 14)
+	require.Len(t, results, 16)
 	var name string
 	var scope, status *string
 	var isAIOperated bool
@@ -54,7 +54,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	require.Empty(t, results)
 	version, err := upgraded.provider.GetDBVersion(t.Context())
 	require.NoError(t, err)
-	require.EqualValues(t, 34, version)
+	require.EqualValues(t, 36, version)
 }
 
 func monitoringSchemaSnapshot(t *testing.T, fixture auditMigrationFixture) string {
@@ -72,7 +72,7 @@ func monitoringSchemaSnapshot(t *testing.T, fixture auditMigrationFixture) strin
 		 WHERE table_schema IN ('identity','directory','content','operations')),
 		'configs',(SELECT jsonb_agg(to_jsonb(c)-ARRAY['id','created_at'] ORDER BY purpose) FROM operations.request_configs c),
 		'schedules',(SELECT jsonb_agg((to_jsonb(s)-ARRAY['id','created_at','request_config_id','configuration'])||
-		 jsonb_build_object('configuration',configuration-'request_config_id') ORDER BY kind) FROM operations.schedules s),
+		 jsonb_build_object('configuration',configuration-'request_config_id') ORDER BY kind,builtin) FROM operations.schedules s),
 		'bindings',(SELECT jsonb_agg(c.purpose ORDER BY s.id) FROM operations.task_settings s JOIN operations.request_configs c ON c.id=s.verification_config_id),
 		'policy',(SELECT to_jsonb(p) FROM operations.signing_policy p),
 		'backoff',(SELECT jsonb_agg(to_jsonb(b) ORDER BY platform) FROM operations.platform_backoff b),

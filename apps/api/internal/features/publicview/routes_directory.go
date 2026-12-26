@@ -177,7 +177,7 @@ func readDirectoryAccessScopes(values url.Values) ([]string, error) {
 	}
 	for _, item := range items {
 		switch item {
-		case "ALL", "CN", "GL":
+		case "ALL", "CN", "GL", "NONE":
 		default:
 			return nil, invalidDirectoryQuery("access", "contains an invalid value")
 		}
