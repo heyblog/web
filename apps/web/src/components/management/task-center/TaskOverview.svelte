@@ -1,161 +1,121 @@
 <script lang="ts">
-  import { date, kindLabels, reason, state as stateLabel } from '@/application/task-center/model';
-  import type { TasksController } from '@/application/task-center/tasks.controller.svelte';
+  import { onMount } from 'svelte';
 
-  import Readiness from './Readiness.svelte';
-  import { buttonClass, fieldClass, inputClass } from './styles';
-  let {
-    controller,
-    view,
-    system,
-  }: {
-    controller: TasksController;
-    view: 'overview' | 'workers' | 'stats';
-    system: boolean;
-  } = $props();
-  let platform = $state('');
-  let kind = $state('');
-  let from = $state('');
-  let to = $state('');
-  const stats = $derived(controller.stats.filter((s) => !platform || s.platform === platform));
+  import type { Overview } from '@/api/task-center/observability.types';
+  import { taskAPI } from '@/api/task-center/task-center.browser';
+  import { edgeNodes } from '@/application/task-center/edge-health';
+  import { TaskEnvironment } from '@/application/task-center/environment.svelte';
+  import { date, kindLabels, reason, state as stateLabel } from '@/application/task-center/model';
+  import { blockers, metrics } from '@/application/task-center/overview';
+  import { TaskPage } from '@/application/task-center/page.svelte';
+
+  import ExecutionMode from './ExecutionMode.svelte';
+  import PageFeedback from './PageFeedback.svelte';
+  import { buttonClass, panelClass, primaryClass } from './styles';
+  let { system }: { system: boolean } = $props();
+  let overview = $state.raw<Overview | null>(null);
+  const environment = new TaskEnvironment();
+  const readiness = $derived(environment.readiness);
+  const page = new TaskPage(async () => {
+    void environment.refresh();
+    overview = await taskAPI.overview().catch(() => null);
+  });
+  const issues = $derived(blockers(readiness, system));
+  const nodes = $derived(edgeNodes(readiness));
+  const signing = $derived(
+    nodes.some((node) => !node.item)
+      ? '未知'
+      : nodes.every((node) => node.item?.signing_ready)
+        ? '可用'
+        : '受阻',
+  );
+  onMount(() => {
+    void page.refresh();
+    return page.mount(15000);
+  });
 </script>
 
 <div class="grid min-w-0 gap-6">
-  {#if view === 'overview'}
-    <dl class="grid grid-cols-2 gap-6 border-b border-line pb-6 sm:grid-cols-4">
-      {#each Object.entries(controller.overview?.states ?? {}) as [value, count] (value)}
-        <div class="grid gap-2">
-          <dt class="text-sm text-fg-muted">{stateLabel(value)}</dt>
-          <dd class="text-2xl font-semibold">{count}</dd>
-        </div>
-      {:else}<p class="text-sm text-fg-muted">暂无运行。</p>{/each}
-    </dl>
-    <p class="text-sm">
-      在线 worker {controller.workers.filter((w) => w.online).length} · 活动目标 {controller.workers.reduce(
-        (sum, w) => sum + w.active,
-        0,
-      )}
-    </p>
-    <Readiness data={controller.readiness} />
-    <a class={`${buttonClass} w-fit`} href="/management/edge">打开 Edge 诊断</a>
-    <h2 class="text-lg font-semibold">近期异常</h2>
-    {#each controller.overview?.recent ?? [] as run (run.id)}
-      <div
-        class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3 text-sm"
-      >
-        <p>
-          {kindLabels[run.kind]} · {date(run.created_at)} · {stateLabel(run.state)}{#if run.reason}
-            · {reason(run.reason)}{/if}
-        </p>
-        <button
-          class={buttonClass}
-          disabled={controller.busy}
-          onclick={() => controller.select(run)}
-        >
-          查看详情
-        </button>
-      </div>
-    {:else}<p class="text-sm text-fg-muted">暂无近期异常。</p>{/each}
-  {:else if view === 'workers'}
-    {#each controller.workers as worker (worker.instance_id)}
-      <article class="grid gap-3 border-b border-line py-4 text-sm">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="grid min-w-0 gap-2">
-            <h2 class="font-medium break-all">{worker.instance_id}</h2>
-            <p>
-              {worker.online ? '在线' : '离线'} · {worker.draining ? '停止领取中' : '正常领取'} · 活动目标
-              {worker.active}
-            </p>
-          </div>
-          {#if system}<button
-              class={buttonClass}
-              disabled={controller.busy || !worker.online}
-              onclick={() =>
-                controller.worker(worker.instance_id, worker.draining ? 'resume' : 'drain')}
-            >
-              {worker.draining ? '恢复领取' : '停止领取'}
-            </button>{/if}
-        </div>
-        <p class="text-fg-muted">
-          支持平台：{worker.platforms.join('、') || '未报告'} · 版本 {worker.version} · 注册 {date(
-            worker.registered_at,
-          )} · 心跳 {date(worker.heartbeat_at)}
-        </p>
-      </article>
-    {:else}<p class="py-8 text-sm text-fg-muted">暂无 worker 实例。</p>{/each}
-  {:else}
-    <form
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-      onsubmit={(event) => {
-        event.preventDefault();
-        void controller.filterStats({
-          kind,
-          from: from ? new Date(from).toISOString() : '',
-          to: to ? new Date(to).toISOString() : '',
-        });
-      }}
-    >
-      <label class={fieldClass}>
-        平台<select class={inputClass} bind:value={platform}>
-          <option value="">全部平台</option><option value="CF">Cloudflare</option><option
-            value="EO"
+  <PageFeedback {page}>
+    <a class={primaryClass} href="/tasks/runs/new">新建手动任务</a>
+    <a class={buttonClass} href="/tasks/schedules/new">新建调度</a>
+    <a class={buttonClass} href="/tasks/probes">发起试请求</a>
+  </PageFeedback>
+  {#if page.loaded}
+    {#if issues.length}
+      <section class="grid gap-2 rounded-md bg-warning-bg p-4 text-sm text-warning-fg">
+        <h2 class="font-semibold">执行受阻</h2>
+        {#each issues as issue (issue.label)}
+          <a href={issue.href} class="w-fit underline underline-offset-4">{issue.label} →</a>
+        {/each}
+      </section>
+    {/if}
+    {#if overview}
+      <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {#each metrics(overview.states) as metric (metric.state)}
+          <a
+            href={'/tasks/runs?state=' + metric.state}
+            class="grid gap-2 rounded-md border border-line bg-surface p-4 shadow-2xs hover:border-line-strong sm:p-6"
           >
-            EdgeOne
-          </option>
-        </select>
-      </label>
-      <label class={fieldClass}>
-        类型<select class={inputClass} bind:value={kind}>
-          <option value="">全部类型</option>
-          {#each Object.entries(kindLabels) as [value, label] (value)}<option {value}>
-              {label}
-            </option>{/each}
-        </select>
-      </label>
-      <label class={fieldClass}>
-        开始时间<input
-          class={inputClass}
-          type="datetime-local"
-          bind:value={from}
-          max={to || undefined}
-        />
-      </label>
-      <label class={fieldClass}>
-        结束时间<input
-          class={inputClass}
-          type="datetime-local"
-          bind:value={to}
-          min={from || undefined}
-        />
-      </label>
-      <button class={`${buttonClass} w-fit`} disabled={controller.busy}>筛选统计</button>
-    </form>
-    <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm">
-        <thead class="border-b border-line text-xs text-fg-muted">
-          <tr>
-            {#each ['平台 / 类型', '授权', '报告发送', '收到结果', '成功', '失败', '未知', '耗时(ms)', '逻辑重试次数', '重定向跳数', '备用目标数'] as label (label)}<th
-                class="px-4 py-3 font-medium whitespace-nowrap"
-              >
-                {label}
-              </th>{/each}
-          </tr>
-        </thead>
-        <tbody>
-          {#each stats as stat (`${stat.platform}-${stat.kind}`)}
-            <tr class="border-b border-line even:bg-subtle/50">
-              <th class="px-4 py-3 font-medium whitespace-nowrap">
-                {stat.platform} / {kindLabels[stat.kind] ?? '历史请求'}
-              </th>
-              {#each [stat.authorized, stat.sent, stat.received, stat.succeeded, stat.failed, stat.unknown, stat.duration_ms, stat.retries, stat.redirects, stat.fallbacks] as count, i (i)}<td
-                  class="px-4 py-3 tabular-nums"
-                >
-                  {count}
-                </td>{/each}
-            </tr>
-          {:else}<tr><td colspan="11" class="py-8 text-fg-muted">暂无请求统计。</td></tr>{/each}
-        </tbody>
-      </table>
-    </div>
+            <span class="text-sm text-fg-muted">{metric.label}</span>
+            <strong
+              class="text-2xl font-semibold tabular-nums"
+              class:text-danger-fg={metric.state === 'exceptional' && metric.count > 0}
+            >
+              {metric.count}
+            </strong>
+          </a>
+        {/each}
+      </div>
+      <section class={panelClass}>
+        <h2 class="text-lg font-semibold">近期失败记录</h2>
+        <div class="divide-y divide-line">
+          {#each overview.recent as run (run.id)}
+            <a
+              class="grid items-center gap-2 py-3 text-sm hover:bg-subtle sm:grid-cols-[1fr_2fr_auto_auto] sm:gap-4"
+              href={'/tasks/runs/' + run.id}
+            >
+              <strong class="font-medium">{kindLabels[run.kind]}</strong>
+              <span class="text-danger-fg">{reason(run.reason) || stateLabel(run.state)}</span>
+              <time class="text-fg-muted" datetime={run.created_at}>{date(run.created_at)}</time>
+              <span class="text-tint-fg">查看详情 →</span>
+            </a>
+          {:else}<p class="text-sm text-fg-muted">近期没有失败记录。</p>{/each}
+        </div>
+      </section>
+    {:else}<p role="alert" class="text-sm text-warning-fg">无法读取运行概况，请刷新重试。</p>{/if}
+    <section class={panelClass}>
+      <h2 class="text-lg font-semibold">执行环境</h2>
+      <ExecutionMode {environment} />
+      <div class="grid gap-4 text-sm xs:grid-cols-2 sm:grid-cols-5">
+        <a href="/tasks/workers" class="grid gap-2 hover:underline">
+          <span class="text-fg-muted">Worker 在线</span>
+          <strong>
+            {overview
+              ? overview.workers.filter((w) => w.online).length + ' / ' + overview.workers.length
+              : (readiness?.workers ?? '未知')}
+          </strong>
+        </a>
+        <a href="/tasks/workers" class="grid gap-2 hover:underline">
+          <span class="text-fg-muted">可执行双路任务</span>
+          <strong>{readiness ? readiness.dual_workers + ' 个 Worker' : '未知'}</strong>
+        </a>
+        {#each nodes as node (node.platform)}
+          <a href={node.href} class="grid gap-2 hover:underline">
+            <span class="text-fg-muted">{node.name}</span><span
+              class={`inline-flex min-h-5 w-fit items-center rounded-full px-2 text-xs font-medium ${node.badgeClass}`}
+            >
+              {node.label}
+            </span>
+          </a>
+        {/each}
+        <div class="grid gap-2">
+          <span class="text-fg-muted">请求签名</span>
+          {#if system}<a href="/tasks/signing" class="font-medium hover:underline">
+              {signing} →
+            </a>{:else}<strong>{signing}</strong>{/if}
+        </div>
+      </div>
+    </section>
   {/if}
 </div>

@@ -33,6 +33,7 @@ type ProbeReport struct {
 	PlatformStatus int    `json:"platform_status" minimum:"0" maximum:"599"`
 	DurationMS     int64  `json:"duration_ms" minimum:"0"`
 	Location       string `json:"location,omitempty" maxLength:"4096"`
+	Transport      string `json:"transport,omitempty" enum:"mock,live"`
 	Colo           string `json:"colo,omitempty" pattern:"^[A-Z0-9]{3,6}$"`
 	Reason         string `json:"reason" enum:",target,target_network,target_timeout,response_limit,platform,platform_auth,platform_rate_limited,platform_timeout,platform_exhausted,unknown_delivery,security,resolver,cancelled,interrupted"`
 }

@@ -1,12 +1,22 @@
 import { requestAuthAPI } from '../auth/auth.server.ts';
 
+import { parseProofConfig } from './jwks.types.ts';
 import { ProtocolError, record } from './parse.ts';
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export type TaskAudience = 'tasks' | 'request-signing' | 'public-signing';
-const edgeAction = /^edge\/(CF|EO)\/(generate|discard|verify|activate|disable|check)$/u;
+const scheduleEdit = new RegExp(`^schedules/${uuid}$`, 'iu');
+const siteID = new RegExp(`^${uuid}$`, 'iu');
+const ordinaryLimit = 64 * 1024;
+// Allow the ordinary payload plus 10,000 quoted UUIDs and their separators.
+const selectionLimit = ordinaryLimit + 10000 * (36 + 3);
+const edgeAction = /^edge\/(CF|EO)\/(generate|discard|verify|activate|disable|check|revoke)$/u;
 function methods(scope: TaskAudience, path: string): readonly string[] {
   if (scope === 'public-signing')
-    return path === 'keys' || path === 'jwks' ? ['GET'] : path === 'verify' ? ['POST'] : [];
+    return path === 'keys' || path === 'jwks' || path === 'config'
+      ? ['GET']
+      : path === 'verify'
+        ? ['POST']
+        : [];
   if (scope === 'request-signing') {
     if (path === 'policy') return ['GET', 'PUT'];
     if (path === 'keys') return ['GET', 'POST'];
@@ -16,7 +26,12 @@ function methods(scope: TaskAudience, path: string): readonly string[] {
       ? ['POST']
       : [];
   }
-  if (path === 'edge' || path === 'edge/events' || /^edge\/(?:CF|EO)\/events$/u.test(path))
+  if (
+    path === 'edge/jwks' ||
+    path === 'edge' ||
+    path === 'edge/events' ||
+    /^edge\/(?:CF|EO)\/events$/u.test(path)
+  )
     return ['GET'];
   if (edgeAction.test(path)) return ['POST'];
   if (path === 'probes') return ['POST'];
@@ -43,6 +58,7 @@ function methods(scope: TaskAudience, path: string): readonly string[] {
 }
 function acceptsQuery(path: string, query: URLSearchParams): boolean {
   if (!query.size) return true;
+  if (path === 'edge/jwks') return query.size === 1 && query.get('live') === 'true';
   if (!(
     path === 'sites' ||
     path === 'runs' ||
@@ -133,6 +149,10 @@ export async function forwardTask(
   if (request.method !== 'GET') {
     if (!/^application\/json(?:\s*;|$)/iu.test(request.headers.get('Content-Type') ?? ''))
       return failure(415, 'unsupported_media_type');
+    // Up to 10,000 UUIDs may accompany a manual run or a schedule.
+    const acceptsSelection =
+      scope === 'tasks' && (path === 'runs' || path === 'schedules' || scheduleEdit.test(path));
+    const limit = acceptsSelection ? selectionLimit : ordinaryLimit;
     const reader = request.body?.getReader();
     if (!reader) return failure(422, 'validation_failed');
     let bytes = 0,
@@ -143,7 +163,7 @@ export async function forwardTask(
         const chunk = await reader.read();
         if (chunk.done) break;
         bytes += chunk.value.length;
-        if (bytes > 65536) {
+        if (bytes > limit) {
           await reader.cancel();
           return failure(413, 'request_too_large');
         }
@@ -151,6 +171,21 @@ export async function forwardTask(
       }
       raw += decoder.decode();
       body = record(JSON.parse(raw));
+      if (bytes > ordinaryLimit) {
+        const ids =
+          body.configuration &&
+          typeof body.configuration === 'object' &&
+          'site_ids' in body.configuration
+            ? body.configuration.site_ids
+            : undefined;
+        if (
+          !Array.isArray(ids) ||
+          ids.length > 10000 ||
+          !ids.every((id) => typeof id === 'string' && siteID.test(id)) ||
+          bytes - JSON.stringify(ids).length + 2 > ordinaryLimit
+        )
+          return failure(413, 'request_too_large');
+      }
     } catch (error) {
       if (error instanceof SyntaxError || error instanceof ProtocolError)
         return failure(422, 'validation_failed');
@@ -161,7 +196,11 @@ export async function forwardTask(
   }
   const prefix = scope === 'public-signing' ? 'public/request-signing' : `management/${scope}`;
   const method = request.method === 'PUT' ? 'PUT' : request.method === 'POST' ? 'POST' : 'GET';
-  const upstream = publicKeySet ? new Request(request.url, { signal: request.signal }) : request;
+  const publicConfig = scope === 'public-signing' && path === 'config';
+  const upstream =
+    publicKeySet || publicConfig ? new Request(request.url, { signal: request.signal }) : request;
+  const address = request.headers.get('X-Real-IP');
+  if (publicConfig && address) upstream.headers.set('X-Real-IP', address);
   const key = upstream.headers.get('Idempotency-Key');
   if (key !== null && !/^[a-zA-Z0-9_-]{1,120}$/u.test(key))
     return failure(422, 'validation_failed');
@@ -169,13 +208,23 @@ export async function forwardTask(
     method,
     body,
     ...(key ? { idempotencyKey: key } : {}),
+    ...(scope === 'tasks' && /^edge\/(?:CF|EO)\/(?:verify|check)$/u.test(path)
+      ? { timeoutMs: 15_000 }
+      : {}),
   });
   if (response.status >= 300 && response.status < 400) {
     await response.body?.cancel();
     return failure(502, 'bad_gateway');
   }
-  if (publicKeySet) response.headers.delete('Set-Cookie');
+  if (publicKeySet || publicConfig) response.headers.delete('Set-Cookie');
   response.headers.set('Cache-Control', 'private, no-store');
+  if (publicConfig && response.ok) {
+    try {
+      return Response.json(parseProofConfig(await response.json()), { headers: response.headers });
+    } catch {
+      return failure(502, 'bad_gateway');
+    }
+  }
   if (path.endsWith('/export') && response.ok) {
     const id = path.split('/')[1];
     const format = url.searchParams.get('format') ?? 'json';

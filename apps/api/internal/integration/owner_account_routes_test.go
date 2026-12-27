@@ -116,6 +116,7 @@ func TestOwnerAccountHTTPWorkflow(t *testing.T) {
 	if err := taskcenter.NewSigning(tasks, master).Maintain(ctx); err != nil {
 		t.Fatal(err)
 	}
+	pairTaskEdges(t, tasks, fixture.pool, fixture.actor)
 	worker := taskprotocol.WorkerInput{Platforms: []string{"CF", "EO"}, InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion}
 	if _, err := tasks.Register(ctx, taskprotocol.Instance{Platforms: []string{"CF", "EO"}, InstanceID: worker.InstanceID, Protocol: worker.Protocol, Version: "integration"}); err != nil {
 		t.Fatal(err)

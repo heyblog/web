@@ -1,4 +1,5 @@
-import { requestAuthAPI } from '../auth/auth.server.ts';
+import { copySetCookie, requestAuthAPI } from '../auth/auth.server.ts';
+import { parseReadiness, type Readiness } from '../task-center/edge.types.ts';
 
 import { parseDeploymentStatus } from './deployment-status.responses.ts';
 import type { DeploymentStatus } from './deployment-status.types.ts';
@@ -15,4 +16,32 @@ export async function readDeploymentStatus(request: Request): Promise<Deployment
   return value
     ? { ok: true, value, headers: response.headers }
     : { ok: false, status: 502, headers: response.headers };
+}
+
+export async function readDeploymentPanel(request: Request) {
+  const [deployment, edge] = await Promise.allSettled([
+    readDeploymentStatus(request),
+    requestAuthAPI(request, '/api/web/management/tasks/readiness'),
+  ]);
+  const headers = new Headers();
+  let readiness: Readiness | null = null;
+  if (deployment.status === 'fulfilled') {
+    for (const cookie of deployment.value.headers.getSetCookie())
+      headers.append('Set-Cookie', cookie);
+  }
+  if (edge.status === 'fulfilled') {
+    copySetCookie(edge.value, headers);
+    try {
+      const data: unknown = await edge.value.json();
+      if (edge.value.ok) readiness = parseReadiness(data);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+    }
+  }
+  return {
+    status:
+      deployment.status === 'fulfilled' && deployment.value.ok ? deployment.value.value : null,
+    readiness,
+    headers,
+  };
 }

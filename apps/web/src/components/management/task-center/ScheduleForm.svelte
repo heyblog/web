@@ -14,14 +14,16 @@
     busy,
     manual = false,
     onsave,
-    oncancel,
+    cancelHref,
+    ondirty,
   }: {
     initial: ScheduleInput;
     configs: readonly RequestConfig[];
     busy: boolean;
     manual?: boolean;
     onsave: (value: ScheduleInput) => Promise<void>;
-    oncancel: () => void;
+    cancelHref: string;
+    ondirty: () => void;
   } = $props();
   let draft = $state(untrack(() => $state.snapshot(initial)));
   let error = $state('');
@@ -57,10 +59,7 @@
   }
 </script>
 
-<form class="grid min-w-0 gap-6 border-y border-line py-6" onsubmit={submit}>
-  <h2 class="text-xl font-semibold">
-    {manual ? '新建手动任务' : initial.revision ? '编辑调度' : '新建调度'}
-  </h2>
+<form class="grid min-w-0 gap-6" onsubmit={submit} oninput={ondirty}>
   <fieldset disabled={busy} class="grid min-w-0 gap-5 sm:grid-cols-2">
     {#if !manual}
       <label class={fieldClass}>
@@ -84,6 +83,16 @@
           </option>{/each}
       </select>
     </label>
+    {#if !choices.length}
+      <p class="text-sm text-warning-fg sm:col-span-2">
+        当前任务类型没有可用配置。请先<a
+          href="/tasks/configs"
+          class="text-tint-fg underline underline-offset-4"
+        >
+          启用请求配置
+        </a>。
+      </p>
+    {/if}
     {#if !manual}
       <label class={fieldClass}>
         调度方式<select class={inputClass} bind:value={draft.configuration.mode}>
@@ -133,6 +142,7 @@
           <SitePicker
             includeHidden={draft.configuration.include_hidden}
             bind:ids={draft.configuration.site_ids}
+            {ondirty}
           />
         {/key}
         <p class="text-sm text-fg-muted">运行时将跳过不在上述范围内的博客。</p>
@@ -167,7 +177,7 @@
       />
     </label>
     {#if !manual && !initial.revision}
-      <p class="text-sm text-fg-muted">新调度默认停用，保存后可在列表中启用。</p>
+      <p class="text-sm text-fg-muted">保存后需手动启用调度。</p>
     {:else if !manual && !initial.archived}
       <label class="flex min-h-11 items-center gap-3 text-sm">
         <input type="checkbox" bind:checked={draft.enabled} />启用调度
@@ -176,7 +186,7 @@
   </fieldset>
   {#if error}<p class="text-sm text-danger-fg" role="alert">{error}</p>{/if}
   <div class="flex flex-wrap justify-end gap-3">
-    <button type="button" class={buttonClass} disabled={busy} onclick={oncancel}>取消</button>
+    <a class={buttonClass} href={cancelHref}>取消</a>
     <button class={primaryClass} disabled={busy} aria-busy={busy}>
       {manual ? '创建任务' : '保存调度'}
     </button>

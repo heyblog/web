@@ -37,7 +37,7 @@ func resolve(values fileConfig, getenv getenvFunc) (Config, error) {
 	}
 
 	configuration := Config{
-		Edge:                 env.edgeConfig(),
+		Edge:                 env.edgeConfig(values.Mode),
 		Build:                env.buildConfig(),
 		Mode:                 values.Mode,
 		MigrationDatabaseURL: env.externalURL("API_MIGRATION_DATABASE_URL", "postgres", "postgresql"),

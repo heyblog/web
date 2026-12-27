@@ -108,7 +108,11 @@
     {#if controller.notice}<p class="text-sm text-success-fg" role="status">
         {controller.notice}
       </p>{/if}
-    {#if controller.task}<p class="text-sm text-fg-muted" role="status">
+    {#if controller.mockSkipped}
+      <p class="text-sm text-warning-fg" role="status">
+        本次检查已跳过。本地模拟仅支持已登记的测试站点，未访问你的站点。
+      </p>
+    {:else if controller.task}<p class="text-sm text-fg-muted" role="status">
         验证检查：{taskState(controller.task.state)}
       </p>{/if}
     {#if claim.evidence}<div>

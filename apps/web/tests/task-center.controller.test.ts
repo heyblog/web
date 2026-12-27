@@ -9,7 +9,7 @@ import { newSchedule } from '../src/application/task-center/model.ts';
 
 const receipt = '11111111-1111-4111-8111-111111111111';
 const modules = new Map<string, string>();
-for (const name of ['tasks.controller', 'run-details', 'signing.controller', 'tracker']) {
+for (const name of ['page', 'runs.controller', 'run-details', 'signing.controller', 'tracker']) {
   const url = new URL(`../src/application/task-center/${name}.svelte.ts`, import.meta.url);
   modules.set(
     url.href,
@@ -28,168 +28,11 @@ const hooks = registerHooks({
   },
 });
 
-const { TasksController } =
-  await import('../src/application/task-center/tasks.controller.svelte.ts');
+const { RunsController } = await import('../src/application/task-center/runs.controller.svelte.ts');
 const { SigningController } =
   await import('../src/application/task-center/signing.controller.svelte.ts');
 const { TaskTracker } = await import('../src/application/task-center/tracker.svelte.ts');
 hooks.deregister();
-
-for (const outcome of ['loaded', 'unavailable', 'disposed'] as const) {
-  test(`a user save waits for an in-flight poll: ${outcome}`, async (t) => {
-    // Given a slow poll on an active view.
-    const document = Object.assign(new EventTarget(), { hidden: false });
-    const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
-    Object.defineProperty(globalThis, 'document', { value: document, configurable: true });
-    const pending = Promise.withResolvers<Response>();
-    const input = { ...newSchedule(), name: 'new schedule' };
-    const saved = {
-      ...input,
-      id: '11111111-1111-4111-8111-111111111111',
-      revision: 1,
-      next_at: null,
-    };
-    let writes = 0;
-    let scheduleReads = 0;
-    t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') {
-        writes++;
-        return Response.json(saved);
-      }
-      const path = new URL(url, 'https://example.test').pathname;
-      if (path.endsWith('/schedules')) {
-        if (scheduleReads++ === 0) return pending.promise;
-        return Response.json([saved]);
-      }
-      if (path.endsWith('/runs'))
-        return Response.json({ items: [], page: 1, page_size: 20, total: 0 });
-      if (path.endsWith('/readiness')) return Response.json({ platforms: [], dual_workers: 0 });
-      if (path.endsWith('/overview'))
-        return Response.json({ states: {}, recent: [], workers: [], backoff: [] });
-      return Response.json([]);
-    });
-    const controller = new TasksController();
-    controller.view = 'schedules';
-    controller.workers = [
-      {
-        instance_id: 'worker',
-        platforms: ['CF', 'EO'],
-        protocol: 2,
-        version: 'test',
-        registered_at: '',
-        heartbeat_at: '',
-        draining: false,
-        online: true,
-        active: 0,
-      },
-    ];
-    const stop = controller.startPolling();
-    t.after(() => {
-      stop();
-      if (original) Object.defineProperty(globalThis, 'document', original);
-      else Reflect.deleteProperty(globalThis, 'document');
-    });
-    document.dispatchEvent(new Event('visibilitychange'));
-    assert.equal(scheduleReads, 1);
-    // When a save arrives before the poll settles.
-    const saving = controller.save(input);
-    assert.equal(controller.busy, true);
-    assert.equal(writes, 0);
-    if (outcome === 'disposed') stop();
-    pending.resolve(
-      outcome === 'unavailable'
-        ? Response.json({ code: 'service_unavailable' }, { status: 503 })
-        : Response.json([]),
-    );
-    // Then the action runs once after the read, unless its page was disposed.
-    assert.equal(await saving, outcome !== 'disposed');
-    assert.equal(writes, outcome === 'disposed' ? 0 : 1);
-    assert.equal(controller.busy, false);
-    if (outcome !== 'disposed') {
-      assert.equal(controller.schedules[0]?.id, saved.id);
-      assert.equal(controller.refreshError, '');
-    }
-  });
-}
-test('successful creation remains accepted when the following refresh fails', async (t) => {
-  // Given a POST that creates a schedule and a subsequent failed list refresh.
-  const input = { ...newSchedule(), name: 'hourly' };
-  const saved = {
-    ...input,
-    id: '11111111-1111-4111-8111-111111111111',
-    revision: 1,
-    next_at: null,
-  };
-  let writes = 0;
-  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') {
-      writes++;
-      return Response.json(saved);
-    }
-    return Response.json({ code: 'service_unavailable' }, { status: 503 });
-  });
-  const controller = new TasksController();
-  // When creation succeeds but its refresh does not.
-  const accepted = await controller.save(input);
-  // Then the editor may close, the returned identity is retained, and no retry is sent.
-  assert.equal(accepted, true);
-  assert.equal(controller.schedules[0]?.id, saved.id);
-  assert.equal(controller.schedules[0]?.revision, 1);
-  assert.equal(writes, 1);
-  assert.equal(controller.error, '');
-  assert.notEqual(controller.refreshError, '');
-});
-
-test('a rejected save preserves its draft and existing revision', async (t) => {
-  // Given a conflicting edit rejected by the authoritative API.
-  const saved = {
-    ...newSchedule(),
-    name: 'hourly',
-    id: '11111111-1111-4111-8111-111111111111',
-    revision: 3,
-    next_at: null,
-    builtin: false,
-    blocked_count: 0,
-    blocked_at: null,
-    blocked_reason: '',
-  };
-  t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ code: 'conflict' }, { status: 409 }),
-  );
-  const controller = new TasksController();
-  controller.schedules = [saved];
-  // When saving against a stale revision.
-  const accepted = await controller.save({ ...saved, name: 'changed' }, saved.id);
-  // Then the editor remains open and the displayed schedule is not replaced by the draft.
-  assert.equal(accepted, false);
-  assert.equal(controller.schedules[0]?.name, 'hourly');
-  assert.equal(controller.schedules[0]?.revision, 3);
-});
-test('accepted manual creation is retained when subsequent reads fail', async (t) => {
-  // Given an accepted task whose post-creation refresh is unavailable.
-  let writes = 0;
-  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') {
-      writes++;
-      return Response.json({ id: '11111111-1111-4111-8111-111111111111' }, { status: 202 });
-    }
-    return Response.json({ code: 'service_unavailable' }, { status: 503 });
-  });
-  const controller = new TasksController();
-  // When creating once.
-  const accepted = await controller.create({
-    kind: 'monitor',
-    configuration: newSchedule().configuration,
-  });
-  // Then a stale list does not turn the accepted operation into a failed creation.
-  assert.equal(accepted, true);
-  assert.ok(controller.notice.includes(receipt));
-  assert.equal(await controller.refresh(), false);
-  assert.ok(controller.notice.includes(receipt));
-  assert.equal(writes, 1);
-  assert.equal(controller.error, '');
-  assert.notEqual(controller.refreshError, '');
-});
 
 test('signing retains an accepted policy revision and key receipt across a failed refresh', async (t) => {
   let writes = 0;
@@ -243,33 +86,6 @@ test('only explicit retries of unresolved signing operations reuse their keys', 
   assert.notEqual(keys[4], keys[0]);
 });
 
-test('degraded task creation keeps a stable key for an unchanged payload only', async (t) => {
-  const keys: string[] = [];
-  const draft = { kind: 'monitor', configuration: newSchedule().configuration } as const;
-  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
-    if (init.method === 'GET') return new Response(null, { status: 503 });
-    keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
-    if (keys.length === 1) return new Response(null, { status: 504 });
-    if (keys.length === 2) return Response.json({ id: 'invalid receipt' });
-    if (keys.length === 3) return Response.json({ code: 'invalid_task' }, { status: 422 });
-    return Response.json({ id: receipt });
-  });
-  const controller = new TasksController();
-  assert.equal(await controller.create(draft), false);
-  assert.equal(keys.length, 1);
-  assert.equal(await controller.create(draft), false);
-  draft.configuration.concurrency++;
-  assert.equal(await controller.create(draft), false);
-  assert.equal(await controller.create(draft), true);
-  assert.ok(keys[0]);
-  assert.equal(keys[1], keys[0]);
-  assert.notEqual(keys[2], keys[0]);
-  assert.notEqual(keys[3], keys[2]);
-  assert.ok(controller.notice.includes(receipt));
-  assert.equal(controller.error, '');
-  assert.ok(controller.refreshError);
-});
-
 test('an accepted probe stays attached to the same receipt across a failed status read', async () => {
   let reads = 0,
     starts = 0;
@@ -292,4 +108,139 @@ test('an accepted probe stays attached to the same receipt across a failed statu
   assert.equal(tracker.following, false);
   assert.equal(tracker.current?.state, 'succeeded');
   assert.equal(starts, 1);
+});
+const run = {
+  id: receipt,
+  kind: 'monitor',
+  state: 'running',
+  snapshot: newSchedule().configuration,
+  created_at: '2026-01-01T00:00:00Z',
+  scheduled_at: '2026-01-01T00:00:00Z',
+  schedule_id: null,
+  started_at: null,
+  finished_at: null,
+  paused_at: null,
+  paused_ms: 0,
+  timeout_seconds: 60,
+  elapsed_ms: 0,
+  queue_ms: 0,
+  source: 'manual',
+  actor_id: null,
+  root_run_id: null,
+  parent_run_id: null,
+  retry_number: 0,
+  archived: false,
+  cleaned_at: null,
+  reason: '',
+  allowed_actions: [],
+  counts: { total: 1, succeeded: 0, failed: 0, pending: 1, skipped: 0, cancelled: 0, usable: 0 },
+};
+test('run detail loads the visible section once and polling ends at completion', async (t) => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url);
+    if (url.endsWith(receipt))
+      return Response.json({ ...run, state: calls.length === 1 ? 'running' : 'succeeded' });
+    return Response.json({ items: [], page: 2, page_size: 20, total: 20 });
+  });
+  const controller = new RunsController(receipt, '?section=attempts&page=2&platform=CF');
+  assert.ok(await controller.refresh());
+  assert.equal(controller.shouldPoll, true);
+  assert.deepEqual(calls, [
+    '/api/web/management/tasks/runs/' + receipt,
+    '/api/web/management/tasks/runs/' + receipt + '/attempts?platform=CF&page=2',
+  ]);
+  await controller.refresh();
+  assert.equal(controller.shouldPoll, false);
+  assert.equal(calls.length, 4);
+});
+test('failed section read preserves the run and successful batch receipts survive failed refresh', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith(receipt)) return Response.json(run);
+    if (url.endsWith('/batch'))
+      return Response.json([{ id: receipt, state: 'paused', code: 'accepted' }]);
+    return new Response(null, { status: 503 });
+  });
+  const detail = new RunsController(receipt, '');
+  await detail.refresh();
+  assert.equal(detail.details.selected?.id, receipt);
+  assert.ok(detail.details.contentError);
+  const list = new RunsController(undefined, '?state=queued&page=2');
+  list.checked = [receipt];
+  assert.ok(await list.batch('pause'));
+  assert.equal(list.batchResults[0].id, receipt);
+  assert.ok(list.notice);
+  assert.ok(list.refreshError);
+  assert.equal(list.checked.length, 0);
+});
+test('expired probe stops polling and retains its receipt without resubmission', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 404 }));
+  const { taskAPI } = await import('../src/api/task-center/task-center.browser.ts');
+  const tracker = new TaskTracker(taskAPI.probe);
+  tracker.id = receipt;
+  await tracker.refresh();
+  assert.equal(tracker.following, false);
+  assert.equal(tracker.id, receipt);
+  assert.match(tracker.error, /已过期/u);
+});
+
+test('returning to a removed last run page keeps filters and subsequent detail links', async (t) => {
+  const pages: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('schedules')) return Response.json([]);
+    const params = new URL(url, 'https://example.test').searchParams;
+    assert.equal(params.get('state'), 'running');
+    const page = params.get('page') ?? '';
+    pages.push(page);
+    return Response.json({
+      items: page === '2' ? [run] : [],
+      page: Number(page),
+      page_size: 20,
+      total: 21,
+    });
+  });
+  const controller = new RunsController(undefined, '?state=running&page=3');
+  assert.ok(await controller.refresh());
+  assert.deepEqual(pages, ['3', '2']);
+  assert.equal(controller.runPage.page, 2);
+  assert.equal(new URLSearchParams(controller.back).get('page'), '2');
+});
+test('an empty run filter resets pagination without a duplicate read', async (t) => {
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('schedules')) return Response.json([]);
+    reads++;
+    return Response.json({ items: [], page: 3, page_size: 20, total: 0 });
+  });
+  const controller = new RunsController(undefined, '?state=failed&page=3');
+  assert.ok(await controller.refresh());
+  assert.equal(reads, 1);
+  assert.equal(controller.runPage.page, 1);
+  assert.equal(new URLSearchParams(controller.back).has('page'), false);
+  assert.equal(new URLSearchParams(controller.back).get('state'), 'failed');
+});
+test('hidden run pages pause polling and refresh only the active list when visible', async (t) => {
+  const document = Object.assign(new EventTarget(), { hidden: true });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
+  const controller = new RunsController(undefined, '?state=running');
+  const stop = controller.mount(3000, () => controller.shouldPoll);
+  t.after(() => {
+    stop();
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else Reflect.deleteProperty(globalThis, 'document');
+  });
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url.split('?')[0].split('/').at(-1) ?? '');
+    return Response.json(
+      url.endsWith('schedules') ? [] : { items: [run], page: 1, page_size: 20, total: 1 },
+    );
+  });
+  await controller.refresh();
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.deepEqual(calls, ['runs', 'schedules']);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.deepEqual(calls, ['runs', 'schedules', 'runs']);
 });

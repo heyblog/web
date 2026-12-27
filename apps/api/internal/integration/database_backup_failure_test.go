@@ -60,7 +60,7 @@ func verifyBackupRestoreLocks(t *testing.T, target auditMigrationFixture, actor 
 		WHERE u.id=$1`, actor).Scan(&retained); err != nil || retained != actor {
 		t.Fatalf("session identity read during restore = %q, %v", retained, err)
 	}
-	for _, table := range []string{"identity.users", "identity.oauth_identities", "identity.user_management_permissions", "directory.site_annotation_history"} {
+	for _, table := range []string{"identity.users", "identity.oauth_identities", "identity.user_management_permissions", "directory.site_annotation_history", "operations.edge_connections", "operations.edge_connection_events"} {
 		writer, err := target.pool.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)

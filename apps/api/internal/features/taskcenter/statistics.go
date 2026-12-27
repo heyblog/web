@@ -82,7 +82,7 @@ func (r *Repository) Overview(ctx context.Context) (Overview, error) {
 	if err := rows.Err(); err != nil {
 		return result, err
 	}
-	page, err := r.Runs(ctx, Query{Page: 1, PageSize: 5, State: "failed"})
+	page, err := r.Runs(ctx, Query{Page: 1, PageSize: 5, State: "exceptional", Archived: "false"})
 	if err != nil {
 		return result, err
 	}

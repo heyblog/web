@@ -139,7 +139,7 @@ func (r *Repository) Due(ctx context.Context, worker taskprotocol.WorkerInput) (
 	if err := r.worker(ctx, worker, true); err != nil {
 		return result, err
 	}
-	rows, err := r.db.Query(ctx, `SELECT id::text,revision,next_at,configuration FROM operations.schedules
+	rows, err := r.db.Query(ctx, `SELECT id::text,revision,next_at,configuration-'site_ids'-'headers' FROM operations.schedules
 		WHERE enabled AND NOT builtin AND NOT archived AND next_at<=$1 ORDER BY next_at,id LIMIT 100`, result.ServerTime)
 	if err != nil {
 		return result, err

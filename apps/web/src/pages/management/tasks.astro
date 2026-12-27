@@ -1,20 +1,10 @@
 ---
-import { canManageTasks, managementNavigation } from '@/application/management/navigation';
-import TaskManager from '@/components/management/task-center/TaskManager.svelte';
-import ManagementLayout from '@/layouts/ManagementLayout.astro';
+import { canManageTasks } from '@/application/management/navigation';
+import { legacyTaskPath } from '@/application/task-center/navigation';
 export const prerender = false;
-Astro.response.headers.set('Cache-Control', 'private, no-store');
 const actor = Astro.locals.sessionUser;
-if (!actor) return Astro.redirect('/login?next=%2Fmanagement%2Ftasks');
-if (!canManageTasks(actor)) return Astro.redirect('/forbidden');
+const target = legacyTaskPath(Astro.url);
+if (!actor || !canManageTasks(actor) || (target === '/tasks/signing' && actor.role !== 'SYS_ADMIN'))
+  return Astro.redirect('/forbidden');
+return Astro.redirect(target);
 ---
-
-<ManagementLayout
-  title="后台任务中心 | HeyBlog"
-  heading="后台任务中心"
-  currentPath={Astro.url.pathname}
-  identity={{ displayName: actor.display_name, email: actor.email ?? '', roleLabel: actor.role }}
-  navigation={[...managementNavigation(actor)]}
->
-  <TaskManager system={actor.role === 'SYS_ADMIN'} client:load />
-</ManagementLayout>

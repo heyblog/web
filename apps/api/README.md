@@ -63,9 +63,36 @@ Web 使用 `API_WEB_TOKEN`，Worker 使用 `API_TASK_WORKER_TOKEN`。需要用�
 
 ### 请求签名与升级
 
-API 用 `API_REQUEST_SIGNING_MASTER_KEY` 加密签名私钥。该变量应为 32 字节随机数据的标准 Base64 编码，仅配置在 API 端。首次配置后，API 自动生成两平台共用的签名密钥并发布公钥。缺少主密钥时，请求任务会受阻，后台显示原因。
+`API_REQUEST_SIGNING_MASTER_KEY` 仅供 API 加密私钥，使用 32 字节随机数据的标准 Base64 编码。生产环境必须显式配置并安全备份。启动时若已有请求签名私钥或平台私钥无法解密，API 会暂停签发和密钥生成，管理页会提示恢复原主密钥。新环境可用 `openssl rand -base64 32` 生成。
 
-升级前请备份数据库，并同步升级 API 和 Worker 至任务协议 v4。API 启动时会执行迁移 `00036`，清空原有任务、请求记录、Worker 状态和签名记录，重建默认请求配置和计划。站点、监测样本、订阅内容和认证申请会保留。升级后请检查[请求签名和任务计划](../worker/README.md#请求签名)，按需启用常规定时任务。
+开发模式在数据库迁移后优先使用显式配置，再读取 `apps/api/.dev/signing-master.key`。两者都不存在且没有待解密私钥时，API 自动生成主密钥，写入 Git 忽略的文件，权限为 `0600`。后续启动会复用它。备份数据库时请另行保管主密钥。若后台提示恢复，先检查显式配置是否遮盖了原文件，再恢复原密钥及文件权限并重启 API。重新生成主密钥无法解密已有私钥。
+
+首次初始化时，API 自动生成两平台共用的请求签名密钥并发布公钥，默认每 90 天轮换。系统管理员可以手动预发布、启用或撤销。CF、EO 服务密钥各自独立，需[分别生成和配对](../edge/README.md#本地配对)。
+
+升级已有的动态 JWKS 部署时，先发布支持 6 把公钥的两个 Edge 执行器，再升级数据库和 API，最后更新 Web 和 Worker。核对 [Nginx 配置](../../infra/nginx/heyblog.conf)，确保所有 API 实例共享同一 Redis。管理页使用 `API_PUBLIC_ORIGIN` 构造公开地址并执行在线检查。默认值为 `https://api.heyblog.net`，自建环境应改为自己的 HTTPS 源，不含路径、凭据、查询参数或片段。
+
+| 公开接口 | 用途 |
+| --- | --- |
+| `GET /.well-known/heyblog-proof-jwks.json` | [站点验签](../../packages/go/edgerequest/proof/README.md)，轮换后保留旧公钥 5 分钟，撤销后源站立即移除 |
+| `GET /.well-known/heyblog-edge-jwks.json` | [Edge 执行器](../edge/README.md#连接配置)获取当前、待配对和过渡公钥 |
+| `POST /api/edge/challenge` | 为平台和执行器地址签发一次性配对挑战 |
+| `POST /api/edge/consume` | 复核服务令牌并原子核销令牌 ID 和配对挑战，成功返回 204 |
+
+两个 JWKS 地址均可匿名读取，支持 ETag 和 5 分钟公开缓存。首次部署时，将完整 Edge JWKS 地址填入两个执行器的 `EDGE_JWKS_URL`。Web 通过 `GET /api/web/public/request-signing/config` 获取站点 Proof 公钥和验证参数。站长只需复制公开验签页的 Proof JWKS 地址。
+
+系统管理员先检查两个公开地址及核销接口，再分别验证 CF、EO 连接。新密钥验证成功 5 秒后才可手动启用，验证在 5 分钟后过期。管理接口返回 UTC 时间 `activation_not_before`，提前启用会收到 409（`edge_activation_pending`）。执行小批次检测和正常轮换后，再恢复批量任务。公开地址检查分别限制在 3 秒内。连接验证会触发实际命中的 Edge 实例刷新，管理页保留该实例上次成功结果和最近检查状态。
+
+同一平台、同一地址轮换时，旧公钥保留 65 秒。紧急撤销使用 `POST /api/web/management/tasks/edge/{platform}/revoke`，提交当前 `revision`。撤销立即禁止后续核销，已开始的请求仍可完成。迁移 `00039` 延续 Edge 部署数据隔离，恢复后需重新配对。
+
+核销日志 `edge_consume` 按窗口汇总请求量、成功率、重放、限流、依赖错误和 P50、P95、P99。数据库连接等待、查询与 Redis 核销累计时间以微秒计。Redis 或核销接口不可用时，执行器拒绝请求。
+
+在仓库根目录安装工作区依赖并启动 Docker 后，可单独运行以下隔离测试。测试使用本地 API、PostgreSQL、Redis、Worker 进程和 Hono 模拟执行器，目标响应和 DNS 均在本机生成。包括单平台和双平台各一万个站点、五分钟以上批次、轮换、依赖故障与中断恢复。实际云平台的网络、出口和运行时限制仍需部署后核验。
+
+```bash
+mise exec -- go test -timeout=90m -count=1 -v -tags=integration,scale ./apps/api/internal/integration -run '^TestEdgeScale'
+```
+
+从任务协议 v4 之前的版本升级时，请先备份数据库，并同步升级 API 和 Worker。首次执行迁移 `00036` 时，API 会清空原有任务、请求记录、Worker 状态和签名记录，重建默认请求配置和计划。站点、监测样本、订阅内容和认证申请会保留。升级后请检查[请求签名和任务计划](../worker/README.md#请求签名)，按需启用常规定时任务。
 
 ### 站点管理与审核
 

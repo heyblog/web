@@ -11,20 +11,110 @@ mise run //apps/edge:test
 mise run //apps/edge:build
 ```
 
-### 连接配置
+### 本地配对
 
-每个平台通过加密的运行时变量 `EDGE_TRUSTED_PUBLIC_KEYS` 提供 API 签名公钥 JSON。每个平台只接受 `EC/P-256/ES256`、`use=sig` 且带 UUID `kid` 的 1 至 2 个公钥。私钥只保存在 API 中，执行器不会保存或发放私钥。
+安装 OpenSSL 后运行 `mise run //:app:dev:full`。已有开发依赖时也可以先运行 `mise run //apps/edge:dev`，等三个 HTTPS 地址出现后，再在另一终端运行 `mise run //:app:dev`。API HTTP 入口使用 `127.0.0.1:10201`。开发脚本将本次联调的 `API_PUBLIC_ORIGIN` 指向本地网关。三个 HTTPS 端口可在开发配置中通过 `EDGE_DEV_API_PORT`、`EDGE_DEV_CF_PORT`、`EDGE_DEV_EO_PORT` 调整。
 
-系统管理员在 Web 后台录入完整的 HTTPS 执行器地址并完成配对。Worker 在每次授权时从 API 获取地址和短期令牌，路径固定为 `/v1/execute`。
+1. 系统管理员打开 [Edge 节点](http://127.0.0.1:10101/tasks/edge)，检查签名状态，分别生成平台服务密钥。已有连接时，先确认是否需要更换，首次联调可使用独立开发数据库。
+2. 为 CF 填写 `https://127.0.0.1:10401/v1/execute`，为 EO 填写 `https://127.0.0.1:10406/v1/execute`。每个平台都要点击「验证连接并刷新 JWKS」，等待 5 秒，再启用新密钥。
+3. 检查 [Worker 就绪状态](http://127.0.0.1:10301/health/ready)是否返回 204。在任务工作区确认两个平台已配对并有双路 Worker，然后在[试请求](http://127.0.0.1:10101/tasks/probes)中选择演示站点。
 
-| 平台       | Edge 运行时配置                   |
-| ---------- | --------------------------------- |
-| Cloudflare | `EDGE_TRUSTED_PUBLIC_KEYS` secret |
-| EdgeOne    | `EDGE_TRUSTED_PUBLIC_KEYS` secret |
+网关只转发 `https://127.0.0.1:10206/.well-known/heyblog-edge-jwks.json`、`https://127.0.0.1:10206/.well-known/heyblog-proof-jwks.json` 和两个 POST 接口 `/api/edge/challenge`、`/api/edge/consume`。两个执行器独立缓存公钥，照常校验 JWT 并通过 Redis 核销。证书仅供本次开发进程使用，有效期 7 天，私钥只保存在内存中。浏览器可能提示证书不受信任，请用管理页检查 JWKS。无需修改系统信任设置。遇到证书过期或连接失败时，核对端口并重启整组应用。
 
-执行请求使用短时 ES256 JWT。JWT 的 `aud` 是执行器完整 HTTPS 地址加 `/v1/execute`，`platform` 必须匹配当前平台，`purpose` 为 `execute`，有效期不超过 60 秒。`binding` 是 `method`、原始 URL 和 `X-HeyBlog-Proof` 值以换行连接后计算 SHA-256 的 Base64URL 值。执行器在解析正文前先验证 JWT，再验证绑定值。
+### 演示站点与公网模式
 
-配对流程使用 `POST /v1/pair/challenge` 获取 32 字节随机 Base64URL challenge。API 使用 `purpose=pair` 的短时 JWT 回传 challenge 后调用 `POST /v1/pair/verify`。配对接口不访问目标站点，成功响应只包含平台、challenge 和公钥 `kid`。
+按[演示数据说明](../../CONTRIBUTING.md#演示数据)导入站点。模拟模式只响应 `blog-01.heyblog.test` 到 `blog-36.heyblog.test`。其余目标显示跳过原因，不参与失败采样或计划自动暂停计数。
+
+| 站点编号或路径            | 模拟结果                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| 01、09、11、21            | 首页分别为双路成功、仅 EO 成功、仅 CF 成功、双路失败                                             |
+| 06、07                    | 首页重定向、超时                                                                                 |
+| 12、13、14、15            | 首页依次返回 403、404、429、500                                                                  |
+| `/feed.xml`、`/feed.json` | 奇数站点返回 RSS，偶数站点返回 Atom，JSON 路径返回 JSON Feed。再次携带匹配的缓存验证头时返回 304 |
+
+测试 HTTP 认领时，在站点认领页申请 FILE 或 META，将本次签发的验证值单独写入 `apps/edge/.dev/<完整域名>.txt`，例如 `blog-02.heyblog.test.txt`，然后提交验证。执行器用该值生成验证文件和首页 Meta 标签。删除文件可测试验证失败。过期后需重新申请并更新文件。不要提交或分享验证值，测试结束后删除文件。
+
+停止应用后，用 `mise run //:app:dev:full:live` 启动公网模式。分开启动时先运行 `mise run //apps/edge:dev:live`，再启动三个核心应用。**所有已启用计划都可能访问公网**，请先核对任务范围。两个本地执行器共用本机出口，无法验证真实地域可达性。演示站点继续使用模拟响应。恢复模拟模式只需停止整组应用并用原模拟命令启动，地址不变时无需重新配对。
+
+## 云端部署
+
+### 首次部署前
+
+1. 按 [API 部署说明](../api/README.md)配置签名主密钥、公开 HTTPS 源和共享 Redis。对照 [Nginx 配置](../../infra/nginx/heyblog.conf)放行两套 JWKS 的 GET 请求，以及下文的挑战和核销接口。保留 API 返回的 ETag。
+2. 将仓库根目录的 [`.env.edge.example`](../../.env.edge.example) 复制为 `.env.edge`，仅允许部署用户读写。也可以从部署环境注入同名变量，已设置的进程变量优先。填写共用的 `EDGE_JWKS_URL` 和本次部署的平台配置。不要把 API 签名主密钥或 Worker 令牌填入此文件。
+3. 将 `EDGE_JWKS_URL` 中的 `api.example.com` 换成 API 的公开 HTTPS 域名。保留完整路径 `/.well-known/heyblog-edge-jwks.json`，去掉凭据、查询参数和片段。站点验签使用另一套 Proof JWKS。
+
+| 平台       | 部署配置                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------- |
+| Cloudflare | 填写账户 ID、可写入目标 Worker 脚本的 API 令牌和 Worker 名称。使用独立的 Worker，同名部署会更新已有脚本。     |
+| EdgeOne    | 在目标站点创建独立边缘函数，填写站点 ID、函数 ID 和可修改该函数及其运行环境的腾讯云密钥。脚本只更新已有函数。 |
+
+在仓库根目录运行离线验证，再对准备部署的平台执行检查。检查命令会构建产物、核对实际上传文件与源码的构建结果，并匿名 GET 一次 Edge JWKS。检查不调用云平台管理接口，无法确认令牌权限、资源归属和域名路由。首次配对前，`{"keys":[]}` 是有效响应。
+
+```bash
+mise run //apps/edge:verify
+mise run //apps/edge:deploy:check:cf
+mise run //apps/edge:deploy:check:eo
+```
+
+### 发布与域名绑定
+
+以下命令会更改云端资源。确认账户和资源 ID 后，按平台执行，部署期间保持任务计划关闭。两个命令都会重新验证并执行同一套部署前检查。
+
+- 在 **Cloudflare** 部署时，运行 `mise run //apps/edge:deploy:cf` 上传模块 Worker 和加密变量 `EDGE_JWKS_URL`。在目标 Worker 的域名与路由设置中添加自定义域名，如 `cf.example.com`，等待 DNS 和 HTTPS 证书生效。保留 [公开网络限制](./cloudflare.json)，不要添加内网绑定。
+- 更新 **EdgeOne** 函数时，运行 `mise run //apps/edge:deploy:eo` 更新函数代码和加密变量 `EDGE_JWKS_URL`。为已接入站点的独立域名（如 `eo.example.com`）配置 HTTPS，在该函数上添加触发规则。匹配此主机的 `/v1/execute`、`/v1/pair/challenge` 和 `/v1/pair/verify`，确保三个 POST 请求都进入同一函数。
+
+两个域名都应直接接收上述 POST 请求，保留路径、正文和 Authorization 头。关闭这些路径的缓存、重定向和交互式挑战。部署脚本不会创建域名、触发规则或后台连接。
+
+### 后台配对
+
+系统管理员打开 Web 后台的「Edge 节点」（`/tasks/edge`），对两个平台分别执行以下操作。
+
+1. 选择「生成密钥」，填写对应的完整执行器地址，如 `https://cf.example.com/v1/execute` 或 `https://eo.example.com/v1/execute`。
+2. 选择「验证连接并刷新 JWKS」，核对平台和最近刷新结果。成功后等待 5 秒，在验证有效期内选择「启用新密钥」。若验证已过期，重新验证即可。
+3. 在任务工作区确认 Worker 在线、双路执行可用且签名正常。先用受控站点按[平台验收步骤](#平台差异与验收)试运行，再决定是否启用计划。
+
+Worker 在每次授权时从 API 获取地址和短期令牌。更换部署版本时，如执行器地址、API 源和配对密钥保持不变，无需重新配对。先更新两个执行器，再升级 API 和 Worker。用原地址重新验证连接并检查最近的 JWKS 刷新结果。仅轮换密钥无需重新部署。
+
+### 故障排查
+
+| 现象                   | 检查与恢复                                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 部署前检查失败         | 核对提示中的变量名和目标平台。若产物过期，重新构建。确认部署机能在 3 秒内直接 GET Edge JWKS，收到 HTTP 200 和有效的公钥集，且没有跳转到登录页。              |
+| 云端拒绝更新或结果未知 | 在平台控制台核对授权范围、资源 ID 和当前版本。EdgeOne 分两次更新代码与变量，若第二步失败，先确认代码已发布，再补齐变量或重新部署。网络超时后先确认实际状态。 |
+| 配对超时或被拒绝       | 检查域名证书、三条触发路径、系统时钟，以及执行器到 API 的 JWKS、挑战和核销请求。核对加密变量与后台展示的 Edge JWKS 地址，确认代理保留 ETag。                 |
+| 连接已启用但任务受阻   | 在任务工作区查看 Worker 注册、签名状态和平台退避时间。核销服务异常时检查共享 Redis，避免重发旧令牌。                                                         |
+
+### 密钥与令牌
+
+每个执行器实例独立缓存两个平台的生效、待配对和过渡公钥（共最多 6 把），仅读取 `EC/P-256/ES256`、`use=sig` 且带 UUID `kid` 的密钥。首次验证时获取 JWKS，之后每 5 分钟或遇到未知 `kid` 时使用 ETag 重新验证。刷新失败时，已缓存公钥最多可用至上次刷新成功后的第 6 分钟。并发请求共享一次刷新。普通请求遇到连续未知密钥或拉取失败时，等待 1 秒再刷新。配对可以立即强制刷新。空密钥集会清除缓存。
+
+执行请求使用 `typ=edge+jwt` 的短时 ES256 JWT。JWT 的 `aud` 是执行器完整 HTTPS 地址加 `/v1/execute`，`platform` 必须匹配当前平台，`purpose` 为 `execute`，有效期不超过 60 秒。`binding` 是 `method`、原始 URL 和 `X-HeyBlog-Proof` 值以换行连接后计算 SHA-256 的 Base64URL 值。执行器在解析正文前先验证 JWT，再验证绑定值。
+
+配对流程使用 `POST /v1/pair/challenge` 获取 32 字节随机 Base64URL challenge。API 使用 `purpose=pair` 的短时 JWT 回传 challenge 后调用 `POST /v1/pair/verify`。配对时必须实时刷新 Edge JWKS，失败时拒绝配对。成功响应包含平台、challenge、公钥 `kid` 和 `jwks`，其中 `refreshed_at` 为本次刷新时间，`etag` 为版本标识，`cache` 区分获取新内容（`refreshed`）和收到 304（`revalidated`）。配对接口不访问目标站点。
+
+首次配对或轮换新密钥时，验证成功后须等待 5 秒，再由系统管理员确认启用。这段时间覆盖已发出的公钥请求和未知密钥的刷新间隔，无法保证网络故障时所有实例都能获取新公钥。同一地址正常轮换时，API 在确认启用前继续使用原密钥签发，启用后改用新密钥。原公钥保留 65 秒，仅供切换前已签发且仍有效的执行令牌核销。过渡期间无法再次普通轮换。停用或确认更换地址会清除过渡授权。紧急撤销清空平台密钥，之后即使缓存仍有旧公钥，API 也会拒绝核销。已经核销并开始的执行无法追回。
+
+配对总预算为浏览器 20 秒、Web 代理 15 秒、API 12 秒。Edge 获取公钥、申请挑战和核销各限 3 秒，API 核销限 2 秒。任务执行时，验签和核销计入本次请求预算。授权耗尽预算时跳过目标请求。实例按分钟汇总 `jwks_cache` 日志，分别统计命中、刷新、304 和失败次数。
+
+### 跨节点防重放
+
+部署前先在 API 网关放行两个 POST 接口。执行器仅访问 `EDGE_JWKS_URL` 所在的 HTTPS 源，拒绝重定向。配对挑战由 `/api/edge/challenge` 根据平台和执行器地址签发。配对验证和任务执行均先校验签名及请求绑定，再将服务令牌提交给 `/api/edge/consume`。API 使用所有节点共享的存储核销 `jti`，配对时同时核销挑战。
+
+只有收到 204 才能继续。重复提交、超时或共享存储不可用时，执行器拒绝请求，不会自动重试或访问目标站点。即使 JWKS 缓存有效，执行器仍需连通核销接口。
+
+### 站点本地验签
+
+[运行说明与 Redis 示例](../../packages/go/edgerequest/proof/README.md)包括 [Node 服务端拦截](./examples/server.ts)、[Cloudflare Worker](./examples/worker.ts) 和[带容量限制的内存核销](./examples/site.ts)。多实例严格模式须使用共享原子存储。
+
+站点服务端可复用 [TypeScript 验证器](./src/proof.ts)，将 `createProofVerifier` 的第一个参数设为 `https://api.example.com/.well-known/heyblog-proof-jwks.json`。每个实例创建一次，使用同样的缓存策略。调用返回的函数时传入 `X-HeyBlog-Proof` 和站点观察到的请求信息。
+
+```ts
+const verify = createProofVerifier(proofURL, consume);
+const result = await verify(token, { method, url, purpose, platform, nonce });
+```
+
+普通巡检由 API 随机生成 nonce，调用验证器时可省略预期的 `nonce`。如事先约定了挑战，应从服务端会话读取预期值。回调 `consume(jti, exp, nonce)` 应在所有节点共享的存储中原子核销挑战和令牌 ID，保留记录至 `exp`（Unix 秒）。已用或无效时返回 `false`，存储不可用时抛出异常。省略该回调时无法保证单次使用。站点根据 `result.ok` 和自己的规则决定是否放行，浏览器上报的结果不具备授权效力。
 
 ## 目录结构
 
@@ -32,13 +122,17 @@ mise run //apps/edge:build
 apps/edge/
 ├── src/
 │   ├── app.ts             # Hono 路由与认证
+│   ├── auth.ts            # 共享挑战和防重放
+│   ├── jwks.ts            # 公钥获取和缓存
+│   ├── jwt.ts             # Edge 服务令牌验证
+│   ├── proof.ts           # 站点本地验签
 │   ├── protocol.ts        # 请求与响应结构
 │   ├── target.ts          # 地址和请求头校验
 │   ├── execute.ts         # 单次请求与正文读取
 │   ├── cloudflare.ts      # Cloudflare 入口
 │   ├── edgeone.ts         # EdgeOne 入口
 │   └── edgeone-fetch.ts   # EdgeOne 请求适配
-├── scripts/               # 构建脚本
+├── scripts/               # 构建、部署前检查与发布
 └── tests/                 # 协议和平台测试
 ```
 
@@ -71,6 +165,8 @@ apps/edge/
 | `200`         | 返回[执行结果](./src/execute.ts)。检查 `error` 和目标的 `status` |
 | `400` / `401` | 请求格式或字段无效 / 认证失败                                    |
 | `413`         | 调用方的请求体超过 256 KiB                                       |
+| `429`         | API 核销限流                                                     |
+| `503`         | 无法获取公钥、完成核销或在预算内完成授权                         |
 | `500`         | 执行器内部异常，JSON 中只有 `error` 字段                         |
 
 目标站点有响应时，`status` 是目标 HTTP 状态码，`headers` 包含选定的响应头，`body` 是 Base64 正文。目标返回 `304` 且正文为空是有效结果。请求执行失败时，`status` 为 `0`，`error` 说明原因。平台错误本身无法说明目标站点是否可用。

@@ -136,6 +136,9 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 		evaluation = taskprotocol.Evaluation{Valid: valid, Continue: redirect, Reason: reason}
 		resultMeta := attemptMeta{PlatformStatus: in.PlatformStatus, Outcome: outcome, Status: in.Status, Location: headers.Get("Location"), ErrorKind: in.ErrorKind,
 			Evaluation: evaluation, DurationMS: in.DurationMS, Node: map[string]string{}}
+		if transport := in.Node["transport"]; r.local != nil && (transport == "mock" || transport == "live") {
+			resultMeta.Node["transport"] = transport
+		}
 		if platform == "CF" && len(in.Node["colo"]) <= 16 {
 			resultMeta.Node["colo"] = in.Node["colo"]
 		}

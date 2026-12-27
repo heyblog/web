@@ -131,6 +131,9 @@ func TestEdgeChainRequiresDualWorkerAndManualRetry(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, w)
 	require.Equal(t, retry, w.RunID)
+	parent, err := h.repo.Control(ctx, taskAdministrator, run, "archive")
+	require.NoError(t, err)
+	require.Equal(t, []string{retry}, parent.RetryRunIDs)
 	var key string
 	require.NoError(t, h.fixture.pool.QueryRow(ctx, `SELECT id::text FROM operations.signing_keys WHERE state='active'`).Scan(&key))
 	require.NoError(t, h.signing.Transition(ctx, h.actor, key, "revoke"))

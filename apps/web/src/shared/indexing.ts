@@ -2,6 +2,7 @@ const privatePrefixes = [
   '/auth',
   '/dashboard',
   '/management',
+  '/tasks',
   '/annotation',
   '/api/web/auth',
   '/api',

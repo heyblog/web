@@ -53,6 +53,16 @@ run = [{ tasks = ["//apps/api:dev", "//apps/web:dev", "//apps/worker:dev"] }]
 description = "Run core apps"
 run = [{ task = "apps:dev" }]
 
+["app:dev:full"]
+description = "Start dependencies and all apps with local fixtures only"
+env.WEB_BUILD_VERSION = "{{ vars.project_version }}"
+run = "node scripts/development.mjs full"
+
+["app:dev:full:live"]
+description = "Start dependencies and all apps with public requests enabled"
+env.WEB_BUILD_VERSION = "{{ vars.project_version }}"
+run = "node scripts/development.mjs full --live"
+
 [install]
 description = "Install repository dependencies"
 run = [

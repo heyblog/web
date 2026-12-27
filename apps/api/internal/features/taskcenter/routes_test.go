@@ -23,9 +23,11 @@ func TestTaskRoutesSeparateTaskPermissionSigningAndWorkerCredentials(t *testing.
 		user                                  auth.User
 		status                                int
 	}{
+		{name: "verification needs rate limiting", method: "POST", path: "/api/web/public/request-signing/verify", web: "web-token", body: `{"token":"invalid"}`, status: 503},
 		{name: "web token required", method: "GET", path: "/api/web/management/tasks/schedules", user: auth.User{Role: auth.RoleSysAdmin}, status: 401},
 		{name: "task permission required", method: "GET", path: "/api/web/management/tasks/runs", web: "web-token", user: auth.User{Role: auth.RoleAdmin}, status: 403},
 		{name: "candidate requires audit permission", method: "GET", path: "/api/web/management/tasks/candidates/019f033c-2111-7000-9000-000000000001", web: "web-token", user: auth.User{Role: auth.RoleAdmin, Permissions: []auth.Permission{auth.PermissionTaskManage}}, status: 403},
+		{name: "task manager cannot inspect edge keys", method: "GET", path: "/api/web/management/tasks/edge/jwks", web: "web-token", user: auth.User{Role: auth.RoleAdmin, Permissions: []auth.Permission{auth.PermissionTaskManage}}, status: 403},
 		{name: "task manager cannot disable signing", method: "PUT", path: "/api/web/management/request-signing/policy", body: `{"enabled":false,"rotation_days":90,"ttl_seconds":300,"revision":1}`, web: "web-token", user: auth.User{Role: auth.RoleAdmin, Permissions: []auth.Permission{auth.PermissionTaskManage}}, status: 403},
 		{name: "task manager cannot issue keys", method: "POST", path: "/api/web/management/request-signing/keys", body: `{}`, web: "web-token", user: auth.User{Role: auth.RoleAdmin, Permissions: []auth.Permission{auth.PermissionTaskManage}}, status: 403},
 		{name: "task manager cannot rotate keys", method: "POST", path: "/api/web/management/request-signing/rotate", body: `{}`, web: "web-token", user: auth.User{Role: auth.RoleAdmin, Permissions: []auth.Permission{auth.PermissionTaskManage}}, status: 403},

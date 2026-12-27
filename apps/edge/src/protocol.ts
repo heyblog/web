@@ -30,7 +30,7 @@ export type EdgeResult = {
 export type Adapter = {
   readonly platform: Platform;
   readonly token?: unknown;
-  readonly trustedPublicKeys?: readonly import('./jwt.ts').TrustedPublicKey[];
+  readonly auth?: import('./auth.ts').EdgeAuth | undefined;
   readonly node: Readonly<Record<string, string>>;
   // A platform can decline an unsafe target before calling native Fetch.
   readonly fetch: (request: EdgeRequest, init: RequestInit) => Promise<Response | null>;

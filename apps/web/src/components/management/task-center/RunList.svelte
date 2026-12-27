@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+
   import type { Control, TaskQuery } from '@/api/task-center/tasks.types';
   import { runStates } from '@/api/task-center/tasks.types';
   import {
@@ -9,18 +11,24 @@
     sourceLabels,
     state as stateLabel,
   } from '@/application/task-center/model';
-  import type { TasksController } from '@/application/task-center/tasks.controller.svelte';
+  import { localInput } from '@/application/task-center/run-query';
+  import type { RunsController } from '@/application/task-center/runs.controller.svelte';
 
   import Pagination from './Pagination.svelte';
+  import RunBadge from './RunBadge.svelte';
   import { buttonClass, fieldClass, inputClass } from './styles';
-  let { controller }: { controller: TasksController } = $props();
-  let kind = $state(''),
-    status = $state(''),
-    source = $state(''),
-    schedule = $state('');
-  let from = $state(''),
-    to = $state(''),
-    archived = $state('false');
+  let { controller }: { controller: RunsController } = $props();
+  const filters = untrack(() => controller.query.filters);
+  let kind = $state(filters.kind ?? ''),
+    status = $state(filters.state ?? ''),
+    source = $state(filters.source ?? ''),
+    schedule = $state(filters.schedule ?? '');
+  let from = $state(localInput(filters.from)),
+    to = $state(localInput(filters.to)),
+    archived = $state(filters.archived ?? 'false');
+  const filtered = Object.entries(filters).some(([k, v]) =>
+    k === 'archived' ? v !== 'false' : !!v,
+  );
   let batch = $state<Control>('pause');
   function filter(event: SubmitEvent) {
     event.preventDefault();
@@ -33,7 +41,7 @@
       from: from ? new Date(from).toISOString() : '',
       to: to ? new Date(to).toISOString() : '',
     };
-    void controller.filter(query);
+    window.location.assign(controller.listHref(query));
   }
 </script>
 
@@ -50,7 +58,9 @@
     </label>
     <label class={fieldClass}>
       状态<select class={inputClass} bind:value={status}>
-        <option value="">全部状态</option>{#each runStates as value (value)}<option {value}>
+        <option value="">全部状态</option><option value="exceptional">
+          执行异常
+        </option>{#each runStates as value (value)}<option {value}>
             {stateLabel(value)}
           </option>{/each}
       </select>
@@ -66,18 +76,32 @@
     </label>
     <label class={fieldClass}>
       计划<select class={inputClass} bind:value={schedule}>
-        <option value="">全部计划</option>{#each controller.schedules as item (item.id)}<option
-            value={item.id}
+        <option value="">
+          全部计划
+        </option>{#if schedule && !controller.schedules.some((s) => s.id === schedule)}<option
+            value={schedule}
           >
+            {schedule}
+          </option>{/if}{#each controller.schedules as item (item.id)}<option value={item.id}>
             {item.name}
           </option>{/each}
       </select>
     </label>
     <label class={fieldClass}>
-      开始时间<input class={inputClass} type="datetime-local" bind:value={from} />
+      开始时间<input
+        class={inputClass}
+        type="datetime-local"
+        max={to || undefined}
+        bind:value={from}
+      />
     </label>
     <label class={fieldClass}>
-      结束时间<input class={inputClass} type="datetime-local" bind:value={to} />
+      结束时间<input
+        class={inputClass}
+        type="datetime-local"
+        min={from || undefined}
+        bind:value={to}
+      />
     </label>
     <label class={fieldClass}>
       归档状态<select class={inputClass} bind:value={archived}>
@@ -87,7 +111,11 @@
       </select>
     </label>
     <button class={`${buttonClass} self-end`} disabled={controller.busy}>筛选</button>
+    {#if filtered}<a class={`${buttonClass} self-end`} href="/tasks/runs">清除筛选</a>{/if}
   </form>
+  {#if controller.scheduleError}<p role="alert" class="text-sm text-warning-fg">
+      调度计划暂时无法读取。
+    </p>{/if}
   <div class="flex flex-wrap items-center gap-3">
     <label class="flex min-h-11 items-center gap-2 text-sm">
       <input
@@ -133,7 +161,8 @@
   <div class="grid">
     {#each controller.runs as run (run.id)}
       <article
-        class="flex min-w-0 flex-wrap items-start justify-between gap-4 border-b border-line py-4"
+        id={'run-' + run.id}
+        class="grid min-w-0 items-center gap-3 border-b border-line py-4 sm:grid-cols-[1fr_auto] sm:gap-4"
       >
         <div class="flex min-w-0 gap-3">
           <label class="flex min-h-11 shrink-0 items-start pt-1">
@@ -143,35 +172,34 @@
               bind:group={controller.checked}
             />
           </label>
-          <div class="grid min-w-0 gap-2">
+          <div class="grid min-w-0 flex-1 gap-2 md:grid-cols-2 md:items-center">
             <h2 class="font-semibold">
-              {kindLabels[run.kind]} · {stateLabel(run.state)}{run.archived ? ' · 已归档' : ''}
+              {kindLabels[run.kind]}
+              <RunBadge value={run.state} />{run.archived ? ' · 已归档' : ''}
             </h2>
             <p class="text-sm text-fg-muted">{sourceLabels[run.source]} · {date(run.created_at)}</p>
             <p class="text-xs break-all text-fg-muted">{run.id}</p>
-            {#if run.reason}<p class="text-sm text-warning-fg">{reason(run.reason)}</p>{/if}
             <p class="text-sm">
               成功 {run.counts.succeeded} · 失败 {run.counts.failed} · 跳过 {run.counts.skipped} · 取消
               {run.counts.cancelled} · 待处理 {run.counts.pending}
             </p>
+            {#if run.reason}<p class="text-sm text-warning-fg md:col-span-2">
+                {reason(run.reason)}
+              </p>{/if}
           </div>
         </div>
-        <button
-          class={buttonClass}
-          disabled={controller.busy}
-          onclick={() => controller.select(run)}
-        >
-          查看详情
-        </button>
+        <a class={buttonClass} href={controller.runHref(run.id)}>查看详情</a>
       </article>
-    {:else}<p class="py-8 text-sm text-fg-muted">暂无符合筛选条件的运行。</p>{/each}
+    {:else}<p class="py-8 text-sm text-fg-muted">
+        {filtered ? '暂无符合筛选条件的运行。' : '暂无运行记录。'}
+      </p>{/each}
   </div>
   <Pagination
     page={controller.runPage.page}
     total={controller.runPage.total}
     busy={controller.busy}
     onchange={(p) => {
-      void controller.page(p);
+      window.location.assign(controller.listHref(filters, p));
     }}
   />
 </div>

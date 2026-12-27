@@ -1,3 +1,4 @@
+import { parseJwksUrl } from './jwks.types.ts';
 import { bool, choice, list, nullable, number, record, text } from './parse.ts';
 import { parseAccepted, parsePath, parseTarget } from './tasks.types.ts';
 
@@ -42,13 +43,30 @@ export type Monitoring = ReturnType<typeof parseMonitoring>;
 export function parseReadiness(value: unknown) {
   const v = record(value);
   return {
+    workers: number(v.workers),
     dual_workers: number(v.dual_workers),
+    mode: choice(v.mode, ['mock', 'live', 'cloud']),
+    edge_jwks_url: parseJwksUrl(v.edge_jwks_url, 'edge').url,
+    proof_jwks_url: parseJwksUrl(v.proof_jwks_url, 'proof').url,
     platforms: list(v.platforms, (item) => {
       const p = record(item);
       return {
         platform: choice(p.platform, ['CF', 'EO']),
         workers: number(p.workers),
         configured: bool(p.configured),
+        paired: bool(p.paired),
+        verified_at: nullable(p.verified_at),
+        refresh_status:
+          p.refresh_status === ''
+            ? ''
+            : choice(p.refresh_status, [
+                'refreshed',
+                'revalidated',
+                'timeout',
+                'rejected',
+                'unavailable',
+              ]),
+        refreshed_at: nullable(p.refreshed_at),
         signing_ready: bool(p.signing_ready),
         retry_at: nullable(p.retry_at),
         reasons: list(p.reasons, text),

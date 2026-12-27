@@ -113,7 +113,7 @@ func TestSigningPublicVerificationMatchesHistoricalLogs(t *testing.T) {
 	require.NoError(t, err)
 	router, err := httpapi.NewRouter(httpapi.Options{WebToken: "web-token", HealthcheckToken: "health-token", HTTP: config.HTTPConfig{MaxBodyBytes: 1 << 20}})
 	require.NoError(t, err)
-	taskcenter.RegisterRoutes(router.API, taskcenter.Routes{Repository: h.repo, Signing: h.signing, WebToken: "web-token"})
+	taskcenter.RegisterRoutes(router.API, taskcenter.Routes{Repository: h.repo, Signing: h.signing, Redis: newIntegrationRedis(t), WebToken: "web-token"})
 	request := func(method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/api/web/public/request-signing/"+path, strings.NewReader(body))
 		req.Header.Set(httpapi.WebTokenHeader, "web-token")
@@ -134,6 +134,7 @@ func TestSigningPublicVerificationMatchesHistoricalLogs(t *testing.T) {
 	raw := string(permit.Headers["X-Heyblog-Proof"])
 	valid := verify("X-HeyBlog-Proof: "+raw, "GET")
 	require.Equal(t, "valid", valid.Status)
+	require.NotEmpty(t, valid.Claims.Nonce)
 	require.Equal(t, "matched", valid.Binding)
 	set := request("GET", "jwks", "")
 	require.Contains(t, set.Body.String(), valid.KeyID)

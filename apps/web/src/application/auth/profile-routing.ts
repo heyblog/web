@@ -3,7 +3,7 @@ import type { SessionUser } from '../../api/auth/auth.types.ts';
 import { loginDestination, loginLocation } from './auth-routing.ts';
 
 export function isAccountPage(path: string): boolean {
-  return /^\/(dashboard|management|annotation)(\/|$)/u.test(path);
+  return /^\/(dashboard|management|tasks|annotation)(\/|$)/u.test(path);
 }
 
 export function confirmationLocation(next: string): string {

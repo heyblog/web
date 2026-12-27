@@ -1,8 +1,5 @@
 ---
 export const prerender = false;
-Astro.response.headers.set('Cache-Control', 'private, no-store');
-const actor = Astro.locals.sessionUser;
-if (!actor) return Astro.redirect('/login?next=%2Fmanagement%2Frequest-signing');
-if (actor.role !== 'SYS_ADMIN') return Astro.redirect('/forbidden');
-return Astro.redirect('/management/tasks?view=signing');
+if (Astro.locals.sessionUser?.role !== 'SYS_ADMIN') return Astro.redirect('/forbidden');
+return Astro.redirect('/tasks/signing');
 ---

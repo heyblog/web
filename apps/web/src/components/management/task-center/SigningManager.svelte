@@ -2,14 +2,20 @@
   import { onMount } from 'svelte';
 
   import type { Policy, SigningKey } from '@/api/task-center/signing.types';
-  import { date, reason, state as stateLabel } from '@/application/task-center/model';
-  import type { SigningController } from '@/application/task-center/signing.controller.svelte';
+  import { protectFormDraft } from '@/application/navigation/form-navigation.browser';
+  import {
+    date,
+    reason,
+    signingGuidance,
+    state as stateLabel,
+  } from '@/application/task-center/model';
+  import { SigningController } from '@/application/task-center/signing.controller.svelte';
 
   import SigningActivity from './SigningActivity.svelte';
   import SigningPolicy from './SigningPolicy.svelte';
   import { buttonClass, panelClass, primaryClass } from './styles';
-  let { controller, dirty = $bindable() }: { controller: SigningController; dirty: boolean } =
-    $props();
+  const controller = new SigningController();
+  let dirty = $state(false);
   const status = $derived(controller.status);
   const active = $derived(controller.keys.find((key) => key.state === 'active'));
   const impact = $derived(
@@ -62,13 +68,14 @@
   }
   onMount(() => {
     void controller.refresh();
+    return protectFormDraft(() => ({ dirty, busy: controller.busy }));
   });
 </script>
 
 <div class="grid min-w-0 gap-8">
   <div class="flex flex-wrap items-center gap-3">
     <a class={buttonClass} href="/request-signing">公开验签页</a>
-    <a class={buttonClass} href="/management/edge">Edge 诊断</a>
+    <a class={buttonClass} href="/tasks/edge">Edge 节点</a>
     <button
       class={buttonClass}
       disabled={controller.busy}
@@ -96,19 +103,26 @@
   {#if status && controller.policy}
     <section class={panelClass}>
       <h2 class="text-xl font-semibold">
-        请求签名 · {status.reasons.length ? '签发受阻' : '可签发'}
+        两平台共用签名 · {status.reasons.length ? '签发受阻' : '可签发'}
       </h2>
       <p class="text-sm text-fg-muted">
-        Cloudflare 和 EdgeOne
-        共用一把签名密钥。系统自动生成首把密钥，每次轮换都会发布新公钥，保留旧公钥供历史验签。
+        Cloudflare 和 EdgeOne 共用请求签名密钥。轮换后，旧公钥仍可验证历史请求。各平台的连接密钥在
+        Edge 节点详情中管理。
       </p>
-      {#if status.reasons.length}<p class="text-sm text-warning-fg" role="alert">
-          {status.reasons.map(reason).join('、')}。
+      {#if status.reasons.length}<p class="text-sm wrap-anywhere text-warning-fg" role="alert">
+          {signingGuidance(status.reasons) || status.reasons.map(reason).join('、')}
         </p>{/if}
       <dl class="grid gap-4 text-sm sm:grid-cols-2">
         <div>
           <dt class="text-fg-muted">主密钥</dt>
-          <dd>{status.reasons.includes('master_key_missing') ? '未配置' : '已配置'}</dd>
+          <dd>
+            {status.reasons.includes('master_key_restore') ||
+            status.reasons.includes('signing_key_invalid')
+              ? '需恢复'
+              : status.reasons.includes('master_key_missing')
+                ? '未配置'
+                : '已配置'}
+          </dd>
         </div>
         <div>
           <dt class="text-fg-muted">当前签名密钥</dt>
@@ -123,7 +137,10 @@
           <dd>{date(status.next_rotation_at)}</dd>
         </div>
       </dl>
-      {#if status.rotation_error}<p class="text-sm text-warning-fg" role="alert">
+      {#if status.rotation_error && !status.reasons.includes(status.rotation_error)}<p
+          class="text-sm text-warning-fg"
+          role="alert"
+        >
           最近轮换失败：{reason(status.rotation_error)}。
         </p>{/if}
       <p class="text-sm text-fg-muted">{impact}</p>

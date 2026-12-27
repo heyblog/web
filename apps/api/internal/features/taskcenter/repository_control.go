@@ -11,43 +11,40 @@ import (
 )
 
 func (r *Repository) aggregate(ctx context.Context, tx pgx.Tx, id string) error {
-	item, err := scanRun(tx.QueryRow(ctx, `SELECT `+runColumns+` FROM operations.runs r WHERE id=$1 FOR UPDATE`, id))
-	if err != nil || item.State.Terminal() {
+	// taskLock serializes transitions. Probe each partial index separately.
+	// Pausing and cancelling wait only for running leases to drain.
+	item := Run{ID: id}
+	var waiting bool
+	err := tx.QueryRow(ctx, `SELECT state,reason,
+		(state IN ('queued','running') AND
+		 (SELECT id FROM operations.targets WHERE run_id=$1 AND state IN ('pending','retry_wait')
+		  ORDER BY id LIMIT 1) IS NOT NULL)
+		OR EXISTS(SELECT FROM operations.targets WHERE run_id=$1 AND state='running')
+		FROM operations.runs WHERE id=$1 FOR UPDATE`, id).Scan(&item.State, &item.Reason, &waiting)
+	if err != nil || waiting {
 		return err
 	}
-	var c taskprotocol.TaskCounts
-	var active int
-	if err := tx.QueryRow(ctx, `SELECT `+countColumns+`,count(*) FILTER(WHERE state='running')
-		FROM operations.targets WHERE run_id=$1`, id).Scan(&c.Total, &c.Succeeded, &c.Failed, &c.Skipped, &c.Cancelled, &c.Pending, &c.Usable, &active); err != nil {
-		return err
-	}
-	next := item.State
-	reason := item.Reason
+	var next RunState
 	switch item.State {
 	case taskprotocol.Cancelling:
-		if active == 0 {
-			next = taskprotocol.Cancelled
-		}
+		next = taskprotocol.Cancelled
 	case taskprotocol.Pausing:
-		if active == 0 {
-			next = taskprotocol.Paused
-		}
+		next = taskprotocol.Paused
 	case taskprotocol.Queued, taskprotocol.Running:
-		if c.Pending == 0 {
-			next = c.State()
-			if c.Total == 0 {
-				reason = "no_eligible_targets"
-			}
+		if err := readRunCounts(ctx, tx, &item); err != nil {
+			return err
 		}
-	case taskprotocol.Paused:
-	}
-	if next == item.State {
+		next = item.Counts.State()
+		if item.Counts.Total == 0 {
+			item.Reason = "no_eligible_targets"
+		}
+	default:
 		return nil
 	}
 	_, err = tx.Exec(ctx, `UPDATE operations.runs SET state=$2,reason=$3,
 		finished_at=CASE WHEN $4 THEN $5 ELSE finished_at END,
 		paused_at=CASE WHEN $2='paused' THEN $5 ELSE paused_at END WHERE id=$1`,
-		id, next, reason, next.Terminal(), r.now())
+		id, next, item.Reason, next.Terminal(), r.now())
 	if err != nil {
 		return err
 	}

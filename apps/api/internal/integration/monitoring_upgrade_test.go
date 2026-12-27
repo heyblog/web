@@ -24,7 +24,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	// When the remaining migrations are applied.
 	results, err := upgraded.provider.Up(t.Context())
 	require.NoError(t, err)
-	require.Len(t, results, 16)
+	require.Len(t, results, 20)
 	var name string
 	var scope, status *string
 	var isAIOperated bool
@@ -54,7 +54,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	require.Empty(t, results)
 	version, err := upgraded.provider.GetDBVersion(t.Context())
 	require.NoError(t, err)
-	require.EqualValues(t, 36, version)
+	require.EqualValues(t, 40, version)
 }
 
 func monitoringSchemaSnapshot(t *testing.T, fixture auditMigrationFixture) string {
@@ -82,4 +82,53 @@ func monitoringSchemaSnapshot(t *testing.T, fixture auditMigrationFixture) strin
 		 has_function_privilege('api_runtime','directory.backup_restore_finish_v8()','EXECUTE'))
 	)::text`).Scan(&snapshot))
 	return snapshot
+}
+
+func TestTaskAndGraphUpgradeFrom39(t *testing.T) {
+	ctx := t.Context()
+	f := newAuditMigrationFixture(t)
+	_, err := f.provider.UpTo(ctx, 39)
+	require.NoError(t, err)
+	// More than ten links in each direction must survive the new row estimates.
+	_, err = f.pool.Exec(ctx, `
+		INSERT INTO directory.sites(short_id,name,normalized_host,blog_status)
+		SELECT 'Graph'||lpad(n::text,4,'0'),'Graph '||n,'graph-'||n||'.example.test','BLOG'
+		FROM generate_series(0,11) n;
+		SELECT directory.upsert_registered_friend_link(s.id,'https://'||t.normalized_host||'/',t.normalized_host)
+		FROM directory.sites s CROSS JOIN directory.sites t
+		WHERE (s.short_id='Graph0000') <> (t.short_id='Graph0000');
+		INSERT INTO operations.runs(kind,snapshot,source,scheduled_at)
+		SELECT 'monitor',jsonb_build_object('site_ids',jsonb_agg(id),'concurrency',2),'manual',now()
+		FROM directory.sites`)
+	require.NoError(t, err)
+	results, err := f.provider.Up(ctx)
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	results, err = f.provider.Up(ctx)
+	require.NoError(t, err)
+	require.Empty(t, results)
+
+	var indexed, estimates bool
+	require.NoError(t, f.admin.QueryRow(ctx, `SELECT
+		EXISTS(SELECT FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+			JOIN pg_opclass o ON o.oid=i.indclass[0]
+			WHERE i.indrelid='directory_graph."SiteRef"'::regclass AND i.indisvalid
+			AND o.opcname='gin_agtype_ops' AND 'fastupdate=off'=ANY(c.reloptions)),
+		(SELECT count(*)=2 FROM pg_proc WHERE prorows=10 AND oid IN
+			('directory.list_recorded_friend_links(uuid)'::regprocedure,
+			 'directory.list_recorded_incoming_links(text)'::regprocedure))`).Scan(&indexed, &estimates))
+	require.True(t, indexed)
+	require.True(t, estimates)
+	var out, in, selected int
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM directory.list_recorded_friend_links(s.id) WHERE is_reciprocal),
+		(SELECT count(*) FROM directory.list_recorded_incoming_links(s.normalized_host)),
+		(SELECT jsonb_array_length(snapshot->'site_ids') FROM operations.runs)
+		FROM directory.sites s WHERE short_id='Graph0000'`).Scan(&out, &in, &selected))
+	require.Equal(t, []int{11, 11, 12}, []int{out, in, selected})
+	_, err = f.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='NON_BLOG' WHERE short_id='Graph0000'`)
+	require.NoError(t, err)
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT jsonb_array_length(non_blog_reference->'outgoing'),
+		jsonb_array_length(non_blog_reference->'incoming') FROM directory.sites WHERE short_id='Graph0000'`).Scan(&out, &in))
+	require.Equal(t, []int{11, 11}, []int{out, in})
 }

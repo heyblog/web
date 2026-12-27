@@ -3,11 +3,17 @@ import { safeTarget, targetHeaders } from './target.ts';
 
 const binaryChunkSize = 0x8000;
 
-export async function execute(request: EdgeRequest, adapter: Adapter): Promise<EdgeResult> {
+export async function execute(
+  request: EdgeRequest,
+  adapter: Adapter,
+  signal?: AbortSignal,
+): Promise<EdgeResult> {
   const headers = targetHeaders(request.headers, request.headerEncoding);
   if (request.platform !== adapter.platform || !safeTarget(request) || !headers)
     return failure('unsafe_target', adapter.node);
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
   const timeout = setTimeout(() => controller.abort(), request.timeoutMs);
   try {
     const response = await adapter.fetch(request, {
@@ -60,6 +66,7 @@ export async function execute(request: EdgeRequest, adapter: Adapter): Promise<E
       return failure(controller.signal.aborted ? 'target_timeout' : 'target_network', adapter.node);
     throw error;
   } finally {
+    signal?.removeEventListener('abort', cancel);
     clearTimeout(timeout);
   }
 }

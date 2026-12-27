@@ -6,7 +6,11 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"heyblog.local/edgerequest"
 )
+
+const HealthAddress = "127.0.0.1:10301"
 
 var ErrConfiguration = errors.New("invalid worker configuration")
 
@@ -15,6 +19,7 @@ type Config struct {
 	Token   string
 	Health  string
 	Version string
+	Local   *edgerequest.Local
 }
 
 func Load() (Config, error) { return Parse(os.Getenv) }
@@ -27,10 +32,12 @@ func Parse(getenv func(string) string) (Config, error) {
 	c := Config{
 		APIURL:  getenv("TASK_WORKER_API_URL"),
 		Token:   getenv("API_TASK_WORKER_TOKEN"),
-		Health:  "127.0.0.1:10202",
+		Health:  HealthAddress,
 		Version: version,
 	}
-	issues := []error{
+	local, err := edgerequest.NewLocal(getenv("EDGE_DEV_MODE"), getenv("EDGE_DEV_CF_PORT"), getenv("EDGE_DEV_EO_PORT"), getenv("EDGE_DEV_CERT"))
+	c.Local = local
+	issues := []error{err,
 		validateURL("TASK_WORKER_API_URL", c.APIURL, true),
 		validateToken("API_TASK_WORKER_TOKEN", c.Token),
 		validateVersion(c.Version),

@@ -10,6 +10,7 @@ import (
 
 	"heyblog-worker/internal/config"
 
+	"heyblog.local/edgerequest"
 	"heyblog.local/taskprotocol"
 
 	"github.com/google/uuid"
@@ -33,6 +34,19 @@ func New(c config.Config, logger *slog.Logger) *Worker {
 		client: &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{MaxIdleConns: 32, MaxIdleConnsPerHost: 20,
 			IdleConnTimeout: time.Minute, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 8 * time.Second},
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+
+func (w *Worker) edgeClient(c edgerequest.Config) *edgerequest.Client {
+	if local := w.config.Local; local != nil {
+		c.Resolver = local
+		c.HTTPClient = &http.Client{Transport: local.Transport}
+		resolve := c.EndpointResolver
+		c.EndpointResolver = func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
+			endpoint, ok := resolve(p)
+			return endpoint, ok && endpoint.URL == local.Endpoints[string(p)]
+		}
+	}
+	return edgerequest.New(c)
 }
 
 func (w *Worker) identity() taskprotocol.WorkerInput {

@@ -14,61 +14,21 @@ export class RunDetailsState {
   filters = $state<TaskQuery>({});
   private disposed = false;
 
-  async select(value: Run) {
+  contentError = $state(false);
+  async load(id: string, section: 'targets' | 'attempts' | 'events' | 'snapshot', page: number) {
+    const run = await taskAPI.detail(id);
     if (this.disposed) return;
-    this.selected = value;
-    this.targetPage = emptyPage();
-    this.attemptPage = emptyPage();
-    this.eventPage = emptyPage();
-    this.filters = {};
-    await this.load();
-  }
-
-  private get attemptFilters() {
-    const { site, platform, outcome, reason } = this.filters;
-    return { site, platform, outcome, reason };
-  }
-  async filter(filters: TaskQuery) {
-    this.filters = filters;
-    this.targetPage = emptyPage();
-    this.attemptPage = emptyPage();
-    await this.load();
-  }
-  async load() {
-    if (!this.selected) return;
-    const id = this.selected.id;
-    const [run, targets, attempts, events] = await Promise.all([
-      taskAPI.detail(id),
-      taskAPI.targets(id, { page: this.targetPage.page, ...this.filters }),
-      taskAPI.attempts(id, { page: this.attemptPage.page, ...this.attemptFilters }),
-      taskAPI.events(id, { page: this.eventPage.page }),
-    ]);
-    if (this.disposed || this.selected?.id !== id) return;
     this.selected = run;
-    this.targetPage = targets;
-    this.attemptPage = attempts;
-    this.eventPage = events;
-  }
-
-  async page(kind: 'targets' | 'attempts' | 'events', page: number) {
-    if (!this.selected) return;
-    const id = this.selected.id;
-    switch (kind) {
-      case 'targets': {
-        const targets = await taskAPI.targets(id, { page, ...this.filters });
-        if (!this.disposed && this.selected?.id === id) this.targetPage = targets;
-        break;
-      }
-      case 'attempts': {
-        const attempts = await taskAPI.attempts(id, { page, ...this.attemptFilters });
-        if (!this.disposed && this.selected?.id === id) this.attemptPage = attempts;
-        break;
-      }
-      case 'events': {
-        const events = await taskAPI.events(id, { page });
-        if (!this.disposed && this.selected?.id === id) this.eventPage = events;
-        break;
-      }
+    try {
+      const { site, platform, outcome, reason } = this.filters;
+      if (section === 'targets')
+        this.targetPage = await taskAPI.targets(id, { ...this.filters, page });
+      if (section === 'attempts')
+        this.attemptPage = await taskAPI.attempts(id, { site, platform, outcome, reason, page });
+      if (section === 'events') this.eventPage = await taskAPI.events(id, { page });
+      this.contentError = false;
+    } catch {
+      this.contentError = true;
     }
   }
 

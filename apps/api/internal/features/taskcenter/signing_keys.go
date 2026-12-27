@@ -189,6 +189,9 @@ func nextRotation(activated time.Time, days int) *time.Time {
 // Maintain is invoked independently of worker heartbeats. A restored, missing
 // or explicitly revoked identity must never be silently replaced.
 func (s *Signing) Maintain(ctx context.Context) error {
+	if s.repository.restoreMaster {
+		return nil
+	}
 	now := s.repository.now()
 	return s.repository.transaction(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM runtime_cache.signing_counters WHERE bucket < $1`, now.Add(-24*time.Hour).Truncate(time.Minute)); err != nil {

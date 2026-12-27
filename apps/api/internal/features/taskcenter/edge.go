@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -19,21 +18,32 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const edgeActivationDelay = 5 * time.Second
+
 type EdgeKey struct {
 	JWK         proof.JWK `json:"jwk"`
 	Fingerprint string    `json:"fingerprint"`
 }
 type EdgeConnection struct {
-	Platform      string     `json:"platform"`
-	Revision      int        `json:"revision"`
-	URL           string     `json:"url"`
-	Enabled       bool       `json:"enabled"`
-	Active        *EdgeKey   `json:"active"`
-	Pending       *EdgeKey   `json:"pending"`
-	VerifiedURL   string     `json:"verified_url"`
-	VerifiedUntil *time.Time `json:"verified_until"`
-	LastCheckAt   *time.Time `json:"last_check_at"`
-	LastCheckOK   bool       `json:"last_check_ok"`
+	Refresh             *edgeRefresh `json:"jwks,omitempty"`
+	Platform            string       `json:"platform"`
+	Revision            int          `json:"revision"`
+	URL                 string       `json:"url"`
+	Enabled             bool         `json:"enabled"`
+	Active              *EdgeKey     `json:"active"`
+	Pending             *EdgeKey     `json:"pending"`
+	Retired             *EdgeKey     `json:"retired"`
+	RetiredAt           *time.Time   `json:"retired_at"`
+	RetiredUntil        *time.Time   `json:"retired_until"`
+	RevokedAt           *time.Time   `json:"revoked_at"`
+	LastJWKSCheckedAt   *time.Time   `json:"last_jwks_checked_at"`
+	LastJWKSCheckOK     bool         `json:"last_jwks_check_ok"`
+	LastJWKSError       string       `json:"last_jwks_error"`
+	VerifiedURL         string       `json:"verified_url"`
+	VerifiedUntil       *time.Time   `json:"verified_until"`
+	ActivationNotBefore *time.Time   `json:"activation_not_before"`
+	LastCheckAt         *time.Time   `json:"last_check_at"`
+	LastCheckOK         bool         `json:"last_check_ok"`
 }
 type EdgeEvent struct {
 	Platform string    `json:"platform"`
@@ -43,27 +53,42 @@ type EdgeEvent struct {
 	Success  bool      `json:"success"`
 }
 type edgeRow struct {
-	platform, url                   string
-	revision                        int
-	enabled                         bool
-	activeID, pendingID, verifiedID *string
-	activePrivate, pendingPrivate   []byte
-	activePublic, pendingPublic     []byte
-	verifiedURL                     string
-	verifiedUntil, lastCheckAt      *time.Time
-	lastCheckOK                     bool
-}
-type edgeKeyRequest struct {
-	Revision int `json:"revision"`
+	platform, url                      string
+	revision                           int
+	enabled                            bool
+	activeID, pendingID, verifiedID    *string
+	activePrivate, pendingPrivate      []byte
+	activePublic, pendingPublic        []byte
+	retiredID                          *string
+	retiredPublic                      []byte
+	retiredAt, retiredUntil, revokedAt *time.Time
+	refreshedAt, checkedAt             *time.Time
+	etag, cache, refreshID, checkError string
+	checkOK                            bool
+	verifiedURL                        string
+	verifiedUntil, lastCheckAt         *time.Time
+	lastCheckOK                        bool
 }
 
 func edgeInvalid(message string) error {
 	return apperror.New(apperror.KindValidation, "invalid_task", message)
 }
-func edgeRowQuery(ctx context.Context, db taskDatabase, platform, lock string) (edgeRow, error) {
+
+const edgeColumns = `SELECT platform,url,revision,enabled,active_key_id::text,active_private_key,active_public_key,
+ pending_key_id::text,pending_private_key,pending_public_key,verified_url,verified_key_id::text,verified_until,last_check_at,last_check_ok,
+ retired_key_id::text,retired_public_key,retired_at,retired_until,revoked_at,
+ last_jwks_refreshed_at,COALESCE(last_jwks_etag,''),COALESCE(last_jwks_cache,''),COALESCE(last_jwks_key_id::text,''),
+ last_jwks_checked_at,last_jwks_check_ok,last_jwks_error FROM operations.edge_connections`
+
+func scanEdge(row pgx.Row) (edgeRow, error) {
 	var r edgeRow
-	err := db.QueryRow(ctx, `SELECT platform,url,revision,enabled,active_key_id::text,active_private_key,active_public_key,pending_key_id::text,pending_private_key,pending_public_key,verified_url,verified_key_id::text,verified_until,last_check_at,last_check_ok FROM operations.edge_connections WHERE platform=$1`+lock, platform).Scan(&r.platform, &r.url, &r.revision, &r.enabled, &r.activeID, &r.activePrivate, &r.activePublic, &r.pendingID, &r.pendingPrivate, &r.pendingPublic, &r.verifiedURL, &r.verifiedID, &r.verifiedUntil, &r.lastCheckAt, &r.lastCheckOK)
+	err := row.Scan(&r.platform, &r.url, &r.revision, &r.enabled, &r.activeID, &r.activePrivate, &r.activePublic,
+		&r.pendingID, &r.pendingPrivate, &r.pendingPublic, &r.verifiedURL, &r.verifiedID, &r.verifiedUntil, &r.lastCheckAt, &r.lastCheckOK,
+		&r.retiredID, &r.retiredPublic, &r.retiredAt, &r.retiredUntil, &r.revokedAt, &r.refreshedAt, &r.etag, &r.cache, &r.refreshID, &r.checkedAt, &r.checkOK, &r.checkError)
 	return r, err
+}
+func edgeRowQuery(ctx context.Context, db taskDatabase, platform, lock string) (edgeRow, error) {
+	return scanEdge(db.QueryRow(ctx, edgeColumns+" WHERE platform=$1"+lock, platform))
 }
 func edgeKey(id *string, raw []byte) *EdgeKey {
 	if id == nil || len(raw) == 0 {
@@ -75,8 +100,38 @@ func edgeKey(id *string, raw []byte) *EdgeKey {
 	}
 	return &EdgeKey{JWK: jwk, Fingerprint: jwk.KeyID}
 }
-func edgeDTO(r edgeRow) EdgeConnection {
-	return EdgeConnection{Platform: r.platform, Revision: r.revision, URL: r.url, Enabled: r.enabled, Active: edgeKey(r.activeID, r.activePublic), Pending: edgeKey(r.pendingID, r.pendingPublic), VerifiedURL: r.verifiedURL, VerifiedUntil: r.verifiedUntil, LastCheckAt: r.lastCheckAt, LastCheckOK: r.lastCheckOK}
+
+// A verified active key can be re-enabled immediately. Only a new key needs
+// time for in-flight JWKS reads and unknown-key refresh suppression to expire.
+func (r edgeRow) activationWindow(now time.Time) (notBefore *time.Time, verified bool) {
+	candidate := r.pendingID
+	if candidate == nil {
+		candidate = r.activeID
+	}
+	if candidate == nil || r.verifiedID == nil || *candidate != *r.verifiedID || r.verifiedURL == "" ||
+		r.verifiedUntil == nil || !now.Before(*r.verifiedUntil) || !r.lastCheckOK || r.lastCheckAt == nil {
+		return nil, false
+	}
+	if r.pendingID == nil {
+		return nil, true
+	}
+	start := r.lastCheckAt.UTC().Add(edgeActivationDelay)
+	return &start, true
+}
+
+func (r edgeRow) dto(now time.Time) EdgeConnection {
+	c := EdgeConnection{Platform: r.platform, Revision: r.revision, URL: r.url, Enabled: r.enabled,
+		Active: edgeKey(r.activeID, r.activePublic), Pending: edgeKey(r.pendingID, r.pendingPublic),
+		VerifiedURL: r.verifiedURL, VerifiedUntil: r.verifiedUntil, LastCheckAt: r.lastCheckAt, LastCheckOK: r.lastCheckOK,
+		RevokedAt: r.revokedAt, LastJWKSCheckedAt: r.checkedAt, LastJWKSCheckOK: r.checkOK, LastJWKSError: r.checkError}
+	c.ActivationNotBefore, _ = r.activationWindow(now)
+	if r.retiredUntil != nil && now.Before(*r.retiredUntil) {
+		c.Retired, c.RetiredAt, c.RetiredUntil = edgeKey(r.retiredID, r.retiredPublic), r.retiredAt, r.retiredUntil
+	}
+	if r.refreshedAt != nil {
+		c.Refresh = &edgeRefresh{KeyID: r.refreshID, RefreshedAt: *r.refreshedAt, ETag: r.etag, Cache: r.cache}
+	}
+	return c
 }
 func validEdgeURL(raw string) bool {
 	u, err := url.Parse(raw)
@@ -94,18 +149,18 @@ func edgePairURL(raw string) string {
 	return strings.TrimRight(u.String(), "/")
 }
 func (r *Repository) EdgeConnections(ctx context.Context) ([]EdgeConnection, error) {
-	rows, err := r.db.Query(ctx, `SELECT platform,url,revision,enabled,active_key_id::text,active_private_key,active_public_key,pending_key_id::text,pending_private_key,pending_public_key,verified_url,verified_key_id::text,verified_until,last_check_at,last_check_ok FROM operations.edge_connections ORDER BY platform`)
+	rows, err := r.db.Query(ctx, edgeColumns+" ORDER BY platform")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []EdgeConnection{}
 	for rows.Next() {
-		var x edgeRow
-		if err := rows.Scan(&x.platform, &x.url, &x.revision, &x.enabled, &x.activeID, &x.activePrivate, &x.activePublic, &x.pendingID, &x.pendingPrivate, &x.pendingPublic, &x.verifiedURL, &x.verifiedID, &x.verifiedUntil, &x.lastCheckAt, &x.lastCheckOK); err != nil {
+		x, err := scanEdge(rows)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, edgeDTO(x))
+		out = append(out, x.dto(r.now()))
 	}
 	return out, rows.Err()
 }
@@ -147,7 +202,7 @@ func (r *Repository) edgeEvent(ctx context.Context, tx pgx.Tx, platform, actor, 
 }
 func (r *Repository) edgeConnectionLatest(ctx context.Context, platform string) (EdgeConnection, error) {
 	x, e := edgeRowQuery(ctx, r.db, platform, "")
-	return edgeDTO(x), e
+	return x.dto(r.now()), e
 }
 func (r *Repository) EdgeGenerate(ctx context.Context, actor, platform string, revision int) (EdgeConnection, error) {
 	if platform != "CF" && platform != "EO" {
@@ -175,10 +230,10 @@ func (r *Repository) EdgeGenerate(ctx context.Context, actor, platform string, r
 		if e != nil {
 			return e
 		}
-		if old.revision != revision {
+		if old.revision != revision || old.pendingID != nil || (old.retiredUntil != nil && r.now().Before(*old.retiredUntil)) {
 			return conflict()
 		}
-		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET pending_key_id=$2,pending_private_key=$3,pending_public_key=$4,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$5`, platform, id, private, pub, revision)); err != nil {
+		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET pending_key_id=$2,pending_private_key=$3,pending_public_key=$4,verified_url='',verified_key_id=NULL,verified_until=NULL,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$5`, platform, id, private, pub, revision)); err != nil {
 			return err
 		}
 		return r.edgeEvent(ctx, tx, platform, actor, "generate", true)
@@ -197,7 +252,7 @@ func (r *Repository) EdgeDiscard(ctx context.Context, actor, platform string, re
 		if old.revision != revision {
 			return conflict()
 		}
-		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET pending_key_id=NULL,pending_private_key=NULL,pending_public_key=NULL,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$2`, platform, revision)); err != nil {
+		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET pending_key_id=NULL,pending_private_key=NULL,pending_public_key=NULL,verified_url='',verified_key_id=NULL,verified_until=NULL,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$2`, platform, revision)); err != nil {
 			return err
 		}
 		return r.edgeEvent(ctx, tx, platform, actor, "discard", true)
@@ -222,9 +277,9 @@ type edgeClaims struct {
 	Binding  string `json:"binding"`
 }
 
-func edgeToken(key *ecdsa.PrivateKey, kid, aud, platform, purpose, binding string, now time.Time) (string, error) {
+func edgeToken(key *ecdsa.PrivateKey, kid, aud, platform, purpose, binding, jti string, now time.Time) (string, error) {
 	header, _ := json.Marshal(map[string]string{"alg": "ES256", "typ": "edge+jwt", "kid": kid})
-	claims, _ := json.Marshal(edgeClaims{Aud: aud, Platform: platform, Purpose: purpose, IAT: now.Unix(), EXP: now.Add(60 * time.Second).Unix(), JTI: uuid.NewString(), Binding: binding})
+	claims, _ := json.Marshal(edgeClaims{Aud: aud, Platform: platform, Purpose: purpose, IAT: now.Unix(), EXP: now.Add(60 * time.Second).Unix(), JTI: jti, Binding: binding})
 	enc := base64.RawURLEncoding.EncodeToString
 	input := enc(header) + "." + enc(claims)
 	sum := sha256.Sum256([]byte(input))
@@ -242,79 +297,18 @@ func (r *Repository) edgePermit(ctx context.Context, tx pgx.Tx, platform, method
 	if e != nil {
 		return "", "", e
 	}
+	if r.local != nil && (r.local.Endpoints[platform] != x.url || !r.local.Allows(rawURL)) {
+		return "", "", signingUnavailable("edge_unavailable")
+	}
 	if !x.enabled || x.url == "" || x.activeID == nil || len(x.activePrivate) == 0 {
-		return "", "", nil
+		return "", "", signingUnavailable("edge_unavailable")
 	}
 	key, e := proof.Decrypt(r.master, *x.activeID, x.activePrivate)
 	if e != nil {
 		return "", "", apperror.New(apperror.KindConflict, "master_key_missing", "edge credentials are not ready")
 	}
-	token, e := edgeToken(key, *x.activeID, x.url, platform, "execute", edgeBinding(method, rawURL, proofHeader), now)
+	token, e := edgeToken(key, *x.activeID, x.url, platform, "execute", edgeBinding(method, rawURL, proofHeader), uuid.NewString(), now)
 	return x.url, token, e
-}
-func (r *Repository) EdgeVerify(ctx context.Context, actor, platform string, revision int, rawURL string) (EdgeConnection, error) {
-	if !validEdgeURL(rawURL) {
-		return EdgeConnection{}, edgeInvalid("endpoint must be an HTTPS /v1/execute URL")
-	}
-	err := r.transaction(ctx, func(tx pgx.Tx) error {
-		x, e := edgeRowQuery(ctx, tx, platform, " FOR UPDATE")
-		if e != nil {
-			return e
-		}
-		if x.revision != revision {
-			return conflict()
-		}
-		kid, priv := x.pendingID, x.pendingPrivate
-		if kid == nil {
-			kid, priv = x.activeID, x.activePrivate
-		}
-		if kid == nil || len(priv) == 0 {
-			return apperror.New(apperror.KindConflict, "edge_pair_failed", "generate a key before pairing")
-		}
-		key, e := proof.Decrypt(r.master, *kid, priv)
-		if e != nil {
-			return apperror.New(apperror.KindConflict, "master_key_missing", "edge credentials are not ready")
-		}
-		challengeURL := edgePairURL(rawURL) + "/pair/challenge"
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, challengeURL, nil)
-		resp, e := http.DefaultClient.Do(req)
-		if e != nil {
-			return apperror.New(apperror.KindUnavailable, "edge_unavailable", "edge pairing is unavailable")
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return apperror.New(apperror.KindConflict, "edge_pair_failed", "edge pairing was rejected")
-		}
-		var ch struct {
-			Challenge string `json:"challenge"`
-			Platform  string `json:"platform"`
-		}
-		if json.NewDecoder(resp.Body).Decode(&ch) != nil || ch.Platform != platform || len(ch.Challenge) < 32 {
-			return apperror.New(apperror.KindConflict, "edge_pair_failed", "edge pairing was rejected")
-		}
-		tok, e := edgeToken(key, *kid, edgeURL(rawURL), platform, "pair", ch.Challenge, time.Now())
-		if e != nil {
-			return e
-		}
-		verify, _ := http.NewRequestWithContext(ctx, http.MethodPost, edgePairURL(rawURL)+"/pair/verify", nil)
-		verify.Header.Set("Authorization", "Bearer "+tok)
-		vr, e := http.DefaultClient.Do(verify)
-		if e != nil {
-			return apperror.New(apperror.KindUnavailable, "edge_unavailable", "edge pairing is unavailable")
-		}
-		defer vr.Body.Close()
-		if vr.StatusCode != http.StatusOK {
-			return apperror.New(apperror.KindConflict, "edge_pair_failed", "edge pairing was rejected")
-		}
-		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET url=$2,verified_url=$2,verified_key_id=$3,verified_until=now()+interval '5 minutes',last_check_at=now(),last_check_ok=true,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$4`, platform, edgeURL(rawURL), *kid, revision)); err != nil {
-			return err
-		}
-		return r.edgeEvent(ctx, tx, platform, actor, "verify", true)
-	})
-	if err != nil {
-		return EdgeConnection{}, err
-	}
-	return r.edgeConnectionLatest(ctx, platform)
 }
 func (r *Repository) EdgeActivate(ctx context.Context, actor, platform string, revision int) (EdgeConnection, error) {
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
@@ -325,10 +319,29 @@ func (r *Repository) EdgeActivate(ctx context.Context, actor, platform string, r
 		if x.revision != revision {
 			return conflict()
 		}
-		if x.verifiedURL == "" || x.verifiedUntil == nil || !time.Now().Before(*x.verifiedUntil) {
+		now := r.now()
+		notBefore, verified := x.activationWindow(now)
+		if !verified {
 			return apperror.New(apperror.KindConflict, "edge_pair_failed", "verify the edge connection before activating")
 		}
-		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET active_key_id=pending_key_id,active_private_key=pending_private_key,active_public_key=pending_public_key,pending_key_id=NULL,pending_private_key=NULL,pending_public_key=NULL,url=verified_url,enabled=true,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$2`, platform, revision)); err != nil {
+		if notBefore != nil && now.Before(*notBefore) {
+			return apperror.New(apperror.KindConflict, "edge_activation_pending", "the new edge key is not ready for activation")
+		}
+		if x.pendingID != nil && x.retiredUntil != nil && now.Before(*x.retiredUntil) {
+			return conflict()
+		}
+		// Never transfer an old audience's execution authority to another endpoint.
+		rotation := x.pendingID != nil && x.activeID != nil && x.enabled && x.url == x.verifiedURL
+		clearOld := x.url != x.verifiedURL || x.pendingID != nil
+		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET
+ retired_key_id=CASE WHEN $3 THEN active_key_id WHEN NOT $4 THEN retired_key_id END,
+ retired_public_key=CASE WHEN $3 THEN active_public_key WHEN NOT $4 THEN retired_public_key END,
+ retired_at=CASE WHEN $3 THEN $5::timestamptz WHEN NOT $4 THEN retired_at END,
+ retired_until=CASE WHEN $3 THEN $5::timestamptz+interval '65 seconds' WHEN NOT $4 THEN retired_until END,
+ active_key_id=COALESCE(pending_key_id,active_key_id),active_private_key=COALESCE(pending_private_key,active_private_key),
+ active_public_key=COALESCE(pending_public_key,active_public_key),pending_key_id=NULL,pending_private_key=NULL,pending_public_key=NULL,
+ url=verified_url,enabled=true,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$2`,
+			platform, revision, rotation, clearOld, now)); err != nil {
 			return err
 		}
 		return r.edgeEvent(ctx, tx, platform, actor, "activate", true)
@@ -343,10 +356,30 @@ func (r *Repository) EdgeDisable(ctx context.Context, actor, platform string, re
 		if _, e := edgeRowQuery(ctx, tx, platform, " FOR UPDATE"); e != nil {
 			return e
 		}
-		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET enabled=false,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$2`, platform, revision)); err != nil {
+		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET enabled=false,retired_key_id=NULL,retired_public_key=NULL,retired_at=NULL,retired_until=NULL,verified_url='',verified_until=NULL,verified_key_id=NULL,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$2`, platform, revision)); err != nil {
 			return err
 		}
 		return r.edgeEvent(ctx, tx, platform, actor, "disable", true)
+	})
+	if err != nil {
+		return EdgeConnection{}, err
+	}
+	return r.edgeConnectionLatest(ctx, platform)
+}
+
+func (r *Repository) EdgeRevoke(ctx context.Context, actor, platform string, revision int) (EdgeConnection, error) {
+	err := r.transaction(ctx, func(tx pgx.Tx) error {
+		if err := requireUpdated(tx.Exec(ctx, `UPDATE operations.edge_connections SET enabled=false,url='',
+ active_key_id=NULL,active_private_key=NULL,active_public_key=NULL,
+ pending_key_id=NULL,pending_private_key=NULL,pending_public_key=NULL,
+ retired_key_id=NULL,retired_public_key=NULL,retired_at=NULL,retired_until=NULL,
+ verified_key_id=NULL,verified_url='',verified_until=NULL,last_check_at=NULL,last_check_ok=false,
+ last_jwks_refreshed_at=NULL,last_jwks_etag=NULL,last_jwks_cache=NULL,last_jwks_key_id=NULL,
+ last_jwks_checked_at=NULL,last_jwks_check_ok=false,last_jwks_error='',
+ revoked_at=$3,revision=revision+1,updated_at=now() WHERE platform=$1 AND revision=$2`, platform, revision, r.now())); err != nil {
+			return err
+		}
+		return r.edgeEvent(ctx, tx, platform, actor, "revoke", true)
 	})
 	if err != nil {
 		return EdgeConnection{}, err

@@ -157,12 +157,24 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
   policy. Disable worker routes without the shared bearer. Keep DTOs and pure scheduling in
   `packages/go/taskprotocol`. Require `task.manage` for task settings and SYS_ADMIN for keys
   or signing policy. Fail closed when required endpoints or keys are missing.
+- Serve separate GET-only proof and Edge JWKS under `/.well-known/`. Use the configured
+  HTTPS `API_PUBLIC_ORIGIN` for management checks. Verify service JWTs against current
+  database keys and atomically consume pairing challenges and token IDs in shared Redis.
+  Keep Edge credentials, pairing events and refresh status out of portable backups.
+  Pair outside database locks and recheck revision and key before saving. Keep retired
+  keys execution-only and serialize consumption with revocation.
+- Initialize a development signing master only after migrations and only when existing
+  private keys do not require recovery. Never overwrite the local key. Require explicit
+  production configuration. Exclude mock-only skips before sampling and schedule retries.
 - Keep ES256 signing and encrypted keys in the API. Persist attempt identity and reauthorize
   every hop. `packages/go/edgerequest` owns public-target checks, redirects and byte-preserving
   headers with `apps/edge`. Never forward service tokens. Queue HTTP FILE/META checks with
   applicant-only progress. DNS TXT remains synchronous.
 
 ## Verification
+
+- The opt-in `integration,scale` tests in `internal/integration` exercise the full Worker
+  and local Edge path. Use the command in `README.md` with isolated targets and DNS.
 
 - Use `:test` for ordinary Go tests. `:verify` includes sqlc checks, formatting, lint,
   race-enabled tests and build. Use `:security` for affected vulnerability checks.

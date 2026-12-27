@@ -35,11 +35,27 @@ func (r *Repository) run(ctx context.Context, id string) (Run, error) {
 	if err != nil {
 		return item, err
 	}
-	c := &item.Counts
-	if err := r.db.QueryRow(ctx, `SELECT `+countColumns+` FROM operations.targets WHERE run_id=$1`, id).
-		Scan(&c.Total, &c.Succeeded, &c.Failed, &c.Skipped, &c.Cancelled, &c.Pending, &c.Usable); err != nil {
+	if err := readRunCounts(ctx, r.db, &item); err != nil {
 		return item, err
 	}
+	if item.State.Terminal() {
+		err = r.db.QueryRow(ctx, `SELECT ARRAY(SELECT id::text FROM operations.runs
+			WHERE parent_run_id=$1 ORDER BY created_at DESC,id DESC)`, id).Scan(&item.RetryRunIDs)
+		if err != nil {
+			return item, err
+		}
+	}
+	r.describeRun(&item)
+	return item, nil
+}
+
+func readRunCounts(ctx context.Context, db taskDatabase, item *Run) error {
+	c := &item.Counts
+	return db.QueryRow(ctx, `SELECT `+countColumns+` FROM operations.targets WHERE run_id=$1`, item.ID).
+		Scan(&c.Total, &c.Succeeded, &c.Failed, &c.Skipped, &c.Cancelled, &c.Pending, &c.Usable)
+}
+
+func (r *Repository) describeRun(item *Run) {
 	end := r.now()
 	if item.FinishedAt != nil {
 		end = *item.FinishedAt
@@ -57,7 +73,6 @@ func (r *Repository) run(ctx context.Context, id string) (Run, error) {
 	if item.CleanedAt != nil {
 		item.AllowedActions = []string{"unarchive"}
 	}
-	return item, nil
 }
 
 func normalizeQuery(q Query) (Query, error) {
@@ -91,7 +106,8 @@ func (r *Repository) Runs(ctx context.Context, input Query) (Page[Run], error) {
 	if err != nil {
 		return page, err
 	}
-	where := ` FROM operations.runs WHERE ($1='' OR kind=$1) AND ($2='' OR state=$2)
+	where := ` FROM operations.runs r WHERE ($1='' OR kind=$1) AND ($2='' OR state=$2
+		OR ($2='exceptional' AND state IN ('failed','partial_failed','timed_out')))
 		AND ($3='' OR source=$3) AND ($4='' OR schedule_id=NULLIF($4,'')::uuid)
 		AND ($5='' OR created_at>=NULLIF($5,'')::timestamptz) AND ($6='' OR created_at<=NULLIF($6,'')::timestamptz)
 		AND ($7='' OR archived=NULLIF($7,'')::boolean)`
@@ -100,31 +116,43 @@ func (r *Repository) Runs(ctx context.Context, input Query) (Page[Run], error) {
 		return page, err
 	}
 	args = append(args, q.PageSize, (q.Page-1)*q.PageSize)
-	rows, err := r.db.Query(ctx, `SELECT id::text`+where+` ORDER BY created_at DESC,id DESC LIMIT $8 OFFSET $9`, args...)
+	rows, err := r.db.Query(ctx, `SELECT `+runColumns+where+` ORDER BY r.created_at DESC,r.id DESC LIMIT $8 OFFSET $9`, args...)
 	if err != nil {
 		return page, err
 	}
-	ids := []string{}
+	defer rows.Close()
+	ids := make([]string, 0, q.PageSize)
+	positions := make(map[string]int, q.PageSize)
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return page, err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return page, err
-	}
-	for _, id := range ids {
-		item, err := r.run(ctx, id)
+		item, err := scanRun(rows)
 		if err != nil {
 			return page, err
 		}
+		r.describeRun(&item)
+		positions[item.ID] = len(page.Items)
+		ids = append(ids, item.ID)
 		page.Items = append(page.Items, item)
 	}
-	return page, nil
+	if rows.Err() != nil || len(ids) == 0 {
+		return page, rows.Err()
+	}
+
+	// Group only this page. Runs without targets retain their zero counts.
+	counts, err := r.db.Query(ctx, `SELECT run_id::text,`+countColumns+`
+		FROM operations.targets WHERE run_id=ANY($1::uuid[]) GROUP BY run_id`, ids)
+	if err != nil {
+		return page, err
+	}
+	defer counts.Close()
+	for counts.Next() {
+		var id string
+		var c taskprotocol.TaskCounts
+		if err := counts.Scan(&id, &c.Total, &c.Succeeded, &c.Failed, &c.Skipped, &c.Cancelled, &c.Pending, &c.Usable); err != nil {
+			return page, err
+		}
+		page.Items[positions[id]].Counts = c
+	}
+	return page, counts.Err()
 }
 
 const targetColumns = `id::text,run_id::text,COALESCE(site_id::text,''),feed_id::text,claim_id::text,kind,address,generation,

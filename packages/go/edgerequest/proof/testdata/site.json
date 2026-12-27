@@ -1,0 +1,130 @@
+{
+  "key": {
+    "kty": "EC",
+    "crv": "P-256",
+    "alg": "ES256",
+    "use": "sig",
+    "kid": "ddd16959-4a17-4815-a34d-46619215a9a9",
+    "x": "AqPizhaOMSgv0rlllQjAQPDgcqSJ3hqz-TqqILlONmA",
+    "y": "pTE_19zy7xHA1zLd1H8aNjAdBxnfRCPgbiUr_H2y1yg"
+  },
+  "now": 1700000000,
+  "token": [
+    "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImtpZCI6ImRkZDE2OTU5LTRhMTctNDgxNS1hMzRkLTQ2NjE5MjE1YTlhOSJ9",
+    "eyJ1cmwiOiJodHRwczovL2V4YW1wbGUudGVzdC8_YT1iK2MmeD0lMkYiLCJwdXJwb3NlIjoibW9uaXRvciIsIm1ldGhvZCI6IkdFVCIsInBsYXRmb3JtIjoiQ0YiLCJub25jZSI6ImZpeHR1cmUiLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6MTcwMDAwMDA2MCwianRpIjoiYjk2NmQ0YTctMzA2ZC00YWFlLTllMjMtMGQ5ZGFiZGU4YmU0In0",
+    "mMW9ptmWhOneOkEnAnNJ4f90UmASHjnTS9NA8Zr5ue_YDfW6c1gQrHRMsBhyTNLx_AEzfwoGwB4KU1Yriq8UYA"
+  ],
+  "cases": [
+    {
+      "name": "valid",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "monitor",
+        "method": "GET",
+        "platform": "CF"
+      },
+      "after": 0,
+      "want": "ok"
+    },
+    {
+      "name": "url",
+      "request": {
+        "url": "https://example.test/",
+        "purpose": "monitor",
+        "method": "GET",
+        "platform": "CF"
+      },
+      "after": 0,
+      "want": "mismatch"
+    },
+    {
+      "name": "platform",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "monitor",
+        "method": "GET",
+        "platform": "EO"
+      },
+      "after": 0,
+      "want": "mismatch"
+    },
+    {
+      "name": "purpose",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "rss",
+        "method": "GET",
+        "platform": "CF"
+      },
+      "after": 0,
+      "want": "mismatch"
+    },
+    {
+      "name": "method",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "monitor",
+        "method": "HEAD",
+        "platform": "CF"
+      },
+      "after": 0,
+      "want": "mismatch"
+    },
+    {
+      "name": "challenge",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "monitor",
+        "method": "GET",
+        "platform": "CF",
+        "nonce": "wrong"
+      },
+      "after": 0,
+      "want": "mismatch"
+    },
+    {
+      "name": "expired",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "monitor",
+        "method": "GET",
+        "platform": "CF"
+      },
+      "after": 60,
+      "want": "expired"
+    },
+    {
+      "name": "revoked",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "monitor",
+        "method": "GET",
+        "platform": "CF"
+      },
+      "after": 0,
+      "want": "unknown_kid"
+    },
+    {
+      "name": "offline",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "monitor",
+        "method": "GET",
+        "platform": "CF"
+      },
+      "after": 0,
+      "want": "unavailable"
+    },
+    {
+      "name": "replay",
+      "request": {
+        "url": "https://example.test/?a=b+c&x=%2F",
+        "purpose": "monitor",
+        "method": "GET",
+        "platform": "CF"
+      },
+      "after": 0,
+      "want": "replay"
+    }
+  ]
+}

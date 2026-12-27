@@ -1,7 +1,8 @@
 ---
 import { IconChevronDown, IconLogout2 } from '@tabler/icons-svelte';
 
-import { managementNavigation } from '@/application/management/navigation';
+import { canManageTasks, managementNavigation } from '@/application/management/navigation';
+import { roleLabels } from '@/application/management/users.model';
 import { canAnnotateSites } from '@/application/site-annotation/annotation-access';
 import { annotationOverviewPath } from '@/application/site-annotation/annotation-view';
 import { siteConfig } from '@/site.config';
@@ -19,6 +20,7 @@ export interface ManagementNavigationItem {
   label: string;
   href: string;
   description?: string;
+  group?: string;
 }
 
 export interface Props {
@@ -28,7 +30,7 @@ export interface Props {
   eyebrow?: string;
   identity?: ManagementIdentityView;
   navigation: ManagementNavigationItem[];
-  workspace: 'personal' | 'management' | 'annotation';
+  workspace: 'personal' | 'management' | 'tasks' | 'annotation';
 }
 
 const { title, heading, currentPath, eyebrow, identity, navigation, workspace } = Astro.props;
@@ -44,6 +46,9 @@ if (workspace === 'management' || (user && managementNavigation(user).length > 0
     shortLabel: '管理',
   });
 }
+if (user && canManageTasks(user)) {
+  workspaces.push({ key: 'tasks', href: '/tasks', label: '任务工作区', shortLabel: '任务' });
+}
 if (user && canAnnotateSites(user)) {
   workspaces.push({
     key: 'annotation',
@@ -55,17 +60,21 @@ if (user && canAnnotateSites(user)) {
 const navigationLabel = {
   personal: '个人导航',
   management: '管理导航',
+  tasks: '任务导航',
   annotation: '标注导航',
 }[workspace];
 const isActive = (href: string) =>
   currentPath === href ||
-  (href !== '/dashboard' && href !== '/management' && currentPath.startsWith(`${href}/`));
+  (href !== '/dashboard' &&
+    href !== '/management' &&
+    href !== '/tasks' &&
+    currentPath.startsWith(`${href}/`));
 const activeNavigation = navigation.find((item) => isActive(item.href));
 ---
 
 <BaseLayout {title} robots="noindex, nofollow" enableAnalytics={false} bodyClass="min-h-dvh">
   <header
-    class="flex min-h-16 items-center justify-between gap-3 border-b border-line pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]"
+    class="flex min-h-16 items-center justify-between gap-1 border-b border-line pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]"
     data-page-header
   >
     <a
@@ -74,7 +83,7 @@ const activeNavigation = navigation.find((item) => isActive(item.href));
       aria-label={`${siteConfig.name} 首页`}
     >
       <img
-        class="size-10 shrink-0 rounded-md sm:size-9"
+        class="size-8 shrink-0 rounded-md sm:size-9"
         src="/favicon.svg"
         alt=""
         width="40"
@@ -120,7 +129,7 @@ const activeNavigation = navigation.find((item) => isActive(item.href));
   <div class="grid min-h-[calc(100dvh-4rem)] grid-rows-[auto_1fr] lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-1">
     <aside class="border-b border-line bg-surface lg:border-r lg:border-b-0">
       <details
-        class="group lg:sticky lg:top-0"
+        class="group lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto"
         data-management-navigation
         data-details-state="closed"
       >
@@ -151,7 +160,9 @@ const activeNavigation = navigation.find((item) => isActive(item.href));
                     <div class="flex justify-between gap-4">
                       <>
                         <dt class="text-xs text-fg-muted">角色</dt>
-                        <dd class="m-0 text-xs font-medium">{identity.roleLabel}</dd>
+                        <dd class="m-0 text-xs font-medium">
+                          {user ? roleLabels[user.role] : identity.roleLabel}
+                        </dd>
                       </>
                     </div>
                     {identity.statusLabel ? (
@@ -164,18 +175,25 @@ const activeNavigation = navigation.find((item) => isActive(item.href));
                 </section>
               ) : null}
               <nav class="grid gap-1" aria-label={navigationLabel}>
-                {navigation.map((item) => (
-                  <a
-                    class:list={[
-                      'grid min-h-11 content-center gap-1 rounded-sm px-3 py-2.5 text-fg-muted transition-[background-color,color] duration-(--motion-color) ease-standard hover:bg-tint hover:text-tint-fg',
-                      { 'bg-tint text-tint-fg': isActive(item.href) },
-                    ]}
-                    href={item.href}
-                    aria-current={isActive(item.href) ? 'page' : undefined}
-                  >
-                    <strong class="text-sm font-medium">{item.label}</strong>
-                    {item.description ? <span class="text-xs">{item.description}</span> : null}
-                  </a>
+                {navigation.map((item, index) => (
+                  <>
+                    {item.group && navigation[index - 1]?.group !== item.group && (
+                      <h2 class="mt-3 px-3 py-1 text-xs font-medium text-fg-muted first:mt-0">
+                        {item.group}
+                      </h2>
+                    )}
+                    <a
+                      class:list={[
+                        'grid min-h-11 content-center gap-1 rounded-sm px-3 py-2.5 text-fg-muted transition-[background-color,color] duration-(--motion-color) ease-standard hover:bg-tint hover:text-tint-fg',
+                        { 'bg-tint text-tint-fg': isActive(item.href) },
+                      ]}
+                      href={item.href}
+                      aria-current={isActive(item.href) ? 'page' : undefined}
+                    >
+                      <strong class="text-sm font-medium">{item.label}</strong>
+                      {item.description ? <span class="text-xs">{item.description}</span> : null}
+                    </a>
+                  </>
                 ))}
               </nav>
             </div>

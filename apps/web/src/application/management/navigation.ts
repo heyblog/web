@@ -77,19 +77,6 @@ export function managementNavigation(
       description: '管理账号、资料与授权',
     });
   }
-  if (canManageTasks(user)) {
-    items.push({
-      label: '后台任务中心',
-      href: '/management/tasks',
-      description: '管理检测、RSS 调度与执行记录',
-    });
-    items.push({
-      label: user.role === 'SYS_ADMIN' ? 'Edge 管理' : 'Edge 诊断',
-      href: '/management/edge',
-      description:
-        user.role === 'SYS_ADMIN' ? '管理连接、公钥与试请求' : '检查平台配置，发送试请求',
-    });
-  }
   if (user.role === 'SYS_ADMIN') {
     items.push({
       label: '数据备份',

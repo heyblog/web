@@ -139,7 +139,7 @@ func TestExecute_when_EdgeEnvelopeExceedsLimit(t *testing.T) {
 }
 
 func TestPlatformRejectionIsNotATargetStatus(t *testing.T) {
-	for _, code := range []int{401, 429, 200} {
+	for _, code := range []int{401, 429, 503, 200} {
 		client, _ := wireClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(code)
 			if code == 200 {
@@ -157,7 +157,7 @@ func TestPlatformRejectionIsNotATargetStatus(t *testing.T) {
 		} else {
 			require.Error(t, err)
 			require.Zero(t, observed.Result.Status)
-			require.Equal(t, map[int]string{401: "platform_auth", 429: "platform_rate_limited"}[code], observed.Reason)
+			require.Equal(t, map[int]string{401: "platform_auth", 429: "platform_rate_limited", 503: "unknown_delivery"}[code], observed.Reason)
 		}
 	}
 }

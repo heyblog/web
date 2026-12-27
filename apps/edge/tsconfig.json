@@ -15,5 +15,5 @@
     "noFallthroughCasesInSwitch": true,
     "noPropertyAccessFromIndexSignature": true
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "*.ts"]
+  "include": ["dev/**/*.ts", "src/**/*.ts", "tests/**/*.ts", "examples/**/*.ts", "*.ts"]
 }

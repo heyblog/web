@@ -34,3 +34,7 @@ coverage/
 !/.vscode/extensions.json
 !/.vscode/settings.json
 todo.md
+
+# Local development signing key and TLS materials
+apps/api/.dev/
+apps/edge/.dev/

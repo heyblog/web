@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { date, reason, state as stateLabel } from '@/application/task-center/model';
-  import type { TasksController } from '@/application/task-center/tasks.controller.svelte';
+  import { date, nodeLabel, reason, state as stateLabel } from '@/application/task-center/model';
+  import type { RunsController } from '@/application/task-center/runs.controller.svelte';
 
   import Pagination from './Pagination.svelte';
-  import { buttonClass } from './styles';
-  let { controller }: { controller: TasksController } = $props();
-  let tab = $state<'attempts' | 'events'>('attempts');
+
+  let { controller }: { controller: RunsController } = $props();
+
   const eventLabels: Readonly<Record<string, string>> = {
     run_created: '创建运行',
     run_running: '开始运行',
@@ -25,27 +25,7 @@
 </script>
 
 <div class="grid gap-4 border-t border-line pt-6">
-  <div class="flex gap-2" aria-label="执行历史视图">
-    <button
-      class={buttonClass}
-      aria-pressed={tab === 'attempts'}
-      onclick={() => {
-        tab = 'attempts';
-      }}
-    >
-      请求尝试
-    </button>
-    <button
-      class={buttonClass}
-      aria-pressed={tab === 'events'}
-      onclick={() => {
-        tab = 'events';
-      }}
-    >
-      事件时间线
-    </button>
-  </div>
-  {#if tab === 'attempts'}
+  {#if controller.query.section === 'attempts'}
     {#each controller.details.attemptPage.items as attempt (attempt.id)}
       <article class="grid min-w-0 gap-2 border-b border-line pb-4 text-sm">
         <p class="font-medium">
@@ -60,8 +40,8 @@
         {#if attempt.meta}
           <p>
             目标 HTTP {attempt.meta.status || '—'} · 平台 HTTP {attempt.meta.platform_status || '—'} ·
-            {attempt.meta.duration_ms} 毫秒{#if attempt.meta.node.colo}
-              · 节点 {attempt.meta.node.colo}{/if}
+            {attempt.meta.duration_ms} 毫秒{#if nodeLabel(attempt.meta.node)}
+              · {nodeLabel(attempt.meta.node)}{/if}
           </p>
           {#if attempt.meta.error_kind || attempt.meta.reason}<p class="text-warning-fg">
               {reason(attempt.meta.reason || attempt.meta.error_kind)}

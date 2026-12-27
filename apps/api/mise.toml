@@ -4,7 +4,7 @@ run = "go mod download"
 
 [tasks.dev]
 description = "Start API server"
-run = "mise -E development exec -- go run ."
+run = "node ../../scripts/development.mjs api"
 
 [tasks."seed:demo"]
 description = "Import fictional blogs into the local development database"

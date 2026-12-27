@@ -103,6 +103,29 @@ test('challenge regeneration waits for an old poll before replacing task state',
   detail.dispose();
 });
 
+test('a mock-only rejection ends verification without claiming that the proof failed', async () => {
+  const skipped = { ...task, state: 'skipped', reason: 'mock_target' };
+  const detail = createClaimDetail(
+    claim,
+    undefined,
+    createClaimsTransport(async (path) => {
+      if (path.endsWith('/check'))
+        return Response.json({ ...claim, task: skipped }, { status: 202 });
+      if (path.endsWith('/task')) return Response.json(skipped);
+      return Response.json(claim);
+    }),
+  );
+  await detail.run('check');
+  assert.equal(detail.mockSkipped, true);
+  assert.equal(detail.notice, '');
+  await detail.poll();
+  assert.equal(detail.mockSkipped, true);
+  assert.equal(detail.claim?.status, 'PENDING');
+  assert.equal(detail.checking, false);
+  assert.equal(detail.notice, '');
+  detail.dispose();
+});
+
 test('a proof mismatch stops polling and permits another check', async () => {
   // Given an accepted check whose proof does not match.
   let checks = 0;

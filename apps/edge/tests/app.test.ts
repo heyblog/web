@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { createApp } from '../src/app.ts';
-import { canonicalAudience, requestBinding, type TrustedPublicKey } from '../src/jwt.ts';
+import { edgeAuth } from '../src/auth.ts';
+import type { TrustedPublicKey } from '../src/jwks.ts';
+import { requestBinding } from '../src/jwt.ts';
 import type { Adapter, EdgeRequest } from '../src/protocol.ts';
+
+import { edgeURL, endpoint, setup } from './fixtures.ts';
 
 const request: EdgeRequest = {
   url: 'https://edge.example.test/blog',
@@ -15,90 +19,82 @@ const request: EdgeRequest = {
   resolvedIP: '1.1.1.1',
 };
 
-function encoded(value: unknown): string {
-  return btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-
-async function setup() {
-  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
-    'sign',
-    'verify',
-  ]);
-  const jwk = (await crypto.subtle.exportKey('jwk', pair.publicKey)) as JsonWebKey;
-  const key: TrustedPublicKey = {
-    kty: 'EC',
-    crv: 'P-256',
-    alg: 'ES256',
-    use: 'sig',
-    kid: '11111111-1111-4111-8111-111111111111',
-    x: jwk.x ?? '',
-    y: jwk.y ?? '',
-  };
-  async function token(
-    claims: { purpose: 'execute' | 'pair'; binding: string },
-    url = 'https://edge.example.test/v1/execute',
-  ) {
-    const now = Math.floor(Date.now() / 1000);
-    const header = encoded({ typ: 'edge+jwt', alg: 'ES256', kid: key.kid });
-    const payload = encoded({
-      aud: canonicalAudience(url),
-      platform: 'CF',
-      ...claims,
-      iat: now,
-      exp: now + 30,
-      jti: key.kid,
-    });
-    const signature = new Uint8Array(
-      await crypto.subtle.sign(
-        { name: 'ECDSA', hash: 'SHA-256' },
-        pair.privateKey,
-        new TextEncoder().encode(`${header}.${payload}`),
-      ),
-    );
-    return `${header}.${payload}.${btoa(String.fromCharCode(...signature))
-      .replaceAll('+', '-')
-      .replaceAll('/', '_')
-      .replaceAll('=', '')}`;
-  }
-  return { key, token };
-}
-
-function adapter(keys: readonly TrustedPublicKey[]): Adapter {
+function adapter(): Adapter {
   return {
     platform: 'CF',
-    trustedPublicKeys: keys,
+    auth: edgeAuth()(edgeURL),
     node: {},
     fetch: async () => new Response('ok'),
   };
 }
 
-test('pair challenge is public and verify returns the signing key id', async () => {
+const api = 'https://api.example.test/api/edge/';
+const nonce = 'n'.repeat(43);
+function mockAPI(t: TestContext, key: TrustedPublicKey) {
+  const seen = new Set<string>();
+  const posts: { url: string; body: unknown }[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url === edgeURL) return Response.json({ keys: [key] }, { headers: { ETag: '"v1"' } });
+    assert.equal(init.method, 'POST');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.cache, 'no-store');
+    assert.equal(new Headers(init.headers).get('Authorization'), null);
+    assert.equal(new Headers(init.headers).get('Content-Type'), 'application/json');
+    assert.ok(init.signal);
+    assert.equal(typeof init.body, 'string');
+    const body = String(init.body);
+    posts.push({ url, body: JSON.parse(body) as unknown });
+    if (url === api + 'challenge') return Response.json({ challenge: nonce });
+    assert.equal(url, api + 'consume');
+    if (seen.has(body)) return new Response(null, { status: 409 });
+    seen.add(body);
+    return new Response(null, { status: 204 });
+  });
+  return posts;
+}
+
+test('pair challenge is public and verify returns the signing key id', async (t) => {
   const { key, token } = await setup();
-  const app = createApp(adapter([key]));
+  const posts = mockAPI(t, key);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const app = createApp(adapter());
   const challengeResponse = await app.request('https://edge.example.test/v1/pair/challenge', {
     method: 'POST',
   });
   assert.equal(challengeResponse.status, 200);
   const challenge = (await challengeResponse.json()) as { challenge: string };
-  assert.equal(challenge.challenge.length, 43);
+  assert.equal(challenge.challenge, nonce);
+  const signed = await token({ purpose: 'pair', binding: challenge.challenge });
   const response = await app.request('https://edge.example.test/v1/pair/verify', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${await token({ purpose: 'pair', binding: challenge.challenge })}`,
+      Authorization: `Bearer ${signed}`,
     },
   });
   assert.deepEqual(await response.json(), {
     platform: 'CF',
     challenge: challenge.challenge,
     kid: key.kid,
+    jwks: { etag: '"v1"', refreshed_at: new Date().toISOString(), cache: 'refreshed' },
   });
+  assert.deepEqual(posts, [
+    { url: api + 'challenge', body: { platform: 'CF', aud: endpoint } },
+    { url: api + 'consume', body: { token: signed } },
+  ]);
+  const replay = await createApp(adapter()).request('https://edge.example.test/v1/pair/verify', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + signed },
+  });
+  assert.equal(replay.status, 401);
 });
 
-test('execute verifies authorization before parsing and binds the target request', async () => {
+test('execute verifies authorization before parsing and binds the target request', async (t) => {
   const { key, token } = await setup();
+  const posts = mockAPI(t, key);
   let calls = 0;
   const app = createApp({
-    ...adapter([key]),
+    ...adapter(),
     fetch: async () => {
       calls++;
       return new Response('ok');
@@ -125,18 +121,66 @@ test('execute verifies authorization before parsing and binds the target request
   const mismatch = await app.request('https://edge.example.test/v1/execute', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${await token({ purpose: 'execute', binding: 'wrong' })}`,
+      Authorization: `Bearer ${await token({ purpose: 'execute', binding: 'x'.repeat(43) })}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(input),
   });
   assert.equal(mismatch.status, 401);
+  assert.deepEqual(posts, [{ url: api + 'consume', body: { token: signed } }]);
+  const replay = await createApp(adapter()).request(endpoint, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + signed },
+    body: JSON.stringify(input),
+  });
+  assert.equal(replay.status, 401);
+  assert.equal(posts.length, 2);
+  assert.equal(calls, 1);
+});
+
+test('shared challenge and replay errors fail closed without retry or dispatch', async (t) => {
+  const { key, token } = await setup();
+  let calls = 0;
+  let sent = 0;
+  const app = createApp({
+    ...adapter(),
+    fetch: async () => {
+      sent++;
+      return new Response('unexpected');
+    },
+  });
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === edgeURL) return Response.json({ keys: [key] });
+    calls++;
+    if (url === api + 'challenge') return Response.json({ challenge: 'invalid' });
+    if (calls === 4) return new Response(null, { status: 429 });
+    if (calls === 2) return new Response(null, { status: 200 });
+    throw new Error('connection lost');
+  });
+  const challenge = await app.request('https://edge.example.test/v1/pair/challenge', {
+    method: 'POST',
+  });
+  assert.equal(challenge.status, 503);
+  for (const status of [503, 503, 429]) {
+    const signed = await token({ purpose: 'execute', binding: await requestBinding(request) });
+    const response = await app.request(endpoint, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + signed },
+      body: JSON.stringify(request),
+    });
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), {
+      error: status === 429 ? 'rate_limited' : 'unavailable',
+    });
+  }
+  assert.equal(calls, 4);
+  assert.equal(sent, 0);
 });
 
 test('malformed keys and non-HTTPS audiences fail closed', async () => {
   const app = createApp({
     platform: 'CF',
-    trustedPublicKeys: [],
+    auth: edgeAuth()('bad'),
     node: {},
     fetch: async () => new Response('unexpected'),
   });
@@ -145,4 +189,71 @@ test('malformed keys and non-HTTPS audiences fail closed', async () => {
     body: JSON.stringify(request),
   });
   assert.equal(response.status, 401);
+});
+
+test('execute rejects proof tokens, key injection, and service tokens with invalid claims', async (t) => {
+  const { token, key } = await setup();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return Response.json({ keys: [key] });
+  });
+  const app = createApp(adapter());
+  const now = Math.floor(Date.now() / 1000);
+  const base = { purpose: 'execute', binding: await requestBinding(request) };
+  for (const [claims, header] of [
+    [{}, { typ: 'JWT' }],
+    [{}, { alg: 'none' }],
+    [{}, { jku: edgeURL }],
+    [{}, { kid: '' }],
+    [{ platform: 'EO' }, {}],
+    [{ aud: 'https://another.test/v1/execute' }, {}],
+    [{ purpose: 'pair' }, {}],
+    [{ iat: now - 30, exp: now }, {}],
+    [{ exp: now + 61 }, {}],
+    [{ iat: now + 10 }, {}],
+    [{ jti: '' }, {}],
+  ] as const) {
+    const jwt = await token({ ...base, ...claims }, header);
+    const response = await app.request(endpoint, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + jwt },
+      body: JSON.stringify(request),
+    });
+    assert.equal(response.status, 401);
+  }
+  assert.equal(calls, 0);
+});
+
+test('unavailable keys and exhausted authorization budgets never dispatch', async (t) => {
+  const { key, token } = await setup();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  let unavailable = true;
+  let sent = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (unavailable) throw new Error('offline');
+    if (url === edgeURL) return Response.json({ keys: [key] });
+    t.mock.timers.tick(request.timeoutMs);
+    return new Response(null, { status: 204 });
+  });
+  const app = createApp({
+    ...adapter(),
+    fetch: async () => {
+      sent++;
+      return new Response('unexpected');
+    },
+  });
+  for (let i = 0; i < 2; i++) {
+    const signed = await token({ purpose: 'execute', binding: await requestBinding(request) });
+    const response = await app.request(endpoint, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + signed },
+      body: JSON.stringify(request),
+    });
+    assert.equal(response.status, 503);
+    unavailable = false;
+    t.mock.timers.tick(1000);
+  }
+  assert.equal(sent, 0);
 });

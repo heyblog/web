@@ -115,7 +115,7 @@ func (w *Worker) executeRoute(ctx context.Context, work taskprotocol.Work, fence
 				session.retry, session.hop, session.parentID = pending.Retry, pending.Hop, pending.ParentID
 				redirects -= pending.Hop
 			}
-			client := edgerequest.New(edgerequest.Config{EndpointResolver: func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
+			client := w.edgeClient(edgerequest.Config{EndpointResolver: func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
 				if p == edgerequest.Provider(platform) && session.endpoint.URL != "" && session.endpoint.Token != "" {
 					return session.endpoint, true
 				}
@@ -180,7 +180,7 @@ func (w *Worker) executeRoute(ctx context.Context, work taskprotocol.Work, fence
 
 func policyStopped(kind string) bool {
 	switch edgerequest.Kind(kind) {
-	case edgerequest.Signature, edgerequest.Security, edgerequest.Cancelled:
+	case edgerequest.Signature, edgerequest.Security, edgerequest.Cancelled, "unknown_delivery", "platform_timeout":
 		return true
 	default:
 		return false

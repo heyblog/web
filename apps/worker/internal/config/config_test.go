@@ -39,7 +39,7 @@ func TestParseAcceptsAPIOriginWithoutEdgeProviders(t *testing.T) {
 func TestParseUsesSafeUnknownBuildFallback(t *testing.T) {
 	env := map[string]string{"TASK_WORKER_API_URL": "http://localhost:10201", "API_TASK_WORKER_TOKEN": strings.Repeat("a", 32)}
 	settings, err := Parse(func(key string) string { return env[key] })
-	if err != nil || settings.Version != "unknown" {
+	if err != nil || settings.Version != "unknown" || settings.Health != "127.0.0.1:10301" {
 		t.Fatalf("version=%q error=%v", settings.Version, err)
 	}
 }

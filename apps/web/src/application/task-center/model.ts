@@ -2,6 +2,8 @@ import type {
   RequestConfig,
   RequestConfigInput,
 } from '../../api/task-center/configuration.types.ts';
+import type { EdgeConnection } from '../../api/task-center/edge-management.types.ts';
+import type { ProofCheck } from '../../api/task-center/signing.types.ts';
 import { TaskTransportError } from '../../api/task-center/task-center.browser.ts';
 import type { Configuration, Run, ScheduleInput } from '../../api/task-center/tasks.types.ts';
 export function newSchedule(): ScheduleInput {
@@ -55,15 +57,46 @@ export function copyRequestConfig(source: RequestConfigInput): RequestConfigInpu
   };
 }
 
+export function edgeClockOffset(serverDate: string | null, receivedAt: number, rejected: boolean) {
+  const offset = Date.parse(serverDate ?? '') - receivedAt;
+  if (!Number.isFinite(offset)) return null;
+  // HTTP dates have second precision. Preserve local milliseconds on aligned clocks.
+  return rejected || Math.abs(offset) >= 1000 ? offset : 0;
+}
+
+export function edgeSecondsLeft(start: string | null, end: string | null, now: number) {
+  if (!end) return 0;
+  // A rounded HTTP date can precede the event that started the countdown.
+  const since = Date.parse(start ?? '');
+  const effectiveNow = Number.isFinite(since) ? Math.max(now, since) : now;
+  return Math.max(0, Math.ceil((Date.parse(end) - effectiveNow) / 1000));
+}
+
+export function edgeActivation(c: EdgeConnection, now: number) {
+  const verified = !!c.verifiedUntil && Date.parse(c.verifiedUntil) > now;
+  const wait = c.pending ? edgeSecondsLeft(c.lastCheckAt, c.activationNotBefore, now) : 0;
+  return {
+    verified,
+    wait,
+    ready: verified && (!c.pending || (c.activationNotBefore !== null && wait === 0)),
+  };
+}
+
 export function message(error: unknown): string {
   if (!(error instanceof Error)) throw error;
   if (error instanceof TaskTransportError) {
     if (error.status === 401) return '登录已过期，请重新登录。';
     if (error.status === 403) return '你没有执行此操作的权限。';
+    if (error.code === 'mock_target' || error.code === 'local_endpoint') return reason(error.code);
+    if (error.code === 'edge_activation_pending') return '新密钥尚未启用，请在倒计时结束后重试。';
+    if (error.code === 'edge_pair_failed')
+      return '连接验证未通过，请检查执行器地址和公钥集配置后重新验证。';
+    if (error.code === 'edge_unavailable') return '暂时无法连接执行器，请检查连接状态后再试。';
     if (
       error.status === 409 &&
       (error.code.startsWith('signing_') ||
         error.code === 'master_key_missing' ||
+        error.code === 'master_key_restore' ||
         error.code === 'request_config_unavailable' ||
         error.code === 'request_config_in_use')
     )
@@ -80,7 +113,7 @@ export function message(error: unknown): string {
 }
 export function date(value: string | null): string {
   return value
-    ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+    ? new Date(value).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false })
     : '—';
 }
 export function state(value: string): string {
@@ -88,12 +121,12 @@ export function state(value: string): string {
     pending: '等待执行',
     blocked: '执行受阻',
     queued: '排队中',
-    running: '执行中',
+    running: '运行中',
     pausing: '暂停中',
     paused: '已暂停',
     cancelling: '取消中',
     succeeded: '执行成功',
-    partial_failed: '执行不完整',
+    partial_failed: '部分失败',
     timed_out: '已超时',
     skipped: '已跳过',
     retry_wait: '等待重试',
@@ -191,10 +224,10 @@ export const purposeLabels: Readonly<Record<string, string>> = {
 };
 export const routeLabels = {
   forced: '强制双节点',
-  CN: '仅内地可用',
-  GL: '仅海外可用',
-  ALL: '两地均可用',
-  NONE: '两地均不可用',
+  CN: '仅 EdgeOne 可用',
+  GL: '仅 Cloudflare 可用',
+  ALL: '双路均可用',
+  NONE: '双路均不可用',
   unknown: '范围待判定',
   down: '站点不可用，双节点复查',
 };
@@ -218,11 +251,54 @@ export const actionLabels: Readonly<Record<string, string>> = {
 export function active(state: string): boolean {
   return ['queued', 'running', 'pausing', 'cancelling'].includes(state);
 }
+export const executionModes = {
+  mock: { label: '本地模拟', description: '仅响应已登记的测试站点，不访问公网。' },
+  live: { label: '本地公网', description: '通过本机访问公网，测试站点仍使用模拟响应。' },
+  cloud: { label: '云端执行', description: '通过 Edge 节点访问公网。' },
+};
+
+export function nodeLabel(node: Record<string, string>): string {
+  if (node.transport === 'mock') return '本地模拟 · 未访问公网';
+  if (node.transport === 'live') return '本机发起公网请求';
+  return node.colo ? '节点 ' + node.colo : '';
+}
+
+export const refreshLabels: Readonly<Record<string, string>> = {
+  '': '尚未验证',
+  refreshed: '已更新',
+  revalidated: '缓存有效（304）',
+  timeout: '验证超时',
+  rejected: '验证未通过',
+  unavailable: '连接不可用',
+};
+
+export function isSigningReason(code: string) {
+  return code.startsWith('signing_') || code.startsWith('master_key_');
+}
+
+export function signingGuidance(codes: readonly string[]): string {
+  if (codes.includes('master_key_restore') || codes.includes('signing_key_invalid'))
+    return '无法解密已有密钥。请恢复原 API_REQUEST_SIGNING_MASTER_KEY 并重启 API。';
+  if (codes.includes('master_key_missing')) {
+    if (codes.includes('signing_key_missing'))
+      return '缺少签名主密钥。首次配置可用 openssl rand -base64 32 生成，设置 API_REQUEST_SIGNING_MASTER_KEY 后重启 API，系统会自动生成并启用首把签名密钥。已有密钥时请恢复原主密钥。';
+    return '缺少签名主密钥。请恢复原 API_REQUEST_SIGNING_MASTER_KEY 并重启 API。';
+  }
+  const steps = [];
+  if (codes.includes('signing_revoked'))
+    steps.push('签名密钥已撤销。请立即轮换，或生成并启用新密钥。');
+  else if (codes.includes('signing_key_missing'))
+    steps.push('缺少活动签名密钥。请立即轮换，或启用已发布的密钥。');
+  if (codes.includes('signing_disabled'))
+    steps.push('签发已暂停。请在签名策略中勾选「允许签发请求签名」并保存。');
+  return steps.join('');
+}
+
 export function reason(value: string): string {
   const labels: Readonly<Record<string, string>> = {
     no_eligible_targets: '无符合条件目标',
     round_expired: '双路观察已超过五分钟',
-    no_worker: '没有可领取任务的 Worker',
+    no_worker: '没有可领取任务的 Worker，请检查进程是否已启动并向 API 注册',
     no_dual_worker: '没有同时配置两个平台的可用 Worker',
     missing_cf: '未配置 Cloudflare',
     missing_eo: '未配置 EdgeOne',
@@ -231,7 +307,10 @@ export function reason(value: string): string {
     master_key_missing: '缺少签名主密钥',
     signing_key_missing: '缺少活动签名密钥',
     signing_revoked: '活动签名密钥已撤销',
-    signing_key_invalid: '签名密钥无法使用，请检查主密钥或轮换密钥',
+    signing_key_invalid: '签名密钥无法解密，请恢复原主密钥并重启 API',
+    master_key_restore: '请恢复原主密钥并重启 API',
+    local_endpoint: '执行器地址与本地端口不符，请在 Edge 节点中核对地址并重新验证',
+    mock_target: '本地模拟仅支持已登记的测试站点，未访问公网',
     request_config_unavailable: '请求配置不可用',
     request_config_in_use: '此配置正在使用，请先将关联任务切换到其他配置。',
     cf_backoff: 'Cloudflare 等待恢复',
@@ -250,14 +329,31 @@ export function reason(value: string): string {
     timeout: '达到运行时限',
     recovery_exhausted: '故障接管次数已用尽',
   };
-  if (value.startsWith('blocked:'))
+  if (value.startsWith('blocked:')) {
+    const codes = value.slice(8).split(',');
+    const blocked = codes.filter(
+      (code) => code !== 'signing_key_missing' || !codes.includes('master_key_missing'),
+    );
     return (
       '执行受阻，' +
-      value
-        .slice(8)
-        .split(',')
-        .map((code) => labels[code] ?? errorLabels[code] ?? '执行条件未满足')
-        .join('、')
+      blocked.map((code) => labels[code] ?? errorLabels[code] ?? '执行条件未满足').join('、')
     );
+  }
   return labels[value] ?? errorLabels[value] ?? (value ? '执行未完成，请查看目标结果' : '');
+}
+
+export function proofVerdict(result: ProofCheck): string {
+  if (result.status === 'valid') {
+    return {
+      matched: '签名有效且请求匹配',
+      unbound: '签名有效，未核对请求',
+      mismatch: '请求不匹配',
+    }[result.binding];
+  }
+  return {
+    missing: '未提供签名',
+    invalid: '签名无效',
+    expired: '签名已过期',
+    revoked: '密钥已撤销',
+  }[result.status];
 }

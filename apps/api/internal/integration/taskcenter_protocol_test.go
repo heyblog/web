@@ -13,6 +13,7 @@ import (
 	"heyblog.local/taskprotocol"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,13 +36,16 @@ func newTaskHarness(t *testing.T, kind string) *taskHarness {
 }
 func taskHarnessWithFixture(t *testing.T, fixture auditMigrationFixture, kind string) *taskHarness {
 	t.Helper()
-	h := &taskHarness{fixture: fixture, now: time.Now().UTC()}
+	h := &taskHarness{fixture: fixture}
 	_, err := h.fixture.provider.Up(t.Context())
 	require.NoError(t, err)
+	// Start the test clock after migrations. PostgreSQL defaults available_at to now().
+	h.now = time.Now().UTC()
 	h.repo = taskcenter.NewRepository(h.fixture.pool, func() time.Time { return h.now }).WithRuntime(make([]byte, 32), true)
 	h.signing = taskcenter.NewSigning(h.repo, make([]byte, 32))
 	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name,role) VALUES('signing@example.test','signing_admin','Signing','SYS_ADMIN') RETURNING id::text`).Scan(&h.actor))
 	require.NoError(t, h.signing.Maintain(t.Context()))
+	pairTaskEdges(t, h.repo, h.fixture.pool, h.actor)
 	h.execution = taskcenter.NewExecution(h.repo)
 	h.worker = taskprotocol.WorkerInput{Platforms: []string{"CF", "EO"}, InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion}
 	_, err = h.repo.Register(t.Context(), taskprotocol.Instance{Platforms: []string{"CF", "EO"}, InstanceID: h.worker.InstanceID, Protocol: h.worker.Protocol, Version: "integration"})
@@ -111,4 +115,19 @@ func (h *taskHarness) finish(t *testing.T, w *taskprotocol.Work) taskprotocol.Ex
 	require.NoError(t, err)
 	require.Equal(t, result, repeated)
 	return result
+}
+
+func pairTaskEdges(t *testing.T, repo *taskcenter.Repository, pool *pgxpool.Pool, actor string) {
+	t.Helper()
+	// Simulate successful pairing with local fixture keys. No Edge network calls.
+	for _, platform := range []string{"CF", "EO"} {
+		pending, err := repo.EdgeGenerate(t.Context(), actor, platform, 1)
+		require.NoError(t, err)
+		_, err = pool.Exec(t.Context(), `UPDATE operations.edge_connections
+			SET verified_url='https://edge.example.test/v1/execute', verified_key_id=pending_key_id,
+			last_check_at=now()-interval '1 minute',last_check_ok=true,verified_until=now()+interval '5 minutes' WHERE platform=$1`, platform)
+		require.NoError(t, err)
+		_, err = repo.EdgeActivate(t.Context(), actor, platform, pending.Revision)
+		require.NoError(t, err)
+	}
 }

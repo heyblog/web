@@ -12,7 +12,7 @@ import { siteConfig } from './src/site.config';
 export default defineConfig({
   adapter: webNodeAdapter(),
   server: {
-    host: true,
+    host: '127.0.0.1',
     port: 10101,
   },
   output: 'server',

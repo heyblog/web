@@ -1,7 +1,9 @@
 import { createApp } from './app.ts';
-import { parseTrustedPublicKeys } from './jwt.ts';
+import { edgeAuth } from './auth.ts';
 
-type Env = { readonly EDGE_TRUSTED_PUBLIC_KEYS?: unknown };
+const authFor = edgeAuth();
+
+type Env = { readonly EDGE_JWKS_URL?: unknown };
 type RequestMetadata = Request & {
   readonly cf?: { readonly colo?: string; readonly country?: string };
 };
@@ -10,7 +12,7 @@ export default {
   fetch(request: RequestMetadata, env: Env): Promise<Response> | Response {
     return createApp({
       platform: 'CF',
-      trustedPublicKeys: parseTrustedPublicKeys(env.EDGE_TRUSTED_PUBLIC_KEYS),
+      auth: authFor(env.EDGE_JWKS_URL),
       node: { colo: request.cf?.colo ?? '' },
       // Native fetch is required for platform egress policy and manual redirect semantics.
       fetch: (target, init) => fetch(target.url, { ...init, cache: 'no-store' }),

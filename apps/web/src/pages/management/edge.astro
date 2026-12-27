@@ -1,25 +1,10 @@
 ---
-import { canManageTasks, managementNavigation } from '@/application/management/navigation';
-import { roleLabels } from '@/application/management/users.model';
-import EdgeDiagnostics from '@/components/management/task-center/EdgeDiagnostics.svelte';
-import ManagementLayout from '@/layouts/ManagementLayout.astro';
+import { canManageTasks } from '@/application/management/navigation';
+import { legacyTaskPath } from '@/application/task-center/navigation';
 export const prerender = false;
-Astro.response.headers.set('Cache-Control', 'private, no-store');
 const actor = Astro.locals.sessionUser;
-if (!actor) return Astro.redirect('/login?next=%2Fmanagement%2Fedge');
-if (!canManageTasks(actor)) return Astro.redirect('/forbidden');
+const target = legacyTaskPath(Astro.url);
+if (!actor || !canManageTasks(actor) || (target === '/tasks/signing' && actor.role !== 'SYS_ADMIN'))
+  return Astro.redirect('/forbidden');
+return Astro.redirect(target);
 ---
-
-<ManagementLayout
-  title={`${actor.role === 'SYS_ADMIN' ? 'Edge 管理' : 'Edge 诊断'} | HeyBlog`}
-  heading={actor.role === 'SYS_ADMIN' ? 'Edge 管理' : 'Edge 诊断'}
-  currentPath={Astro.url.pathname}
-  identity={{
-    displayName: actor.display_name,
-    email: actor.email ?? '',
-    roleLabel: roleLabels[actor.role],
-  }}
-  navigation={[...managementNavigation(actor)]}
->
-  <EdgeDiagnostics system={actor.role === 'SYS_ADMIN'} client:load />
-</ManagementLayout>

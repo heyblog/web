@@ -41,7 +41,7 @@ mise 按 [mise.lock](./mise.lock) 安装 Go、Node.js、pnpm 和检查工具。`
 > [!IMPORTANT]
 > 已有 `.env.development` 时请对照模板补齐缺少的变量，避免覆盖本地设置。模板默认值仅供本机开发。请勿提交实际配置、令牌或用户数据。
 
-首次运行时复制[开发环境模板](./.env.development.example)。API、Web 和 Worker 的开发任务都会加载这份配置。
+开发启动脚本按应用分发配置，只有 API 会收到签名主密钥。进程变量优先，缺少 `.env.development` 时使用[开发环境模板](./.env.development.example)。如需自定义设置，先复制模板。
 
 ```bash
 cp .env.development.example .env.development
@@ -63,7 +63,15 @@ cp .env.development.example .env.development
 
 ### 启动与停止
 
-数据库依赖 Apache AGE 扩展。使用[开发 Compose 配置](./infra/docker/docker-compose.env.yaml)启动包含该扩展的 PostgreSQL、Redis 和 Mailpit，等它们就绪后再启动三个应用。
+联调 Edge 时需要支持 `req -addext` 的 OpenSSL。以下命令检查六个端口，启动并等待 PostgreSQL、Redis 和 Mailpit 就绪，然后启动本地 HTTPS 网关、两个执行器、API、Worker 和 Web。
+
+```bash
+mise run //:app:dev:full
+```
+
+默认只请求[演示站点](#演示数据)。首次启动后，按 [Edge 本地配对说明](./apps/edge/README.md#本地配对)分别启用两个平台。启动脚本保留已有连接。切换模式前按 Ctrl+C 停止整组应用。确认所有已启用计划都可以从本机访问公网后，才运行 `mise run //:app:dev:full:live`。保持端口和数据库不变即可复用配对。
+
+只启动三个核心应用时，按下列步骤操作。数据库依赖 Apache AGE 扩展。使用[开发 Compose 配置](./infra/docker/docker-compose.env.yaml)启动包含该扩展的 PostgreSQL、Redis 和 Mailpit，等它们就绪后再启动三个应用。
 
 ```bash
 docker compose -f infra/docker/docker-compose.env.yaml up -d --wait
@@ -87,7 +95,12 @@ docker compose -f infra/docker/docker-compose.env.yaml down
 | --- | --- | --- |
 | [API](./apps/api/README.md) | [Swagger UI](http://127.0.0.1:10201/swagger/) | `mise run //apps/api:dev` |
 | [Web](./apps/web/README.md) | [本地网站](http://127.0.0.1:10101) | `mise run //apps/web:dev` |
-| [Worker](./apps/worker/README.md) | [就绪检查](http://127.0.0.1:10202/health/ready) | `mise run //apps/worker:dev` |
+| [Worker](./apps/worker/README.md) | [就绪检查](http://127.0.0.1:10301/health/ready) | `mise run //apps/worker:dev` |
+| [API HTTPS](./apps/edge/README.md#本地配对) | `https://127.0.0.1:10206` | `mise run //apps/edge:dev` 同时启动下列两个执行器 |
+| Cloudflare | `https://127.0.0.1:10401/v1/execute` | 随 API HTTPS 启动 |
+| EdgeOne | `https://127.0.0.1:10406/v1/execute` | 随 API HTTPS 启动 |
+
+分开启动时，先启动 Edge，看到三个 HTTPS 地址后再启动 API 和 Worker。重启 Edge 会更换开发证书，需要同时重启 API 和 Worker。
 
 ### 演示数据
 

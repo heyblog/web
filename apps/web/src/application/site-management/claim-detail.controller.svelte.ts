@@ -55,6 +55,9 @@ class ClaimDetail {
     if (claim.task) this.task = claim.task;
     if (claim.status !== 'PENDING') this.task = null;
   }
+  get mockSkipped() {
+    return this.task?.reason === 'mock_target';
+  }
   get checking() {
     return (
       this.task !== null &&
@@ -87,6 +90,7 @@ class ClaimDetail {
         this.accept(await this.transport.detail(this.claim.id, this.operation.signal));
         if (this.operation.signal.aborted) return;
         if (this.claim.status === 'VERIFIED') this.notice = '验证通过。';
+        else if (this.mockSkipped) this.notice = '';
         else if (this.task)
           this.notice =
             this.task.state === 'succeeded'
@@ -137,7 +141,9 @@ class ClaimDetail {
             ? '申请已取消。'
             : this.claim.status === 'VERIFIED'
               ? '验证通过。'
-              : '验证检查已提交。';
+              : this.mockSkipped
+                ? ''
+                : '验证检查已提交。';
       }
     } catch (error) {
       if (this.operation.signal.aborted) return;

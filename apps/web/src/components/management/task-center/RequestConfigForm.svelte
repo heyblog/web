@@ -10,13 +10,15 @@
     busy,
     protectedConfig,
     onsave,
-    oncancel,
+    cancelHref,
+    ondirty,
   }: {
     initial: RequestConfigInput;
     busy: boolean;
     protectedConfig: boolean;
     onsave: (value: RequestConfigInput) => Promise<void>;
-    oncancel: () => void;
+    cancelHref: string;
+    ondirty: () => void;
   } = $props();
   let draft = $state(untrack(() => $state.snapshot(initial)));
   let headers = $state(
@@ -60,8 +62,7 @@
   }
 </script>
 
-<form class="grid min-w-0 gap-6 border-y border-line py-6" onsubmit={submit}>
-  <h2 class="text-xl font-semibold">{initial.revision ? '编辑请求配置' : '新建请求配置'}</h2>
+<form class="grid min-w-0 gap-6" onsubmit={submit} oninput={ondirty}>
   <fieldset class="grid min-w-0 gap-5 sm:grid-cols-2" disabled={busy}>
     <label class={fieldClass}>
       名称<input class={inputClass} required maxlength="120" bind:value={draft.name} />
@@ -122,14 +123,14 @@
     <label class="flex min-h-11 items-center gap-3 text-sm">
       <input
         type="checkbox"
-        disabled={protectedConfig && initial.enabled}
+        disabled={initial.archived || (protectedConfig && initial.enabled)}
         bind:checked={draft.enabled}
       />启用配置
     </label>
   </fieldset>
   {#if error}<p class="text-sm text-danger-fg" role="alert">{error}</p>{/if}
   <div class="flex justify-end gap-3">
-    <button type="button" class={buttonClass} disabled={busy} onclick={oncancel}>取消</button>
+    <a class={buttonClass} href={cancelHref}>取消</a>
     <button class={primaryClass} disabled={busy}>保存配置</button>
   </div>
 </form>

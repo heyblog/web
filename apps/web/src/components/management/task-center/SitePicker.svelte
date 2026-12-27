@@ -10,10 +10,12 @@
     includeHidden,
     ids = $bindable([]),
     onpick,
+    ondirty,
     selected,
   }: {
     includeHidden: boolean;
     ids?: string[];
+    ondirty?: () => void;
     onpick?: (site: TaskSite) => void;
     selected?: TaskSite | null;
   } = $props();
@@ -50,6 +52,7 @@
     };
   });
   function toggle(item: TaskSite) {
+    ondirty?.();
     if (onpick) onpick(item);
     else ids = ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id];
   }
@@ -79,6 +82,7 @@
           class={buttonClass}
           type="button"
           onclick={() => {
+            ondirty?.();
             ids = ids.filter((x) => x !== id);
           }}
         >

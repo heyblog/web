@@ -6,10 +6,15 @@ import (
 	"strings"
 	"time"
 
+	"heyblog.local/edgerequest"
 	"heyblog.local/taskprotocol"
 )
 
 type PlatformReadiness struct {
+	Paired        bool       `json:"paired"`
+	VerifiedAt    *time.Time `json:"verified_at"`
+	RefreshStatus string     `json:"refresh_status"`
+	RefreshedAt   *time.Time `json:"refreshed_at"`
 	Platform      string     `json:"platform"`
 	Workers       int        `json:"workers"`
 	Configured    bool       `json:"configured"`
@@ -21,8 +26,12 @@ type PlatformReadiness struct {
 }
 
 type Readiness struct {
-	Platforms   []PlatformReadiness `json:"platforms"`
-	DualWorkers int                 `json:"dual_workers"`
+	Workers      int                 `json:"workers"`
+	Mode         string              `json:"mode"`
+	EdgeJWKSURL  string              `json:"edge_jwks_url"`
+	ProofJWKSURL string              `json:"proof_jwks_url"`
+	Platforms    []PlatformReadiness `json:"platforms"`
+	DualWorkers  int                 `json:"dual_workers"`
 }
 
 func (r *Repository) Readiness(ctx context.Context) (Readiness, error) {
@@ -43,19 +52,25 @@ func (r *Repository) Readiness(ctx context.Context) (Readiness, error) {
 }
 
 func (r *Repository) readiness(ctx context.Context) (Readiness, error) {
-	var result Readiness
+	result := Readiness{Mode: "cloud"}
+	if r.local != nil {
+		result.Mode = r.local.Mode
+	}
 	now := r.now()
 	signing, err := NewSigning(r, r.master).Readiness(ctx)
 	if err != nil {
 		return result, err
 	}
-	rows, err := r.db.Query(ctx, `WITH live AS (
-		SELECT p.platforms FROM operations.workers w JOIN runtime_cache.worker_platforms p ON p.worker_id=w.id
-		WHERE NOT w.draining AND w.protocol=$1 AND w.heartbeat_at>$2 AND NOT $3)
-		SELECT b.platform,b.retry_at,
+	rows, err := r.db.Query(ctx, `WITH online AS (
+		SELECT p.platforms,w.draining FROM operations.workers w JOIN runtime_cache.worker_platforms p ON p.worker_id=w.id
+		WHERE w.protocol=$1 AND w.heartbeat_at>$2), live AS (SELECT platforms FROM online WHERE NOT draining AND NOT $3)
+		SELECT b.platform,b.retry_at,(SELECT count(*) FROM online),
 		(SELECT count(*) FROM live),(SELECT count(*) FROM live WHERE b.platform=ANY(platforms)),
-		(SELECT count(*) FROM live WHERE platforms @> ARRAY['CF','EO']::text[])
-		FROM operations.platform_backoff b ORDER BY b.platform`, taskprotocol.ProtocolVersion, now.Add(-time.Minute), r.workerDisabled)
+		(SELECT count(*) FROM live WHERE platforms @> ARRAY['CF','EO']::text[]),
+		coalesce(c.enabled AND c.url<>'' AND c.active_key_id IS NOT NULL,false),coalesce(c.url,''),
+        c.last_jwks_checked_at,
+        coalesce(nullif(c.last_jwks_error,''),c.last_jwks_cache,''),c.last_jwks_refreshed_at
+		FROM operations.platform_backoff b LEFT JOIN operations.edge_connections c USING(platform) ORDER BY b.platform`, taskprotocol.ProtocolVersion, now.Add(-time.Minute), r.workerDisabled)
 	if err != nil {
 		return result, err
 	}
@@ -63,22 +78,22 @@ func (r *Repository) readiness(ctx context.Context) (Readiness, error) {
 	for rows.Next() {
 		p := PlatformReadiness{Reasons: []string{}}
 		var workers int
-		if err := rows.Scan(&p.Platform, &p.RetryAt, &workers, &p.Workers, &result.DualWorkers); err != nil {
+		var endpoint string
+		if err := rows.Scan(&p.Platform, &p.RetryAt, &result.Workers, &workers, &p.Workers, &result.DualWorkers, &p.Paired, &endpoint, &p.VerifiedAt, &p.RefreshStatus, &p.RefreshedAt); err != nil {
 			return result, err
 		}
 		code := strings.ToLower(p.Platform)
 		p.Reasons = append(p.Reasons, signing...)
 		p.SigningReady = len(signing) == 0
-		var managed bool
-		if err := r.db.QueryRow(ctx, `SELECT enabled AND url<>'' AND active_key_id IS NOT NULL FROM operations.edge_connections WHERE platform=$1`, p.Platform).Scan(&managed); err != nil {
-			return result, err
-		}
-		p.Configured = p.Workers > 0 && managed
+		mismatch := r.local != nil && endpoint != "" && endpoint != r.local.Endpoints[p.Platform]
+		p.Configured = p.Workers > 0 && p.Paired && !mismatch
 		switch {
 		case r.workerDisabled:
 			p.Reasons = append(p.Reasons, "worker_disabled")
 		case workers == 0:
 			p.Reasons = append(p.Reasons, "no_worker")
+		case mismatch:
+			p.Reasons = append(p.Reasons, "local_endpoint")
 		case !p.Configured:
 			p.Reasons = append(p.Reasons, "missing_"+code)
 		}
@@ -91,6 +106,24 @@ func (r *Repository) readiness(ctx context.Context) (Readiness, error) {
 }
 
 func (r *Repository) checkTargets(ctx context.Context, run, id string) (bool, error) {
+	// Exclude targets outside the development allowlist before readiness, sampling and
+	// blocked schedule accounting, even if the platforms are not paired yet.
+	if r.local != nil {
+		tag, err := r.db.Exec(ctx, `UPDATE operations.targets SET state='skipped',reason='mock_target',finished_at=$3,lease_until=NULL
+ WHERE run_id=$1 AND (($2='' AND state IN ('pending','retry_wait')) OR (id=NULLIF($2,'')::uuid AND state='running'))
+ AND ($4 OR lower(split_part(split_part(address,'/',3),':',1)) ~ '[.]test[.]?$')
+ AND NOT (lower(split_part(split_part(address,'/',3),':',1))=ANY($5))`, run, id, r.now(), r.local.Mode == "mock", edgerequest.DemoHosts())
+		if err != nil {
+			return false, err
+		}
+		if tag.RowsAffected() > 0 {
+			_, err = r.db.Exec(ctx, `UPDATE operations.runs SET reason='mock_target' WHERE id=$1
+ AND NOT EXISTS(SELECT FROM operations.targets WHERE run_id=$1 AND reason<>'mock_target')`, run)
+			if err != nil || id != "" {
+				return true, err
+			}
+		}
+	}
 	ready, err := r.readiness(ctx)
 	if err != nil {
 		return false, err
@@ -120,10 +153,12 @@ func (r *Repository) checkTargets(ctx context.Context, run, id string) (bool, er
 	}
 	if id == "" {
 		// Route only unleased targets. Never change the route of a recovered request.
-		_, err = r.db.Exec(ctx, `WITH routes AS (
- SELECT t.id,s.access_scope,CASE WHEN t.kind='monitor' AND (t.candidate_id IS NOT NULL OR (r.snapshot->>'force_dual')::boolean) THEN 'forced'
+		_, err = r.db.Exec(ctx, `WITH config AS MATERIALIZED (
+ SELECT (snapshot->>'force_dual')::boolean AS force_dual FROM operations.runs WHERE id=$1
+), routes AS (
+ SELECT t.id,s.access_scope,CASE WHEN t.kind='monitor' AND (t.candidate_id IS NOT NULL OR config.force_dual) THEN 'forced'
  WHEN t.kind='monitor' AND s.status='DOWN' THEN 'down' ELSE coalesce(s.access_scope,'unknown') END decision
- FROM operations.targets t JOIN operations.runs r ON t.run_id=r.id LEFT JOIN site_registry.sites s ON s.id=t.site_id
+ FROM operations.targets t CROSS JOIN config LEFT JOIN site_registry.sites s ON s.id=t.site_id
  WHERE t.run_id=$1 AND t.state IN ('pending','retry_wait') AND NOT t.progress ? 'route')
  UPDATE operations.targets t SET route_reason=d.decision,access_scope=d.access_scope FROM routes d
  WHERE d.id=t.id AND t.route_reason<>d.decision`, run)

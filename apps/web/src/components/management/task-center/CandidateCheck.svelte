@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
 
   import { taskAPI } from '@/api/task-center/task-center.browser';
-  import { state as stateLabel } from '@/application/task-center/model';
+  import { reason, state as stateLabel } from '@/application/task-center/model';
 
   import PathSummary from './PathSummary.svelte';
   import { buttonClass } from './styles';
@@ -42,6 +42,13 @@
       <p class="text-sm text-fg-muted" role="status">
         {stateLabel(data.state)} · 仅供审核，不计入正式采样
       </p>
+      {#if data.run_id}<a
+          class="w-fit text-sm text-tint-fg underline"
+          href={'/tasks/runs/' + data.run_id}
+        >
+          查看运行详情
+        </a>{/if}
+      {#if data.reason}<p class="text-sm text-warning-fg">{reason(data.reason)}</p>{/if}
       {#each data.paths as path (path.platform)}<PathSummary {path} />{/each}
     {/if}
   </section>

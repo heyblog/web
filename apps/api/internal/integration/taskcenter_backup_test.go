@@ -31,6 +31,7 @@ func TestTaskCenterBackupResetsExecutionAndSigning(t *testing.T) {
 	}
 	site := integrationUUIDText(t, insertBlogSite(ctx, t, source.pool, "BackupTsk", "Backup task", "backup-task.example.test"))
 	repository := taskcenter.NewRepository(source.pool, time.Now).WithRuntime(make([]byte, 32), true)
+	pairTaskEdges(t, repository, source.pool, actor)
 	signing := taskcenter.NewSigning(repository, make([]byte, 32))
 	key, err := signing.Generate(ctx, actor)
 	if err != nil {
@@ -112,6 +113,13 @@ func TestTaskCenterBackupResetsExecutionAndSigning(t *testing.T) {
 	if _, err := restore.Restore(ctx, file, retained, preview.SHA256); err != nil {
 		t.Fatal(err)
 	}
+	// Edge trust is deployment-local and must stay unconfigured after restore.
+	var untouched bool
+	require.NoError(t, target.pool.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(NOT enabled AND active_key_id IS NULL AND pending_key_id IS NULL
+        AND retired_key_id IS NULL AND retired_public_key IS NULL AND revoked_at IS NULL
+        AND last_jwks_checked_at IS NULL AND last_jwks_refreshed_at IS NULL AND NOT last_jwks_check_ok)
+		AND NOT EXISTS (SELECT FROM operations.edge_connection_events) FROM operations.edge_connections`).Scan(&untouched))
+	require.True(t, untouched)
 	// Then key bytes survive encrypted, but execution capabilities are invalidated.
 	var restoredCiphertext []byte
 	var state string
@@ -201,4 +209,46 @@ func TestTaskIdentityUpgradeAndLegacyRestore(t *testing.T) {
  AND (SELECT suspended FROM operations.signing_policy)
  AND (SELECT count(*)=3 AND bool_and(NOT enabled) FROM operations.schedules)`, site).Scan(&reset))
 	require.True(t, reset)
+}
+
+func TestEdgeBackupSchemaGuard(t *testing.T) {
+	ctx := t.Context()
+	f := newAuditMigrationFixture(t)
+	_, err := f.provider.UpTo(ctx, 37)
+	require.NoError(t, err)
+	_, err = f.admin.Exec(ctx, `ALTER TABLE operations.edge_connections ADD COLUMN unexpected text`)
+	require.NoError(t, err)
+	_, err = f.provider.Up(ctx)
+	require.ErrorContains(t, err, "unsupported backup schema")
+	_, err = f.admin.Exec(ctx, `ALTER TABLE operations.edge_connections DROP COLUMN unexpected`)
+	require.NoError(t, err)
+	_, err = f.provider.Up(ctx)
+	require.NoError(t, err)
+
+	var canBypass bool
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT
+		has_function_privilege('directory.backup_restore_begin_before_edge(uuid)','EXECUTE')
+		OR has_function_privilege('directory.backup_target_issues_before_edge(uuid)','EXECUTE')`).Scan(&canBypass))
+	require.False(t, canBypass)
+
+	var actor string
+	require.NoError(t, f.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name,role)
+		VALUES('edge-guard@example.test','edge_guard','Edge','SYS_ADMIN') RETURNING id::text`).Scan(&actor))
+	repo := taskcenter.NewRepository(f.pool, time.Now).WithRuntime(make([]byte, 32), true)
+	_, err = f.pool.Exec(ctx, `UPDATE operations.edge_connections SET last_jwks_checked_at=now(),last_jwks_error='timeout' WHERE platform='EO'`)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `SELECT directory.backup_restore_begin($1)`, actor)
+	require.ErrorContains(t, err, "target not initialized")
+	_, err = repo.EdgeGenerate(ctx, actor, "CF", 1)
+	require.NoError(t, err)
+	var issues []string
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT ARRAY(SELECT * FROM directory.backup_target_issues($1))`, actor).Scan(&issues))
+	require.Contains(t, issues, "target_seed_changed")
+	_, err = f.pool.Exec(ctx, `SELECT directory.backup_restore_begin($1)`, actor)
+	require.ErrorContains(t, err, "target not initialized")
+
+	_, err = f.admin.Exec(ctx, `ALTER TABLE operations.runs ADD COLUMN unexpected text`)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `SELECT * FROM directory.backup_columns()`)
+	require.ErrorContains(t, err, "unsupported backup schema")
 }

@@ -1,9 +1,11 @@
 import { createApp } from './app.ts';
+import { edgeAuth } from './auth.ts';
 import { edgeOneFetch } from './edgeone-fetch.ts';
-import { parseTrustedPublicKeys } from './jwt.ts';
+
+const authFor = edgeAuth();
 
 // EdgeOne exposes encrypted function variables on the runtime's env object.
-declare const env: { readonly EDGE_TRUSTED_PUBLIC_KEYS?: unknown } | undefined;
+declare const env: { readonly EDGE_JWKS_URL?: unknown } | undefined;
 type EdgeEvent = {
   readonly request: Request;
   respondWith(response: Promise<Response> | Response): void;
@@ -11,11 +13,11 @@ type EdgeEvent = {
 declare function addEventListener(type: 'fetch', handler: (event: EdgeEvent) => void): void;
 addEventListener('fetch', (event) => {
   const request = event.request;
-  const keys = typeof env === 'undefined' ? undefined : env?.EDGE_TRUSTED_PUBLIC_KEYS;
+  const jwksURL = typeof env === 'undefined' ? undefined : env?.EDGE_JWKS_URL;
   event.respondWith(
     createApp({
       platform: 'EO',
-      trustedPublicKeys: parseTrustedPublicKeys(keys),
+      auth: authFor(jwksURL),
       // Request.eo.geo describes the caller, not the serving node. No documented
       // serving-node identifier is currently available in this runtime contract.
       node: {},

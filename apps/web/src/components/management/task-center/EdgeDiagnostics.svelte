@@ -1,158 +1,127 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  import type { RequestConfig } from '@/api/task-center/configuration.types';
-  import type {
-    ProbeInput,
-    Readiness as ReadinessData,
-    TaskSite,
-  } from '@/api/task-center/edge.types';
-  import { createTaskMutations, taskAPI } from '@/api/task-center/task-center.browser';
-  import { message, state as stateLabel } from '@/application/task-center/model';
-  import { TaskTracker } from '@/application/task-center/tracker.svelte';
+  import type { EdgePlatform } from '@/api/task-center/edge-management.types';
+  import { edgeNodes } from '@/application/task-center/edge-health';
+  import { TaskEnvironment } from '@/application/task-center/environment.svelte';
+  import { date, isSigningReason, reason, refreshLabels } from '@/application/task-center/model';
 
   import EdgeConnectionManager from './EdgeConnectionManager.svelte';
-  import PathSummary from './PathSummary.svelte';
-  import Readiness from './Readiness.svelte';
-  import SitePicker from './SitePicker.svelte';
-  import { buttonClass, fieldClass, inputClass, panelClass, primaryClass } from './styles';
+  import EdgeKeySets from './EdgeKeySets.svelte';
+  import ExecutionMode from './ExecutionMode.svelte';
+  import { buttonClass, panelClass, primaryClass } from './styles';
 
-  let { system }: { system: boolean } = $props();
-  const tracker = new TaskTracker(taskAPI.probe);
-  const mutations = createTaskMutations();
-  let ready = $state.raw<ReadinessData | null>(null);
-  let configs = $state.raw<RequestConfig[]>([]);
-  let selected = $state.raw<TaskSite | null>(null);
-  let mode = $state('blog');
-  let url = $state('');
-  let config = $state('');
-  let method = $state<ProbeInput['method']>('GET');
-  let platform = $state<ProbeInput['platform']>('both');
-  let error = $state('');
-  let loading = $state(false);
-  const busy = $derived(tracker.busy || tracker.following);
-  async function refresh() {
-    loading = true;
-    error = '';
-    const [r, c] = await Promise.allSettled([taskAPI.readiness(), taskAPI.configs()]);
-    ready = r.status === 'fulfilled' ? r.value : null;
-    if (r.status === 'rejected') error = message(r.reason);
-    configs = c.status === 'fulfilled' ? c.value.filter((v) => v.enabled && !v.archived) : [];
-    if (c.status === 'rejected') error = message(c.reason);
-    if (!configs.some((v) => v.id === config)) config = configs[0]?.id ?? '';
-    loading = false;
-  }
+  let { system, platform }: { system: boolean; platform?: EdgePlatform } = $props();
+  const environment = new TaskEnvironment();
+  const readiness = $derived(environment.readiness);
+  const loading = $derived(environment.loading);
+  const nodes = $derived(
+    edgeNodes(readiness).filter((node) => !platform || node.platform === platform),
+  );
+
+  const refresh = () => environment.refresh();
   onMount(() => {
     void refresh();
-    return tracker.mount();
   });
-  function submit(event: SubmitEvent) {
-    event.preventDefault();
-    const target =
-      system && mode === 'url'
-        ? { url: url.trim() }
-        : selected
-          ? { short_id: selected.short_id }
-          : null;
-    if (!target || !config) return;
-    void tracker.start(
-      () => mutations.probe({ ...target, method, platform, request_config_id: config }),
-      '请检查目标是否可公开访问，以及请求配置是否可用。',
-    );
-  }
 </script>
 
 <div class="grid min-w-0 gap-6">
-  {#if system}<EdgeConnectionManager />{/if}
-  <div class={panelClass}>
-    <Readiness data={ready} />
-    <div class="flex flex-wrap gap-3">
-      <button class={buttonClass} disabled={loading || busy} onclick={refresh}>
-        刷新状态与配置
-      </button>
-      <a href="/management/tasks" class={buttonClass}>任务中心</a>
-    </div>
-    {#if error}<p class="text-danger-fg" role="alert">{error}</p>{/if}
-  </div>
-  <form class={panelClass} onsubmit={submit}>
-    <h2 class="text-lg font-semibold">Edge 试请求</h2>
-    <p class="text-sm text-fg-muted">
-      通过 Worker 和所选平台发起真实请求，不重试，不计入正式采样。脱敏结果仅本人可见，保留 30 分钟。
-    </p>
-    <fieldset disabled={busy || loading} class="grid min-w-0 gap-4 md:grid-cols-2">
-      {#if system}
-        <label class={fieldClass}>
-          目标类型<select class={inputClass} bind:value={mode}>
-            <option value="blog">已收录博客</option><option value="url">公网地址</option>
-          </select>
-        </label>
-      {/if}
-      <label class={fieldClass}>
-        请求配置<select class={inputClass} required bind:value={config}>
-          {#each configs as c (c.id)}<option value={c.id}>
-              {c.name}
-            </option>{:else}<option value="">暂无可用配置</option>{/each}
-        </select>
-      </label>
-      <label class={fieldClass}>
-        平台<select class={inputClass} bind:value={platform}>
-          <option value="both">双路</option><option value="CF">Cloudflare</option><option
-            value="EO"
-          >
-            EdgeOne
-          </option>
-        </select>
-      </label>
-      <label class={fieldClass}>
-        方法<select class={inputClass} bind:value={method}>
-          <option>GET</option><option>HEAD</option>
-        </select>
-      </label>
-      <div class="md:col-span-2">
-        {#if system && mode === 'url'}
-          <label class={fieldClass}>
-            公网 HTTP(S) 地址<input
-              class={inputClass}
-              type="url"
-              maxlength="4096"
-              autocomplete="off"
-              pattern="https?://.+"
-              required
-              bind:value={url}
-            />
-          </label>
-        {:else}<SitePicker
-            includeHidden={true}
-            {selected}
-            onpick={(site) => {
-              selected = site;
-            }}
-          />{/if}
-      </div>
-    </fieldset>
-    <button
-      class={`${primaryClass} w-fit`}
-      disabled={busy || loading || !config || (mode === 'blog' ? !selected : !url.trim())}
+  <div class="flex flex-wrap items-center gap-2">
+    {#if platform}<a class={buttonClass} href="/tasks/edge">返回节点列表</a>{/if}
+    <button class={buttonClass} disabled={loading} onclick={refresh}>刷新节点状态</button>
+    <a
+      class={primaryClass}
+      href={platform ? `/tasks/probes?platform=${platform}` : '/tasks/probes'}
     >
-      {busy ? '请求中…' : '发送试请求'}
-    </button>
-    {#if tracker.error}<p role="alert" class="text-danger-fg">{tracker.error}</p>{/if}
-  </form>
-  {#if tracker.id}
-    <section class={panelClass}>
-      <h2 class="text-lg font-semibold" role="status">
-        试请求结果 · {tracker.current ? stateLabel(tracker.current.state) : '等待结果'}
-      </h2>
-      {#each tracker.current?.paths ?? [] as path (path.platform)}<PathSummary
-          {path}
-        />{:else}{#if tracker.current && !tracker.following}<p>未取得线路结果。</p>{/if}{/each}
-      {#if tracker.paused}<button
-          class={buttonClass}
-          disabled={tracker.loading}
-          onclick={() => tracker.refresh()}
-        >
-          刷新结果
-        </button>{/if}
-    </section>
+      发起试请求
+    </a>
+  </div>
+  <ExecutionMode {environment} />
+  {#if !loading || readiness}
+    <div class={platform ? 'grid gap-6' : 'grid gap-4 sm:grid-cols-2'}>
+      {#each nodes as node (node.platform)}
+        {@const item = node.item}
+        <section class={panelClass}>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-semibold">{platform ? '连接概况' : node.name}</h2>
+            <span
+              class={`inline-flex min-h-5 items-center rounded-full px-2 text-xs font-medium ${node.badgeClass}`}
+            >
+              {node.label}
+            </span>
+          </div>
+          {#if item}
+            <div class="grid gap-2 text-sm">
+              <p>
+                {item.paired ? '已配对' : '未启用'} · {item.workers} 个可用 Worker · 请求签名{item.signing_ready
+                  ? '可用'
+                  : '不可用'}
+              </p>
+              <p>最近检查 {date(item.verified_at)} · {refreshLabels[item.refresh_status]}</p>
+              {#if node.backingOff}
+                <p class="text-warning-fg">
+                  退避中{#if item.retry_at}，预计 {date(item.retry_at)} 恢复{/if}
+                </p>
+              {:else}
+                <p class="text-fg-muted">当前无退避</p>
+              {/if}
+              {#if platform}
+                <p>最近请求成功 {date(item.last_success_at)}</p>
+                <p>最近请求失败 {date(item.last_failure_at)}</p>
+                <p>最近公钥刷新成功 {date(item.refreshed_at)}</p>
+              {/if}
+            </div>
+          {:else if readiness}
+            <p class="text-warning-fg">缺少此节点的状态数据。</p>
+          {/if}
+          {#if !platform}
+            <a
+              href={node.href}
+              aria-label={`查看 ${node.name} 详情`}
+              class={`${buttonClass} w-fit self-end`}
+            >
+              查看详情
+            </a>
+          {/if}
+        </section>
+        {#if platform && readiness && item}
+          <section class={panelClass}>
+            <h2 class="text-lg font-semibold">执行条件</h2>
+            <div class="grid gap-2 text-sm">
+              <p>{readiness.workers} 个 Worker 在线 · {readiness.dual_workers} 个可执行双路任务</p>
+              {#if readiness.dual_workers === 0}<p class="text-warning-fg">
+                  双路任务需要同一 Worker 支持两个平台。
+                </p>{/if}
+              {#if !item.paired && !system}
+                <p class="text-warning-fg">请联系系统管理员配对并启用此节点。</p>
+              {:else if item.paired && !item.workers && readiness.workers && !item.reasons.includes('no_worker')}
+                <p class="text-warning-fg">请检查 Worker 是否支持 {node.name} 并允许领取任务。</p>
+              {/if}
+              {#each item.reasons.filter((code) => !isSigningReason(code) && !code.endsWith('_backoff') && !code.startsWith('missing_')) as code (code)}
+                <p class="text-warning-fg">{reason(code)}</p>
+              {/each}
+              {#if !item.signing_ready}
+                <p class="text-warning-fg">
+                  {system
+                    ? '请求签名不可用，请检查签名策略和密钥。'
+                    : '请联系系统管理员检查请求签名。'}
+                </p>
+              {/if}
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <a class={buttonClass} href="/tasks/workers">查看 Worker</a>
+              {#if system}<a class={buttonClass} href="/tasks/signing">管理请求签名</a>{/if}
+            </div>
+          </section>
+        {/if}
+      {/each}
+    </div>
+  {/if}
+  {#if system}
+    {#if platform}
+      <EdgeConnectionManager {platform} onchange={() => environment.refresh(true)} />
+    {:else}
+      <EdgeKeySets />
+    {/if}
   {/if}
 </div>

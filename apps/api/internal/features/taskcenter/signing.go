@@ -12,6 +12,7 @@ import (
 	"heyblog-api/internal/domain/proof"
 	"heyblog-api/internal/platform/apperror"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"heyblog.local/edgerequest"
 )
@@ -108,12 +109,15 @@ func (s *Signing) active(ctx context.Context, db taskDatabase) (activeKey, error
 }
 
 func (s *Signing) check(ctx context.Context, db taskDatabase, p signingState) (activeKey, []string, error) {
+	if s.repository.restoreMaster {
+		return activeKey{}, []string{"master_key_restore"}, nil
+	}
+	if len(s.master) != 32 {
+		return activeKey{}, []string{"master_key_missing"}, nil
+	}
 	reasons := []string{}
 	if !p.Enabled {
 		reasons = append(reasons, "signing_disabled")
-	}
-	if len(s.master) != 32 {
-		reasons = append(reasons, "master_key_missing")
 	}
 	if p.Suspended {
 		return activeKey{}, append(reasons, "signing_revoked"), nil
@@ -150,8 +154,11 @@ func (s *Signing) sign(ctx context.Context, tx pgx.Tx, in signingRequest) (http.
 	if len(reasons) > 0 {
 		return nil, "", 0, &edgerequest.Error{Kind: edgerequest.Signature, Cause: signingUnavailable(reasons[0])}
 	}
-	token, err := proof.Sign(k.key, k.id, proof.Claims{Method: in.Method, URL: in.URL, Platform: in.Platform, Purpose: in.Purpose,
+	token, err := proof.Sign(k.key, k.id, proof.Claims{Nonce: uuid.NewString(), Method: in.Method, URL: in.URL, Platform: in.Platform, Purpose: in.Purpose,
 		IssuedAt: in.IssuedAt.Unix(), ExpiresAt: in.IssuedAt.Add(time.Duration(p.TTLSeconds) * time.Second).Unix(), ID: in.ID})
+	if errors.Is(err, proof.ErrOversized) {
+		return nil, "", 0, &edgerequest.Error{Kind: edgerequest.Security, Cause: err}
+	}
 	if err != nil {
 		return nil, "", 0, &edgerequest.Error{Kind: edgerequest.Signature, Cause: err}
 	}

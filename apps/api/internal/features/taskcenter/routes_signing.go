@@ -6,12 +6,22 @@ import (
 	"net/url"
 	"strings"
 
+	"heyblog.local/edgerequest"
+
 	"heyblog-api/internal/platform/apperror"
 	"heyblog-api/internal/platform/httpapi"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 )
+
+type publicSigningConfig struct {
+	JWKSURL       string `json:"jwks_url"`
+	Algorithm     string `json:"algorithm"`
+	MaxAgeSeconds int    `json:"max_age_seconds"`
+	CacheControl  string `json:"cache_control"`
+	machineKeySet
+}
 
 type signingKeyRequest struct{}
 
@@ -78,8 +88,12 @@ func registerSigningRoutes(api huma.API, r Routes) {
 		return response(r.Signing.Events(ctx))
 	})
 	public := func(id, method, path string) huma.Operation {
-		return huma.Operation{OperationID: id, Method: method, Path: "/api/web/public/request-signing/" + path, Middlewares: huma.Middlewares{httpapi.HumaWebAuthorization(r.WebToken)}, Errors: []int{401, 422, 500}}
+		return huma.Operation{OperationID: id, Method: method, Path: "/api/web/public/request-signing/" + path, Middlewares: huma.Middlewares{httpapi.HumaWebAuthorization(r.WebToken)}, Errors: []int{401, 422, 429, 500, 503}}
 	}
+	httpapi.Register(api, public("public-request-signing-config", "GET", "config"), func(ctx context.Context, _ *emptyInput) (*output[publicSigningConfig], error) {
+		keys, err := r.Repository.keySet(ctx, proofPath)
+		return response(publicSigningConfig{JWKSURL: r.PublicOrigin + proofPath, Algorithm: "ES256", MaxAgeSeconds: 300, CacheControl: keyCache, machineKeySet: keys}, err)
+	})
 	httpapi.Register(api, public("public-request-signing-keys", "GET", "keys"), func(ctx context.Context, _ *emptyInput) (*output[[]SigningKey], error) {
 		return response(r.Signing.Keys(ctx, true))
 	})
@@ -87,16 +101,32 @@ func registerSigningRoutes(api huma.API, r Routes) {
 		return response(r.Signing.JWKS(ctx))
 	})
 	httpapi.Register(api, public("verify-request-signature", "POST", "verify"), func(ctx context.Context, in *verifyInput) (*output[ProofCheck], error) {
+		if err := r.limit(ctx, "proof-ip", httpapi.NativeContext(ctx).ClientIP(), 120); err != nil {
+			return nil, err
+		}
+		if cookie, err := httpapi.Request(ctx).Cookie("heyblog_access_token"); err == nil && cookie.Value != "" {
+			if err := r.limit(ctx, "proof-session", cookie.Value, 60); err != nil {
+				return nil, err
+			}
+		}
 		if (in.Body.Method == "") != (in.Body.URL == "") {
 			return nil, invalid(errors.New("method and URL must be supplied together"))
 		}
 		if in.Body.URL != "" {
-			u, err := url.Parse(in.Body.URL)
-			if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Fragment != "" {
+			normalized, err := edgerequest.NormalizeURL(in.Body.URL)
+			if err != nil || strings.Contains(in.Body.URL, "#") {
 				return nil, invalid(errors.New("invalid observed URL"))
 			}
+			in.Body.URL = normalized
 		}
 		check, err := r.Signing.Verify(ctx, in.Body.Token)
+		if check.Claims != nil {
+			if u, e := url.Parse(check.Claims.URL); e == nil && u.Hostname() != "" {
+				if err := r.limit(ctx, "proof-site", strings.ToLower(u.Hostname()), 600); err != nil {
+					return nil, err
+				}
+			}
+		}
 		check.Binding = "unbound"
 		if check.Claims != nil && in.Body.Method != "" {
 			check.Binding = "mismatch"

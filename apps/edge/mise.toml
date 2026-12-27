@@ -1,3 +1,11 @@
+[tasks.dev]
+description = "Start the local HTTPS gateway and both mock executors"
+run = "node ../../scripts/development.mjs edge"
+
+[tasks."dev:live"]
+description = "Start both local executors with public requests enabled"
+run = "node ../../scripts/development.mjs edge --live"
+
 [tasks.build]
 description = "Build Cloudflare and EdgeOne request executors"
 run = "pnpm build"
@@ -13,6 +21,16 @@ run = ["pnpm run format:check", "pnpm run typecheck", "pnpm run lint"]
 [tasks.verify]
 description = "Check, test and build both edge adapters"
 run = [{ task = ":check" }, { task = ":test" }, { task = ":build" }]
+
+[tasks."deploy:check:cf"]
+description = "Check the Cloudflare bundle, deployment settings and live Edge JWKS without deploying"
+depends = [":build"]
+run = "pnpm run deploy:check:cf"
+
+[tasks."deploy:check:eo"]
+description = "Check the EdgeOne bundle, deployment settings and live Edge JWKS without deploying"
+depends = [":build"]
+run = "pnpm run deploy:check:eo"
 
 [tasks."deploy:cf"]
 description = "Deploy the Cloudflare executor using explicit deployment credentials"

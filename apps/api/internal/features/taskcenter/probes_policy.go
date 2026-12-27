@@ -114,6 +114,10 @@ func (p *Probes) prepare(ctx context.Context, owner Actor, id string, input prob
 			TimeoutSeconds: cfg.Parameters.TimeoutSeconds, MaxRedirects: cfg.Parameters.MaxRedirects, SameOrigin: !owner.System}
 		path := taskprotocol.PathResult{Platform: provider.Platform}
 		switch {
+		case !p.repo.local.Allows(address):
+			path.ErrorKind = "mock_target"
+		case slices.Contains(provider.Reasons, "local_endpoint"):
+			path.ErrorKind = "local_endpoint"
 		case slices.Contains(provider.Reasons, "no_worker") || slices.Contains(provider.Reasons, "worker_disabled"):
 			path.ErrorKind = "no_worker"
 		case !provider.Configured:
@@ -147,6 +151,9 @@ func (p *Probes) authorize(ctx context.Context, id string, in taskprotocol.Probe
 			permit.Reason = reason
 			route.Path.Outcome, route.Path.ErrorKind = "UNKNOWN", reason
 			return nil
+		}
+		if !p.repo.local.Allows(in.URL) {
+			return deny("mock_target")
 		}
 		return p.repo.transaction(ctx, func(tx pgx.Tx) error {
 			if route.ShortID != "" {

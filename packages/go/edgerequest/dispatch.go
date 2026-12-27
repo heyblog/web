@@ -97,6 +97,8 @@ func observationReason(response wireResponse, failure *Error) string {
 		return "security"
 	}
 	switch response.PlatformStatus {
+	case 502, 503, 504:
+		return "unknown_delivery"
 	case 401, 403:
 		return "platform_auth"
 	case 429, 402:

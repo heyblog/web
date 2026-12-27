@@ -325,6 +325,7 @@ test('development keeps page scripts and QR images working after graph workers l
       '/privacy',
       '/blog',
       '/docs',
+      '/docs/request-signing',
       '/',
       '/login',
       '/request-signing',
@@ -334,6 +335,26 @@ test('development keeps page scripts and QR images working after graph workers l
       // Then: scripts resolve through the dev environment for every page.
       assert.equal(response.status, 200, path);
       assert.match(html, /PublicHeader\.astro/u, path);
+      if (path === '/docs' || path === '/request-signing') {
+        assert.match(html, /href="\/docs\/request-signing"/u);
+      }
+      if (path === '/docs/request-signing') {
+        assert.match(html, /href="\/request-signing"/u);
+        assert.match(html, /Cloudflare Worker/u);
+        assert.match(html, /EXAT/u);
+      }
+      if (path.endsWith('/request-signing')) {
+        assert.doesNotMatch(
+          html,
+          /EDGE_JWKS_URL|heyblog-edge-jwks|\/api\/edge\/|\/blob\/main\/.*proof\/README/u,
+        );
+      }
+      if (path === '/request-signing') {
+        assert.match(html, /在线验签/u);
+        assert.match(html, /proof.NewVerifier/u);
+        assert.match(html, /createProofVerifier/u);
+        assert.match(html, /防重放/u);
+      }
       if (path === '/') {
         assert.match(html, /换一批/);
         assert.equal(html.match(/aria-label="AI 运营"/gu)?.length, 1);

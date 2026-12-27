@@ -69,6 +69,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		t.Fatalf("decode generated OpenAPI: %v", err)
 	}
 	wantedPaths := []string{
+		"/.well-known/heyblog-proof-jwks.json", "/.well-known/heyblog-edge-jwks.json", "/api/edge/challenge", "/api/edge/consume", "/api/web/management/tasks/edge/jwks",
 		"/api/web/account/profile/confirm", "/api/web/account/profile", "/api/web/account/username",
 		"/api/web/management/users/{id}", "/api/web/management/users/{id}/profile", "/api/web/management/users/{id}/status",
 		"/api/web/management/users/{id}/sessions/revoke", "/api/web/management/users/{id}/password-reset", "/api/web/management/users/{id}/verification",
@@ -163,6 +164,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/web/management/tasks/edge/{platform}/generate", "/api/web/management/tasks/edge/{platform}/discard",
 		"/api/web/management/tasks/edge/{platform}/activate", "/api/web/management/tasks/edge/{platform}/disable",
 		"/api/web/management/tasks/edge/{platform}/verify", "/api/web/management/tasks/edge/{platform}/check",
+		"/api/web/management/tasks/edge/{platform}/revoke", "/api/web/public/request-signing/config",
 	}
 	if len(raw.Paths) != len(wantedPaths) {
 		t.Fatalf("documented path count = %d, want %d", len(raw.Paths), len(wantedPaths))
@@ -274,8 +276,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			operationIDs[operation.OperationID] = method + " " + path
 		}
 	}
-	if operationCount != 230 {
-		t.Fatalf("documented operation count = %d, want 230", operationCount)
+	if operationCount != 237 {
+		t.Fatalf("documented operation count = %d, want 237", operationCount)
 	}
 	importOperation := raw.Paths["/api/internal/v1/data-import"]["post"]
 	if !strings.Contains(string(importOperation), `"multipart/form-data"`) ||

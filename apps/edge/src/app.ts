@@ -2,13 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import { execute } from './execute.ts';
-import {
-  canonicalAudience,
-  challengeValid,
-  randomChallenge,
-  requestBinding,
-  verifyJWT,
-} from './jwt.ts';
+import { canonicalAudience, KeysUnavailable, requestBinding, verifyJWT } from './jwt.ts';
 import { type Adapter, requestSchema } from './protocol.ts';
 
 function bearer(request: Request): string | null {
@@ -19,34 +13,68 @@ function bearer(request: Request): string | null {
 }
 
 async function authorization(request: Request, adapter: Adapter, purpose: 'execute' | 'pair') {
+  const started = Date.now();
   const aud = canonicalAudience(request.url);
   const token = bearer(request);
-  if (!aud || !token || !adapter.trustedPublicKeys) return null;
-  return verifyJWT(token, adapter.trustedPublicKeys, { aud, platform: adapter.platform, purpose });
+  const auth = adapter.auth;
+  if (!aud || !token) return null;
+  if (!auth) throw new KeysUnavailable();
+  const claims = await verifyJWT(token, auth.lookup, {
+    aud,
+    platform: adapter.platform,
+    purpose,
+    signal: request.signal,
+  });
+  if (!claims) return null;
+  const consume = async () => {
+    if (claims.exp <= Date.now() / 1000) return 401;
+    const status = await auth.consume(token, request.signal);
+    return status === 204 && claims.exp <= Date.now() / 1000 ? 401 : status;
+  };
+  return { ...claims, started, consume };
 }
-export function createApp(adapter: Adapter): Hono {
-  const app = new Hono();
+function rejection(status: 401 | 429 | 503) {
+  return Response.json(
+    { error: status === 401 ? 'unauthorized' : status === 429 ? 'rate_limited' : 'unavailable' },
+    { status, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+type Auth = { Variables: { claims: NonNullable<Awaited<ReturnType<typeof authorization>>> } };
+export function createApp(adapter: Adapter) {
+  const app = new Hono<Auth>();
   app.use('*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
     await next();
   });
-  app.post('/v1/pair/challenge', (c) =>
-    c.json({ platform: adapter.platform, challenge: randomChallenge() }),
-  );
+  app.post('/v1/pair/challenge', async (c) => {
+    const aud = canonicalAudience(c.req.url);
+    const challenge =
+      aud && (await adapter.auth?.challenge(adapter.platform, aud, c.req.raw.signal));
+    if (!challenge) return c.json({ error: 'unavailable' }, 503);
+    return c.json({ platform: adapter.platform, challenge });
+  });
   app.post('/v1/pair/verify', async (c) => {
     const contentLength = c.req.header('Content-Length');
     if (contentLength && contentLength !== '0') return c.json({ error: 'unauthorized' }, 401);
     const claims = await authorization(c.req.raw, adapter, 'pair');
-    if (!claims || !challengeValid(claims.binding)) return c.json({ error: 'unauthorized' }, 401);
-    return c.json({ platform: adapter.platform, challenge: claims.binding, kid: claims.kid });
+    if (!claims) return rejection(401);
+    const status = await claims.consume();
+    if (status !== 204) return rejection(status);
+    return c.json({
+      platform: adapter.platform,
+      challenge: claims.binding,
+      kid: claims.kid,
+      jwks: claims.jwks,
+    });
   });
   // Go's JSON encoder can expand each configured header byte into six bytes.
   // Allow the validated task headers plus proofs while retaining a hard body cap.
   app.post(
     '/v1/execute',
     async (c, next) => {
-      if (!(await authorization(c.req.raw, adapter, 'execute')))
-        return c.json({ error: 'unauthorized' }, 401);
+      const claims = await authorization(c.req.raw, adapter, 'execute');
+      if (!claims) return c.json({ error: 'unauthorized' }, 401);
+      c.set('claims', claims);
       await next();
     },
     bodyLimit({
@@ -63,22 +91,26 @@ export function createApp(adapter: Adapter): Hono {
       }
       const parsed = requestSchema.safeParse(input);
       if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
-      const claims = await authorization(c.req.raw, adapter, 'execute');
+      const claims = c.get('claims');
       if (
-        !claims ||
         claims.platform !== parsed.data.platform ||
         claims.binding !== (await requestBinding(parsed.data))
       )
         return c.json({ error: 'unauthorized' }, 401);
-      return c.json(await execute(parsed.data, adapter));
+      const status = await claims.consume();
+      if (status !== 204) return rejection(status);
+      parsed.data.timeoutMs -= Math.max(0, Date.now() - claims.started);
+      if (parsed.data.timeoutMs <= 0 || c.req.raw.signal.aborted) return rejection(503);
+      return c.json(await execute(parsed.data, adapter, c.req.raw.signal));
     },
   );
-  app.onError(
-    () =>
-      new Response(JSON.stringify({ error: 'platform' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-      }),
+  app.onError((error) =>
+    error instanceof KeysUnavailable
+      ? rejection(503)
+      : new Response(JSON.stringify({ error: 'platform' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+        }),
   );
   return app;
 }

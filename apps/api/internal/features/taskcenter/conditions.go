@@ -11,9 +11,9 @@ func (r *Repository) prepareRun(ctx context.Context, id string) error {
 	var schedule *string
 	var attempt int
 	var automatic, rechecking bool
-	var c Configuration
+	var retries int
 	err := r.db.QueryRow(ctx, `SELECT schedule_id::text,condition_attempt,source IN ('scheduled','event') AND started_at IS NULL,
- condition_retry_at IS NOT NULL,snapshot FROM operations.runs WHERE id=$1`, id).Scan(&schedule, &attempt, &automatic, &rechecking, &c)
+ condition_retry_at IS NOT NULL,COALESCE((snapshot->>'retries')::int,0) FROM operations.runs WHERE id=$1`, id).Scan(&schedule, &attempt, &automatic, &rechecking, &retries)
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (r *Repository) prepareRun(ctx context.Context, id string) error {
 	var runnable, allBlocked bool
 	var reason string
 	if err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM operations.targets WHERE run_id=$1 AND state='pending'),
- NOT EXISTS(SELECT FROM operations.targets WHERE run_id=$1 AND (state<>'failed' OR reason NOT LIKE 'blocked:%' OR reason LIKE '%backoff%')),
+ NOT EXISTS(SELECT FROM operations.targets WHERE run_id=$1 AND reason<>'mock_target' AND (state<>'failed' OR reason NOT LIKE 'blocked:%' OR reason LIKE '%backoff%')),
  reason FROM operations.runs WHERE id=$1`, id).Scan(&runnable, &allBlocked, &reason); err != nil {
 		return err
 	}
@@ -68,13 +68,13 @@ func (r *Repository) prepareRun(ctx context.Context, id string) error {
 		}
 		return err
 	}
-	if attempt >= c.Retries {
+	if attempt >= retries {
 		return nil
 	}
 	next := r.now().Add(5 * time.Second)
 	if _, err = r.db.Exec(ctx, `UPDATE operations.runs SET condition_attempt=condition_attempt+1,condition_retry_at=$2 WHERE id=$1`, id, next); err != nil {
 		return err
 	}
-	_, err = r.db.Exec(ctx, `UPDATE operations.targets SET state='retry_wait',finished_at=NULL,available_at=$2 WHERE run_id=$1`, id, next)
+	_, err = r.db.Exec(ctx, `UPDATE operations.targets SET state='retry_wait',finished_at=NULL,available_at=$2 WHERE run_id=$1 AND reason<>'mock_target'`, id, next)
 	return err
 }

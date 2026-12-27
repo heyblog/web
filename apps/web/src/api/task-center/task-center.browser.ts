@@ -12,11 +12,14 @@ import {
   type ProbeInput,
 } from './edge.types.ts';
 import {
+  type EdgeAction,
   type EdgePlatform,
+  parseEdgeConnection,
   parseEdgeConnections,
   parseEdgeEvents,
-  parseEdgeRevision,
+  parseKeySets,
 } from './edge-management.types.ts';
+import { parseProofConfig } from './jwks.types.ts';
 import {
   parseAttempt,
   parseOverview,
@@ -62,15 +65,18 @@ export class TaskTransportError extends Error {
     this.uncertain = uncertain;
   }
 }
+type RequestOptions = { timeoutMs?: number; signal?: AbortSignal };
 async function request<T>(
   path: string,
-  parse: (value: unknown) => T,
+  parse: (value: unknown, headers: Headers) => T,
   body?: object,
   method = 'GET',
   key?: string,
+  options?: RequestOptions,
 ): Promise<T> {
   let response: Response;
   try {
+    const timeout = AbortSignal.timeout(options?.timeoutMs ?? 15_000);
     response = await fetch(`/api/web/${path}`, {
       method,
       credentials: 'same-origin',
@@ -81,7 +87,7 @@ async function request<T>(
         ...(method !== 'GET' ? { 'Idempotency-Key': key ?? crypto.randomUUID() } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(15000),
+      signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     });
   } catch (error) {
     if (error instanceof Error) throw new TaskTransportError(0, 'network_error');
@@ -104,7 +110,7 @@ async function request<T>(
         problem.current_state === undefined ? undefined : choice(problem.current_state, runStates),
       );
     }
-    return parse(value);
+    return parse(value, response.headers);
   } catch (error) {
     if (error instanceof ProtocolError)
       throw new TaskTransportError(response.ok ? 0 : response.status, 'invalid_response');
@@ -117,7 +123,12 @@ export const taskAPI = {
   candidate: (auditId: string) =>
     request(tasks + '/candidates/' + encodeURIComponent(auditId), (value) => {
       const v = record(value);
-      return { state: text(v.state), paths: list(v.paths ?? [], parsePath) };
+      return {
+        ...(v.run_id == null ? {} : { run_id: parseAccepted({ id: v.run_id }) }),
+        state: text(v.state),
+        reason: text(v.reason ?? ''),
+        paths: list(v.paths ?? [], parsePath),
+      };
     }),
   sites: (q: string, includeHidden: boolean, page = 1, pageSize = 10) => {
     const query = new URLSearchParams({
@@ -153,8 +164,19 @@ export const taskAPI = {
   workers: () => request(`${tasks}/workers`, (v) => list(v, parseWorker)),
   stats: (query: TaskQuery = {}) =>
     request(`${tasks}/stats${taskQuery(query)}`, (v) => list(v, parseStatistics)),
-  edge: () => request(`${tasks}/edge`, parseEdgeConnections),
-  edgeEvents: () => request(`${tasks}/edge/events`, parseEdgeEvents),
+  edge: () =>
+    request(`${tasks}/edge`, (value, headers) => ({
+      connections: parseEdgeConnections(value),
+      serverDate: headers.get('Date'),
+      receivedAt: Date.now(),
+    })),
+  keySets: (live = false) =>
+    request(tasks + '/edge/jwks' + (live ? '?live=true' : ''), parseKeySets),
+  edgeEvents: (platform?: EdgePlatform) =>
+    request(
+      platform ? `${tasks}/edge/${platform}/events` : `${tasks}/edge/events`,
+      parseEdgeEvents,
+    ),
   export: async (id: string, format: 'json' | 'csv', query: TaskQuery = {}) => {
     const params = new URLSearchParams(taskQuery(query).slice(1));
     params.set('format', format);
@@ -179,6 +201,7 @@ export const signingAPI = {
   policy: () => request(`${signing}/policy`, parsePolicy),
   keys: () => request(`${signing}/keys`, (v) => list(v, parseKey)),
   events: () => request(`${signing}/events`, (v) => list(v, parseEvent)),
+  config: () => request('public/request-signing/config', parseProofConfig),
   publicKeys: () => request('public/request-signing/keys', (v) => list(v, parseKey)),
   verify: (token: string, observed?: { readonly method: string; readonly url: string }) =>
     request('public/request-signing/verify', parseProof, { token, ...observed }, 'POST'),
@@ -193,11 +216,12 @@ function managementMutation() {
     parse: (value: unknown) => T,
     body: object,
     method: 'POST' | 'PUT',
+    options?: RequestOptions,
   ) {
     const intent = JSON.stringify([method, path, body]);
     const key = unresolved.get(intent) ?? crypto.randomUUID();
     try {
-      const result = await request(path, parse, body, method, key);
+      const result = await request(path, parse, body, method, key, options);
       unresolved.delete(intent);
       return result;
     } catch (error) {
@@ -275,15 +299,17 @@ export function createTaskMutations() {
       mutate(`${tasks}/workers/${encodeURIComponent(id)}/${action}`, parseAccepted, {}, 'POST'),
     edge: (
       platform: EdgePlatform,
-      action: 'generate' | 'discard' | 'verify' | 'activate' | 'disable' | 'check',
+      action: EdgeAction,
       revision: number,
       url?: string,
+      signal?: AbortSignal,
     ) =>
       mutate(
         `${tasks}/edge/${platform}/${action}`,
-        parseEdgeRevision,
+        parseEdgeConnection,
         { revision, ...(action === 'verify' && url ? { url } : {}) },
         'POST',
+        { signal, timeoutMs: action === 'verify' || action === 'check' ? 20_000 : undefined },
       ),
   };
 }

@@ -24,6 +24,7 @@ import (
 	"heyblog-api/internal/features/siteaudit"
 	"heyblog-api/internal/features/sitemanagement"
 	"heyblog-api/internal/features/sitestats"
+	"heyblog-api/internal/features/taskcenter"
 	"heyblog-api/internal/features/taxonomy"
 	"heyblog-api/internal/infrastructure/mail"
 	"heyblog-api/internal/platform/config"
@@ -84,6 +85,16 @@ func run(ctx context.Context, configuration config.Config, logger *slog.Logger, 
 	}()
 	logger.InfoContext(ctx, "application dependencies ready", "event", "dependencies_ready")
 
+	if configuration.Mode == config.ModeProduction || configuration.Edge.DevelopmentKeyPath != "" {
+		edge := &configuration.Edge
+		edge.MasterKey, err = taskcenter.NewRepository(dependencies.DatabasePool(), time.Now).ResolveSigningMaster(ctx, edge.DevelopmentKeyPath, edge.MasterKey)
+		if errors.Is(err, taskcenter.ErrRestoreMaster) {
+			edge.RestoreMaster = true
+			logger.ErrorContext(ctx, "Restore the original signing master key and restart the API", "event", "master_key_restore")
+		} else if err != nil {
+			return withStage("signing_master", err)
+		}
+	}
 	health := httpapi.NewHealth(dependencies, configuration.Health.ReadinessTimeout)
 	handler, err := operations.newHandler(httpapi.Options{
 		Mode:             configuration.Mode,
@@ -229,7 +240,7 @@ func newApplicationHandler(options httpapi.Options, dependencies runtimeDependen
 			return nil, err
 		}
 	}
-	taskRepository := registerTaskCenter(router.API, dependencies.DatabasePool(), dependencies.RedisClient(), authService, configuration)
+	taskRepository := registerTaskCenter(router.API, dependencies.DatabasePool(), dependencies.RedisClient(), authService, configuration, options.Logger)
 	deploymentstatus.RegisterRoutes(
 		router.API,
 		deploymentstatus.New(dependencies.DatabasePool(), dependencies.RedisClient(), taskRepository, configuration.Build, time.Now()),

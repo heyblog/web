@@ -44,3 +44,7 @@ tmp
 infra
 skills
 skills-lock.json
+
+# Local development signing key and TLS materials
+apps/api/.dev/
+apps/edge/.dev/

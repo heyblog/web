@@ -1,0 +1,62 @@
+---
+import { canManageTasks } from '@/application/management/navigation';
+import { roleLabels } from '@/application/management/users.model';
+import { taskNavigation, taskRoute } from '@/application/task-center/navigation';
+import EdgeDiagnostics from '@/components/management/task-center/EdgeDiagnostics.svelte';
+import Probes from '@/components/management/task-center/Probes.svelte';
+import Runs from '@/components/management/task-center/Runs.svelte';
+import SigningManager from '@/components/management/task-center/SigningManager.svelte';
+import TaskEditor from '@/components/management/task-center/TaskEditor.svelte';
+import TaskOverview from '@/components/management/task-center/TaskOverview.svelte';
+import TaskStats from '@/components/management/task-center/TaskStats.svelte';
+import Workers from '@/components/management/task-center/Workers.svelte';
+import WorkspaceLayout from '@/layouts/WorkspaceLayout.astro';
+export const prerender = false;
+const user = Astro.locals.sessionUser;
+const path = Astro.params.path ?? '';
+if (!user || !canManageTasks(user)) return Astro.redirect('/forbidden');
+const system = user.role === 'SYS_ADMIN';
+if (!system && path.split('/')[0] === 'signing') return Astro.redirect('/forbidden');
+const route = taskRoute(user, path);
+if (!route) return new Response('未找到任务页面。', { status: 404 });
+const { section, id, edit, heading } = route;
+const platform = Astro.url.searchParams.get('platform')?.toUpperCase();
+---
+
+<WorkspaceLayout
+  title={heading + ' | HeyBlog'}
+  {heading}
+  workspace="tasks"
+  eyebrow="任务工作区"
+  currentPath={Astro.url.pathname.replace(/\/$/u, '')}
+  navigation={taskNavigation(user)}
+  identity={{
+    displayName: user.display_name,
+    email: user.email ?? '',
+    roleLabel: roleLabels[user.role],
+  }}
+>
+  {section === 'overview' && <TaskOverview {system} client:load />}
+  {section === 'stats' && <TaskStats client:load />}
+  {section === 'workers' && <Workers {id} {system} client:load />}
+  {section === 'edge' && (
+    <EdgeDiagnostics
+      {system}
+      platform={id === 'cf' ? 'CF' : id === 'eo' ? 'EO' : undefined}
+      client:load
+    />
+  )}
+  {section === 'probes' && (
+    <Probes
+      {system}
+      {id}
+      platform={platform === 'CF' || platform === 'EO' ? platform : undefined}
+      client:load
+    />
+  )}
+  {section === 'signing' && system && <SigningManager client:load />}
+  {section === 'runs' && id !== 'new' && <Runs {id} {system} client:load />}
+  {(section === 'configs' || section === 'schedules' || (section === 'runs' && id === 'new')) && (
+    <TaskEditor {section} {id} {edit} client:load />
+  )}
+</WorkspaceLayout>

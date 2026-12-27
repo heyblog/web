@@ -28,6 +28,7 @@ type Schedule struct {
 	NextAt *time.Time `json:"next_at"`
 }
 type Run struct {
+	RetryRunIDs    []string                `json:"retry_run_ids,omitempty" doc:"Direct retries and reruns, newest first, on terminal run details."`
 	ID             string                  `json:"id"`
 	ScheduleID     *string                 `json:"schedule_id"`
 	Kind           string                  `json:"kind"`
@@ -108,7 +109,7 @@ type Query struct {
 	Page     int    `query:"page" minimum:"1" default:"1"`
 	PageSize int    `query:"page_size" minimum:"1" maximum:"100" default:"20"`
 	Kind     string `query:"kind" enum:",monitor,rss,verification"`
-	State    string `query:"state"`
+	State    string `query:"state" doc:"Exact state. Run lists also accept exceptional for failed, partial_failed and timed_out runs."`
 	Source   string `query:"source"`
 	Schedule string `query:"schedule"`
 	From     string `query:"from"`

@@ -32,6 +32,7 @@ func TestTaskCenterConcurrentClaimsRecoveryAndAggregation(t *testing.T) {
 	due, err := h.repo.Due(t.Context(), h.worker)
 	require.NoError(t, err)
 	require.Len(t, due.Schedules, 1)
+	require.Empty(t, due.Schedules[0].Configuration.SiteIDs)
 	next, err := h.schedule.Configuration.Next(h.now)
 	require.NoError(t, err)
 	var wg sync.WaitGroup

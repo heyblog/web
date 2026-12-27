@@ -44,6 +44,34 @@ type credentialFixture struct {
 	access   string
 }
 
+func newIntegrationRedis(t *testing.T) *redis.Client {
+	t.Helper()
+	ctx := t.Context()
+	redisContainer, err := tcredis.Run(ctx, "redis:8.4-alpine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := testcontainers.TerminateContainer(redisContainer); err != nil {
+			t.Error(err)
+		}
+	})
+	redisURL, err := redisContainer.ConnectionString(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	redisClient, err := cache.OpenRedis(ctx, config.RedisConfig{URL: redisURL, DialTimeout: 3 * time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := redisClient.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return redisClient
+}
+
 func newCredentialFixture(t *testing.T) credentialFixture {
 	t.Helper()
 	ctx := t.Context()
@@ -78,28 +106,7 @@ func newCredentialFixture(t *testing.T) credentialFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	redisContainer, err := tcredis.Run(ctx, "redis:8.4-alpine")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := testcontainers.TerminateContainer(redisContainer); err != nil {
-			t.Error(err)
-		}
-	})
-	redisURL, err := redisContainer.ConnectionString(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	redisClient, err := cache.OpenRedis(ctx, config.RedisConfig{URL: redisURL, DialTimeout: 3 * time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := redisClient.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	redisClient := newIntegrationRedis(t)
 	recorder := &authMailRecorder{}
 	authService := auth.NewService(auth.Dependencies{Pool: pool, Redis: redisClient,
 		VerificationMailer: mail.NewVerificationMailer(recorder, "verify@example.test", 10*time.Minute),

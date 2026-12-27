@@ -1,20 +1,18 @@
 import { build } from 'esbuild';
 
-await Promise.all([
-  build({
-    entryPoints: ['src/cloudflare.ts'],
+export async function buildExecutor(platform, write) {
+  const cloudflare = platform === 'cloudflare';
+  return build({
+    entryPoints: [`src/${platform}.ts`],
     bundle: true,
-    format: 'esm',
+    format: cloudflare ? 'esm' : 'iife',
     platform: 'browser',
     target: 'es2022',
-    outfile: 'dist/cloudflare.mjs',
-  }),
-  build({
-    entryPoints: ['src/edgeone.ts'],
-    bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    target: 'es2022',
-    outfile: 'dist/edgeone.js',
-  }),
-]);
+    outfile: cloudflare ? 'dist/cloudflare.mjs' : 'dist/edgeone.js',
+    write,
+  });
+}
+
+if (import.meta.main) {
+  await Promise.all([buildExecutor('cloudflare', true), buildExecutor('edgeone', true)]);
+}

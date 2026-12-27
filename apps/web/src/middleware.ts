@@ -11,6 +11,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const sessionHeaders = new Headers();
   if (sessionPage) {
     sessionHeaders.set('Cache-Control', 'private, no-store');
+    sessionHeaders.set('X-Robots-Tag', 'noindex, follow');
     try {
       context.locals.sessionUser = await readSessionUser(context.request, sessionHeaders);
     } catch (error) {

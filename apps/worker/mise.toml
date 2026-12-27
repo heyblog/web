@@ -2,7 +2,7 @@
 run = "go mod download"
 
 [tasks.dev]
-run = "mise -E development exec -- go run ."
+run = "node ../../scripts/development.mjs worker"
 
 [tasks.build]
 run = [

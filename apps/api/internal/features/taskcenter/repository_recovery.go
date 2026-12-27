@@ -28,6 +28,17 @@ const currentChallenge = `EXISTS (
 				AND e.user_id=c.user_id AND e.auth_version=u.auth_version AND e.expires_at>clock_timestamp())))`
 
 func (r *Repository) sweep(ctx context.Context, tx pgx.Tx) error {
+	// Callers hold taskLock. A terminal run may still have a request to
+	// reconcile, and paused runs can have targets whose identity changed.
+	var needed bool
+	if err := tx.QueryRow(ctx, `SELECT
+		EXISTS(SELECT FROM operations.runs WHERE state IN ('queued','running','pausing','cancelling'))
+		OR EXISTS(SELECT FROM operations.targets WHERE state IN ('pending','retry_wait'))
+		OR EXISTS(SELECT FROM operations.targets WHERE state='running')
+		OR EXISTS(SELECT FROM operations.request_attempts WHERE state IN ('authorized','sent'))`).Scan(&needed); err != nil || !needed {
+		return err
+	}
+
 	if _, err := tx.Exec(ctx, `UPDATE operations.targets t SET state='skipped',reason='challenge_changed',
 		finished_at=$1,lease_token=NULL,lease_until=NULL,worker_id=NULL WHERE kind='verification'
 		AND state IN ('pending','running','retry_wait') AND NOT `+currentChallenge, r.now()); err != nil {
@@ -41,9 +52,10 @@ func (r *Repository) sweep(ctx context.Context, tx pgx.Tx) error {
 	// Retire stale identities before accounting for outstanding authorizations.
 	if _, err := tx.Exec(ctx, `UPDATE operations.targets t SET state='skipped',reason='target_changed',finished_at=$1,
 		lease_token=NULL,lease_until=NULL,worker_id=NULL
-		FROM site_registry.sites s,operations.runs r WHERE r.id=t.run_id AND s.id=t.site_id AND t.state IN ('pending','running','retry_wait') AND
+		FROM site_registry.sites s,operations.runs r LEFT JOIN runtime_cache.run_configurations c ON c.run_id=r.id
+		WHERE r.id=t.run_id AND s.id=t.site_id AND t.state IN ('pending','running','retry_wait') AND
 		(s.monitoring_generation<>t.generation OR s.blog_status<>'BLOG' OR
-		NOT (s.visibility='VISIBLE' OR s.visibility='HIDDEN' AND (t.kind='verification' OR COALESCE((r.snapshot->>'include_hidden')::boolean,false))) OR
+		NOT (s.visibility='VISIBLE' OR s.visibility='HIDDEN' AND (t.kind='verification' OR COALESCE((COALESCE(c.configuration,r.snapshot)->>'include_hidden')::boolean,false))) OR
 		 t.kind='rss' AND NOT EXISTS(SELECT 1 FROM directory.site_feeds f WHERE f.id=t.feed_id AND f.is_enabled
 		   AND f.site_id=t.site_id AND t.address=CASE WHEN f.location_type='EXTERNAL' THEN f.external_url
 		    ELSE s.scheme||'://'||s.normalized_host||f.url_ref END))`, r.now()); err != nil {

@@ -14,7 +14,7 @@
   </label>
   <p class="text-xs text-fg-muted sm:col-span-2">
     {options.force_dual
-      ? '同时检测内地和海外。'
+      ? '同时使用 Cloudflare 和 EdgeOne 检测。'
       : '按访问范围选节点，范围待判定或站点不可用时双节点复查。'}
     {options.exclude_sample
       ? '只记录本次结果，不更新健康和访问范围。'

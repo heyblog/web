@@ -31,7 +31,7 @@ func (w *Worker) pollProbe(ctx context.Context) {
 	defer cancel()
 	session := &probeSession{worker: w, path: "probes/" + work.ID, report: taskprotocol.ProbeReport{
 		Fence: taskprotocol.Fence{WorkerInput: w.identity(), Token: work.Token}, Platform: work.Platform}}
-	client := edgerequest.New(edgerequest.Config{EndpointResolver: func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
+	client := w.edgeClient(edgerequest.Config{EndpointResolver: func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
 		if p == edgerequest.Provider(work.Platform) && session.endpoint.URL != "" && session.endpoint.Token != "" {
 			return session.endpoint, true
 		}
@@ -84,6 +84,9 @@ func (s *probeSession) record(ctx context.Context, o edgerequest.Observation) er
 	report.Reason, report.DurationMS = o.Reason, o.Result.Duration.Milliseconds()
 	if o.Error != "" && report.Reason == "" {
 		report.Reason = "unknown_delivery"
+	}
+	if transport := o.Result.Node["transport"]; transport == "mock" || transport == "live" {
+		report.Transport = transport
 	}
 	if colo := o.Result.Node["colo"]; probeColo.MatchString(colo) {
 		report.Colo = colo

@@ -26,6 +26,9 @@ func (p *Probes) report(ctx context.Context, id string, in taskprotocol.ProbeRep
 		path.Requests++
 		path.HTTPStatus, path.PlatformStatus = in.Status, in.PlatformStatus
 		path.DurationMS += in.DurationMS
+		if p.repo.local != nil && (in.Transport == "mock" || in.Transport == "live") {
+			path.Node = map[string]string{"transport": in.Transport}
+		}
 		if in.Platform == "CF" && in.Colo != "" {
 			path.Node = map[string]string{"colo": in.Colo}
 		}

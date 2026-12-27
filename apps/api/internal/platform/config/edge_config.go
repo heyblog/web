@@ -6,21 +6,44 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"heyblog.local/edgerequest"
 )
 
 // EdgeConfig separates service authentication from target request signing.
 type EdgeConfig struct {
-	WorkerToken string
-	MasterKey   []byte
+	PublicOrigin       string
+	WorkerToken        string
+	MasterKey          []byte
+	DevelopmentKeyPath string
+	RestoreMaster      bool
+	Local              *edgerequest.Local
 }
 
-func (env *environment) edgeConfig() EdgeConfig {
+func (env *environment) edgeConfig(mode Mode) EdgeConfig {
 	c := EdgeConfig{WorkerToken: env.getenv("API_TASK_WORKER_TOKEN")}
+	if mode == ModeDevelopment {
+		local, err := edgerequest.NewLocal(env.getenv("EDGE_DEV_MODE"), env.getenv("EDGE_DEV_CF_PORT"), env.getenv("EDGE_DEV_EO_PORT"), env.getenv("EDGE_DEV_CERT"))
+		if err != nil {
+			env.issue("EDGE_DEV_MODE", err.Error())
+		}
+		c.Local = local
+	}
+	c.PublicOrigin = env.getenv("API_PUBLIC_ORIGIN")
+	if c.PublicOrigin == "" {
+		c.PublicOrigin = "https://api.heyblog.net"
+	}
+	u, err := url.Parse(c.PublicOrigin)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || c.PublicOrigin != "https://"+u.Host {
+		env.issue("API_PUBLIC_ORIGIN", "must be an HTTPS origin without path, credentials, query or fragment")
+	}
 	env.checkServiceToken(environmentField{"API_TASK_WORKER_TOKEN", c.WorkerToken})
 	raw := env.getenv("API_REQUEST_SIGNING_MASTER_KEY")
-	if raw != "" {
+	if raw == "" && mode == ModeProduction {
+		env.issue("API_REQUEST_SIGNING_MASTER_KEY", "is required in production")
+	} else if raw != "" {
 		key, err := base64.StdEncoding.DecodeString(raw)
-		if err != nil || len(key) != 32 {
+		if err != nil || len(key) != 32 || base64.StdEncoding.EncodeToString(key) != raw {
 			env.issue("API_REQUEST_SIGNING_MASTER_KEY", "must encode exactly 32 bytes in base64")
 		} else {
 			c.MasterKey = key

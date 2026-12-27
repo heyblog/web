@@ -1,184 +1,98 @@
 ---
-import { IconActivityHeartbeat } from '@tabler/icons-svelte';
+import { IconActivityHeartbeat, IconArrowRight, IconCopy } from '@tabler/icons-svelte';
 
-import type {
-  DeploymentState,
-  DeploymentStatus as DeploymentStatusData,
-} from '@/api/deployment-status/deployment-status.types';
+import type { DeploymentStatus as DeploymentStatusData } from '@/api/deployment-status/deployment-status.types';
+import type { Readiness } from '@/api/task-center/edge.types';
+import { deploymentPanel } from '@/application/management/deployment-status';
+import { date } from '@/application/task-center/model';
 import type { BuildMetadata } from '@/integrations/build/build-metadata';
 
 interface Props {
   status: DeploymentStatusData | null;
+  readiness: Readiness | null;
   webBuild: BuildMetadata;
 }
 
-const { status, webBuild } = Astro.props;
-const formatter = new Intl.DateTimeFormat('zh-CN', {
-  dateStyle: 'medium',
-  timeStyle: 'medium',
-  hour12: false,
-  timeZone: 'Asia/Shanghai',
-});
-const formatTimestamp = (value?: string) =>
-  value && !Number.isNaN(Date.parse(value)) ? formatter.format(new Date(value)) : '未知';
-const shortCommit = (value: string) => (value === 'unknown' ? 'unknown' : value.slice(0, 9));
-const labels: Readonly<Record<DeploymentState, string>> = {
-  healthy: '正常',
-  degraded: '需关注',
-  unavailable: '不可用',
-};
-const databaseConnectionLabels: Readonly<Record<DeploymentState, string>> = {
-  healthy: '数据库连接正常',
-  degraded: '数据库连接需关注',
-  unavailable: '数据库连接不可用',
-};
-const badgeClasses: Readonly<Record<DeploymentState, string>> = {
-  healthy: 'bg-success-bg text-success-fg',
-  degraded: 'bg-warning-bg text-warning-fg',
-  unavailable: 'bg-danger-bg text-danger-fg',
-};
-const apiState = status?.api.state ?? 'unavailable';
-const workerState = status?.worker.state ?? 'unavailable';
-const databaseState = status?.database.state ?? 'unavailable';
-const redisState = status?.redis.state ?? 'unavailable';
-const overallState: DeploymentState = [apiState, workerState, databaseState, redisState].every(
-  (state) => state === 'healthy',
-)
-  ? 'healthy'
-  : [apiState, workerState, databaseState, redisState].some((state) => state === 'unavailable')
-    ? 'unavailable'
-    : 'degraded';
+const { status, readiness, webBuild } = Astro.props;
+const { overall, mismatch, groups } = deploymentPanel(status, readiness, webBuild.commit);
+const badgeClass =
+  'inline-flex min-h-5 w-fit items-center gap-1 rounded-full px-2 text-xs font-medium';
 ---
 
 <section
-  class="grid gap-5 rounded-md border border-line bg-surface p-5 sm:p-6"
+  class="grid min-w-0 gap-6 rounded-md border border-line bg-surface p-6 shadow-2xs"
   data-deployment-status
 >
-  <header class="flex flex-wrap items-start justify-between gap-4">
-    <div class="grid gap-1">
-      <div class="flex items-center gap-2">
+  <header class="grid gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="flex items-center gap-2 text-xl font-semibold">
         <IconActivityHeartbeat aria-hidden="true" class="text-tint-fg" size={20} stroke={1.75} />
-        <h2 class="text-xl font-semibold">部署状态</h2>
-      </div>
-      <p class="text-sm text-fg-muted">当前生产构建与应用级健康检查</p>
+        部署状态
+      </h2>
+      <span class:list={[badgeClass, overall.badgeClass]}>
+        <span aria-hidden="true" class="size-1.5 rounded-full bg-current"></span>
+        {overall.label}
+      </span>
     </div>
-    <span
-      class:list={[
-        'inline-flex min-h-7 items-center rounded-full px-3 text-xs font-semibold',
-        badgeClasses[overallState],
-      ]}
-    >
-      {overallState === 'healthy' ? '整体运行正常' : labels[overallState]}
-    </span>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <strong>v{webBuild.version}</strong>
+      {webBuild.commit !== 'unknown' && (
+        <button
+          type="button"
+          data-copy-commit={webBuild.commit}
+          aria-label="复制完整提交哈希"
+          title="复制完整提交哈希"
+          class="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-tint-fg hover:bg-subtle sm:min-h-10"
+        >
+          <code>{webBuild.shortCommit}</code>
+          <IconCopy size={16} stroke={1.75} aria-hidden="true" />
+        </button>
+      )}
+      <span class="text-fg-muted">
+        构建时间 <time datetime={webBuild.buildTime}>{date(webBuild.buildTime)}</time>
+      </span>
+      <span class="break-all" role="status" data-copy-result></span>
+    </div>
+    {mismatch && <p class="text-sm text-warning-fg">服务版本不一致，请核对各服务的部署版本。</p>}
+    {!status && <p class="text-sm text-warning-fg">应用服务与基础设施状态读取失败，请刷新重试。</p>}
+    {!readiness && <p class="text-sm text-warning-fg">Edge 节点状态读取失败，请刷新重试。</p>}
   </header>
-
-  <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="text-sm font-semibold">Web commit</h3>
-        <span class="rounded-full bg-success-bg px-2 py-1 text-xs font-medium text-success-fg">
-          正常
-        </span>
-      </div>
-      <code class="truncate text-sm" title={webBuild.commit}>
-        {shortCommit(webBuild.commit)}
-      </code>
-      <p class="text-xs text-fg-muted">构建于 {formatTimestamp(webBuild.buildTime)}</p>
-    </article>
-
-    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="text-sm font-semibold">API commit</h3>
-        <span class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[apiState]]}>
-          {labels[apiState]}
-        </span>
-      </div>
-      <code class="truncate text-sm" title={status?.api.commit ?? ''}>
-        {status ? shortCommit(status.api.commit) : '暂不可用'}
-      </code>
-      <p class="text-xs text-fg-muted">构建于 {formatTimestamp(status?.api.built_at)}</p>
-    </article>
-
-    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="text-sm font-semibold">Worker commit / 心跳</h3>
-        <span
-          class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[workerState]]}
-        >
-          {labels[workerState]}
-        </span>
-      </div>
-      <code class="truncate text-sm" title={status?.worker.commit ?? ''}>
-        {status?.worker.mixed_commits
-          ? '混合版本'
-          : status?.worker.commit
-            ? shortCommit(status.worker.commit)
-            : '暂不可用'}
-      </code>
-      <p class="text-xs text-fg-muted">
-        {status
-          ? `${status.worker.online_count} 个实例在线 · ${formatTimestamp(status.worker.latest_heartbeat_at)}`
-          : '心跳暂不可用'}
-      </p>
-    </article>
-
-    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="text-sm font-semibold">PostgreSQL</h3>
-        <span
-          class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[databaseState]]}
-        >
-          {labels[databaseState]}
-        </span>
-      </div>
-      <p class="text-sm">{databaseConnectionLabels[databaseState]}</p>
-      <p class="text-xs text-fg-muted">
-        {status?.database.last_backup_at ? (
-          <>
-            上次验证备份于{' '}
-            <time datetime={status.database.last_backup_at}>
-              {formatTimestamp(status.database.last_backup_at)}
-            </time>
-          </>
-        ) : (
-          '暂无已验证的异地备份记录'
-        )}
-      </p>
-    </article>
-
-    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="text-sm font-semibold">部署时间</h3>
-        <span class:list={['rounded-full px-2 py-1 text-xs font-medium', badgeClasses[apiState]]}>
-          {labels[apiState]}
-        </span>
-      </div>
-      <time class="text-sm" datetime={status?.api.started_at}>
-        {formatTimestamp(status?.api.started_at)}
-      </time>
-      <p class="text-xs text-fg-muted">API 本次启动时间</p>
-    </article>
-
-    <article class="grid min-w-0 gap-3 rounded-md bg-subtle p-4">
-      <h3 class="text-sm font-semibold">容器健康状态</h3>
-      <div class="flex flex-wrap gap-2 text-xs">
-        <span class="rounded-full bg-success-bg px-2 py-1 font-medium text-success-fg">
-          Web 正常
-        </span>
-        <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[apiState]]}>
-          API {labels[apiState]}
-        </span>
-        <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[workerState]]}>
-          Worker {labels[workerState]}
-        </span>
-        <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[databaseState]]}>
-          PostgreSQL {labels[databaseState]}
-        </span>
-        <span class:list={['rounded-full px-2 py-1 font-medium', badgeClasses[redisState]]}>
-          Redis {labels[redisState]}
-        </span>
-      </div>
-      <p class="text-xs text-fg-muted">应用探针与心跳；不读取 Docker 守护进程</p>
-    </article>
-  </div>
+  {groups.map((group) => (
+    <section class="grid gap-2">
+      <h3 class="font-semibold">{group.title}</h3>
+      <ul class="divide-y divide-line text-sm">
+        {group.rows.map((row) => (
+          <li class="grid min-h-12 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 py-3 sm:grid-cols-[7rem_5rem_1fr_auto] sm:py-1">
+            <span class="font-medium">{row.name}</span>
+            <span class:list={[badgeClass, row.badgeClass]}>{row.label}</span>
+            {row.detail && <span class="col-span-2 text-fg-muted sm:col-span-1">{row.detail}</span>}
+            {row.href && (
+              <a
+                class="col-span-2 inline-flex min-h-11 w-fit items-center gap-1 text-tint-fg underline-offset-4 hover:underline sm:col-span-1 sm:col-start-4 sm:min-h-10"
+                aria-label={`查看 ${row.name} 详情`}
+                href={row.href}
+              >
+                查看详情 <IconArrowRight size={16} stroke={1.75} aria-hidden="true" />
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
 </section>
+
+<script>
+  const copy = document.querySelector<HTMLButtonElement>('[data-copy-commit]');
+  const result = document.querySelector<HTMLElement>('[data-copy-result]');
+  copy?.addEventListener('click', async () => {
+    const hash = copy.dataset.copyCommit;
+    if (!hash || !result) return;
+    try {
+      await navigator.clipboard.writeText(hash);
+      result.textContent = '已复制完整提交哈希';
+    } catch {
+      result.textContent = `请手动复制 ${hash}`;
+    }
+  });
+</script>

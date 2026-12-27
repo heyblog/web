@@ -17,7 +17,11 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return load(paths, os.Getenv)
+	c, err := load(paths, os.Getenv)
+	if err == nil && c.Mode == ModeDevelopment {
+		c.Edge.DevelopmentKeyPath = filepath.Join(filepath.Dir(paths.Default), "..", ".dev", "signing-master.key")
+	}
+	return c, err
 }
 
 func locateConfigPaths() (configPaths, error) {

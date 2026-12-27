@@ -2,6 +2,7 @@ package taskcenter
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,17 +51,23 @@ type monitoringInput struct {
 }
 
 type candidateResult struct {
-	State string       `json:"state"`
-	Paths []PathResult `json:"paths"`
+	RunID  string       `json:"run_id,omitempty"`
+	Reason string       `json:"reason"`
+	State  string       `json:"state"`
+	Paths  []PathResult `json:"paths"`
 }
 
 func registerSiteRoutes(api huma.API, r Routes) {
 	httpapi.Register(api, r.operation("task-candidate", "GET", "tasks/candidates/{id}"), func(ctx context.Context, in *IDInput) (*output[candidateResult], error) {
-		if _, err := r.authorizePermission(ctx, auth.PermissionSiteAuditReview); err != nil {
+		user, err := r.authorizePermission(ctx, auth.PermissionSiteAuditReview)
+		if err != nil {
 			return nil, err
 		}
 		item := candidateResult{State: "none", Paths: []PathResult{}}
-		err := r.Repository.db.QueryRow(ctx, `SELECT state,COALESCE(result->'paths','[]') FROM operations.targets WHERE candidate_id=$1 ORDER BY id DESC LIMIT 1`, in.ID).Scan(&item.State, &item.Paths)
+		err = r.Repository.db.QueryRow(ctx, `SELECT run_id::text,state,reason,COALESCE(result->'paths','[]') FROM operations.targets WHERE candidate_id=$1 ORDER BY id DESC LIMIT 1`, in.ID).Scan(&item.RunID, &item.State, &item.Reason, &item.Paths)
+		if user.Role != auth.RoleSysAdmin && !slices.Contains(user.Permissions, auth.PermissionTaskManage) {
+			item.RunID = ""
+		}
 		if noRows(err) {
 			err = r.Repository.db.QueryRow(ctx, `SELECT CASE WHEN EXISTS(SELECT FROM runtime_cache.address_checks WHERE audit_id=$1 AND candidate) THEN 'queued' ELSE 'none' END`, in.ID).Scan(&item.State)
 		}
@@ -71,7 +78,10 @@ func registerSiteRoutes(api huma.API, r Routes) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}
-		return response(r.Repository.Readiness(ctx))
+		ready, err := r.Repository.Readiness(ctx)
+		ready.EdgeJWKSURL = r.PublicOrigin + edgePath
+		ready.ProofJWKSURL = r.PublicOrigin + proofPath
+		return response(ready, err)
 	})
 	httpapi.Register(api, r.operation("task-sites", "GET", "tasks/sites"), func(ctx context.Context, in *BlogQuery) (*output[Page[Blog]], error) {
 		if _, err := r.authorize(ctx, false); err != nil {

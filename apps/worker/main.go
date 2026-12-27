@@ -17,7 +17,7 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if len(os.Args) == 2 && os.Args[1] == "--healthcheck" {
 		client := &http.Client{Timeout: 3 * time.Second}
-		response, err := client.Get("http://127.0.0.1:10202/health/ready")
+		response, err := client.Get("http://" + config.HealthAddress + "/health/ready")
 		if err != nil {
 			os.Exit(1)
 		}

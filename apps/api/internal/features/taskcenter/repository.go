@@ -3,6 +3,8 @@ package taskcenter
 import (
 	"context"
 	"errors"
+	"net/http"
+	"sync/atomic"
 	"time"
 
 	"heyblog-api/internal/platform/apperror"
@@ -10,12 +12,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"heyblog.local/edgerequest"
 )
 
 type Repository struct {
+	lastClaimSweep *atomic.Int64
+	edgeKeys       *edgeKeyCache
+	edgeTransport  http.RoundTripper
 	webBaseURL     string
 	master         []byte
 	workerDisabled bool
+	restoreMaster  bool
+	local          *edgerequest.Local
 	db             taskDatabase
 	now            func() time.Time
 }
@@ -27,13 +35,27 @@ type taskDatabase interface {
 }
 
 func NewRepository(pool *pgxpool.Pool, now func() time.Time) *Repository {
-	return &Repository{db: pool, now: now, webBaseURL: "https://www.heyblog.net"}
+	return &Repository{lastClaimSweep: new(atomic.Int64), edgeKeys: new(edgeKeyCache), db: pool, now: now, webBaseURL: "https://www.heyblog.net"}
+}
+func (r *Repository) WithEdgeTransport(transport http.RoundTripper) *Repository {
+	copy := *r
+	copy.edgeTransport = transport
+	return &copy
 }
 func (r *Repository) WithWebBaseURL(base string) *Repository {
 	copy := *r
 	copy.webBaseURL = base
 	return &copy
 }
+func (r *Repository) WithEdgeRuntime(local *edgerequest.Local, restore bool) *Repository {
+	copy := *r
+	copy.local, copy.restoreMaster = local, restore
+	if local != nil {
+		copy.edgeTransport = local.Transport
+	}
+	return &copy
+}
+
 func (r *Repository) WithRuntime(master []byte, workerEnabled bool) *Repository {
 	copy := *r
 	copy.master, copy.workerDisabled = master, !workerEnabled

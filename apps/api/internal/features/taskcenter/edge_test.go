@@ -14,7 +14,7 @@ func TestEdgeTokenBindsRequestAndUsesRawSignature(t *testing.T) {
 	key, err := proof.GenerateKey()
 	require.NoError(t, err)
 	now := time.Unix(1700000000, 0)
-	token, err := edgeToken(key, "019f033c-2111-7000-9000-000000000001", "https://edge.example/v1/execute", "CF", "execute", edgeBinding("GET", "https://target.example/", "proof"), now)
+	token, err := edgeToken(key, "019f033c-2111-7000-9000-000000000001", "https://edge.example/v1/execute", "CF", "execute", edgeBinding("GET", "https://target.example/", "proof"), "019f033c-2111-7000-9000-000000000002", now)
 	require.NoError(t, err)
 	parts := strings.Split(token, ".")
 	require.Len(t, parts, 3)

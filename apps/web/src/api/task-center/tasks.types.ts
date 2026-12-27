@@ -100,6 +100,7 @@ export function parseRun(value: unknown) {
     actor_id: nullable(v.actor_id),
     root_run_id: nullable(v.root_run_id),
     parent_run_id: nullable(v.parent_run_id),
+    retry_run_ids: list(v.retry_run_ids ?? [], (id) => parseAccepted({ id })),
     retry_number: number(v.retry_number),
     archived: bool(v.archived),
     cleaned_at: cleaned,

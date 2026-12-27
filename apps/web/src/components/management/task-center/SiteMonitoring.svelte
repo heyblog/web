@@ -17,6 +17,7 @@
     newSchedule,
     outcomeLabels,
     reason,
+    routeLabels,
     state as stateLabel,
   } from '@/application/task-center/model';
   import { TaskTracker } from '@/application/task-center/tracker.svelte';
@@ -29,7 +30,6 @@
   let options = $state({ force_dual: false, exclude_sample: false });
   const mutations = createTaskMutations();
   const health = { OK: '正常', WARN: '异常', DOWN: '不可用' };
-  const access = { CN: '仅大陆', GL: '仅境外', ALL: '大陆和境外', NONE: '两地均不可用' };
   let data = $state.raw<Monitoring | null>(null);
   let last = $state.raw<Target | null>(null);
   let configs = $state.raw<RequestConfig[]>([]);
@@ -98,8 +98,9 @@
       <div class="grid gap-2 text-sm">
         <p>
           健康状态：{data.status ? health[data.status] : '待判定'}（{data.health_samples} / 10 轮） ·
-          访问范围：{data.access_scope ? access[data.access_scope] : '待判定'}（{data.scope_samples} /
-          5 轮）
+          访问范围：{data.access_scope
+            ? routeLabels[data.access_scope]
+            : '待判定'}（{data.scope_samples} / 5 轮）
         </p>
         <p class="text-fg-muted">
           最近检测：{date(data.last_checked_at)}。首轮给出初始结论，后续按最近 10 轮健康样本和 5
@@ -140,7 +141,7 @@
             </p>{/if}
           {#if last?.reason}<p class="text-warning-fg">{reason(last.reason)}</p>{/if}
           {#each last?.result?.paths ?? [] as path (path.platform)}<PathSummary {path} />{/each}
-          <a class="text-tint-fg underline" href={'/management/tasks?run=' + tracker.id}>
+          <a class="text-tint-fg underline" href={'/tasks/runs/' + tracker.id}>
             查看本轮运行详情
           </a>
           {#if tracker.paused}<button
@@ -151,6 +152,8 @@
               刷新本轮结果
             </button>{/if}
         </div>
+      {:else if data.latest?.reason === 'mock_target'}
+        <p class="text-sm text-warning-fg">{reason(data.latest.reason)}</p>
       {:else if data.latest?.result}
         <div class="grid gap-3 text-sm">
           <h3 class="font-medium">最近一次检测结果</h3>
@@ -162,13 +165,15 @@
         {#each data.rounds as round (round.round_id)}
           <div class="flex flex-wrap gap-3 border-b border-line py-3">
             <span>{date(round.round_at)}</span><span>
-              大陆：{round.single_platform === 'CF' ? '未检测' : outcomeLabels[round.cn_outcome]}
+              EdgeOne：{round.single_platform === 'CF' ? '未检测' : outcomeLabels[round.cn_outcome]}
             </span><span>
-              境外：{round.single_platform === 'EO' ? '未检测' : outcomeLabels[round.gl_outcome]}
+              Cloudflare：{round.single_platform === 'EO'
+                ? '未检测'
+                : outcomeLabels[round.gl_outcome]}
             </span>
             {#if round.run_id}<a
                 class="text-tint-fg underline"
-                href={'/management/tasks?run=' + round.run_id}
+                href={'/tasks/runs/' + round.run_id}
               >
                 运行详情
               </a>{/if}

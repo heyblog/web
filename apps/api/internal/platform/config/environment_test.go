@@ -13,7 +13,7 @@ func TestLoadReportsAllEnvironmentProblemsWithoutValues(t *testing.T) {
 
 	const marker = "private-fixture"
 	values := map[string]string{
-		"API_DATABASE_URL": marker, "API_WEB_TOKEN": marker, "API_AUTH_ACCESS_SECRET": marker,
+		"API_PUBLIC_ORIGIN": "https://" + marker + "@example.com", "API_DATABASE_URL": marker, "API_WEB_TOKEN": marker, "API_AUTH_ACCESS_SECRET": marker,
 		"API_TASK_WORKER_TOKEN": marker, "API_REQUEST_SIGNING_MASTER_KEY": marker,
 		"API_GITHUB_CLIENT_SECRET": marker,
 		"API_BLOGSCLUB_CLIENT_ID":  marker, "API_BACKUP_COS_SECRET_KEY": marker,
@@ -30,12 +30,23 @@ func TestLoadReportsAllEnvironmentProblemsWithoutValues(t *testing.T) {
 		keys = append(keys, key)
 	}
 	require.ElementsMatch(t, []string{
-		"API_MIGRATION_DATABASE_URL", "API_DATABASE_URL", "API_REDIS_URL", "API_HEALTHCHECK_TOKEN",
+		"API_PUBLIC_ORIGIN", "API_MIGRATION_DATABASE_URL", "API_DATABASE_URL", "API_REDIS_URL", "API_HEALTHCHECK_TOKEN",
 		"API_WEB_TOKEN", "API_AUTH_ACCESS_SECRET", "API_AUTH_REFRESH_SECRET", "API_TASK_WORKER_TOKEN",
 		"API_REQUEST_SIGNING_MASTER_KEY", "API_GITHUB_CLIENT_ID", "API_BLOGSCLUB_CLIENT_SECRET",
 		"API_BACKUP_COS_SECRET_ID", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
 	}, keys)
 	require.True(t, slices.IsSorted(keys), "diagnostics should be ordered by variable name")
+}
+
+func TestProductionRequiresExplicitMasterKey(t *testing.T) {
+	paths := writeConfigPair(t, testDefaultYAML, "mode: production\nauth:\n  web_base_url: https://example.test\n")
+	_, err := load(paths, func(key string) string {
+		if key == "API_REQUEST_SIGNING_MASTER_KEY" {
+			return ""
+		}
+		return serviceEnvironment(key)
+	})
+	require.ErrorContains(t, err, "API_REQUEST_SIGNING_MASTER_KEY is required")
 }
 
 func TestDevelopmentLoadsWithoutOptionalCredentials(t *testing.T) {
@@ -55,6 +66,7 @@ func TestDevelopmentLoadsWithoutOptionalCredentials(t *testing.T) {
 	require.NotEmpty(t, result.Auth.AccessSecret)
 	require.NotEmpty(t, result.Auth.RefreshSecret)
 	require.Empty(t, result.Edge.WorkerToken)
+	require.Equal(t, "https://api.heyblog.net", result.Edge.PublicOrigin)
 }
 
 func TestLoadRequiresBothCOSCredentialsWhenEnabled(t *testing.T) {

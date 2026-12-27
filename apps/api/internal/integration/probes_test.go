@@ -31,6 +31,7 @@ func TestEdgeProbeRoutes(t *testing.T) {
 	actor := &probeActor{auth.User{ID: f.actor, Role: auth.RoleAdmin, Permissions: []auth.Permission{auth.PermissionTaskManage}}}
 	now := time.Now().UTC()
 	repo := taskcenter.NewRepository(f.pool, func() time.Time { return now }).WithRuntime(make([]byte, 32), true)
+	pairTaskEdges(t, repo, f.pool, f.actor)
 	signing := taskcenter.NewSigning(repo, make([]byte, 32))
 	taskcenter.RegisterRoutes(f.router.API, taskcenter.Routes{Repository: repo, Signing: signing, Probes: taskcenter.NewProbes(repo, signing, f.redis), Auth: actor, WebToken: credentialWebToken, WorkerToken: "probe-worker"})
 	const web = "/api/web/management/tasks/probes"

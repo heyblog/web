@@ -3,6 +3,7 @@ package taskcenter
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 
@@ -11,19 +12,23 @@ import (
 	"heyblog-api/internal/platform/httpapi"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/redis/go-redis/v9"
 )
 
 type Authenticator interface {
 	Current(context.Context, *http.Request) (auth.User, error)
 }
 type Routes struct {
-	Probes      *Probes
-	Repository  *Repository
-	Signing     *Signing
-	Execution   *Execution
-	Auth        Authenticator
-	WebToken    string
-	WorkerToken string
+	Logger       *slog.Logger
+	Redis        *redis.Client
+	PublicOrigin string
+	Probes       *Probes
+	Repository   *Repository
+	Signing      *Signing
+	Execution    *Execution
+	Auth         Authenticator
+	WebToken     string
+	WorkerToken  string
 }
 type emptyInput struct{}
 type IDInput struct {
@@ -105,6 +110,9 @@ func RegisterRoutes(api huma.API, r Routes) {
 	registerWorkerRoutes(api, r)
 	registerProbeRoutes(api, r)
 	registerEdgeRoutes(api, r)
+	registerKeySets(api, r)
+	registerKeyCheck(api, r)
+	registerReplay(api, r)
 }
 
 func mutationResponse[T any](ctx context.Context, r Routes, key, operation string, payload any, fn func(*Repository, Actor) (T, error)) (*output[T], error) {

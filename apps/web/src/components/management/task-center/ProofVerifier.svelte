@@ -1,50 +1,29 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-
-  import type { ProofCheck, SigningKey } from '@/api/task-center/signing.types';
+  import type { ProofCheck } from '@/api/task-center/signing.types';
   import { signingAPI, TaskTransportError } from '@/api/task-center/task-center.browser';
   import {
     date,
     message,
     platformNames,
+    proofVerdict,
     purposeLabels,
     state as stateLabel,
   } from '@/application/task-center/model';
 
-  import { buttonClass, fieldClass, inputClass, panelClass, primaryClass } from './styles';
+  import ProofGuide from './ProofGuide.svelte';
+  import { fieldClass, inputClass, panelClass, primaryClass } from './styles';
   let token = $state('');
   let observedMethod = $state('');
   let observedURL = $state('');
   let result = $state<ProofCheck | null>(null);
-  let keys = $state<SigningKey[]>([]);
   let busy = $state(false);
   let error = $state('');
-  let keyError = $state('');
-  let loadingKeys = $state(true);
   let revision = 0;
   const bindings = {
     unbound: '未核对实际请求',
     matched: '请求方法和 URL 一致',
     mismatch: '请求方法或 URL 不一致',
   };
-  const labels = {
-    valid: '签名有效',
-    invalid: '签名无效',
-    expired: '签名已过期',
-    revoked: '签名密钥已撤销',
-    missing: '未提供签名',
-  };
-  async function loadKeys() {
-    keyError = '';
-    loadingKeys = true;
-    try {
-      keys = await signingAPI.publicKeys();
-    } catch (error) {
-      keyError = message(error);
-    } finally {
-      loadingKeys = false;
-    }
-  }
   async function verify(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
@@ -68,9 +47,6 @@
       busy = false;
     }
   }
-  onMount(() => {
-    void loadKeys();
-  });
 </script>
 
 <div class="grid min-w-0 gap-12">
@@ -83,6 +59,7 @@
       error = '';
     }}
   >
+    <h2 class="text-xl font-semibold">在线验签</h2>
     <label class={fieldClass}>
       请求签名或 User-Agent 日志<textarea
         class={`${inputClass} py-3 font-mono text-sm`}
@@ -119,13 +96,14 @@
         />
       </label>
     </div>
+    <p class="text-sm text-fg-muted">在线验签不会消耗你站点的防重放记录，也不会签发放行凭据。</p>
     <button class={`${primaryClass} w-fit`} disabled={busy} aria-busy={busy}>
       {busy ? '正在验证…' : '验证签名'}
     </button>{#if error}<p class="text-sm text-danger-fg" role="alert">{error}</p>{/if}
   </form>
   {#if result}<section class={panelClass} aria-live="polite">
       <h2 class="text-xl font-semibold">
-        {labels[result.status]}
+        {proofVerdict(result)}
       </h2>
       {#if result.claims}
         <p
@@ -133,12 +111,12 @@
           class:text-warning-fg={result.binding !== 'matched' || result.status !== 'valid'}
         >
           {bindings[result.binding]}。{result.status !== 'valid'
-            ? '仅供核对历史记录，不能作为当前授权。'
+            ? '仅供核对历史记录，请勿放行。'
             : result.binding === 'mismatch'
               ? '此签名不适用于观察到的请求。'
               : result.binding === 'unbound'
-                ? '补充请求方法和完整 URL 可核对授权范围。'
-                : ''}
+                ? '仅能确认签名真实性。请补充请求方法和完整 URL。'
+                : '放行前还须在站点检查用途和重复请求。'}
         </p>
         <dl class="grid gap-4 text-sm sm:grid-cols-2">
           <div>
@@ -182,38 +160,11 @@
             <dd class="break-all">{result.claims.jti}</dd>
           </div>
         </dl>
-        <p class="text-sm text-fg-muted">
-          校验通过表示签名与公钥匹配。请结合密钥状态、有效期和实际日志判断请求是否可信。平台字段不能独立证明请求节点的位置。
-        </p>{:else}<p class="text-sm text-fg-muted">
-          请检查签名是否完整，一次只提交一条请求记录。
+        <p class="text-sm text-fg-muted">平台字段不能独立证明请求节点的位置。</p>{:else}<p
+          class="text-sm text-fg-muted"
+        >
+          无法确认请求身份。请检查签名是否完整，一次只提交一条请求记录。
         </p>{/if}
     </section>{/if}
-  <section class="grid gap-4">
-    <div class="flex flex-wrap justify-between gap-3">
-      <h2 class="text-xl font-semibold">已发布公钥</h2>
-      <div class="flex flex-wrap gap-2">
-        <a class={buttonClass} href="/api/web/public/request-signing/jwks">公钥集（JWKS）</a>
-        <button class={buttonClass} disabled={loadingKeys} onclick={() => loadKeys()}>
-          {loadingKeys ? '正在加载…' : '刷新公钥'}
-        </button>
-      </div>
-    </div>
-    <p class="text-sm text-fg-muted">
-      两个平台共用签名密钥。轮换后的旧公钥可验证历史请求。已撤销的密钥仅供查询，不列入 JWKS。
-    </p>
-    {#if keyError}<p class="text-sm text-danger-fg" role="alert">
-        {keyError}
-      </p>{/if}{#if !loadingKeys && !keys.length && !keyError}<p class="text-sm text-fg-muted">
-        暂无已发布公钥。
-      </p>{/if}{#each keys as key (key.id)}<details class={panelClass}>
-        <summary class="cursor-pointer text-sm break-all">
-          {stateLabel(key.state)} · {key.id}
-        </summary>
-        <pre class="overflow-x-auto rounded-md bg-subtle p-4 text-xs">{JSON.stringify(
-            key.public_key,
-            null,
-            2,
-          )}</pre>
-      </details>{/each}
-  </section>
+  <ProofGuide />
 </div>

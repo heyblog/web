@@ -10,6 +10,30 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// During a bulk monitor run coalesce full recovery scans under taskLock.
+// Each lease still validates its site and deadline. Authorization independently
+// checks readiness. Expirations and new runs always force immediate recovery.
+func (r *Repository) sweepForClaim(ctx context.Context, tx pgx.Tx) error {
+	now := r.now()
+	if elapsed := now.Sub(time.Unix(0, r.lastClaimSweep.Load())); elapsed >= 0 && elapsed < time.Second {
+		var bulk bool
+		err := tx.QueryRow(ctx, `SELECT (SELECT id FROM operations.targets
+       WHERE state IN ('pending','retry_wait') ORDER BY run_id,id LIMIT 1 OFFSET 32) IS NOT NULL
+       AND NOT EXISTS(SELECT FROM operations.runs WHERE state IN ('queued','pausing','cancelling')
+           OR state='running' AND (kind<>'monitor' OR condition_retry_at IS NOT NULL OR
+           EXTRACT(EPOCH FROM ($1-started_at))*1000-paused_ms >= timeout_seconds::bigint*1000))
+       AND NOT EXISTS(SELECT FROM operations.targets WHERE state='running' AND lease_until<=$1)`, now).Scan(&bulk)
+		if err != nil || bulk {
+			return err
+		}
+	}
+	if err := r.sweep(ctx, tx); err != nil {
+		return err
+	}
+	r.lastClaimSweep.Store(now.UnixNano())
+	return nil
+}
+
 func (r *Repository) Claim(ctx context.Context, in taskprotocol.WorkerInput) (*taskprotocol.Work, error) {
 	var work *taskprotocol.Work
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
@@ -20,21 +44,29 @@ func (r *Repository) Claim(ctx context.Context, in taskprotocol.WorkerInput) (*t
 		if err := taskLock(ctx, tx); err != nil {
 			return err
 		}
-		if err := r.sweep(ctx, tx); err != nil {
+		if err := r.sweepForClaim(ctx, tx); err != nil {
 			return err
 		}
+		// Evaluate capacity once per run, not once per pending target. The snapshot
+		// can include thousands of site IDs and taskLock serializes acquisitions.
 		var id string
-		err := tx.QueryRow(ctx, `SELECT t.id::text FROM operations.targets t JOIN operations.runs r ON r.id=t.run_id
-			WHERE t.state IN ('pending','retry_wait') AND t.available_at<=$1 AND r.state IN ('queued','running')
-			AND r.condition_retry_at IS NULL
+		var startRun bool
+		err := tx.QueryRow(ctx, `WITH available AS MATERIALIZED (
+			SELECT r.id FROM operations.runs r
+			LEFT JOIN runtime_cache.run_configurations c ON c.run_id=r.id
+			WHERE r.state IN ('queued','running') AND r.condition_retry_at IS NULL
+			AND (SELECT count(*) FROM operations.targets WHERE worker_id=$2 AND state='running') < 16
+			AND (SELECT count(*) FROM operations.targets a WHERE a.run_id=r.id AND a.state='running') <
+			    COALESCE((COALESCE(c.configuration,r.snapshot)->>'concurrency')::int,1)
+		)
+			SELECT t.id::text,r.state='queued' OR r.started_at IS NULL FROM available JOIN operations.runs r ON r.id=available.id
+			JOIN LATERAL (SELECT t.id FROM operations.targets t WHERE t.run_id=r.id AND t.state IN ('pending','retry_wait') AND t.available_at<=$1
  AND CASE WHEN t.progress ? 'route' THEN $3::text[] @> ARRAY(SELECT jsonb_array_elements_text(t.progress->'route'))
 			WHEN t.route_reason='CN' THEN 'EO'=ANY($3) WHEN t.route_reason='GL' THEN 'CF'=ANY($3)
  WHEN t.kind='monitor' THEN cardinality($3)=2 ELSE EXISTS(SELECT FROM operations.platform_backoff WHERE platform=ANY($3) AND (retry_at IS NULL OR retry_at<=$1)) END
 			AND NOT EXISTS(SELECT 1 FROM operations.targets a WHERE a.site_id=t.site_id AND a.kind=t.kind AND a.state='running')
-			AND (SELECT count(*) FROM operations.targets a WHERE a.run_id=t.run_id AND a.state='running')<
-			 COALESCE((r.snapshot->>'concurrency')::int,1)
-			AND (SELECT count(*) FROM operations.targets a WHERE a.worker_id=$2 AND a.state='running')<16
-			ORDER BY r.created_at,t.id FOR UPDATE OF t,r SKIP LOCKED LIMIT 1`, r.now(), in.InstanceID, in.Platforms).Scan(&id)
+			ORDER BY t.id FOR UPDATE OF t SKIP LOCKED LIMIT 1) t ON true
+ ORDER BY r.created_at,t.id FOR UPDATE OF r SKIP LOCKED LIMIT 1`, r.now(), in.InstanceID, in.Platforms).Scan(&id, &startRun)
 		if noRows(err) {
 			return nil
 		}
@@ -46,8 +78,10 @@ func (r *Repository) Claim(ctx context.Context, in taskprotocol.WorkerInput) (*t
 			WHERE id=$1 RETURNING lease_token::text,run_id::text`, id, in.InstanceID, r.now().Add(120*time.Second)).Scan(&token, &runID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE operations.runs SET state='running',started_at=COALESCE(started_at,$2) WHERE id=$1`, runID, r.now()); err != nil {
-			return err
+		if startRun {
+			if _, err := tx.Exec(ctx, `UPDATE operations.runs SET state='running',started_at=COALESCE(started_at,$2) WHERE id=$1`, runID, r.now()); err != nil {
+				return err
+			}
 		}
 		fence := taskprotocol.Fence{WorkerInput: in, Token: token}
 		l, err := scoped.loadLease(ctx, tx, id, fence)
@@ -93,12 +127,16 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 	if err := r.worker(ctx, f.WorkerInput, false); err != nil {
 		return l, err
 	}
+	// The run keeps the full selection for history and retry. A lease only needs its own target.
 	err := tx.QueryRow(ctx, `SELECT t.id::text,t.run_id::text,COALESCE(t.site_id::text,''),t.feed_id::text,t.claim_id::text,t.kind,
 		t.address,t.generation,t.access_scope,t.state,t.lease_token::text,t.lease_until,t.round_id::text,t.sample_started_at,
-		t.worker_id::text,t.route_reason,r.snapshot,r.started_at,t.progress-'route',COALESCE(t.progress->'route','[]')
+		t.worker_id::text,t.route_reason,COALESCE(c.configuration,r.snapshot-'site_ids'),r.started_at,t.progress-'route',COALESCE(t.progress->'route','[]')
 		FROM operations.targets t JOIN operations.runs r ON r.id=t.run_id
+		LEFT JOIN runtime_cache.run_configurations c ON c.run_id=r.id
 		WHERE t.id=$1 AND t.worker_id=$2 AND t.lease_token=$3 AND t.state='running' AND t.lease_until>$4
-		AND r.state IN ('running','pausing') AND r.cleaned_at IS NULL FOR UPDATE OF r,t`,
+		AND r.state IN ('running','pausing') AND r.cleaned_at IS NULL
+		AND EXTRACT(EPOCH FROM ($4-r.started_at))*1000-r.paused_ms < r.timeout_seconds::bigint*1000
+		FOR UPDATE OF r,t`,
 		id, f.InstanceID, f.Token, r.now()).Scan(&t.ID, &t.RunID, &t.SiteID, &t.FeedID, &t.ClaimID, &t.Kind,
 		&t.Address, &t.Generation, &t.AccessScope, &t.State, &t.LeaseToken, &t.LeaseUntil, &t.RoundID, &t.SampleStartedAt,
 		&t.WorkerID, &t.RouteReason, &l.Configuration, &l.StartedAt, &l.Progress, &l.Route)

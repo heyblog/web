@@ -14,16 +14,16 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func registerTaskCenter(api huma.API, pool *pgxpool.Pool, client *redis.Client, authentication *auth.Service, configuration config.Config) *taskcenter.Repository {
-	repository := taskcenter.NewRepository(pool, time.Now).WithRuntime(configuration.Edge.MasterKey, configuration.Edge.WorkerToken != "").WithWebBaseURL(configuration.Auth.WebBaseURL)
+func registerTaskCenter(api huma.API, pool *pgxpool.Pool, client *redis.Client, authentication *auth.Service, configuration config.Config, logger *slog.Logger) *taskcenter.Repository {
+	repository := taskcenter.NewRepository(pool, time.Now).WithRuntime(configuration.Edge.MasterKey, configuration.Edge.WorkerToken != "").WithWebBaseURL(configuration.Auth.WebBaseURL).WithEdgeRuntime(configuration.Edge.Local, configuration.Edge.RestoreMaster)
 	signing := taskcenter.NewSigning(repository, configuration.Edge.MasterKey)
-	taskcenter.RegisterRoutes(api, taskcenter.Routes{Probes: taskcenter.NewProbes(repository, signing, client), Repository: repository, Signing: signing, Execution: taskcenter.NewExecution(repository), Auth: authentication, WebToken: configuration.WebToken, WorkerToken: configuration.Edge.WorkerToken})
+	taskcenter.RegisterRoutes(api, taskcenter.Routes{Logger: logger, Redis: client, PublicOrigin: configuration.Edge.PublicOrigin, Probes: taskcenter.NewProbes(repository, signing, client), Repository: repository, Signing: signing, Execution: taskcenter.NewExecution(repository), Auth: authentication, WebToken: configuration.WebToken, WorkerToken: configuration.Edge.WorkerToken})
 	return repository
 }
 
 func startTaskMaintenance(parent context.Context, pool *pgxpool.Pool, c config.Config, logger *slog.Logger) func() {
 	ctx, cancel := context.WithCancel(parent)
-	repo := taskcenter.NewRepository(pool, time.Now).WithRuntime(c.Edge.MasterKey, c.Edge.WorkerToken != "").WithWebBaseURL(c.Auth.WebBaseURL)
+	repo := taskcenter.NewRepository(pool, time.Now).WithRuntime(c.Edge.MasterKey, c.Edge.WorkerToken != "").WithWebBaseURL(c.Auth.WebBaseURL).WithEdgeRuntime(c.Edge.Local, c.Edge.RestoreMaster)
 	signing := taskcenter.NewSigning(repo, c.Edge.MasterKey)
 	run := func(event string, fn func(context.Context) error) {
 		bounded, stop := context.WithTimeout(ctx, 10*time.Second)

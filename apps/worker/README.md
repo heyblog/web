@@ -12,7 +12,7 @@ mise run //apps/worker:dev
 
 ### 连接配置
 
-开发任务使用根目录的 `.env.development`。将下列变量与[开发环境模板](../../.env.development.example)和 [Worker 配置入口](./internal/config/config.go)对照。
+开发脚本从根目录的 `.env.development` 或开发模板中选取 Worker 所需配置。将下列变量与[开发环境模板](../../.env.development.example)和 [Worker 配置入口](./internal/config/config.go)对照。
 
 | 变量 | 用途 |
 | --- | --- |
@@ -20,7 +20,7 @@ mise run //apps/worker:dev
 | `API_TASK_WORKER_TOKEN` | 与 API 共用的独立令牌，至少 32 字节且不含空白字符 |
 | — | Edge 地址和短期令牌由 API 在每次请求授权时提供 |
 
-Worker 只需要连接 API。系统管理员先在 Web 的 Edge 管理页完成地址、公钥和配对配置。请求签名主密钥只保留在 API 端。
+Worker 从 API 领取任务，按每一跳的授权调用对应的执行器。[本地联调](../edge/README.md#本地配对)时先启动 Edge，再启动 Worker。Worker 只在本地执行器连接中信任本次启动的开发证书。系统管理员先在 Web 的 Edge 节点页完成地址、公钥和配对配置。请求签名主密钥只保留在 API 端。
 
 ### 选择目标和排查请求
 
@@ -37,7 +37,7 @@ Worker 只需要连接 API。系统管理员先在 Web 的 Edge 管理页完成�
 
 API 与 Worker 使用任务协议 v4，升级时需一起更新。数据库迁移 36 会一次性重置任务、请求记录、配置和旧签名，保留站点、监测样本、订阅内容和认证申请。常规定时计划默认关闭，地址自动检测默认开启。
 
-API 首次启动且主密钥可用时，会生成并发布供两平台共用的 ES256 公钥。系统管理员可在 **任务中心 → 请求签名** 预发布、轮换或撤销密钥。默认每 90 天轮换一次。暂停签名会阻止新请求；撤销活动密钥或恢复备份后，需要管理员明确启用新密钥。旧公钥可用来核验历史请求。
+API 首次启动且主密钥可用时，会生成并发布供两平台共用的 ES256 公钥。系统管理员可在 **任务工作区 → 请求签名（`/tasks/signing`）** 预发布、轮换或撤销密钥。默认每 90 天轮换一次。暂停签名会阻止新请求；撤销活动密钥或恢复备份后，需要管理员明确启用新密钥。旧公钥可用来核验历史请求。
 
 每次请求和重定向都单独签名。`X-HeyBlog-Proof` 和自动生成的 `User-Agent` 携带同一份凭证，例如：
 
@@ -50,8 +50,8 @@ HeyBlogBot/1.0 (purpose=monitor; edge=EO; +https://www.heyblog.net/request-signi
 ### 检查运行状态
 
 ```bash
-curl -i http://127.0.0.1:10202/health/live
-curl -i http://127.0.0.1:10202/health/ready
+curl -i http://127.0.0.1:10301/health/live
+curl -i http://127.0.0.1:10301/health/ready
 ```
 
 `/health/live` 返回 `204` 表示进程可响应。`/health/ready` 在 Worker 完成注册并保持就绪时返回 `204`，未就绪时返回 `503`。如果持续未就绪，先检查 API 是否启动、两端令牌是否一致以及任务协议版本是否匹配。就绪检查不验证 Edge 平台的连通性。

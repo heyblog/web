@@ -3,7 +3,7 @@ WEB_BUILD_VERSION = "{{ vars.project_version }}"
 
 [tasks.dev]
 description = "Start Astro dev server"
-run = "mise -E development exec -- pnpm dev"
+run = "node ../../scripts/development.mjs web"
 
 [tasks.build]
 description = "Build Astro site"
@@ -11,7 +11,7 @@ run = "pnpm build"
 
 [tasks.preview]
 description = "Preview Astro build"
-run = "mise -E development exec -- pnpm preview"
+run = "node ../../scripts/development.mjs preview"
 
 [tasks.test]
 description = "Test Web server infrastructure"
