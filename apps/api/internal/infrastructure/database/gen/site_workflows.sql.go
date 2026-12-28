@@ -12,7 +12,7 @@ import (
 )
 
 const bumpSiteRevision = `-- name: BumpSiteRevision :exec
-UPDATE directory.sites SET revision=revision+1 WHERE id=$1
+UPDATE site_registry.sites SET revision=revision+1 WHERE id=$1
 `
 
 func (q *Queries) BumpSiteRevision(ctx context.Context, id pgtype.UUID) error {
@@ -50,7 +50,7 @@ func (q *Queries) FinishFriendNotice(ctx context.Context, requestID pgtype.UUID)
 }
 
 const getFormerSite = `-- name: GetFormerSite :one
-SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s WHERE s.short_id=$1 AND s.visibility='REMOVED'
+SELECT s.id, s.short_id, s.custom_id, s.scheme, s.normalized_host, s.base_path, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.removal_cycle FROM site_registry.sites s WHERE s.short_id=$1 AND s.visibility='REMOVED'
  AND s.blog_status='BLOG' AND directory.former_site_owner(s.id)=$2::uuid
 `
 
@@ -59,25 +59,22 @@ type GetFormerSiteParams struct {
 	Applicant pgtype.UUID
 }
 
-func (q *Queries) GetFormerSite(ctx context.Context, arg GetFormerSiteParams) (DirectorySite, error) {
+func (q *Queries) GetFormerSite(ctx context.Context, arg GetFormerSiteParams) (SiteRegistrySite, error) {
 	row := q.db.QueryRow(ctx, getFormerSite, arg.ShortID, arg.Applicant)
-	var i DirectorySite
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -85,14 +82,13 @@ func (q *Queries) GetFormerSite(ctx context.Context, arg GetFormerSiteParams) (D
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const hasActiveOwnerAudit = `-- name: HasActiveOwnerAudit :one
-SELECT EXISTS(SELECT FROM site_relations.site_ownerships o JOIN directory.sites s ON s.id=o.site_id
+SELECT EXISTS(SELECT FROM site_relations.site_ownerships o JOIN site_registry.sites s ON s.id=o.site_id
  WHERE o.site_id=$1 AND o.id=$2 AND o.user_id=$3 AND o.address=s.scheme||'://'||s.normalized_host||s.base_path AND s.visibility<>'REMOVED')::boolean
 `
 
@@ -143,7 +139,7 @@ func (q *Queries) IsReviewParticipant(ctx context.Context, arg IsReviewParticipa
 }
 
 const lockRecommendationSources = `-- name: LockRecommendationSources :exec
-SELECT s.id FROM directory.sites s JOIN site_relations.owner_friend_link_requests r ON r.source_site_id=s.id
+SELECT s.id FROM site_registry.sites s JOIN site_relations.owner_friend_link_requests r ON r.source_site_id=s.id
  WHERE r.audit_id=$1 AND r.status='PENDING' ORDER BY s.id FOR UPDATE OF s
 `
 
@@ -156,7 +152,7 @@ const recordSiteChange = `-- name: RecordSiteChange :exec
 INSERT INTO site_review.site_changes(site_id,actor_id,kind,reason,site_revision,before_state,after_state,audit_id,reverts,owner_id,batch_id)
 SELECT s.id,$1,$2,$3,s.revision,$4::jsonb,
        directory.site_change_state(s.id),$5,$6,$7,$8
- FROM directory.sites s WHERE s.id=$9
+ FROM site_registry.sites s WHERE s.id=$9
 `
 
 type RecordSiteChangeParams struct {
@@ -189,7 +185,7 @@ func (q *Queries) RecordSiteChange(ctx context.Context, arg RecordSiteChangePara
 const reinstateSiteOwnership = `-- name: ReinstateSiteOwnership :execrows
 INSERT INTO site_relations.site_ownerships(site_id,user_id,address,verified_claim_id)
 SELECT c.site_id,c.owner_id,c.before_state->'ownership'->>'address',(c.before_state->'ownership'->>'claim')::uuid
- FROM site_review.site_changes c JOIN directory.sites s ON s.id=c.site_id JOIN identity.users u ON u.id=c.owner_id
+ FROM site_review.site_changes c JOIN site_registry.sites s ON s.id=c.site_id JOIN identity.users u ON u.id=c.owner_id
  WHERE c.id=$1 AND c.kind='REVOKE' AND u.access_status='ACTIVE' AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL
  AND s.visibility<>'REMOVED' AND s.blog_status='BLOG' AND s.scheme||'://'||s.normalized_host||s.base_path=c.before_state->'ownership'->>'address'
  AND NOT EXISTS(SELECT FROM site_relations.site_ownership_events e WHERE e.site_id=c.site_id AND e.created_at>c.created_at)
@@ -243,9 +239,9 @@ type ReversibleSiteChangeParams struct {
 	ID     pgtype.UUID
 }
 
-func (q *Queries) ReversibleSiteChange(ctx context.Context, arg ReversibleSiteChangeParams) (DirectorySiteChange, error) {
+func (q *Queries) ReversibleSiteChange(ctx context.Context, arg ReversibleSiteChangeParams) (SiteReviewSiteChange, error) {
 	row := q.db.QueryRow(ctx, reversibleSiteChange, arg.SiteID, arg.ID)
-	var i DirectorySiteChange
+	var i SiteReviewSiteChange
 	err := row.Scan(
 		&i.ID,
 		&i.SiteID,
@@ -332,7 +328,7 @@ SELECT directory.site_blocker(s.id,s.normalized_host)::text AS blocker,
        (o.id IS NOT NULL)::boolean AS owned,
        COALESCE(o.address=s.scheme||'://'||s.normalized_host||s.base_path,false)::boolean AS address_matches,
        (directory.former_site_owner(s.id) IS NOT NULL)::boolean AS former
-  FROM directory.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id=s.id WHERE s.id=$1
+  FROM site_registry.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id=s.id WHERE s.id=$1
 `
 
 type SiteControlRow struct {

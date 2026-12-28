@@ -17,7 +17,7 @@ SELECT site.short_id,
        coalesce(metric.impression_count, 0)::bigint AS impression_count,
        coalesce(metric.response_count, 0)::bigint AS response_count,
        coalesce(metric.query_count, 0)::bigint AS query_count
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site
   LEFT JOIN site_registry.site_metrics AS metric ON metric.site_id = site.id
  WHERE site.blog_status = 'BLOG' AND site.short_id = ANY($1::text[])
 `
@@ -57,7 +57,7 @@ func (q *Queries) GetSiteMetrics(ctx context.Context, shortIds []string) ([]GetS
 }
 
 const getSiteOutboundTarget = `-- name: GetSiteOutboundTarget :one
-SELECT scheme, normalized_host, base_path FROM directory.sites
+SELECT scheme, normalized_host, base_path FROM site_registry.sites
  WHERE short_id = $1 AND blog_status = 'BLOG' AND visibility IN ('VISIBLE', 'HIDDEN')
 `
 
@@ -79,7 +79,7 @@ INSERT INTO site_registry.site_metrics (site_id, query_count, response_count)
 SELECT site.id, event.increment, event.increment
   FROM (SELECT unnest($1::text[]) AS short_id,
                unnest($2::bigint[]) AS increment) AS event
-  JOIN directory.sites AS site ON site.short_id = event.short_id AND site.blog_status = 'BLOG'
+  JOIN site_registry.sites AS site ON site.short_id = event.short_id AND site.blog_status = 'BLOG'
  ORDER BY site.id
 ON CONFLICT (site_id) DO UPDATE SET
     query_count = site_registry.site_metrics.query_count + EXCLUDED.query_count,
@@ -99,7 +99,7 @@ func (q *Queries) IncrementGraphMetrics(ctx context.Context, arg IncrementGraphM
 const incrementSiteDisplayMetrics = `-- name: IncrementSiteDisplayMetrics :exec
 INSERT INTO site_registry.site_metrics (site_id, query_count, response_count)
 SELECT site.id, $1::bigint, $2::bigint
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site
  WHERE site.blog_status = 'BLOG' AND site.short_id = ANY($3::text[])
  ORDER BY site.id
 ON CONFLICT (site_id) DO UPDATE SET
@@ -124,7 +124,7 @@ WITH accepted AS (
     SELECT event.event_id, site.id, $1::text
       FROM (SELECT unnest($2::uuid[]) AS event_id,
                    unnest($3::text[]) AS short_id) AS event
-      JOIN directory.sites AS site ON site.short_id = event.short_id AND site.blog_status = 'BLOG'
+      JOIN site_registry.sites AS site ON site.short_id = event.short_id AND site.blog_status = 'BLOG'
      WHERE site.visibility IN ('VISIBLE', 'HIDDEN')
      ORDER BY site.id, event.event_id
     ON CONFLICT DO NOTHING
@@ -152,7 +152,7 @@ func (q *Queries) RecordSiteMetricEvents(ctx context.Context, arg RecordSiteMetr
 const recordSiteResponseMetrics = `-- name: RecordSiteResponseMetrics :many
 WITH recorded AS (
     INSERT INTO site_registry.site_metrics (site_id, response_count)
-    SELECT site.id, 1 FROM directory.sites AS site
+    SELECT site.id, 1 FROM site_registry.sites AS site
      WHERE site.blog_status = 'BLOG' AND site.short_id = ANY($1::text[])
      ORDER BY site.id
     ON CONFLICT (site_id) DO UPDATE SET
@@ -161,7 +161,7 @@ WITH recorded AS (
 )
 SELECT site.short_id, recorded.click_count, recorded.impression_count,
        recorded.response_count, recorded.query_count
-  FROM recorded JOIN directory.sites AS site ON site.id = recorded.site_id
+  FROM recorded JOIN site_registry.sites AS site ON site.id = recorded.site_id
 `
 
 type RecordSiteResponseMetricsRow struct {

@@ -2,18 +2,28 @@ package sitemanagement
 
 import (
 	"context"
-	dbgen "heyblog-api/internal/infrastructure/database/gen"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"heyblog-api/internal/features/auth"
+	dbgen "heyblog-api/internal/infrastructure/database/gen"
 )
 
-func (r *Repository) Regenerate(ctx context.Context, input Claim, tokenHash string, expires time.Time) (Claim, error) {
+func (r *Repository) Regenerate(ctx context.Context, input Claim, applicant auth.User, tokenHash string, expires time.Time) (Claim, error) {
 	err := r.transaction(ctx, func(q *dbgen.Queries) error {
-		if input.EmailChangeID != "" {
-			if err := lockSiteClaimApplicant(ctx, q, input); err != nil {
-				return err
-			}
+		if applicant.ID != input.UserID {
+			return ErrNotFound
+		}
+		if err := lockClaimActor(ctx, q, applicant, false); err != nil {
+			return err
+		}
+		userID, err := uuid(applicant.ID)
+		if err != nil {
+			return err
+		}
+		if err := checkClaimEmailChange(ctx, q, input, userID); err != nil {
+			return err
 		}
 		target, err := q.LockClaimSite(ctx, input.ShortID)
 		if err != nil {

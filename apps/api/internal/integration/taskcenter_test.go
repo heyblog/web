@@ -83,7 +83,7 @@ func TestTaskCenterConcurrentClaimsRecoveryAndAggregation(t *testing.T) {
 	// Then actual observation time is counted once, and changed addresses reject old samples.
 	var samples int
 	var sampled time.Time
-	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `SELECT count(*),min(round_at) FROM directory.site_monitoring_rounds WHERE site_id=$1`, siteID).Scan(&samples, &sampled))
+	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `SELECT count(*),min(round_at) FROM monitoring.site_monitoring_rounds WHERE site_id=$1`, siteID).Scan(&samples, &sampled))
 	require.Equal(t, 1, samples)
 	require.WithinDuration(t, h.now, sampled, time.Microsecond)
 	aggregator := monitoring.New(h.fixture.pool)
@@ -92,10 +92,10 @@ func TestTaskCenterConcurrentClaimsRecoveryAndAggregation(t *testing.T) {
 			StartedAt: h.now.Add(time.Duration(round) * time.Minute), CN: monitoring.OK, GL: monitoring.Fail}))
 	}
 	var health, scope *string
-	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `SELECT status,access_scope FROM directory.sites WHERE id=$1`, siteID).Scan(&health, &scope))
+	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `SELECT status,access_scope FROM site_registry.sites WHERE id=$1`, siteID).Scan(&health, &scope))
 	require.Equal(t, "OK", *health)
 	require.Equal(t, "CN", *scope)
-	_, err = h.fixture.pool.Exec(t.Context(), `UPDATE directory.sites SET normalized_host='changed.example.test' WHERE id=$1`, siteID)
+	_, err = h.fixture.pool.Exec(t.Context(), `UPDATE site_registry.sites SET normalized_host='changed.example.test' WHERE id=$1`, siteID)
 	require.NoError(t, err)
 	require.ErrorIs(t, aggregator.Record(t.Context(), monitoring.Round{SiteID: siteID, Generation: 1, ID: "stale", StartedAt: h.now, CN: monitoring.OK, GL: monitoring.OK}), monitoring.ErrStaleGeneration)
 }

@@ -18,7 +18,7 @@ func (repository *Repository) SearchSites(ctx context.Context, query string) ([]
 	}
 	results := make([]SiteSearchResult, 0, len(rows))
 	for _, row := range rows {
-		result, mapErr := siteSearchResult(row.DirectorySite)
+		result, mapErr := siteSearchResult(row)
 		if mapErr != nil {
 			return nil, mapErr
 		}
@@ -36,7 +36,10 @@ func (repository *Repository) ExistingSiteForHost(ctx context.Context, normalize
 		}
 		return nil, fmt.Errorf("find site by normalized host: %w", err)
 	}
-	result, err := siteSearchResult(row)
+	result, err := siteSearchResult(dbgen.SearchSitesForSubmissionRow{
+		Scheme: row.Scheme, NormalizedHost: row.NormalizedHost, BasePath: row.BasePath,
+		BlogStatus: row.BlogStatus, ShortID: row.ShortID, Visibility: row.Visibility, Name: row.Name,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +52,7 @@ func (repository *Repository) ExistingSiteForHost(ctx context.Context, normalize
 	return &result, nil
 }
 
-func siteSearchResult(row dbgen.DirectorySite) (SiteSearchResult, error) {
+func siteSearchResult(row dbgen.SearchSitesForSubmissionRow) (SiteSearchResult, error) {
 	urlValue, err := (site.Address{Scheme: row.Scheme, NormalizedHost: row.NormalizedHost, BasePath: row.BasePath}).HomepageURL()
 	if err != nil {
 		return SiteSearchResult{}, fmt.Errorf("map searched site address: %w", err)

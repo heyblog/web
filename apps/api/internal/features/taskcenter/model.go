@@ -27,8 +27,15 @@ type Schedule struct {
 	ScheduleInput
 	NextAt *time.Time `json:"next_at"`
 }
+type RunOrigin struct {
+	Type      string `json:"type" enum:"run,schedule"`
+	ID        string `json:"id" format:"uuid"`
+	Selection string `json:"selection" enum:"configured,failed,unfinished,all"`
+}
+
 type Run struct {
-	RetryRunIDs    []string                `json:"retry_run_ids,omitempty" doc:"Direct retries and reruns, newest first, on terminal run details."`
+	Origin         *RunOrigin              `json:"origin,omitempty" doc:"Source of a manually launched run. Only present on run details."`
+	RetryRunIDs    []string                `json:"retry_run_ids,omitempty" doc:"Legacy retry chain, newest first, on terminal run details."`
 	ID             string                  `json:"id"`
 	ScheduleID     *string                 `json:"schedule_id"`
 	Kind           string                  `json:"kind"`

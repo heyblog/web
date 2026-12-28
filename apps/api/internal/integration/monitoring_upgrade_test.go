@@ -30,8 +30,8 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	var isAIOperated bool
 	var actualRevision int64
 	var actualUpdated time.Time
-	require.NoError(t, upgraded.pool.QueryRow(t.Context(), `SELECT name,access_scope,status,revision,updated_at,is_ai_operated
-		FROM directory.sites WHERE id=$1`, id).Scan(&name, &scope, &status, &actualRevision, &actualUpdated, &isAIOperated))
+	require.NoError(t, upgraded.pool.QueryRow(t.Context(), `SELECT site_review.last_profile(id)->>'name',access_scope,status,revision,updated_at,(site_review.last_profile(id)->>'is_ai_operated')::boolean
+		FROM site_registry.sites WHERE id=$1`, id).Scan(&name, &scope, &status, &actualRevision, &actualUpdated, &isAIOperated))
 	require.Equal(t, "Deployed content", name)
 	require.Nil(t, scope)
 	require.Nil(t, status)
@@ -62,14 +62,14 @@ func monitoringSchemaSnapshot(t *testing.T, fixture auditMigrationFixture) strin
 	var snapshot string
 	require.NoError(t, fixture.admin.QueryRow(t.Context(), `SELECT jsonb_build_object(
 		'columns',(SELECT jsonb_agg(to_jsonb(c) ORDER BY table_schema,table_name,ordinal_position)
-		 FROM information_schema.columns c WHERE table_schema IN ('identity','directory','content','operations')),
+		 FROM information_schema.columns c WHERE table_schema IN ('identity','directory','content','operations','site_registry','site_review','site_relations','blog','monitoring','taxonomy','runtime_cache')),
 		'constraints',(SELECT jsonb_agg(jsonb_build_array(n.nspname,c.relname,k.conname,pg_get_constraintdef(k.oid)) ORDER BY n.nspname,c.relname,k.conname)
 		 FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace
-		 WHERE n.nspname IN ('identity','directory','content','operations')),
+		 WHERE n.nspname IN ('identity','directory','content','operations','site_registry','site_review','site_relations','blog','monitoring','taxonomy','runtime_cache')),
 		'indexes',(SELECT jsonb_agg(to_jsonb(i) ORDER BY schemaname,tablename,indexname) FROM pg_indexes i
-		 WHERE schemaname IN ('identity','directory','content','operations')),
+		 WHERE schemaname IN ('identity','directory','content','operations','site_registry','site_review','site_relations','blog','monitoring','taxonomy','runtime_cache')),
 		'grants',(SELECT jsonb_agg(to_jsonb(g) ORDER BY table_schema,table_name,grantee,privilege_type) FROM information_schema.table_privileges g
-		 WHERE table_schema IN ('identity','directory','content','operations')),
+		 WHERE table_schema IN ('identity','directory','content','operations','site_registry','site_review','site_relations','blog','monitoring','taxonomy','runtime_cache')),
 		'configs',(SELECT jsonb_agg(to_jsonb(c)-ARRAY['id','created_at'] ORDER BY purpose) FROM operations.request_configs c),
 		'schedules',(SELECT jsonb_agg((to_jsonb(s)-ARRAY['id','created_at','request_config_id','configuration'])||
 		 jsonb_build_object('configuration',configuration-'request_config_id') ORDER BY kind,builtin) FROM operations.schedules s),
@@ -91,15 +91,15 @@ func TestTaskAndGraphUpgradeFrom39(t *testing.T) {
 	require.NoError(t, err)
 	// More than ten links in each direction must survive the new row estimates.
 	_, err = f.pool.Exec(ctx, `
-		INSERT INTO directory.sites(short_id,name,normalized_host,blog_status)
-		SELECT 'Graph'||lpad(n::text,4,'0'),'Graph '||n,'graph-'||n||'.example.test','BLOG'
-		FROM generate_series(0,11) n;
+		WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,blog_status)
+		SELECT 'Graph'||lpad(n::text,4,'0'),'graph-'||n||'.example.test','BLOG'
+		FROM generate_series(0,11) n RETURNING id,short_id) INSERT INTO blog.blogs(id,name) SELECT id,short_id FROM parent;
 		SELECT directory.upsert_registered_friend_link(s.id,'https://'||t.normalized_host||'/',t.normalized_host)
-		FROM directory.sites s CROSS JOIN directory.sites t
+		FROM site_registry.sites s CROSS JOIN site_registry.sites t
 		WHERE (s.short_id='Graph0000') <> (t.short_id='Graph0000');
 		INSERT INTO operations.runs(kind,snapshot,source,scheduled_at)
 		SELECT 'monitor',jsonb_build_object('site_ids',jsonb_agg(id),'concurrency',2),'manual',now()
-		FROM directory.sites`)
+		FROM site_registry.sites`)
 	require.NoError(t, err)
 	results, err := f.provider.Up(ctx)
 	require.NoError(t, err)
@@ -124,11 +124,11 @@ func TestTaskAndGraphUpgradeFrom39(t *testing.T) {
 		(SELECT count(*) FROM directory.list_recorded_friend_links(s.id) WHERE is_reciprocal),
 		(SELECT count(*) FROM directory.list_recorded_incoming_links(s.normalized_host)),
 		(SELECT jsonb_array_length(snapshot->'site_ids') FROM operations.runs)
-		FROM directory.sites s WHERE short_id='Graph0000'`).Scan(&out, &in, &selected))
+		FROM site_registry.sites s WHERE short_id='Graph0000'`).Scan(&out, &in, &selected))
 	require.Equal(t, []int{11, 11, 12}, []int{out, in, selected})
-	_, err = f.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='NON_BLOG' WHERE short_id='Graph0000'`)
+	_, err = f.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='NON_BLOG' WHERE short_id='Graph0000'`)
 	require.NoError(t, err)
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT jsonb_array_length(non_blog_reference->'outgoing'),
-		jsonb_array_length(non_blog_reference->'incoming') FROM directory.sites WHERE short_id='Graph0000'`).Scan(&out, &in))
+		jsonb_array_length(non_blog_reference->'incoming') FROM site_registry.sites WHERE short_id='Graph0000'`).Scan(&out, &in))
 	require.Equal(t, []int{11, 11}, []int{out, in})
 }

@@ -71,7 +71,7 @@ func TestTaxonomyPendingAuditCanonicalization(t *testing.T) {
 		t.Fatal(err)
 	}
 	var original string
-	if err = f.pool.QueryRow(ctx, `SELECT proposed_snapshot::text FROM directory.site_audits WHERE id=$1::uuid`, submitted.AuditID).Scan(&original); err != nil {
+	if err = f.pool.QueryRow(ctx, `SELECT proposed_snapshot::text FROM site_review.site_audits WHERE id=$1::uuid`, submitted.AuditID).Scan(&original); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err = manager.List(ctx)
@@ -99,7 +99,7 @@ func TestTaxonomyPendingAuditCanonicalization(t *testing.T) {
 		t.Fatalf("approve merged snapshot %#v %v", approved, err)
 	}
 	var frozen string
-	if err = f.pool.QueryRow(ctx, `SELECT proposed_snapshot::text FROM directory.site_audits WHERE id=$1::uuid`, submitted.AuditID).Scan(&frozen); err != nil || frozen != original {
+	if err = f.pool.QueryRow(ctx, `SELECT proposed_snapshot::text FROM site_review.site_audits WHERE id=$1::uuid`, submitted.AuditID).Scan(&frozen); err != nil || frozen != original {
 		t.Fatal("approval rewrote original snapshot", err)
 	}
 	// Disabled classification remains readable and can be kept in an unrelated update and review draft.
@@ -166,14 +166,14 @@ func TestApprovalRejectsClassificationDisabledAfterSubmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.pool.Exec(ctx, `UPDATE directory.tag_cascades SET is_enabled=false WHERE id=$1`, path.ID); err != nil {
+	if _, err = f.pool.Exec(ctx, `UPDATE taxonomy.tag_cascades SET is_enabled=false WHERE id=$1`, path.ID); err != nil {
 		t.Fatal(err)
 	}
 	_, err = service.Review(ctx, reviewer, siteaudit.ReviewInput{AuditID: submitted.AuditID, Decision: siteaudit.DecisionApprove})
 	assertSiteAuditServiceError(t, err, "invalid_tag", http.StatusUnprocessableEntity)
 	assertSiteAuditStatus(t, ctx, f.pool, submitted.AuditID, siteaudit.StatusPending)
 	var count int
-	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM directory.sites WHERE normalized_host='disabled-path.example.test'`).Scan(&count); err != nil || count != 0 {
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM site_registry.sites WHERE normalized_host='disabled-path.example.test'`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("disabled path created site: %d %v", count, err)
 	}
 }

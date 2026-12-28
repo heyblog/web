@@ -1,16 +1,21 @@
 import { SvelteURLSearchParams } from 'svelte/reactivity';
 
 import type {
+  ExecutionOptions,
   ManualInput,
-  MonitorOptions,
   RequestConfig,
   RequestConfigInput,
   Schedule,
   ScheduleInput,
 } from '../../api/task-center/configuration.types.ts';
-import { createTaskMutations, taskAPI } from '../../api/task-center/task-center.browser.ts';
+import {
+  createTaskMutations,
+  taskAPI,
+  TaskTransportError,
+} from '../../api/task-center/task-center.browser.ts';
 
 import { TaskEnvironment } from './environment.svelte.ts';
+import { canCopyRun } from './execution.ts';
 import { copyRequestConfig, message, newSchedule } from './model.ts';
 
 export interface EditorRoute {
@@ -55,6 +60,9 @@ export class TaskEditorController {
   private requestedPage = $state(1);
   private copy = $state('');
   private anchor = '';
+  get copyingRun() {
+    return this.route.section === 'runs' && !!this.copy;
+  }
   get config() {
     return this.configs.find((item) => item.id === this.route.id);
   }
@@ -117,7 +125,7 @@ export class TaskEditorController {
   private async load() {
     const { section, id, edit } = this.route;
     const creating = id === 'new';
-    const copyingRun = section === 'runs' && !!this.copy;
+    const copyingRun = this.copyingRun;
     // The builtin schedule identifies the protected monitoring configuration.
     const needSchedules =
       section !== 'runs' && (!creating || (section === 'schedules' && !!this.copy));
@@ -157,7 +165,8 @@ export class TaskEditorController {
             parameters: newSchedule().configuration,
           };
     } else if (run) {
-      if (run.snapshot && run.kind !== 'verification')
+      this.scheduleDraft = null;
+      if (canCopyRun(run))
         this.scheduleDraft = { ...newSchedule(), kind: run.kind, configuration: run.snapshot };
     } else {
       const source = this.schedules.find((s) => s.id === (this.copy || id));
@@ -255,9 +264,29 @@ export class TaskEditorController {
       };
     });
   }
-  run(value: Schedule, includeHidden: boolean, options?: MonitorOptions) {
+  scheduleChanged(value: Schedule, config: RequestConfig) {
+    const current = this.schedules.find((s) => s.id === value.id);
+    const request = this.configs.find((c) => c.id === config.id);
+    return (
+      !current ||
+      current.archived ||
+      current.builtin ||
+      current.revision !== value.revision ||
+      current.configuration.request_config_id !== config.id ||
+      !request?.enabled ||
+      request.archived ||
+      request.revision !== config.revision ||
+      request.purpose !== current.kind
+    );
+  }
+  run(value: Schedule, config: RequestConfig, options: ExecutionOptions) {
     return this.mutate(async () => {
-      const id = await this.mutations.run(value.id, includeHidden, options);
+      if (this.scheduleChanged(value, config)) throw new TaskTransportError(409, 'source_changed');
+      const id = await this.mutations.run(value.id, {
+        ...options,
+        revision: value.revision,
+        request_config_revision: config.revision,
+      });
       return { notice: '运行已创建：' + id, destination: '/tasks/runs/' + id };
     });
   }

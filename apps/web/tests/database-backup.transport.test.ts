@@ -10,12 +10,15 @@ import {
   parseBackupInspection,
   parseBackupRestoration,
 } from '../src/api/database-backup/database-backup.types.ts';
+import { backupIssueMessage } from '../src/application/database-backup/database-backup.messages.ts';
 import { managementNavigation } from '../src/application/management/navigation.ts';
 
 import {
   inspectionFixture,
   jobFixture,
+  multiAdminFixture,
   restorationFixture,
+  sourceAdmin,
   uploadFixture,
 } from './database-backup.fixture.ts';
 
@@ -34,7 +37,7 @@ test('inspection parsing validates the dataset inventory and restoration readine
       ),
     },
     { ...inspectionFixture, can_restore: true, target_ready: false },
-    { ...inspectionFixture, issues: [{ code: 'target_not_empty' }] },
+    { ...inspectionFixture, issues: [{ code: 'target_admin_invalid' }] },
     { ...inspectionFixture, graph: { vertices: -1, edges: 2 } },
     { ...inspectionFixture, schema_version: 1 },
     { ...inspectionFixture, schema_version: 2 },
@@ -137,7 +140,8 @@ test('restore upload binds the reviewed checksum and confirmation to the origina
     assert.deepEqual(JSON.parse(String(init?.body)), {
       upload_id: id,
       sha256: inspectionFixture.sha256,
-      confirmation: 'RESTORE',
+      source_admin_id: sourceAdmin,
+      confirmation: '确认覆盖',
     });
     return Response.json(jobFixture, { status: 202 });
   });
@@ -145,6 +149,8 @@ test('restore upload binds the reviewed checksum and confirmation to the origina
   const result = await transport.restore(
     id,
     inspectionFixture.sha256,
+    sourceAdmin,
+    '确认覆盖',
     new AbortController().signal,
   );
   // Then
@@ -161,7 +167,13 @@ test('failed restore is never automatically retried and preserves unknown outcom
   });
   // When / Then
   await assert.rejects(
-    transport.restore(uploadFixture.id, inspectionFixture.sha256, new AbortController().signal),
+    transport.restore(
+      uploadFixture.id,
+      inspectionFixture.sha256,
+      sourceAdmin,
+      '确认覆盖',
+      new AbortController().signal,
+    ),
     (error: unknown) =>
       error instanceof BackupTransportError && error.code === 'restore_outcome_unknown',
   );
@@ -243,7 +255,13 @@ test('restore server failures and malformed acceptance responses require task re
       return response;
     });
     await assert.rejects(
-      transport.restore(uploadFixture.id, inspectionFixture.sha256, new AbortController().signal),
+      transport.restore(
+        uploadFixture.id,
+        inspectionFixture.sha256,
+        sourceAdmin,
+        '确认覆盖',
+        new AbortController().signal,
+      ),
       (error: unknown) =>
         error instanceof BackupTransportError && error.code === 'restore_outcome_unknown',
     );
@@ -266,10 +284,56 @@ test('empty and HTML gateway timeouts remain timeouts for inspection and uncerta
           error.status === status,
       );
       await assert.rejects(
-        transport.restore(file, inspectionFixture.sha256, new AbortController().signal),
+        transport.restore(
+          file,
+          inspectionFixture.sha256,
+          sourceAdmin,
+          '确认覆盖',
+          new AbortController().signal,
+        ),
         (error: unknown) =>
           error instanceof BackupTransportError && error.code === 'restore_outcome_unknown',
       );
     }
   }
+});
+
+test('format 2 accepts multiple identities and blocks ambiguous or inconsistent inspection data', () => {
+  const valid = multiAdminFixture;
+  const [conflict] = valid.source_admins;
+  assert.deepEqual(parseBackupInspection(valid), valid);
+  const blocked = { ...valid, source_admins: [conflict], can_restore: false };
+  assert.deepEqual(parseBackupInspection(blocked), blocked);
+  for (const malformed of [
+    { ...valid, version: 3 },
+    { ...valid, schema_version: 15 },
+    { ...valid, source_admins: [] },
+    { ...valid, source_admins: [conflict] },
+    { ...valid, source_admins: [...valid.source_admins, conflict] },
+    { ...valid, source_admins: [{ ...conflict, issues: null }] },
+    { ...valid, source_admins: [{ ...conflict, id: 'bad', issues: [] }] },
+    { ...valid, target_admins: -1 },
+    { ...valid, target_datasets: valid.target_datasets.slice(1) },
+    { ...valid, target_graph: { vertices: -1, edges: 0 } },
+    { ...valid, discards_tasks: 'false' },
+    { ...valid, excluded_system_admin_id: sourceAdmin },
+    { ...inspectionFixture, source_admins: valid.source_admins },
+    { ...inspectionFixture, excluded_system_admin_id: jobFixture.id },
+  ])
+    assert.equal(parseBackupInspection(malformed), null);
+});
+
+test('a historical self-review blocks only the conflicting administrator', () => {
+  // Given
+  const [first, other] = multiAdminFixture.source_admins;
+  const conflict = { ...first, issues: [{ code: 'admin_claim_self_review_conflict' }] };
+  // When
+  const preview = parseBackupInspection({ ...multiAdminFixture, source_admins: [conflict, other] });
+  // Then
+  assert.ok(preview?.can_restore);
+  assert.deepEqual(preview.source_admins[1].issues, []);
+  assert.equal(
+    backupIssueMessage(preview.source_admins[0].issues[0]),
+    '接替该管理员后，部分历史认领记录的申请人与审核人将相同，请选择其他管理员。',
+  );
 });

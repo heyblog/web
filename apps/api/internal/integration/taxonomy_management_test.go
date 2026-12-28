@@ -69,13 +69,13 @@ func TestTaxonomyManagement(t *testing.T) {
 		return ""
 	}
 	var siteID, articleID string
-	if err := f.pool.QueryRow(ctx, `INSERT INTO directory.sites(short_id,name,scheme,normalized_host,base_path,summary,tag_cascade_id,blog_status) VALUES('Taxo12345','Taxonomy','https','taxonomy.example.test','/','',$1::uuid,'BLOG') RETURNING id::text`, path(child.ID, "SITE")).Scan(&siteID); err != nil {
+	if err := f.pool.QueryRow(ctx, `WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,blog_status) VALUES('Taxo12345','taxonomy.example.test','BLOG') RETURNING id) INSERT INTO blog.blogs(id,name,tag_cascade_id) SELECT id,'Taxonomy',$1 FROM parent RETURNING id::text`, path(child.ID, "SITE")).Scan(&siteID); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.pool.QueryRow(ctx, `INSERT INTO content.articles(site_id,location_type,url_ref,url_key,tag_cascade_id) VALUES($1::uuid,'RELATIVE','/article','/article',$2::uuid) RETURNING id::text`, siteID, path(child.ID, "ARTICLE")).Scan(&articleID); err != nil {
 		t.Fatal(err)
 	}
-	for _, assignment := range []struct{ table, column, id string }{{"directory.site_tags", "site_id", siteID}, {"content.article_tags", "article_id", articleID}} {
+	for _, assignment := range []struct{ table, column, id string }{{"blog.site_tags", "site_id", siteID}, {"content.article_tags", "article_id", articleID}} {
 		if _, err := f.pool.Exec(ctx, `INSERT INTO `+assignment.table+` (`+assignment.column+`,tag_id,role,position) VALUES($1::uuid,$2::uuid,'TERTIARY',1),($1::uuid,$3::uuid,'TERTIARY',2)`, assignment.id, tertiary.ID, canonical.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -86,11 +86,11 @@ func TestTaxonomyManagement(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = f.pool.Exec(ctx, `WITH o AS (
-	  INSERT INTO directory.site_ownerships(site_id,user_id,address)
+	  INSERT INTO site_relations.site_ownerships(site_id,user_id,address)
 	  VALUES($1,$2,'https://taxonomy.example.test/') RETURNING *
 	)
-	INSERT INTO directory.site_audits(lookup_secret_hash,action,site_id,base_revision,base_snapshot,proposed_snapshot,request_reason,submitter_user_id,source_channel,source_site_id,ownership_id)
-	SELECT decode(repeat('ad',32),'hex'),'DELETE',o.site_id,s.revision,'{}','{}','pending owner removal',o.user_id,'OWNER_DELETE',o.site_id,o.id FROM o JOIN directory.sites s ON s.id=o.site_id`, siteID, user.ID); err != nil {
+	INSERT INTO site_review.site_audits(lookup_secret_hash,action,site_id,base_revision,base_snapshot,proposed_snapshot,request_reason,submitter_user_id,source_channel,source_site_id,ownership_id)
+	SELECT decode(repeat('ad',32),'hex'),'DELETE',o.site_id,s.revision,'{}','{}','pending owner removal',o.user_id,'OWNER_DELETE',o.site_id,o.id FROM o JOIN site_registry.sites s ON s.id=o.site_id`, siteID, user.ID); err != nil {
 		t.Fatal(err)
 	}
 	apply := func(input taxonomy.ChangeInput) taxonomy.Preview {
@@ -120,7 +120,7 @@ func TestTaxonomyManagement(t *testing.T) {
 	}
 	var logged bool
 	if err := f.pool.QueryRow(ctx, `SELECT EXISTS(
-	  SELECT FROM directory.site_changes c JOIN directory.sites s ON s.id=c.site_id
+	  SELECT FROM site_review.site_changes c JOIN site_registry.sites s ON s.id=c.site_id
 	  WHERE s.id=$1 AND c.batch_id IS NOT NULL AND c.kind='TAXONOMY' AND c.site_revision=s.revision
 	   AND c.before_state->'tags'<>c.after_state->'tags' AND directory.site_blocker(s.id,s.normalized_host)='pending'
 	)`, siteID).Scan(&logged); err != nil || !logged {
@@ -128,7 +128,7 @@ func TestTaxonomyManagement(t *testing.T) {
 	}
 	var count int
 	var position int
-	if err := f.pool.QueryRow(ctx, `SELECT count(*),min(position) FROM directory.site_tags WHERE site_id=$1::uuid`, siteID).Scan(&count, &position); err != nil || count != 1 || position != 1 {
+	if err := f.pool.QueryRow(ctx, `SELECT count(*),min(position) FROM blog.site_tags WHERE site_id=$1::uuid`, siteID).Scan(&count, &position); err != nil || count != 1 || position != 1 {
 		t.Fatalf("dedup count=%d position=%d error=%v", count, position, err)
 	}
 	for _, scope := range []string{"SITE", "ARTICLE"} {
@@ -136,18 +136,18 @@ func TestTaxonomyManagement(t *testing.T) {
 	}
 	for _, scope := range []string{"SITE", "ARTICLE"} {
 		var parent string
-		if err := f.pool.QueryRow(ctx, `SELECT level1_tag_id::text FROM directory.tag_cascades WHERE id=$1::uuid`, path(child.ID, scope)).Scan(&parent); err != nil || parent != second.ID {
+		if err := f.pool.QueryRow(ctx, `SELECT level1_tag_id::text FROM taxonomy.tag_cascades WHERE id=$1::uuid`, path(child.ID, scope)).Scan(&parent); err != nil || parent != second.ID {
 			t.Fatalf("reparent %s = %s %v", scope, parent, err)
 		}
 	}
 	oldPath := path(child.ID, "SITE")
 	apply(taxonomy.ChangeInput{Kind: "merge", SourceID: child.ID, TargetID: target.ID})
 	var cascadeID string
-	if err := f.pool.QueryRow(ctx, `SELECT tag_cascade_id::text FROM directory.sites WHERE id=$1::uuid`, siteID).Scan(&cascadeID); err != nil || cascadeID != path(target.ID, "SITE") {
+	if err := f.pool.QueryRow(ctx, `SELECT tag_cascade_id::text FROM blog.blogs WHERE id=$1::uuid`, siteID).Scan(&cascadeID); err != nil || cascadeID != path(target.ID, "SITE") {
 		t.Fatalf("merged path %s %v", cascadeID, err)
 	}
 	var alias string
-	if err := f.pool.QueryRow(ctx, `SELECT merged_into_id::text FROM directory.tag_cascades WHERE id=$1::uuid`, oldPath).Scan(&alias); err != nil || alias != cascadeID {
+	if err := f.pool.QueryRow(ctx, `SELECT merged_into_id::text FROM taxonomy.tag_cascades WHERE id=$1::uuid`, oldPath).Scan(&alias); err != nil || alias != cascadeID {
 		t.Fatalf("old path alias %s %v", alias, err)
 	}
 	oldRevision := catalog.Revision
@@ -171,7 +171,7 @@ func TestTaxonomyManagement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("import historical aliases: %v", err)
 	}
-	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM directory.site_tags WHERE site_id=$1::uuid AND tag_id=$2::uuid`, siteID, canonical.ID).Scan(&count); err != nil || count != 1 {
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM blog.site_tags WHERE site_id=$1::uuid AND tag_id=$2::uuid`, siteID, canonical.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("import dedup count=%d %v", count, err)
 	}
 	catalog, err = service.List(ctx)
@@ -182,7 +182,7 @@ func TestTaxonomyManagement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.pool.Exec(ctx, `UPDATE directory.sites SET name='Still readable',tag_cascade_id=tag_cascade_id WHERE id=$1::uuid`, siteID); err != nil {
+	if _, err = f.pool.Exec(ctx, `UPDATE blog.blogs SET name='Still readable',tag_cascade_id=tag_cascade_id WHERE id=$1::uuid`, siteID); err != nil {
 		t.Fatalf("unchanged disabled assignment rejected: %v", err)
 	}
 	catalog, err = service.List(ctx)
@@ -190,7 +190,7 @@ func TestTaxonomyManagement(t *testing.T) {
 		t.Fatal(err)
 	}
 	warning := create("test-disabled-warning", 3, "")
-	if _, err = f.pool.Exec(ctx, `INSERT INTO directory.site_tags(site_id,tag_id,role) VALUES($1::uuid,$2::uuid,'WARNING')`, siteID, warning.ID); err != nil {
+	if _, err = f.pool.Exec(ctx, `INSERT INTO blog.site_tags(site_id,tag_id,role) VALUES($1::uuid,$2::uuid,'WARNING')`, siteID, warning.ID); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err = service.List(ctx)

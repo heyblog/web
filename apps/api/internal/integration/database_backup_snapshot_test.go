@@ -32,6 +32,8 @@ func databaseBackupSnapshot(t *testing.T, fixture auditMigrationFixture) map[str
 		if !strings.HasPrefix(name, "directory_graph.") {
 			businessTables++
 		}
+	}
+	for _, name := range append(names, "identity.session_versions", "operations.latest_restore", "operations.worker_pauses", "operations.database_backup_state", "operations.edge_connections", "operations.edge_connection_events", "identity.email_change_requests", "migration.goose_db_version") {
 		identifier := pgx.Identifier(strings.SplitN(name, ".", 2)).Sanitize()
 		rows, err := fixture.admin.Query(t.Context(), "SELECT to_jsonb(r)::text FROM ONLY "+identifier+" r ORDER BY to_jsonb(r)::text")
 		if err != nil {

@@ -13,7 +13,7 @@ import (
 
 const directoryIsEmpty = `-- name: DirectoryIsEmpty :one
 SELECT NOT EXISTS (
-    SELECT 1 FROM directory.sites
+    SELECT 1 FROM site_registry.sites
     UNION ALL SELECT 1 FROM blog.site_feeds
     UNION ALL SELECT 1 FROM blog.site_resources
     UNION ALL SELECT 1 FROM blog.site_icons
@@ -234,44 +234,31 @@ func (q *Queries) InsertResource(ctx context.Context, arg InsertResourceParams) 
 }
 
 const insertSite = `-- name: InsertSite :exec
-INSERT INTO directory.sites (
-    id,
-    short_id,
-    name,
-    scheme,
-    normalized_host,
-    base_path,
-    summary,
-    visibility,
-    visibility_reason,
-    tag_cascade_id,
-    joined_at,
-    updated_at
-) VALUES (
-    $1::uuid,
-    $2,
-    $3,
-    $4,
-    $5,
-    $6,
-    $7,
-    $8,
-    $9::text,
-    (SELECT id FROM taxonomy.tag_cascades
-      WHERE scope = 'SITE' AND taxonomy_key = 'other/topic-other-other'),
-    $10::timestamptz,
-    $11::timestamptz
+WITH imported AS (
+    INSERT INTO site_registry.sites (
+        id, short_id, scheme, normalized_host, base_path, visibility, visibility_reason, joined_at, updated_at
+    ) VALUES (
+        $3::uuid, $4, $5, $6,
+        $7, $8, $9::text,
+        $10::timestamptz, $11::timestamptz
+    ) RETURNING id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle
 )
+INSERT INTO site_review.profile_snapshots (site_id, profile)
+SELECT i.id, to_jsonb(i) || jsonb_build_object(
+    'name', $1::text, 'summary', $2::text, 'is_ai_operated', false,
+    'tag_cascade_id', (SELECT id FROM taxonomy.tag_cascades
+        WHERE scope = 'SITE' AND taxonomy_key = 'other/topic-other-other')
+) FROM imported AS i
 `
 
 type InsertSiteParams struct {
+	Name             string
+	Summary          string
 	ID               pgtype.UUID
 	ShortID          string
-	Name             string
 	Scheme           string
 	NormalizedHost   string
 	BasePath         string
-	Summary          string
 	Visibility       string
 	VisibilityReason *string
 	JoinedAt         pgtype.Timestamptz
@@ -280,13 +267,13 @@ type InsertSiteParams struct {
 
 func (q *Queries) InsertSite(ctx context.Context, arg InsertSiteParams) error {
 	_, err := q.db.Exec(ctx, insertSite,
+		arg.Name,
+		arg.Summary,
 		arg.ID,
 		arg.ShortID,
-		arg.Name,
 		arg.Scheme,
 		arg.NormalizedHost,
 		arg.BasePath,
-		arg.Summary,
 		arg.Visibility,
 		arg.VisibilityReason,
 		arg.JoinedAt,

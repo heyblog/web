@@ -88,6 +88,9 @@ export function message(error: unknown): string {
     if (error.status === 401) return '登录已过期，请重新登录。';
     if (error.status === 403) return '你没有执行此操作的权限。';
     if (error.code === 'mock_target' || error.code === 'local_endpoint') return reason(error.code);
+    if (error.code === 'no_eligible_targets')
+      return '没有符合条件的目标。请检查博客的可见性、上架状态或 RSS 订阅源。';
+    if (error.code === 'source_changed') return '配置已更新，请关闭弹窗并刷新后重新确认。';
     if (error.code === 'edge_activation_pending') return '新密钥尚未启用，请在倒计时结束后重试。';
     if (error.code === 'edge_pair_failed')
       return '连接验证未通过，请检查执行器地址和公钥集配置后重新验证。';
@@ -129,7 +132,7 @@ export function state(value: string): string {
     partial_failed: '部分失败',
     timed_out: '已超时',
     skipped: '已跳过',
-    retry_wait: '等待重试',
+    retry_wait: '等待自动重试',
     authorized: '已授权',
     sent: '已报告发送',
     received: '已收到结果',
@@ -147,11 +150,26 @@ export function state(value: string): string {
 export function configurationRows(
   c: Configuration,
   kind: Run['kind'],
+  source: Run['source'] = 'scheduled',
 ): readonly (readonly [string, string])[] {
+  const repeated = source === 'retry' || source === 'rerun';
   return [
-    ['调度', c.mode === 'cron' ? c.cron : `每 ${c.interval_seconds} 秒`],
-    ['时区', c.timezone],
-    ['目标范围', kind === 'verification' ? '按认证申请资格' : scopeLabel(c)],
+    ...(source === 'scheduled'
+      ? ([
+          ['调度', c.mode === 'cron' ? c.cron : `每 ${c.interval_seconds} 秒`],
+          ['时区', c.timezone],
+        ] as const)
+      : []),
+    [
+      repeated ? '来源配置范围' : '目标范围',
+      kind === 'verification'
+        ? '按认证申请资格'
+        : repeated
+          ? c.scope === 'selected'
+            ? `指定 ${c.site_ids.length} 个博客`
+            : '全部博客'
+          : scopeLabel(c),
+    ],
     ...(kind === 'monitor'
       ? ([
           ['节点选择', c.force_dual ? '强制双节点' : '按访问范围'],
@@ -161,7 +179,7 @@ export function configurationRows(
     ['超时', `${c.timeout_seconds} 秒`],
     ['请求间隔', `${c.interval_ms} 毫秒`],
     ['并发', String(c.concurrency)],
-    ['额外重试', String(c.retries)],
+    ['自动重试', c.retries ? `最多 ${c.retries} 次` : '关闭'],
     ['最大重定向', String(c.max_redirects)],
     ['运行时限', `${c.run_timeout_seconds} 秒`],
     ...(kind === 'rss'
@@ -235,7 +253,7 @@ export const sourceLabels: Readonly<Record<string, string>> = {
   scheduled: '定时',
   manual: '手动',
   event: '业务触发',
-  retry: '失败重试',
+  retry: '手动重试',
   rerun: '全部重跑',
 };
 export const actionLabels: Readonly<Record<string, string>> = {
@@ -245,8 +263,8 @@ export const actionLabels: Readonly<Record<string, string>> = {
   archive: '归档',
   unarchive: '取消归档',
   cleanup: '清理详情',
-  retry: '重试失败目标',
-  rerun: '全部重新运行',
+  retry: '手动重试',
+  rerun: '全部重跑',
 };
 export function active(state: string): boolean {
   return ['queued', 'running', 'pausing', 'cancelling'].includes(state);

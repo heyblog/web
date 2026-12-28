@@ -44,7 +44,7 @@ func TestTaxonomyCatalogCacheTracksCommittedInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err = tx.Exec(ctx, "UPDATE directory.tags SET description='uncommitted' WHERE id=$1::uuid", before.Tags[0].ID); err != nil {
+	if _, err = tx.Exec(ctx, "UPDATE taxonomy.tags SET description='uncommitted' WHERE id=$1::uuid", before.Tags[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(before, read()) {
@@ -56,7 +56,7 @@ func TestTaxonomyCatalogCacheTracksCommittedInputs(t *testing.T) {
 	if !reflect.DeepEqual(before, read()) {
 		t.Fatal("rollback changed catalog")
 	}
-	if _, err = f.pool.Exec(ctx, "UPDATE directory.tags SET description='committed' WHERE id=$1::uuid", before.Tags[0].ID); err != nil {
+	if _, err = f.pool.Exec(ctx, "UPDATE taxonomy.tags SET description='committed' WHERE id=$1::uuid", before.Tags[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	after := read()
@@ -97,7 +97,7 @@ func TestDirectoryOptionsCacheTracksClassificationNamesAndCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "UPDATE directory.tags SET name='缓存分类' WHERE id=$1::uuid", classification.ID); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE taxonomy.tags SET name='缓存分类' WHERE id=$1::uuid", classification.ID); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(before, read()) {
@@ -117,9 +117,9 @@ func TestDirectoryOptionsCacheTracksClassificationNamesAndCounts(t *testing.T) {
 		t.Fatal("committed classification name not returned")
 	}
 	insertBlogSite(ctx, t, f.pool, "OpTio1234", "Directory options", "directory-options.example.test")
-	if _, err := f.pool.Exec(ctx, `UPDATE directory.sites SET tag_cascade_id=(
-	 SELECT id FROM directory.tag_cascades WHERE level1_tag_id=$1::uuid AND scope='SITE' LIMIT 1
-	) WHERE short_id='OpTio1234'`, classification.ID); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE blog.blogs SET tag_cascade_id=(
+	 SELECT id FROM taxonomy.tag_cascades WHERE level1_tag_id=$1::uuid AND scope='SITE' LIMIT 1
+	) WHERE id=(SELECT id FROM site_registry.sites WHERE short_id='OpTio1234')`, classification.ID); err != nil {
 		t.Fatal(err)
 	}
 	withSite := read()

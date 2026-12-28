@@ -159,7 +159,7 @@ func (write annotationWrite) prepareLocations(feeds []AnnotationFeed, resources 
 	return next, nil
 }
 
-func (write annotationWrite) applyFeeds(ctx context.Context, prior []dbgen.DirectorySiteFeed, next []dbgen.UpsertSiteFeedParams, originChanged bool) error {
+func (write annotationWrite) applyFeeds(ctx context.Context, prior []dbgen.BlogSiteFeed, next []dbgen.UpsertSiteFeedParams, originChanged bool) error {
 	desired := make(map[string]dbgen.UpsertSiteFeedParams, len(next))
 	for _, feed := range next {
 		desired[feed.UrlKey] = feed
@@ -191,7 +191,7 @@ func (write annotationWrite) applyFeeds(ctx context.Context, prior []dbgen.Direc
 	return nil
 }
 
-func (write annotationWrite) applyResources(ctx context.Context, prior []dbgen.DirectorySiteResource, next []dbgen.UpsertSiteResourceParams) error {
+func (write annotationWrite) applyResources(ctx context.Context, prior []dbgen.BlogSiteResource, next []dbgen.UpsertSiteResourceParams) error {
 	desired := make(map[string]dbgen.UpsertSiteResourceParams, len(next))
 	for _, resource := range next {
 		desired[resource.Kind] = resource

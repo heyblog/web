@@ -53,7 +53,7 @@ func verifySoftwareComponentDependencies(ctx context.Context, t *testing.T, conn
 		t.Fatalf("begin dependency cycle transaction: %v", err)
 	}
 	_, cycleErr := transaction.Exec(ctx, `
-		INSERT INTO directory.software_component_dependencies (
+		INSERT INTO taxonomy.software_component_dependencies (
 			component_id, dependency_component_id, role
 		) VALUES ($1, $2, 'OTHER')
 	`, astro.ID, softwareA.ID)
@@ -64,17 +64,17 @@ func verifySoftwareComponentDependencies(ctx context.Context, t *testing.T, conn
 		t.Fatal("indirect software component dependency cycle unexpectedly succeeded")
 	}
 
-	if _, err := connection.Exec(ctx, "DELETE FROM directory.software_components WHERE id = $1", astro.ID); err == nil {
+	if _, err := connection.Exec(ctx, "DELETE FROM taxonomy.software_components WHERE id = $1", astro.ID); err == nil {
 		t.Fatal("referenced dependency component deletion unexpectedly succeeded")
 	}
-	if _, err := connection.Exec(ctx, "DELETE FROM directory.software_components WHERE id = $1", softwareA.ID); err != nil {
+	if _, err := connection.Exec(ctx, "DELETE FROM taxonomy.software_components WHERE id = $1", softwareA.ID); err != nil {
 		t.Fatalf("delete component owning dependency relations: %v", err)
 	}
 
 	var dependencyCount int
 	if err := connection.QueryRow(ctx, `
 		SELECT count(*)
-		  FROM directory.software_component_dependencies
+		  FROM taxonomy.software_component_dependencies
 		 WHERE component_id = $1
 	`, softwareA.ID).Scan(&dependencyCount); err != nil {
 		t.Fatalf("count deleted component dependencies: %v", err)
@@ -90,7 +90,7 @@ func createSoftwareComponent(
 	queries *dbgen.Queries,
 	name string,
 	normalizedName string,
-) dbgen.DirectorySoftwareComponent {
+) dbgen.TaxonomySoftwareComponent {
 	t.Helper()
 	component, err := queries.CreateSoftwareComponent(ctx, dbgen.CreateSoftwareComponentParams{
 		Name:           name,
@@ -115,7 +115,7 @@ func verifyFriendLinkGraph(
 
 	sourceID := insertBlogSite(ctx, t, connection, "4Aa5Bb6Cc", "Source", "source.example.com")
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_feeds (
+		INSERT INTO blog.site_feeds (
 			site_id, name, location_type, url_ref, url_key, is_default
 		) VALUES ($1, 'Default', 'RELATIVE', '/feed.xml', '/feed.xml', true)
 	`, sourceID); err != nil {
@@ -149,7 +149,7 @@ func verifyFriendLinkGraph(
 		t.Fatal("friend-link URL with query unexpectedly succeeded")
 	}
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.sites
+		UPDATE site_registry.sites
 		   SET visibility = 'HIDDEN', visibility_reason = 'private'
 		 WHERE id = $1
 	`, sourceID); err != nil {
@@ -159,7 +159,7 @@ func verifyFriendLinkGraph(
 		t.Fatalf("hidden source friend links remained public: %#v", links)
 	}
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.sites
+		UPDATE site_registry.sites
 		   SET visibility = 'VISIBLE', visibility_reason = NULL
 		 WHERE id = $1
 	`, sourceID); err != nil {
@@ -250,7 +250,7 @@ func verifyFriendLinkGraph(
 	}
 
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.sites
+		UPDATE site_registry.sites
 		   SET visibility = 'HIDDEN', visibility_reason = 'private'
 		 WHERE id = $1
 	`, targetID); err != nil {
@@ -261,7 +261,7 @@ func verifyFriendLinkGraph(
 	}
 
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.sites
+		UPDATE site_registry.sites
 		   SET visibility = 'VISIBLE', visibility_reason = NULL,
 		       scheme = 'http', normalized_host = 'moved.example.com', base_path = '/blog'
 		 WHERE id = $1
@@ -283,13 +283,13 @@ func verifyFriendLinkGraph(
 		t.Fatal("friend-link self edge unexpectedly succeeded")
 	}
 
-	if _, err := connection.Exec(ctx, "DELETE FROM directory.sites WHERE id = $1", targetID); err == nil {
+	if _, err := connection.Exec(ctx, "DELETE FROM site_registry.sites WHERE id = $1", targetID); err == nil {
 		t.Fatal("hard site deletion unexpectedly succeeded")
 	}
 
 	var relativeFeed string
 	if err := connection.QueryRow(ctx, `
-		SELECT url_ref FROM directory.site_feeds WHERE site_id = $1 AND is_default
+		SELECT url_ref FROM blog.site_feeds WHERE site_id = $1 AND is_default
 	`, sourceID).Scan(&relativeFeed); err != nil {
 		t.Fatalf("query relative feed: %v", err)
 	}

@@ -12,7 +12,7 @@ import (
 )
 
 type profileLookup struct {
-	row dbgen.DirectorySite
+	row dbgen.GetSiteByIDRow
 	err error
 }
 

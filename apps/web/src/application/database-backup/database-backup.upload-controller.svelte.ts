@@ -165,6 +165,7 @@ export class BackupUploadController {
     const operation = new AbortController();
     this.operation = operation;
     this.busy = 'inspecting';
+    this.inspection = null;
     this.error = null;
     try {
       this.inspection = await this.transport.inspect(this.session.id, operation.signal);

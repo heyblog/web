@@ -29,6 +29,7 @@ export class TaskTracker<T extends { state: string }> {
       this.current = null;
       this.paused = false;
       await this.refresh();
+      return id;
     } catch (error) {
       this.error =
         invalidInput && error instanceof TaskTransportError && error.status === 422

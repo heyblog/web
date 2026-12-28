@@ -74,7 +74,9 @@ export function parseRequestConfig(value: unknown) {
   };
 }
 export type RequestConfig = ReturnType<typeof parseRequestConfig>;
+export type ExecutionOptions = { include_hidden: boolean } & Partial<MonitorOptions>;
 export interface ManualInput {
+  readonly request_config_revision?: number;
   readonly kind: 'monitor' | 'rss';
   readonly configuration: Configuration;
 }

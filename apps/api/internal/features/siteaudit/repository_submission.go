@@ -27,7 +27,7 @@ func (repository *Repository) ResubmissionSite(ctx context.Context, shortID stri
 }
 
 func (repository *Repository) siteSnapshot(ctx context.Context, shortID string, resubmission bool) (Snapshot, error) {
-	row, err := repository.queries.GetSiteByShortID(ctx, shortID)
+	row, err := repository.queries.GetRegistrySiteByShortID(ctx, shortID)
 	if err != nil {
 		if isNotFound(err) {
 			return Snapshot{}, newServiceError("site_not_found", http.StatusNotFound, "the target site was not found")
@@ -135,7 +135,7 @@ func (repository *Repository) resolveReceiptSite(ctx context.Context, audit *Aud
 	if err != nil {
 		return err
 	}
-	target, err := repository.queries.GetSiteByID(ctx, id)
+	target, err := repository.queries.GetRegistrySiteByID(ctx, id)
 	if err != nil {
 		return err
 	}

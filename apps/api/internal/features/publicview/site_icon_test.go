@@ -18,19 +18,19 @@ import (
 
 type iconQueries struct {
 	queryStub
-	icon    dbgen.DirectorySiteIcon
+	icon    dbgen.BlogSiteIcon
 	iconErr error
 }
 
-func (stub queryStub) GetSiteIcon(context.Context, pgtype.UUID) (dbgen.DirectorySiteIcon, error) {
-	return dbgen.DirectorySiteIcon{}, pgx.ErrNoRows
+func (stub queryStub) GetSiteIcon(context.Context, pgtype.UUID) (dbgen.BlogSiteIcon, error) {
+	return dbgen.BlogSiteIcon{}, pgx.ErrNoRows
 }
 
 func (stub queryStub) GetSiteIconHash(context.Context, pgtype.UUID) ([]byte, error) {
 	return nil, pgx.ErrNoRows
 }
 
-func (stub iconQueries) GetSiteIcon(context.Context, pgtype.UUID) (dbgen.DirectorySiteIcon, error) {
+func (stub iconQueries) GetSiteIcon(context.Context, pgtype.UUID) (dbgen.BlogSiteIcon, error) {
 	return stub.icon, stub.iconErr
 }
 
@@ -87,7 +87,7 @@ func TestSiteIconStatusAndNormalization(t *testing.T) {
 			// Given a site and cached icon state.
 			row := testSite("A1b2C3d4E")
 			row.Visibility = test.visibility
-			queries := iconQueries{queryStub: queryStub{byShortID: row}, icon: dbgen.DirectorySiteIcon{Content: test.content, Sha256: bytes.Repeat([]byte{0xcd}, 32)}, iconErr: test.queryErr}
+			queries := iconQueries{queryStub: queryStub{byShortID: row}, icon: dbgen.BlogSiteIcon{Content: test.content, Sha256: bytes.Repeat([]byte{0xcd}, 32)}, iconErr: test.queryErr}
 			// When reading its icon.
 			icon, err := newTestService(queries).SiteIconByIdentifier(t.Context(), SiteIdentifier{Kind: IdentifierShortID, Value: row.ShortID})
 			// Then the status and successful PNG follow the public contract.

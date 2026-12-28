@@ -53,8 +53,55 @@ func TestBaselineResumesAfterInitializationFailure(t *testing.T) {
 	if err := database.Migrate(ctx, migrationURL); err != nil {
 		t.Fatalf("repeat marked baseline: %v", err)
 	}
+	// Verify the same logical seed across random UUIDs and the schema split.
+	tx, err := fixture.admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+CREATE FUNCTION pg_temp.backup_seed_scrub(p_value jsonb, p_ids jsonb) RETURNS jsonb
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE result jsonb; pair record;
+BEGIN
+ CASE jsonb_typeof(p_value)
+ WHEN 'object' THEN
+  result:='{}';
+  FOR pair IN SELECT * FROM jsonb_each(p_value) LOOP
+   IF pair.key NOT IN ('created_at','updated_at','archived_at') THEN result:=result||jsonb_build_object(pair.key,pg_temp.backup_seed_scrub(pair.value,p_ids)); END IF;
+  END LOOP;
+  RETURN result;
+ WHEN 'array' THEN
+  SELECT COALESCE(jsonb_agg(pg_temp.backup_seed_scrub(value,p_ids)),'[]') INTO result FROM jsonb_array_elements(p_value);
+  RETURN result;
+ WHEN 'string' THEN RETURN COALESCE(p_ids->(p_value#>>'{}'),p_value);
+ ELSE RETURN p_value;
+ END CASE;
+END $$;
+CREATE FUNCTION pg_temp.backup_seed_fingerprint() RETURNS text
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $_$
+DECLARE ids jsonb; dataset text; records jsonb; result jsonb:='{}';
+BEGIN
+ SELECT COALESCE(jsonb_object_agg(id,label),'{}') INTO ids FROM (
+  SELECT alias_id::text id,'alias:'||system_key label FROM taxonomy.tag_identity_aliases WHERE alias_kind='TAG' AND system_key IS NOT NULL
+  UNION ALL SELECT t.id::text,'tag:'||t.normalized_name FROM taxonomy.tags t
+  UNION ALL SELECT c.id::text,'cascade:'||c.scope||':'||c.taxonomy_key FROM taxonomy.tag_cascades c
+  UNION ALL SELECT id::text,'component:'||normalized_name FROM taxonomy.software_components
+ ) identities;
+ FOREACH dataset IN ARRAY ARRAY['taxonomy.tags','taxonomy.tag_cascades','taxonomy.tag_identity_aliases','taxonomy.software_components'] LOOP
+  EXECUTE format('SELECT COALESCE(jsonb_agg(row ORDER BY row::text),''[]''::jsonb) FROM (SELECT pg_temp.backup_seed_scrub(to_jsonb(t),$1) row FROM %s t) s',dataset) INTO records USING ids;
+  result:=result||jsonb_build_object(replace(dataset,'taxonomy.','directory.'),records);
+ END LOOP;
+ RETURN md5(result::text);
+END $_$;`); err != nil {
+		t.Fatal(err)
+	}
 	var signature string
-	if err := fixture.admin.QueryRow(ctx, "SELECT directory.backup_seed_fingerprint()").Scan(&signature); err != nil || signature != "5f865e286d7181374a1d15c0efc64abc" {
+	if err := tx.QueryRow(ctx, "SELECT pg_temp.backup_seed_fingerprint()").Scan(&signature); err != nil || signature != "5f865e286d7181374a1d15c0efc64abc" {
 		t.Fatalf("resumed seed signature = %q: %v", signature, err)
 	}
 }

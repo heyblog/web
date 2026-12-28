@@ -9,7 +9,7 @@ import (
 
 type restoreFunc func(context.Context, *os.File, string, string, func(RestoreProgress) error) (Restoration, error)
 
-func (restore restoreFunc) RestoreWithProgress(ctx context.Context, file *os.File, actor, checksum string, report func(RestoreProgress) error) (Restoration, error) {
+func (restore restoreFunc) RestoreWithProgress(ctx context.Context, file *os.File, actor, checksum, _ string, _ RestoreJob, report func(RestoreProgress) error) (Restoration, error) {
 	return restore(ctx, file, actor, checksum, report)
 }
 
@@ -65,6 +65,20 @@ func TestRestoreJobsDetachRequestAndHoldSlotUntilCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	jobs.release()
+}
+
+func TestRestoreJobReportsDatabaseContention(t *testing.T) {
+	t.Parallel()
+	jobs := NewJobs(restoreFunc(func(context.Context, *os.File, string, string, func(RestoreProgress) error) (Restoration, error) {
+		return Restoration{}, ErrBusy
+	}), nil)
+	t.Cleanup(jobs.Close)
+	job, _ := startTestJob(t, jobs, t.Context())
+	jobs.worker.Wait()
+	got, err := jobs.Get(job.ID)
+	if err != nil || got.Status != "failed" || got.ErrorCode != "database_backup_busy" {
+		t.Fatalf("status=%s code=%s err=%v", got.Status, got.ErrorCode, err)
+	}
 }
 
 func TestRestoreJobCancellationWaitsForRollback(t *testing.T) {

@@ -47,8 +47,10 @@ Paths are relative to `apps/web` except repository `skills/`, `packages/` and `s
   Reload on transport or origin changes. Never expose signing material or log signed URLs.
   Bind resume to the same file manifest. Follow `src/api/database-backup/database-backup.types.ts`
   for all accepted schemas, including the current export, and their distinct dataset inventories.
-  Inspect the staged file synchronously. Resolve uncertain restores by upload ID, never retry
-  automatically. Leaving stops polling without cancelling accepted work. Show cleanup separately.
+  Inspect the staged file synchronously. Show the target inventory and per-administrator conflicts.
+  Require an eligible source identity and typed 确认覆盖 before overwrite. Resolve uncertain restores
+  by upload ID, never retry automatically. Leaving stops polling without cancelling accepted work.
+  Show cleanup separately. Offer task initialization only after success with its own confirmation.
 - Deployment health uses a direct connection check. Only an operator-verified off-host backup
   counts as an operational backup. Keep task management (`task.manage`), key administration
   (SYS_ADMIN) and public proof checks distinct. Preserve idempotency keys and revisions,

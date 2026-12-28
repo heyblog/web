@@ -1,6 +1,6 @@
 import {
+  type ExecutionOptions,
   type ManualInput,
-  type MonitorOptions,
   parseRequestConfig,
   type RequestConfigInput,
 } from './configuration.types.ts';
@@ -252,18 +252,18 @@ export function createTaskMutations() {
         },
         id ? 'PUT' : 'POST',
       ),
-    run: (id: string, includeHidden?: boolean, options?: MonitorOptions) =>
-      mutate(
-        `${tasks}/schedules/${encodeURIComponent(id)}/run`,
-        parseAccepted,
-        { include_hidden: includeHidden, ...options },
-        'POST',
-      ),
+    run: (
+      id: string,
+      options: Partial<ExecutionOptions> & {
+        revision?: number;
+        request_config_revision?: number;
+      } = {},
+    ) => mutate(`${tasks}/schedules/${encodeURIComponent(id)}/run`, parseAccepted, options, 'POST'),
     probe: (input: ProbeInput) => mutate(`${tasks}/probes`, parseAccepted, input, 'POST'),
     control: (id: string, action: Control) =>
       mutate(`${tasks}/runs/${encodeURIComponent(id)}/${action}`, parseRun, {}, 'POST'),
     create: (value: ManualInput) => mutate(`${tasks}/runs`, parseAccepted, value, 'POST'),
-    retry: (id: string, selection: RetrySelection, options?: MonitorOptions) =>
+    retry: (id: string, selection: RetrySelection, options: ExecutionOptions) =>
       mutate(
         `${tasks}/runs/${encodeURIComponent(id)}/${selection === 'all' ? 'rerun' : 'retry'}`,
         parseAccepted,

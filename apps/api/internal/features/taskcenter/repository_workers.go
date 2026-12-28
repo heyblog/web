@@ -5,10 +5,20 @@ import (
 	"errors"
 	"time"
 
+	"heyblog-api/internal/platform/apperror"
+
 	"heyblog.local/taskprotocol"
 
 	"github.com/jackc/pgx/v5"
 )
+
+func protocolMismatch() error {
+	return apperror.New(apperror.KindConflict, taskprotocol.CodeWorkerProtocolMismatch, "unsupported worker protocol")
+}
+
+func registrationLost() error {
+	return apperror.New(apperror.KindConflict, taskprotocol.CodeWorkerRegistrationLost, "worker must register again")
+}
 
 func savePlatforms(ctx context.Context, tx pgx.Tx, id string, platforms []string) error {
 	if platforms == nil {
@@ -28,13 +38,20 @@ func savePlatforms(ctx context.Context, tx pgx.Tx, id string, platforms []string
 
 func (r *Repository) Register(ctx context.Context, in taskprotocol.Instance) (taskprotocol.Worker, error) {
 	var result taskprotocol.Worker
-	if in.Protocol != taskprotocol.ProtocolVersion || len(in.Version) < 1 || len(in.Version) > 120 {
+	if in.Protocol != taskprotocol.ProtocolVersion {
+		return result, protocolMismatch()
+	}
+	if len(in.Version) < 1 || len(in.Version) > 120 {
 		return result, conflict()
 	}
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO operations.workers(id,protocol,version,registered_at,heartbeat_at)
-		VALUES($1,$2,$3,$4,$4) ON CONFLICT(id) DO UPDATE SET heartbeat_at=EXCLUDED.heartbeat_at
-		WHERE operations.workers.protocol=EXCLUDED.protocol AND operations.workers.version=EXCLUDED.version
+		err := tx.QueryRow(ctx, `INSERT INTO operations.workers AS w(id,protocol,version,registered_at,heartbeat_at,draining)
+		VALUES($1,$2,$3,$4,$4,EXISTS(SELECT FROM operations.worker_pauses WHERE worker_id=$1))
+		ON CONFLICT(id) DO UPDATE SET heartbeat_at=EXCLUDED.heartbeat_at,version=EXCLUDED.version,
+			registered_at=CASE WHEN EXISTS(SELECT FROM runtime_cache.worker_platforms WHERE worker_id=w.id)
+				THEN w.registered_at ELSE EXCLUDED.registered_at END
+		WHERE w.protocol=EXCLUDED.protocol AND (w.version=EXCLUDED.version
+			OR NOT EXISTS(SELECT FROM runtime_cache.worker_platforms WHERE worker_id=w.id))
 		RETURNING id::text,protocol,version,registered_at,heartbeat_at,draining`,
 			in.InstanceID, in.Protocol, in.Version, r.now()).Scan(&result.InstanceID, &result.Protocol, &result.Version,
 			&result.RegisteredAt, &result.HeartbeatAt, &result.Draining)
@@ -50,12 +67,17 @@ func (r *Repository) Register(ctx context.Context, in taskprotocol.Instance) (ta
 
 func (r *Repository) worker(ctx context.Context, in taskprotocol.WorkerInput, claiming bool) error {
 	if in.Protocol != taskprotocol.ProtocolVersion {
-		return conflict()
+		return protocolMismatch()
 	}
 	var valid bool
-	err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM operations.workers w JOIN runtime_cache.worker_platforms p ON p.worker_id=w.id WHERE w.id=$1 AND protocol=$2 AND p.platforms=COALESCE($5::text[],ARRAY[]::text[])
-		AND heartbeat_at>$3 AND (NOT $4 OR NOT draining))`,
+	err := r.db.QueryRow(ctx, `SELECT p.platforms=COALESCE($5::text[],ARRAY[]::text[])
+		AND heartbeat_at>$3 AND (NOT $4 OR NOT draining)
+		FROM operations.workers w JOIN runtime_cache.worker_platforms p ON p.worker_id=w.id
+		WHERE w.id=$1 AND protocol=$2`,
 		in.InstanceID, in.Protocol, r.now().Add(-time.Minute), claiming, in.Platforms).Scan(&valid)
+	if noRows(err) {
+		return registrationLost()
+	}
 	if err != nil {
 		return err
 	}
@@ -67,15 +89,19 @@ func (r *Repository) worker(ctx context.Context, in taskprotocol.WorkerInput, cl
 
 func (r *Repository) WorkerHeartbeat(ctx context.Context, in taskprotocol.WorkerInput) (taskprotocol.Worker, error) {
 	if in.Protocol != taskprotocol.ProtocolVersion {
-		return taskprotocol.Worker{}, conflict()
+		return taskprotocol.Worker{}, protocolMismatch()
 	}
 	var item taskprotocol.Worker
 	err := r.transaction(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `UPDATE operations.workers SET heartbeat_at=$3 WHERE id=$1 AND protocol=$2
+			AND EXISTS(SELECT FROM runtime_cache.worker_platforms WHERE worker_id=$1)
 			RETURNING id::text,protocol,version,registered_at,heartbeat_at,draining`, in.InstanceID, in.Protocol, r.now()).
 			Scan(&item.InstanceID, &item.Protocol, &item.Version, &item.RegisteredAt, &item.HeartbeatAt, &item.Draining)
+		if noRows(err) {
+			return registrationLost()
+		}
 		if err != nil {
-			return taskLookup(err)
+			return err
 		}
 		if err := taskLock(ctx, tx); err != nil {
 			return err
@@ -122,8 +148,13 @@ func (r *Repository) Drain(ctx context.Context, actor Actor, id string, draining
 			return err
 		}
 		action := "worker_resumed"
+		statement := `DELETE FROM operations.worker_pauses WHERE worker_id=$1`
 		if draining {
 			action = "worker_draining"
+			statement = `INSERT INTO operations.worker_pauses(worker_id) VALUES($1) ON CONFLICT DO NOTHING`
+		}
+		if _, err := tx.Exec(ctx, statement, id); err != nil {
+			return err
 		}
 		return recordEvent(ctx, tx, taskEvent{Actor: actor.ID, Entity: id, Action: action})
 	})

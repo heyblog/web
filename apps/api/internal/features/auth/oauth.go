@@ -17,10 +17,11 @@ const oauthStateTTL = 10 * time.Minute
 
 type oauthState struct {
 	OAuthStartOptions
-	Provider    OAuthProvider
-	ActorID     string
-	AuthVersion int32
-	ExpiresAt   time.Time
+	Provider       OAuthProvider
+	ActorID        string
+	SessionVersion string
+	AuthVersion    int32
+	ExpiresAt      time.Time
 }
 
 func oauthStateKey(provider OAuthProvider, token string) string {
@@ -48,7 +49,7 @@ func (service *Service) OAuthStart(ctx context.Context, request *http.Request, p
 		if currentErr != nil {
 			return OAuthStartResult{}, currentErr
 		}
-		state.ActorID, state.AuthVersion = actor.ID, actor.AuthVersion
+		state.ActorID, state.AuthVersion, state.SessionVersion = actor.ID, actor.AuthVersion, actor.sessionVersion
 		switch options.Intent {
 		case "email-change":
 			if err := service.repo.validateEmailChangeOAuth(ctx, actor, options.EmailChangeID, provider); err != nil {
@@ -123,7 +124,7 @@ func (service *Service) completeOAuth(ctx context.Context, request *http.Request
 		if err != nil {
 			return nil, err
 		}
-		if current.ID != state.ActorID || current.AuthVersion != state.AuthVersion {
+		if current.ID != state.ActorID || current.AuthVersion != state.AuthVersion || current.sessionVersion != state.SessionVersion {
 			return nil, newAuthError("oauth_actor_changed", 409, "The account changed; restart authorization")
 		}
 		actor = current
@@ -157,7 +158,7 @@ func (service *Service) completeOAuth(ctx context.Context, request *http.Request
 	if err != nil {
 		return nil, err
 	}
-	tokens, err := service.issueSession(ctx, record)
+	_, tokens, err := service.startSession(ctx, record)
 	if err != nil {
 		return nil, err
 	}

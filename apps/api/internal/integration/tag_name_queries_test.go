@@ -24,7 +24,7 @@ func TestTagNameDirectoryQueries(t *testing.T) {
 	}
 	c := paths[0]
 	var siteID pgtype.UUID
-	if err := f.pool.QueryRow(ctx, `INSERT INTO directory.sites(short_id,name,normalized_host,visibility,tag_cascade_id,blog_status) VALUES('NameQuery','Query site','query.example.test','VISIBLE',$1,'BLOG') RETURNING id`, c.ID).Scan(&siteID); err != nil {
+	if err := f.pool.QueryRow(ctx, `WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,blog_status) VALUES('NameQuery','query.example.test','BLOG') RETURNING id) INSERT INTO blog.blogs(id,name,tag_cascade_id) SELECT id,'Query site',$1 FROM parent RETURNING id`, c.ID).Scan(&siteID); err != nil {
 		t.Fatal(err)
 	}
 	tertiary, err := q.CreateTag(ctx, dbgen.CreateTagParams{Name: "Example", Description: "tertiary"})
@@ -42,7 +42,7 @@ func TestTagNameDirectoryQueries(t *testing.T) {
 	if _, err = q.AssignSiteTag(ctx, dbgen.AssignSiteTagParams{SiteID: siteID, TagID: warning.ID, Role: "WARNING", AssignmentSource: "SYSTEM"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.pool.Exec(ctx, `UPDATE directory.tags SET is_enabled=false WHERE id=ANY($1::uuid[])`, []pgtype.UUID{tertiary.ID, warning.ID}); err != nil {
+	if _, err = f.pool.Exec(ctx, `UPDATE taxonomy.tags SET is_enabled=false WHERE id=ANY($1::uuid[])`, []pgtype.UUID{tertiary.ID, warning.ID}); err != nil {
 		t.Fatal(err)
 	}
 	// When generated directory queries execute against PostgreSQL.

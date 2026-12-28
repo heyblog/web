@@ -2,7 +2,7 @@ package databasebackup
 
 // Names before schema fifteen are immutable transfer contracts. The current
 // schema moves their owners but preserves identifiers and row shapes, except
-// for the composed legacy site profile handled by the guarded database view.
+// for the composed legacy site profile split by the guarded restore function.
 var registryDatasets = map[string]string{
 	"directory.owner_friend_link_requests":      "site_relations.owner_friend_link_requests",
 	"directory.site_annotation_history":         "site_review.site_annotation_history",

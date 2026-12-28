@@ -13,7 +13,7 @@ func verifyTaxonomyAuditReferences(ctx context.Context, t *testing.T, f auditMig
 	t.Helper()
 	pending := f.pendingCreate(t, "taxonomy-pending.example.test")
 	var frozen string
-	if err := f.pool.QueryRow(ctx, `SELECT proposed_snapshot::text FROM directory.site_audits WHERE id=$1::uuid`, pending.AuditID).Scan(&frozen); err != nil {
+	if err := f.pool.QueryRow(ctx, `SELECT proposed_snapshot::text FROM site_review.site_audits WHERE id=$1::uuid`, pending.AuditID).Scan(&frozen); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err := service.List(ctx)
@@ -31,7 +31,7 @@ func verifyTaxonomyAuditReferences(ctx context.Context, t *testing.T, f auditMig
 		}
 	}
 	var after string
-	if err := f.pool.QueryRow(ctx, `SELECT proposed_snapshot::text FROM directory.site_audits WHERE id=$1::uuid`, pending.AuditID).Scan(&after); err != nil || after != frozen {
+	if err := f.pool.QueryRow(ctx, `SELECT proposed_snapshot::text FROM site_review.site_audits WHERE id=$1::uuid`, pending.AuditID).Scan(&after); err != nil || after != frozen {
 		t.Fatal("original audit JSON changed", err)
 	}
 }

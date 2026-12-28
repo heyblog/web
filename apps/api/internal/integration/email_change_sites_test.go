@@ -17,7 +17,7 @@ func verifyEmailChangeSiteProofs(ctx context.Context, t *testing.T, pool *pgxpoo
 	t.Helper()
 	var user auth.User
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name)
-		VALUES('site-proof@example.test','site_proof','Site Proof') RETURNING id::text`).Scan(&user.ID))
+		VALUES('site-proof@example.test','site_proof','Site Proof') RETURNING id::text,auth_version`).Scan(&user.ID, &user.AuthVersion))
 	repository := sitemanagement.NewRepository(pool)
 	service := sitemanagement.NewService(repository, nil, claimsProofVerifier{})
 	newRequest := func() string {
@@ -72,7 +72,7 @@ func verifyEmailChangeSiteProofs(ctx context.Context, t *testing.T, pool *pgxpoo
 
 	// A site returning to the blog directory needs a new proof.
 	for _, status := range []string{"NON_BLOG", "BLOG"} {
-		_, err := pool.Exec(ctx, `UPDATE directory.sites SET blog_status=$1 WHERE id=$2`, status, siteID)
+		_, err := pool.Exec(ctx, `WITH parent AS (UPDATE site_registry.sites SET blog_status=$1 WHERE id=$2 RETURNING id,blog_status) INSERT INTO blog.blogs(id,name,summary,tag_cascade_id,is_ai_operated) SELECT p.id,b.name,b.summary,b.tag_cascade_id,b.is_ai_operated FROM parent p CROSS JOIN LATERAL jsonb_populate_record(NULL::blog.blogs,site_review.last_profile(p.id)) b WHERE p.blog_status='BLOG'`, status, siteID)
 		require.NoError(t, err)
 	}
 	complete(requestID, false)
@@ -80,7 +80,7 @@ func verifyEmailChangeSiteProofs(ctx context.Context, t *testing.T, pool *pgxpoo
 
 	// A site move invalidates the scoped proof even if the address returns.
 	for _, host := range []string{"proof-moved.example.test", "proof-one.example.test"} {
-		_, err := pool.Exec(ctx, `UPDATE directory.sites SET normalized_host=$1 WHERE id=$2`, host, siteID)
+		_, err := pool.Exec(ctx, `UPDATE site_registry.sites SET normalized_host=$1 WHERE id=$2`, host, siteID)
 		require.NoError(t, err)
 	}
 	complete(requestID, false)
@@ -94,12 +94,12 @@ func verifyEmailChangeSiteProofs(ctx context.Context, t *testing.T, pool *pgxpoo
 	})
 	require.NoError(t, err)
 	require.Equal(t, "VERIFIED", approved.Status)
-	_, err = pool.Exec(ctx, `UPDATE directory.sites SET visibility='REMOVED' WHERE id=$1`, secondID)
+	_, err = pool.Exec(ctx, `UPDATE site_registry.sites SET visibility='REMOVED' WHERE id=$1`, secondID)
 	require.NoError(t, err)
 	complete(requestID, true)
 
 	var installed string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT verified_claim_id::text FROM directory.site_ownerships WHERE site_id=$1`, siteID).Scan(&installed))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT verified_claim_id::text FROM site_relations.site_ownerships WHERE site_id=$1`, siteID).Scan(&installed))
 	require.Equal(t, manual.ID, installed)
 	requestID = newRequest()
 	complete(requestID, false)

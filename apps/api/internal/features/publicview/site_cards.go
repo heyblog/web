@@ -17,15 +17,15 @@ type siteCardBatch struct {
 	addresses map[pgtype.UUID]site.Address
 }
 
-func loadSiteCards(
+func loadSiteCards[T dbgen.ListRandomVisibleSitesRow | dbgen.ListDirectorySitesRow | dbgen.PickRandomVisibleSiteRow](
 	ctx context.Context, queries CardQueries,
-	rows []dbgen.DirectorySite,
+	rows []T,
 	recorder MetricsRecorder,
 ) ([]HomeSiteCard, error) {
 	if recorder != nil {
 		ids := make([]string, len(rows))
 		for i, row := range rows {
-			ids[i] = row.ShortID
+			ids[i] = dbgen.GetSiteByIDRow(row).ShortID
 		}
 		recorder.RecordQuery(ctx, ids)
 	}
@@ -33,7 +33,8 @@ func loadSiteCards(
 	siteIDs := make([]pgtype.UUID, len(rows))
 	cardIndex := make(map[pgtype.UUID]int, len(rows))
 	addresses := make(map[pgtype.UUID]site.Address, len(rows))
-	for index, row := range rows {
+	for index, result := range rows {
+		row := dbgen.GetSiteByIDRow(result)
 		if !row.ID.Valid {
 			return nil, internalError(errors.New("site ID is invalid"), "map site card")
 		}

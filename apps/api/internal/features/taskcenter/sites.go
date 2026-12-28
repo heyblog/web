@@ -105,7 +105,7 @@ func (r *Repository) Blogs(ctx context.Context, in BlogQuery) (Page[Blog], error
 	if err != nil {
 		return page, err
 	}
-	const where = ` FROM directory.sites WHERE blog_status='BLOG' AND (visibility='VISIBLE' OR $1 AND visibility='HIDDEN')
+	const where = ` FROM site_registry.sites JOIN blog.blogs USING (id) WHERE blog_status='BLOG' AND (visibility='VISIBLE' OR $1 AND visibility='HIDDEN')
 		AND ($2='' OR id::text=$2 OR strpos(lower(short_id),lower($2))>0 OR strpos(lower(name),lower($2))>0 OR strpos(normalized_host,lower($2))>0)`
 	search := strings.TrimSpace(in.Search)
 	if err := r.db.QueryRow(ctx, `SELECT count(*)`+where, in.IncludeHidden, search).Scan(&page.Total); err != nil {
@@ -131,7 +131,7 @@ func (r *Repository) Monitoring(ctx context.Context, shortID string) (SiteMonito
 	b := &result.Site
 	var generation int64
 	err := r.db.QueryRow(ctx, `SELECT `+blogFields+`,status,access_scope,last_checked_at,monitoring_generation
-		FROM directory.sites WHERE short_id=$1 AND blog_status='BLOG' AND visibility IN ('VISIBLE','HIDDEN')`, shortID).
+		FROM site_registry.sites JOIN blog.blogs USING (id) WHERE short_id=$1 AND blog_status='BLOG' AND visibility IN ('VISIBLE','HIDDEN')`, shortID).
 		Scan(&b.ID, &b.ShortID, &b.Name, &b.Address, &b.Visibility, &result.Status, &result.AccessScope, &result.LastCheckedAt, &generation)
 	if err != nil {
 		if noRows(err) {

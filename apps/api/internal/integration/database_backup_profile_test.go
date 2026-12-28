@@ -63,7 +63,7 @@ func TestDatabaseBackupRestoresLegacySiteClassification(t *testing.T) {
 		"Legacy003|UNREVIEWED|9007199254740993|2024-02-01T03:04:05Z",
 		"Legacy004|UNREVIEWED|9007199254740993|2024-02-01T03:04:05Z",
 	}
-	require.Equal(t, want, legacyBackupSiteState(t, source))
+	require.Equal(t, want, legacyBackupSiteState(t, source, "directory.sites"))
 
 	var sourceAdmin string
 	require.NoError(t, source.pool.QueryRow(ctx, "SELECT id::text FROM identity.users WHERE role='SYS_ADMIN'").Scan(&sourceAdmin))
@@ -82,11 +82,11 @@ func TestDatabaseBackupRestoresLegacySiteClassification(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, preview.CanRestore)
 			require.Equal(t, version, preview.SchemaVersion)
-			_, err = restore.Restore(t.Context(), file, retained, preview.SHA256)
+			_, err = restore.Restore(t.Context(), file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 			require.NoError(t, err)
-			require.Equal(t, want, legacyBackupSiteState(t, target))
+			require.Equal(t, want, legacyBackupSiteState(t, target, "site_registry.sites"))
 			var historyCount int
-			require.NoError(t, target.pool.QueryRow(t.Context(), "SELECT count(*) FROM directory.site_annotation_history").Scan(&historyCount))
+			require.NoError(t, target.pool.QueryRow(t.Context(), "SELECT count(*) FROM site_review.site_annotation_history").Scan(&historyCount))
 			require.Zero(t, historyCount)
 			if version == 3 {
 				assertLegacyBackupAccountProfiles(t, target)
@@ -195,14 +195,13 @@ func legacyBackupFile(t *testing.T, exported *os.File, version int) *os.File {
 	return file
 }
 
-func legacyBackupSiteState(t *testing.T, fixture auditMigrationFixture) []string {
+func legacyBackupSiteState(t *testing.T, fixture auditMigrationFixture, table string) []string {
 	t.Helper()
 	var states []string
 	require.NoError(t, fixture.pool.QueryRow(t.Context(), `
 		SELECT array_agg(concat_ws('|',short_id,blog_status,revision,
 		       to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')) ORDER BY short_id)
-		  FROM directory.sites
-	`).Scan(&states))
+		  FROM `+table).Scan(&states))
 	return states
 }
 

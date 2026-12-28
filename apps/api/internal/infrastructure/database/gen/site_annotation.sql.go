@@ -37,7 +37,8 @@ func (q *Queries) AnnotationPendingAudit(ctx context.Context, arg AnnotationPend
 
 const countAnnotationSites = `-- name: CountAnnotationSites :one
 SELECT count(*)::bigint
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
   CROSS JOIN LATERAL directory.annotation_stage_complete(
       $1::text, site.blog_status, site.basic_annotated, site.friends_annotated
   ) AS stage(completed)
@@ -46,7 +47,7 @@ SELECT count(*)::bigint
    AND ($3::text <> 'pending' OR (site.visibility<>'REMOVED' AND directory.site_blocker(site.id,site.normalized_host)=''))
    AND ($3::text = 'all' OR stage.completed = ($3 = 'done'))
    AND ($4::text = ''
-        OR strpos(lower(site.name), lower($4)) > 0
+        OR strpos(lower(COALESCE(p.data->>'name', site.normalized_host)), lower($4)) > 0
         OR strpos(lower(site.scheme || '://' || site.normalized_host || site.base_path), lower($4)) > 0
         OR site.short_id = $4 OR site.custom_id = $4)
 `
@@ -115,7 +116,7 @@ SELECT count(*)::bigint AS total,
        count(*) FILTER (WHERE blog_status='UNREVIEWED' AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS quick_blocked,
        count(*) FILTER (WHERE blog_status='BLOG' AND NOT basic_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS basic_blocked,
        count(*) FILTER (WHERE blog_status='BLOG' AND NOT friends_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS friends_blocked
-  FROM directory.sites
+  FROM site_registry.sites
 `
 
 type GetAnnotationStatusCountsRow struct {
@@ -200,8 +201,13 @@ func (q *Queries) LatestNonBlogClassificationRevision(ctx context.Context, siteI
 }
 
 const listAnnotationSites = `-- name: ListAnnotationSites :many
-SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated, site.removal_cycle, directory.site_blocker(site.id,site.normalized_host)::text AS blocker, COALESCE(pending.id::text, '')::text AS pending_audit_id
-  FROM directory.sites AS site
+SELECT site.short_id, site.scheme, site.normalized_host, site.base_path, site.blog_status,
+       site.revision, site.updated_at, site.friends_annotated, site.basic_annotated, site.visibility,
+       COALESCE(p.data->>'name', site.normalized_host)::text AS name,
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated,
+       directory.site_blocker(site.id,site.normalized_host)::text AS blocker, COALESCE(pending.id::text, '')::text AS pending_audit_id
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
   LEFT JOIN LATERAL (
       SELECT audit.id
         FROM site_review.site_audits AS audit
@@ -219,7 +225,7 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
    AND ($3::text <> 'pending' OR (site.visibility<>'REMOVED' AND directory.site_blocker(site.id,site.normalized_host)=''))
    AND ($3::text = 'all' OR stage.completed = ($3 = 'done'))
    AND ($4::text = ''
-        OR strpos(lower(site.name), lower($4)) > 0
+        OR strpos(lower(COALESCE(p.data->>'name', site.normalized_host)), lower($4)) > 0
         OR strpos(lower(site.scheme || '://' || site.normalized_host || site.base_path), lower($4)) > 0
         OR site.short_id = $4 OR site.custom_id = $4)
  ORDER BY site.updated_at DESC, site.id DESC
@@ -236,9 +242,20 @@ type ListAnnotationSitesParams struct {
 }
 
 type ListAnnotationSitesRow struct {
-	DirectorySite  DirectorySite
-	Blocker        string
-	PendingAuditID string
+	ShortID          string
+	Scheme           string
+	NormalizedHost   string
+	BasePath         string
+	BlogStatus       string
+	Revision         int64
+	UpdatedAt        pgtype.Timestamptz
+	FriendsAnnotated bool
+	BasicAnnotated   bool
+	Visibility       string
+	Name             string
+	IsAiOperated     bool
+	Blocker          string
+	PendingAuditID   string
 }
 
 func (q *Queries) ListAnnotationSites(ctx context.Context, arg ListAnnotationSitesParams) ([]ListAnnotationSitesRow, error) {
@@ -258,30 +275,18 @@ func (q *Queries) ListAnnotationSites(ctx context.Context, arg ListAnnotationSit
 	for rows.Next() {
 		var i ListAnnotationSitesRow
 		if err := rows.Scan(
-			&i.DirectorySite.ID,
-			&i.DirectorySite.ShortID,
-			&i.DirectorySite.CustomID,
-			&i.DirectorySite.Name,
-			&i.DirectorySite.Scheme,
-			&i.DirectorySite.NormalizedHost,
-			&i.DirectorySite.BasePath,
-			&i.DirectorySite.Summary,
-			&i.DirectorySite.AccessScope,
-			&i.DirectorySite.Visibility,
-			&i.DirectorySite.VisibilityReason,
-			&i.DirectorySite.Revision,
-			&i.DirectorySite.JoinedAt,
-			&i.DirectorySite.UpdatedAt,
-			&i.DirectorySite.TagCascadeID,
-			&i.DirectorySite.BlogStatus,
-			&i.DirectorySite.Status,
-			&i.DirectorySite.MonitoringGeneration,
-			&i.DirectorySite.LastCheckedAt,
-			&i.DirectorySite.BasicAnnotated,
-			&i.DirectorySite.FriendsAnnotated,
-			&i.DirectorySite.NonBlogReference,
-			&i.DirectorySite.IsAiOperated,
-			&i.DirectorySite.RemovalCycle,
+			&i.ShortID,
+			&i.Scheme,
+			&i.NormalizedHost,
+			&i.BasePath,
+			&i.BlogStatus,
+			&i.Revision,
+			&i.UpdatedAt,
+			&i.FriendsAnnotated,
+			&i.BasicAnnotated,
+			&i.Visibility,
+			&i.Name,
+			&i.IsAiOperated,
 			&i.Blocker,
 			&i.PendingAuditID,
 		); err != nil {
@@ -453,7 +458,7 @@ func (q *Queries) LockFriendGraphWrite(ctx context.Context) error {
 
 const pickNextAnnotationSite = `-- name: PickNextAnnotationSite :one
 SELECT short_id
-  FROM directory.sites
+  FROM site_registry.sites
  WHERE directory.annotation_stage_complete(
            $1::text, blog_status, basic_annotated, friends_annotated
        ) = false
@@ -476,69 +481,54 @@ func (q *Queries) PickNextAnnotationSite(ctx context.Context, arg PickNextAnnota
 }
 
 const updateSiteAnnotation = `-- name: UpdateSiteAnnotation :one
-UPDATE directory.sites
-   SET name = $1,
-       scheme = $2,
-       normalized_host = $3,
-       base_path = $4,
-       summary = $5,
-       blog_status = $6,
-       is_ai_operated = $7,
-       basic_annotated = $8,
-       friends_annotated = $9,
-       tag_cascade_id = $10,
+UPDATE site_registry.sites
+   SET scheme = $1,
+       normalized_host = $2,
+       base_path = $3,
+       blog_status = $4,
+       basic_annotated = $5,
+       friends_annotated = $6,
        revision = revision + 1
- WHERE id = $11 AND revision = $12
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
+ WHERE id = $7 AND revision = $8
+RETURNING id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle
 `
 
 type UpdateSiteAnnotationParams struct {
-	Name             string
 	Scheme           string
 	NormalizedHost   string
 	BasePath         string
-	Summary          string
 	BlogStatus       string
-	IsAiOperated     bool
 	BasicAnnotated   bool
 	FriendsAnnotated bool
-	TagCascadeID     pgtype.UUID
 	SiteID           pgtype.UUID
 	Revision         int64
 }
 
-func (q *Queries) UpdateSiteAnnotation(ctx context.Context, arg UpdateSiteAnnotationParams) (DirectorySite, error) {
+func (q *Queries) UpdateSiteAnnotation(ctx context.Context, arg UpdateSiteAnnotationParams) (SiteRegistrySite, error) {
 	row := q.db.QueryRow(ctx, updateSiteAnnotation,
-		arg.Name,
 		arg.Scheme,
 		arg.NormalizedHost,
 		arg.BasePath,
-		arg.Summary,
 		arg.BlogStatus,
-		arg.IsAiOperated,
 		arg.BasicAnnotated,
 		arg.FriendsAnnotated,
-		arg.TagCascadeID,
 		arg.SiteID,
 		arg.Revision,
 	)
-	var i DirectorySite
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -546,7 +536,6 @@ func (q *Queries) UpdateSiteAnnotation(ctx context.Context, arg UpdateSiteAnnota
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
 	)
 	return i, err

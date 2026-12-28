@@ -6,7 +6,7 @@ import (
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 )
 
-func auditFromRow(row dbgen.DirectorySiteAudit) (Audit, error) {
+func auditFromRow(row dbgen.SiteReviewSiteAudit) (Audit, error) {
 	audit := Audit{Action: Action(row.Action), Status: Status(row.Status), RequestReason: row.RequestReason, NotifyByEmail: row.NotifyByEmail}
 	audit.SourceChannel = row.SourceChannel
 	if row.SubmitterUserID.Valid {

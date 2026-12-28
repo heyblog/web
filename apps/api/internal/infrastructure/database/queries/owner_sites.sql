@@ -1,14 +1,14 @@
 -- name: ListAccountSites :many
-SELECT s.* FROM directory.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
-WHERE s.blog_status = 'BLOG' AND (o.user_id = $1 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$1)) ORDER BY s.name, s.id;
+SELECT s.* FROM site_registry.sites s JOIN blog.blogs b ON b.id=s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
+WHERE s.blog_status = 'BLOG' AND (o.user_id = $1 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$1)) ORDER BY b.name, s.id;
 
 -- name: GetCurrentSiteOwner :one
-SELECT o.* FROM site_relations.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
+SELECT o.* FROM site_relations.site_ownerships o JOIN site_registry.sites s ON s.id = o.site_id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND o.user_id = $2 AND s.visibility <> 'REMOVED'
 AND o.address = s.scheme || '://' || s.normalized_host || s.base_path;
 
 -- name: LockCurrentSiteOwner :one
-SELECT o.* FROM site_relations.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
+SELECT o.* FROM site_relations.site_ownerships o JOIN site_registry.sites s ON s.id = o.site_id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND o.user_id = $2 AND s.visibility <> 'REMOVED'
 AND o.address = s.scheme || '://' || s.normalized_host || s.base_path
 FOR UPDATE OF s, o;
@@ -36,16 +36,17 @@ SELECT EXISTS (SELECT 1 FROM site_review.site_audits a WHERE a.id = $1 AND (
 a.submitter_user_id = $2 OR EXISTS (SELECT 1 FROM site_relations.owner_friend_link_requests r WHERE r.audit_id = a.id AND r.user_id = $2)))::boolean;
 
 -- name: ListOwnerFriendLinks :many
-SELECT s.short_id AS target_short_id, s.name AS target_name, l.target_host::text AS target_host,
+SELECT s.short_id AS target_short_id, b.name AS target_name, l.target_host::text AS target_host,
 l.target_url::text AS target_url, l.link_status::text AS link_status, l.is_reciprocal::boolean AS is_reciprocal
-FROM directory.list_owner_friend_links($1, true) l LEFT JOIN directory.sites s ON s.id = l.target_site_id::uuid AND s.visibility = 'VISIBLE';
+FROM directory.list_owner_friend_links($1, true) l LEFT JOIN site_registry.sites s ON s.id = l.target_site_id::uuid AND s.visibility = 'VISIBLE'
+LEFT JOIN blog.blogs b ON b.id = s.id;
 
 -- name: GetAccountSite :one
-SELECT s.* FROM directory.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
+SELECT s.* FROM site_registry.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND (o.user_id = $2 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$2));
 
 -- name: LockFriendEndpointSites :many
-SELECT s.id FROM directory.sites s WHERE s.short_id IN (sqlc.arg(source_short_id), sqlc.arg(target_short_id))
+SELECT s.id FROM site_registry.sites s WHERE s.short_id IN (sqlc.arg(source_short_id), sqlc.arg(target_short_id))
 ORDER BY s.id FOR UPDATE;
 
 -- name: SetRegisteredFriendLink :exec

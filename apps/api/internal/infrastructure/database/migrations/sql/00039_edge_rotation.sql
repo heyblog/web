@@ -65,28 +65,6 @@ END $$;
 -- +goose StatementEnd
 SELECT directory.backup_check_schema();
 
--- +goose StatementBegin
-CREATE OR REPLACE FUNCTION directory.backup_target_issues(p_admin uuid) RETURNS SETOF text
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO pg_catalog AS $$
-BEGIN
-    RETURN QUERY SELECT * FROM directory.backup_target_issues_before_edge(p_admin);
-    IF EXISTS (SELECT FROM operations.edge_connection_events)
-       OR (SELECT count(*) FROM operations.edge_connections) <> 2
-       OR EXISTS (SELECT FROM operations.edge_connections
-                  WHERE revision <> 1 OR enabled OR url <> '' OR verified_url <> ''
-                     OR active_key_id IS NOT NULL OR active_private_key IS NOT NULL OR active_public_key IS NOT NULL
-                     OR pending_key_id IS NOT NULL OR pending_private_key IS NOT NULL OR pending_public_key IS NOT NULL
-                     OR verified_key_id IS NOT NULL OR verified_until IS NOT NULL OR last_check_at IS NOT NULL OR last_check_ok
-                     OR retired_key_id IS NOT NULL OR retired_public_key IS NOT NULL
-                     OR retired_at IS NOT NULL OR retired_until IS NOT NULL OR revoked_at IS NOT NULL
-                     OR last_jwks_refreshed_at IS NOT NULL OR last_jwks_etag IS NOT NULL
-                     OR last_jwks_cache IS NOT NULL OR last_jwks_key_id IS NOT NULL
-                     OR last_jwks_checked_at IS NOT NULL OR last_jwks_check_ok OR last_jwks_error <> '')
-    THEN RETURN NEXT 'target_seed_changed'; END IF;
-END $$;
--- +goose StatementEnd
-COMMENT ON FUNCTION directory.backup_target_issues(uuid) IS 'Checks untouched restore seeds, including both deployment-local Edge connections.';
-
 -- +goose Down
 -- +goose StatementBegin
 DO $$ BEGIN RAISE EXCEPTION 'Cannot downgrade Edge trust state, restore the previous database backup.'; END $$;

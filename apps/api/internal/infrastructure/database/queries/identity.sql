@@ -14,6 +14,21 @@ RETURNING id, email, username, display_name, password_hash, role, access_status,
           email_verified_at, auth_version, profile, settings, last_login_at,
           deletion_requested_at, deletion_scheduled_for, deleted_at, created_at, updated_at, profile_confirmation_status, username_changes_used;
 
+-- name: GetSessionUser :one
+SELECT sqlc.embed(u), COALESCE(v.version::text, '')::text AS session_version,
+       ARRAY(SELECT p.permission_key FROM identity.user_management_permissions p WHERE p.user_id = u.id ORDER BY p.permission_key)::text[] AS permissions,
+       ARRAY(SELECT o.provider FROM identity.oauth_identities o WHERE o.user_id = u.id ORDER BY o.provider)::text[] AS oauth_providers
+FROM identity.users u LEFT JOIN identity.session_versions v ON v.user_id=u.id
+WHERE u.id=sqlc.arg(id)::uuid;
+
+-- name: GetPasswordLoginUser :one
+SELECT sqlc.embed(u), COALESCE(v.version::text, '')::text AS session_version
+FROM identity.users u LEFT JOIN identity.session_versions v ON v.user_id=u.id
+WHERE u.email=sqlc.narg(email)::text OR u.username=sqlc.narg(username)::text;
+
+-- name: GetSessionVersion :one
+SELECT COALESCE((SELECT version::text FROM identity.session_versions WHERE user_id=sqlc.arg(user_id)::uuid), '')::text AS session_version;
+
 -- name: GetUserByID :one
 SELECT id, email, username, display_name, password_hash, role, access_status,
        email_verified_at, auth_version, profile, settings, last_login_at,

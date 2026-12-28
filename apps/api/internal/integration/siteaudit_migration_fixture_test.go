@@ -80,11 +80,11 @@ func (fixture auditMigrationFixture) pendingCreate(t *testing.T, host string) si
 	t.Helper()
 	ctx := t.Context()
 	var programID, cascadeID, level1ID, level2ID string
-	err := fixture.pool.QueryRow(ctx, `SELECT id::text FROM directory.software_components WHERE normalized_name='其他'`).Scan(&programID)
+	err := fixture.pool.QueryRow(ctx, `SELECT id::text FROM taxonomy.software_components WHERE normalized_name='其他'`).Scan(&programID)
 	if err != nil {
 		t.Fatalf("get historical program: %v", err)
 	}
-	err = fixture.pool.QueryRow(ctx, `SELECT id::text,level1_tag_id::text,level2_tag_id::text FROM directory.tag_cascades WHERE scope='SITE' AND is_enabled AND merged_into_id IS NULL ORDER BY id LIMIT 1`).Scan(&cascadeID, &level1ID, &level2ID)
+	err = fixture.pool.QueryRow(ctx, `SELECT id::text,level1_tag_id::text,level2_tag_id::text FROM taxonomy.tag_cascades WHERE scope='SITE' AND is_enabled AND merged_into_id IS NULL ORDER BY id LIMIT 1`).Scan(&cascadeID, &level1ID, &level2ID)
 	if err != nil {
 		t.Fatalf("get historical cascade: %v", err)
 	}
@@ -100,7 +100,7 @@ func (fixture auditMigrationFixture) pendingCreate(t *testing.T, host string) si
 	secret := sha256.Sum256([]byte("migration-fixture-" + host))
 	result := siteaudit.SubmissionResult{LookupToken: base64.RawURLEncoding.EncodeToString(secret[:])}
 	digest := sha256.Sum256(secret[:])
-	err = fixture.pool.QueryRow(ctx, `INSERT INTO directory.site_audits
+	err = fixture.pool.QueryRow(ctx, `INSERT INTO site_review.site_audits
 		(lookup_secret_hash, action, proposed_snapshot, request_reason, submitter_email, notify_by_email)
 		VALUES ($1, 'CREATE', $2, 'Historical request', 'historical@example.test', true)
 		RETURNING id::text`, digest[:], encoded).Scan(&result.AuditID)
@@ -120,18 +120,18 @@ func (fixture auditMigrationFixture) addReviewHistory(t *testing.T, auditID stri
 	if err != nil {
 		t.Fatalf("create historical reviewer: %v", err)
 	}
-	_, err = fixture.pool.Exec(ctx, `UPDATE directory.site_audits
+	_, err = fixture.pool.Exec(ctx, `UPDATE site_review.site_audits
 		SET review_draft_snapshot = proposed_snapshot, review_draft_revision = 1,
 		    review_draft_updated_by = $2, review_draft_updated_at = now() WHERE id = $1`, auditID, reviewer.ID)
 	if err != nil {
 		t.Fatalf("seed historical review draft: %v", err)
 	}
-	_, err = fixture.pool.Exec(ctx, `INSERT INTO directory.site_audits
+	_, err = fixture.pool.Exec(ctx, `INSERT INTO site_review.site_audits
 		(lookup_secret_hash, action, status, site_id, base_revision, base_snapshot, proposed_snapshot,
 		 final_snapshot, request_reason, reviewed_by, reviewed_at)
 		SELECT decode(repeat('ab', 32), 'hex'), 'UPDATE', 'APPROVED', $2, 1,
 		       proposed_snapshot, proposed_snapshot, proposed_snapshot, 'Historical approval', $3, now()
-		FROM directory.site_audits WHERE id = $1`, auditID, siteID, reviewer.ID)
+		FROM site_review.site_audits WHERE id = $1`, auditID, siteID, reviewer.ID)
 	if err != nil {
 		t.Fatalf("seed historical approved snapshots: %v", err)
 	}
@@ -148,7 +148,7 @@ func (fixture auditMigrationFixture) evidenceOutsideTaxonomy(t *testing.T) strin
 		    'proposed_snapshot', proposed_snapshot - ARRAY['tag_cascade_id', 'classification', 'tags'],
 		    'review_draft_snapshot', review_draft_snapshot - ARRAY['tag_cascade_id', 'classification', 'tags'],
 		    'final_snapshot', final_snapshot - ARRAY['tag_cascade_id', 'classification', 'tags']
-		) ORDER BY id)::text FROM directory.site_audits AS audit`).Scan(&evidence)
+		) ORDER BY id)::text FROM site_review.site_audits AS audit`).Scan(&evidence)
 	if err != nil {
 		t.Fatalf("read historical evidence outside taxonomy: %v", err)
 	}

@@ -110,7 +110,7 @@ func verifySiteAuditScopeDrift(ctx context.Context, t *testing.T, pool *pgxpool.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, "UPDATE directory.sites SET access_scope = $1 WHERE short_id = $2", scope, shortID); err != nil {
+		if _, err := pool.Exec(ctx, "UPDATE site_registry.sites SET access_scope = $1 WHERE short_id = $2", scope, shortID); err != nil {
 			t.Fatal(err)
 		}
 		auditID := integrationUUIDText(t, row.ID)

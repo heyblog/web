@@ -133,7 +133,8 @@ func TestEdgeChainRequiresDualWorkerAndManualRetry(t *testing.T) {
 	require.Equal(t, retry, w.RunID)
 	parent, err := h.repo.Control(ctx, taskAdministrator, run, "archive")
 	require.NoError(t, err)
-	require.Equal(t, []string{retry}, parent.RetryRunIDs)
+	require.Empty(t, parent.RetryRunIDs)
+	require.Equal(t, &taskcenter.RunOrigin{Type: "schedule", ID: h.schedule.ID, Selection: "configured"}, parent.Origin)
 	var key string
 	require.NoError(t, h.fixture.pool.QueryRow(ctx, `SELECT id::text FROM operations.signing_keys WHERE state='active'`).Scan(&key))
 	require.NoError(t, h.signing.Transition(ctx, h.actor, key, "revoke"))
@@ -149,12 +150,12 @@ func TestEdgeChainBlogEligibility(t *testing.T) {
 			for _, v := range []string{"VISIBLE", "HIDDEN", "REMOVED"} {
 				id := insertBlogSite(ctx, t, h.fixture.pool, "B"+v+"00000000"[:8-len(v)], v, strings.ToLower(v)+".example.test")
 				if kind == "rss" {
-					_, err := h.fixture.pool.Exec(ctx, `INSERT INTO directory.site_feeds(site_id,name,location_type,url_ref,url_key,format,is_enabled,is_default)
+					_, err := h.fixture.pool.Exec(ctx, `INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,format,is_enabled,is_default)
  VALUES($1,'RSS','RELATIVE','/feed.xml','/feed.xml','RSS',true,true)`, id)
 					require.NoError(t, err)
 				}
 				if v != "VISIBLE" {
-					_, err := h.fixture.pool.Exec(ctx, `UPDATE directory.sites SET visibility=$2,visibility_reason='test' WHERE id=$1`, id, v)
+					_, err := h.fixture.pool.Exec(ctx, `UPDATE site_registry.sites SET visibility=$2,visibility_reason='test' WHERE id=$1`, id, v)
 					require.NoError(t, err)
 				}
 			}
@@ -211,7 +212,7 @@ func TestEdgeChainRedirectPrivacyAndLateEligibility(t *testing.T) {
 	permit, err := h.signing.Permit(ctx, w.ID, h.authorization(w, "CF", 0))
 	require.NoError(t, err)
 	require.NoError(t, h.repo.Sent(ctx, w.ID, taskcenter.Send{Fence: h.fence(w), AttemptID: permit.ID}))
-	_, err = h.fixture.pool.Exec(ctx, `UPDATE directory.sites SET visibility='HIDDEN',visibility_reason='test' WHERE id=$1`, id)
+	_, err = h.fixture.pool.Exec(ctx, `UPDATE site_registry.sites SET visibility='HIDDEN',visibility_reason='test' WHERE id=$1`, id)
 	require.NoError(t, err)
 	_, err = h.execution.Report(ctx, w.ID, taskprotocol.Report{Fence: h.fence(w), AttemptID: permit.ID, Status: 200})
 	require.Error(t, err)

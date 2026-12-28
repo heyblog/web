@@ -12,38 +12,38 @@ import (
 )
 
 type existingTagQueries struct {
-	tag dbgen.DirectoryTag
+	tag dbgen.TaxonomyTag
 }
 
 type existingComponentQueries struct {
-	component dbgen.DirectorySoftwareComponent
+	component dbgen.TaxonomySoftwareComponent
 }
 
-func (queries existingTagQueries) ListManagedTags(context.Context) ([]dbgen.DirectoryTag, error) {
-	return []dbgen.DirectoryTag{queries.tag}, nil
+func (queries existingTagQueries) ListManagedTags(context.Context) ([]dbgen.TaxonomyTag, error) {
+	return []dbgen.TaxonomyTag{queries.tag}, nil
 }
 
-func (queries existingTagQueries) GetTagByNormalizedName(_ context.Context, name string) (dbgen.DirectoryTag, error) {
+func (queries existingTagQueries) GetTagByNormalizedName(_ context.Context, name string) (dbgen.TaxonomyTag, error) {
 	if name != queries.tag.NormalizedName {
-		return dbgen.DirectoryTag{}, pgx.ErrNoRows
+		return dbgen.TaxonomyTag{}, pgx.ErrNoRows
 	}
 	return queries.tag, nil
 }
 
-func (existingTagQueries) CreateTag(context.Context, dbgen.CreateTagParams) (dbgen.DirectoryTag, error) {
-	return dbgen.DirectoryTag{}, nil
+func (existingTagQueries) CreateTag(context.Context, dbgen.CreateTagParams) (dbgen.TaxonomyTag, error) {
+	return dbgen.TaxonomyTag{}, nil
 }
 
-func (queries existingComponentQueries) GetSoftwareComponentByID(context.Context, pgtype.UUID) (dbgen.DirectorySoftwareComponent, error) {
+func (queries existingComponentQueries) GetSoftwareComponentByID(context.Context, pgtype.UUID) (dbgen.TaxonomySoftwareComponent, error) {
 	return queries.component, nil
 }
 
-func (queries existingComponentQueries) GetSoftwareComponentByNormalizedName(context.Context, string) (dbgen.DirectorySoftwareComponent, error) {
+func (queries existingComponentQueries) GetSoftwareComponentByNormalizedName(context.Context, string) (dbgen.TaxonomySoftwareComponent, error) {
 	return queries.component, nil
 }
 
-func (existingComponentQueries) CreateSoftwareComponent(context.Context, dbgen.CreateSoftwareComponentParams) (dbgen.DirectorySoftwareComponent, error) {
-	return dbgen.DirectorySoftwareComponent{}, nil
+func (existingComponentQueries) CreateSoftwareComponent(context.Context, dbgen.CreateSoftwareComponentParams) (dbgen.TaxonomySoftwareComponent, error) {
+	return dbgen.TaxonomySoftwareComponent{}, nil
 }
 
 func TestResolveTagMapsSuggestionToExistingEntryWithoutTaxonomyPermission(t *testing.T) {
@@ -54,7 +54,7 @@ func TestResolveTagMapsSuggestionToExistingEntryWithoutTaxonomyPermission(t *tes
 
 	resolved, err := resolveTag(
 		context.Background(),
-		existingTagQueries{tag: dbgen.DirectoryTag{ID: existingID, Name: "Astro", NormalizedName: "astro", IsEnabled: true}},
+		existingTagQueries{tag: dbgen.TaxonomyTag{ID: existingID, Name: "Astro", NormalizedName: "astro", IsEnabled: true}},
 		reviewer,
 		TagSnapshot{SuggestedName: "  aStRo  ", Role: "TERTIARY", Level: 3},
 	)
@@ -97,7 +97,7 @@ func TestResolveComponentMapsSuggestionToExistingEntryWithoutTaxonomyPermission(
 
 	resolved, err := resolveComponent(
 		context.Background(),
-		existingComponentQueries{component: dbgen.DirectorySoftwareComponent{ID: existingID, Name: "Astro", NormalizedName: "astro", HomepageUrl: stringPointer("https://astro.build"), RepositoryUrl: stringPointer("https://github.com/withastro/astro"), IsOpenSource: true, IsEnabled: true}},
+		existingComponentQueries{component: dbgen.TaxonomySoftwareComponent{ID: existingID, Name: "Astro", NormalizedName: "astro", HomepageUrl: stringPointer("https://astro.build"), RepositoryUrl: stringPointer("https://github.com/withastro/astro"), IsOpenSource: true, IsEnabled: true}},
 		reviewer,
 		ComponentSnapshot{SuggestedName: "Astro", Role: "SITE_PROGRAM"},
 	)
@@ -128,18 +128,18 @@ type componentCreationQueries struct {
 	created    dbgen.CreateSoftwareComponentParams
 }
 
-func (*componentCreationQueries) GetSoftwareComponentByID(context.Context, pgtype.UUID) (dbgen.DirectorySoftwareComponent, error) {
-	return dbgen.DirectorySoftwareComponent{}, pgx.ErrNoRows
+func (*componentCreationQueries) GetSoftwareComponentByID(context.Context, pgtype.UUID) (dbgen.TaxonomySoftwareComponent, error) {
+	return dbgen.TaxonomySoftwareComponent{}, pgx.ErrNoRows
 }
 
-func (queries *componentCreationQueries) GetSoftwareComponentByNormalizedName(_ context.Context, name string) (dbgen.DirectorySoftwareComponent, error) {
+func (queries *componentCreationQueries) GetSoftwareComponentByNormalizedName(_ context.Context, name string) (dbgen.TaxonomySoftwareComponent, error) {
 	queries.lookupName = name
-	return dbgen.DirectorySoftwareComponent{}, pgx.ErrNoRows
+	return dbgen.TaxonomySoftwareComponent{}, pgx.ErrNoRows
 }
 
-func (queries *componentCreationQueries) CreateSoftwareComponent(_ context.Context, params dbgen.CreateSoftwareComponentParams) (dbgen.DirectorySoftwareComponent, error) {
+func (queries *componentCreationQueries) CreateSoftwareComponent(_ context.Context, params dbgen.CreateSoftwareComponentParams) (dbgen.TaxonomySoftwareComponent, error) {
 	queries.created = params
-	return dbgen.DirectorySoftwareComponent{
+	return dbgen.TaxonomySoftwareComponent{
 		ID: pgtype.UUID{Bytes: [16]byte{3}, Valid: true}, Name: params.Name, NormalizedName: params.NormalizedName,
 		HomepageUrl: params.HomepageUrl, RepositoryUrl: params.RepositoryUrl, IsOpenSource: params.IsOpenSource, IsEnabled: true,
 	}, nil

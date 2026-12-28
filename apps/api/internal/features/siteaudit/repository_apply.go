@@ -26,7 +26,7 @@ func (transaction *auditTransaction) applySnapshot(
 	reviewerID pgtype.UUID,
 	createsProgramDependencies bool,
 ) (pgtype.UUID, int64, error) {
-	var row dbgen.DirectorySite
+	var row dbgen.SiteRegistrySite
 	var err error
 	if action == ActionCreate {
 		row, err = transaction.createSite(ctx, queries, final)
@@ -37,11 +37,10 @@ func (transaction *auditTransaction) applySnapshot(
 				return pgtype.UUID{}, 0, err
 			}
 		}
-		cascadeID := rowCascadeID(current, final)
 		row, err = queries.ApplySiteSnapshot(ctx, dbgen.ApplySiteSnapshotParams{
-			ID: siteID, Name: final.Name, Scheme: final.Scheme, NormalizedHost: final.NormalizedHost,
-			BasePath: final.BasePath, Summary: final.Summary, IsAiOperated: final.aiOperated(),
-			Visibility: final.Visibility, VisibilityReason: stringPointer(final.VisibilityReason), TagCascadeID: cascadeID, Revision: current.Revision, ApproveBlog: action == ActionUpdate && transaction.locked.ID.Valid,
+			ID: siteID, Scheme: final.Scheme, NormalizedHost: final.NormalizedHost,
+			BasePath:   final.BasePath,
+			Visibility: final.Visibility, VisibilityReason: stringPointer(final.VisibilityReason), Revision: current.Revision, ApproveBlog: action == ActionUpdate && transaction.locked.ID.Valid,
 		})
 	}
 	if err != nil {
@@ -52,6 +51,12 @@ func (transaction *auditTransaction) applySnapshot(
 			return pgtype.UUID{}, 0, siteAddressConflictError()
 		}
 		return pgtype.UUID{}, 0, fmt.Errorf("apply reviewed site snapshot: %w", err)
+	}
+	if err := queries.SaveSiteProfile(ctx, dbgen.SaveSiteProfileParams{
+		SiteID: row.ID, Name: final.Name, Summary: final.Summary,
+		TagCascadeID: rowCascadeID(current, final), IsAiOperated: final.aiOperated(),
+	}); err != nil {
+		return pgtype.UUID{}, 0, fmt.Errorf("save reviewed profile: %w", err)
 	}
 	final.Revision = row.Revision
 	if action == ActionCreate || action == ActionUpdate {
@@ -64,11 +69,11 @@ func (transaction *auditTransaction) applySnapshot(
 			return pgtype.UUID{}, 0, err
 		}
 	}
-	if transaction.locked.ID.Valid && (action == ActionCreate || action == ActionUpdate) && (current.BlogStatus != site.BlogConfirmed || !current.basicAnnotated || current.aiOperated() != row.IsAiOperated) {
+	if transaction.locked.ID.Valid && (action == ActionCreate || action == ActionUpdate) && (current.BlogStatus != site.BlogConfirmed || !current.basicAnnotated || current.aiOperated() != final.aiOperated()) {
 		if err := recordAuditAnnotation(ctx, queries, auditAnnotationChange{
 			SiteID: siteID, ReviewerID: reviewerID, AuditID: transaction.locked.ID,
 			Revision: row.Revision, Previous: current.BlogStatus, PreviousBasic: current.basicAnnotated,
-			PreviousAI: current.aiOperated(), CurrentAI: row.IsAiOperated,
+			PreviousAI: current.aiOperated(), CurrentAI: final.aiOperated(),
 		}); err != nil {
 			return pgtype.UUID{}, 0, err
 		}
@@ -76,29 +81,28 @@ func (transaction *auditTransaction) applySnapshot(
 	return siteID, row.Revision, nil
 }
 
-func (transaction *auditTransaction) createSite(ctx context.Context, queries *dbgen.Queries, snapshot Snapshot) (dbgen.DirectorySite, error) {
-	cascadeID, _ := parseOptionalUUID(snapshot.TagCascadeID)
+func (transaction *auditTransaction) createSite(ctx context.Context, queries *dbgen.Queries, snapshot Snapshot) (dbgen.SiteRegistrySite, error) {
 	for range site.ShortIDCollisionRetries {
 		shortID, err := transaction.newShortID()
 		if err != nil {
-			return dbgen.DirectorySite{}, fmt.Errorf("generate site short ID: %w", err)
+			return dbgen.SiteRegistrySite{}, fmt.Errorf("generate site short ID: %w", err)
 		}
-		row, err := queries.CreateSite(ctx, dbgen.CreateSiteParams{ShortID: shortID, Name: snapshot.Name, Scheme: snapshot.Scheme, NormalizedHost: snapshot.NormalizedHost, BasePath: snapshot.BasePath, Summary: snapshot.Summary, IsAiOperated: snapshot.aiOperated(), TagCascadeID: cascadeID})
+		row, err := queries.CreateSite(ctx, dbgen.CreateSiteParams{ShortID: shortID, Scheme: snapshot.Scheme, NormalizedHost: snapshot.NormalizedHost, BasePath: snapshot.BasePath})
 		if err == nil {
 			return row, nil
 		}
 		var databaseError *pgconn.PgError
 		if !errors.As(err, &databaseError) {
-			return dbgen.DirectorySite{}, err
+			return dbgen.SiteRegistrySite{}, err
 		}
 		if databaseError.ConstraintName == "sites_normalized_host_unique_idx" {
-			return dbgen.DirectorySite{}, siteAddressConflictError()
+			return dbgen.SiteRegistrySite{}, siteAddressConflictError()
 		}
 		if databaseError.ConstraintName != "sites_short_id_unique_idx" {
-			return dbgen.DirectorySite{}, err
+			return dbgen.SiteRegistrySite{}, err
 		}
 	}
-	return dbgen.DirectorySite{}, errors.New("site short ID collision retry limit reached")
+	return dbgen.SiteRegistrySite{}, errors.New("site short ID collision retry limit reached")
 }
 
 func isSiteAddressConflict(err error) bool {

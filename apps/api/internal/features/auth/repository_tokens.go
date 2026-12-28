@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func (repo *repository) createVerificationCode(ctx context.Context, userID, email, hash string, expires time.Time) error {
-	parsed, err := parseUUID(userID)
+func (repo *repository) createVerificationCode(ctx context.Context, user dbUser, hash string, expires time.Time) error {
+	parsed, err := parseUUID(user.ID)
 	if err != nil {
 		return err
 	}
@@ -21,13 +21,13 @@ func (repo *repository) createVerificationCode(ctx context.Context, userID, emai
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := repo.queries.WithTx(tx)
-	if err := lockTokenAccount(ctx, queries, parsed, email); err != nil {
+	if err := lockTokenIssuer(ctx, queries, parsed, user); err != nil {
 		return err
 	}
 	if err := queries.DeleteEmailVerificationCodes(ctx, parsed); err != nil {
 		return err
 	}
-	if err := queries.CreateEmailVerificationCode(ctx, dbgen.CreateEmailVerificationCodeParams{UserID: parsed, Email: email, CodeHash: hash, ExpiresAt: timestamp(expires)}); err != nil {
+	if err := queries.CreateEmailVerificationCode(ctx, dbgen.CreateEmailVerificationCodeParams{UserID: parsed, Email: *user.Email, CodeHash: hash, ExpiresAt: timestamp(expires)}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -81,8 +81,8 @@ func (repo *repository) verifyEmailWithCode(ctx context.Context, email, hash str
 	return tx.Commit(ctx)
 }
 
-func (repo *repository) createResetToken(ctx context.Context, userID, email, hash string, expires time.Time) error {
-	parsed, err := parseUUID(userID)
+func (repo *repository) createResetToken(ctx context.Context, user dbUser, hash string, expires time.Time) error {
+	parsed, err := parseUUID(user.ID)
 	if err != nil {
 		return err
 	}
@@ -92,13 +92,13 @@ func (repo *repository) createResetToken(ctx context.Context, userID, email, has
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := repo.queries.WithTx(tx)
-	if err := lockTokenAccount(ctx, queries, parsed, email); err != nil {
+	if err := lockTokenIssuer(ctx, queries, parsed, user); err != nil {
 		return err
 	}
 	if err := queries.DeletePasswordResetTokens(ctx, parsed); err != nil {
 		return err
 	}
-	if err := queries.CreatePasswordResetToken(ctx, dbgen.CreatePasswordResetTokenParams{UserID: parsed, Email: email, TokenHash: hash, ExpiresAt: timestamp(expires)}); err != nil {
+	if err := queries.CreatePasswordResetToken(ctx, dbgen.CreatePasswordResetTokenParams{UserID: parsed, Email: *user.Email, TokenHash: hash, ExpiresAt: timestamp(expires)}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -143,12 +143,28 @@ func (repo *repository) resetPasswordWithToken(ctx context.Context, tokenHash, p
 	return tx.Commit(ctx)
 }
 
+// Issuance follows a separate account lookup or administrator authorization.
+// Never replace a newly imported account's credentials using that earlier decision.
+func lockTokenIssuer(ctx context.Context, q *dbgen.Queries, id pgtype.UUID, expected dbUser) error {
+	current, err := lockSessionUser(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if current.SessionVersion != expected.SessionVersion || current.AuthVersion != expected.AuthVersion {
+		return newAuthError("account_token_invalid", 400, "account authentication changed")
+	}
+	return checkTokenAccount(current, *expected.Email)
+}
+
 func lockTokenAccount(ctx context.Context, queries *dbgen.Queries, id pgtype.UUID, email string) error {
 	row, err := queries.GetUserForUpdate(ctx, id)
 	if err != nil {
 		return err
 	}
-	user := mapUser(row)
+	return checkTokenAccount(mapUser(row), email)
+}
+
+func checkTokenAccount(user dbUser, email string) error {
 	if !isActive(user) || user.DeletionRequestedAt != nil || *user.Email != email {
 		return newAuthError("account_token_invalid", 400, "account email or access state changed")
 	}

@@ -30,15 +30,7 @@ func (repo *repository) managedUsers(ctx context.Context, filter ManagedUsersFil
 	}
 	users := make([]User, 0, len(rows))
 	for _, row := range rows {
-		permissions := make([]Permission, len(row.Permissions))
-		for i, p := range row.Permissions {
-			permissions[i] = Permission(p)
-		}
-		providers := make([]OAuthProvider, len(row.OauthProviders))
-		for i, p := range row.OauthProviders {
-			providers[i] = OAuthProvider(p)
-		}
-		users = append(users, userDTO(mapUser(row.IdentityUser), permissions, providers))
+		users = append(users, accountDTO(mapUser(row.IdentityUser), row.Permissions, row.OauthProviders))
 	}
 	return ManagedUsersPage{Users: users, Total: total, Page: filter.Page, PageSize: filter.PageSize}, nil
 }
@@ -48,12 +40,11 @@ func lockedActor(ctx context.Context, queries *dbgen.Queries, actor User) (User,
 	if err != nil {
 		return User{}, err
 	}
-	row, err := queries.GetUserForUpdate(ctx, id)
+	record, err := lockSessionUser(ctx, queries, id)
 	if err != nil {
 		return User{}, err
 	}
-	record := mapUser(row)
-	if !isActive(record) || record.DeletionRequestedAt != nil || record.AuthVersion != actor.AuthVersion || record.ProfileConfirmationStatus == "PENDING" {
+	if !record.matchesActor(actor) {
 		return User{}, newAuthError("unauthenticated", 401, "authentication is required")
 	}
 	permissions, err := userPermissions(ctx, queries, id)
@@ -134,7 +125,14 @@ func (repo *repository) mutateManagedUser(ctx context.Context, change managedMut
 	if err != nil {
 		return dbUser{}, identityError(err)
 	}
-	return mapUser(updated), tx.Commit(ctx)
+	record := mapUser(updated)
+	if change.Kind == "verification" || change.Kind == "password-reset" {
+		record.SessionVersion, err = q.GetSessionVersion(ctx, id)
+		if err != nil {
+			return dbUser{}, err
+		}
+	}
+	return record, tx.Commit(ctx)
 }
 
 func authorizeManagedMutation(actor User, target dbUser, change managedMutation, existing []Permission) error {
@@ -216,4 +214,16 @@ func applyManagedMutation(ctx context.Context, q *dbgen.Queries, row dbgen.Ident
 		return row, err
 	}
 	return q.GetUserByID(ctx, row.ID)
+}
+
+func accountDTO(record dbUser, keys, identities []string) User {
+	permissions := make([]Permission, len(keys))
+	for i, p := range keys {
+		permissions[i] = Permission(p)
+	}
+	providers := make([]OAuthProvider, len(identities))
+	for i, p := range identities {
+		providers[i] = OAuthProvider(p)
+	}
+	return userDTO(record, permissions, providers)
 }

@@ -109,12 +109,12 @@ func TestRepositoryImportsDirectoryAtomicallyOnce(t *testing.T) {
 	}
 	assertDirectorySiteCount(ctx, t, pool, 2)
 	var unreviewedCount int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM directory.sites WHERE blog_status = 'UNREVIEWED'").Scan(&unreviewedCount); err != nil || unreviewedCount != 2 {
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM site_registry.sites WHERE blog_status = 'UNREVIEWED'").Scan(&unreviewedCount); err != nil || unreviewedCount != 2 {
 		t.Fatalf("unreviewed imported sites = %d, want 2: %v", unreviewedCount, err)
 	}
 	var feedFormat string
 	var isDefault bool
-	if err := pool.QueryRow(ctx, "SELECT format, is_default FROM directory.site_feeds").Scan(&feedFormat, &isDefault); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT format, is_default FROM blog.site_feeds").Scan(&feedFormat, &isDefault); err != nil {
 		t.Fatalf("query imported feed: %v", err)
 	}
 	if feedFormat != "UNKNOWN" || !isDefault {
@@ -122,9 +122,9 @@ func TestRepositoryImportsDirectoryAtomicallyOnce(t *testing.T) {
 	}
 	var sourceCount, originCount, dependencyCount int
 	if err := pool.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM directory.site_sources),
-		       (SELECT count(*) FROM directory.site_origins),
-		       (SELECT count(*) FROM directory.software_component_dependencies)
+		SELECT (SELECT count(*) FROM site_registry.site_sources),
+		       (SELECT count(*) FROM site_registry.site_origins),
+		       (SELECT count(*) FROM taxonomy.software_component_dependencies)
 	`).Scan(&sourceCount, &originCount, &dependencyCount); err != nil {
 		t.Fatalf("query imported relations: %v", err)
 	}
@@ -133,14 +133,14 @@ func TestRepositoryImportsDirectoryAtomicallyOnce(t *testing.T) {
 	}
 	var hiddenVisibility string
 	var hiddenReason *string
-	if err := pool.QueryRow(ctx, "SELECT visibility, visibility_reason FROM directory.sites WHERE id = $1::uuid", bundles.Blogs.Blogs[1].ID).Scan(&hiddenVisibility, &hiddenReason); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT visibility, visibility_reason FROM site_registry.sites WHERE id = $1::uuid", bundles.Blogs.Blogs[1].ID).Scan(&hiddenVisibility, &hiddenReason); err != nil {
 		t.Fatalf("query hidden site: %v", err)
 	}
 	if hiddenVisibility != "HIDDEN" || hiddenReason == nil || *hiddenReason != "HEYBLOG_OLD_CLASSIFICATION_PENDING_REVIEW" {
 		t.Fatalf("hidden state = (%q, %v), want review reason", hiddenVisibility, hiddenReason)
 	}
 	var metadataOrigins int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM directory.site_origins WHERE jsonb_array_length(metadata->'input_kinds') > 0").Scan(&metadataOrigins); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM site_registry.site_origins WHERE jsonb_array_length(metadata->'input_kinds') > 0").Scan(&metadataOrigins); err != nil {
 		t.Fatalf("query origin metadata: %v", err)
 	}
 	if metadataOrigins != 3 {
@@ -154,7 +154,7 @@ func TestRepositoryImportsDirectoryAtomicallyOnce(t *testing.T) {
 		t.Fatalf("stored graph edges = %d, want 0", storedGraphEdges)
 	}
 	var archivedLinks int
-	if err := pool.QueryRow(ctx, `SELECT jsonb_array_length(non_blog_reference->'outgoing') FROM directory.sites WHERE id=$1::uuid`, bundles.Blogs.Blogs[0].ID).Scan(&archivedLinks); err != nil || archivedLinks != 1 {
+	if err := pool.QueryRow(ctx, `SELECT jsonb_array_length(non_blog_reference->'outgoing') FROM site_registry.sites WHERE id=$1::uuid`, bundles.Blogs.Blogs[0].ID).Scan(&archivedLinks); err != nil || archivedLinks != 1 {
 		t.Fatalf("archived imported links = %d, want 1: %v", archivedLinks, err)
 	}
 	var registeredLinks, externalLinks int
@@ -169,7 +169,7 @@ func TestRepositoryImportsDirectoryAtomicallyOnce(t *testing.T) {
 		t.Fatalf("visible friend links = registered:%d external:%d, want unreviewed endpoints to produce 0/0", registeredLinks, externalLinks)
 	}
 	if _, err := pool.Exec(ctx, `
-		UPDATE directory.sites
+		UPDATE site_registry.sites
 		   SET visibility = 'VISIBLE', visibility_reason = NULL
 		 WHERE id = $1::uuid
 	`, bundles.Blogs.Blogs[1].ID); err != nil {
@@ -179,7 +179,7 @@ func TestRepositoryImportsDirectoryAtomicallyOnce(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM directory.list_friend_links($1::uuid, false)", bundles.Blogs.Blogs[0].ID).Scan(&publicLinks); err != nil || publicLinks != 0 {
 		t.Fatalf("visible but unreviewed friend links = %d, want 0: %v", publicLinks, err)
 	}
-	if _, err := pool.Exec(ctx, "UPDATE directory.sites SET blog_status = 'BLOG'"); err != nil {
+	if _, err := pool.Exec(ctx, "WITH parent AS (UPDATE site_registry.sites SET blog_status = 'BLOG' RETURNING id,blog_status) INSERT INTO blog.blogs(id,name,summary,tag_cascade_id,is_ai_operated) SELECT p.id,b.name,b.summary,b.tag_cascade_id,b.is_ai_operated FROM parent p CROSS JOIN LATERAL jsonb_populate_record(NULL::blog.blogs,site_review.last_profile(p.id)) b WHERE p.blog_status='BLOG'"); err != nil {
 		t.Fatalf("classify imported sites as blogs: %v", err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM directory.list_friend_links($1::uuid, false) WHERE target_site_id = $2::uuid",
@@ -240,7 +240,7 @@ func importTestRoleURL(t *testing.T, raw, username, password string) string {
 func assertDirectorySiteCount(ctx context.Context, t *testing.T, pool *pgxpool.Pool, want int) {
 	t.Helper()
 	var got int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM directory.sites").Scan(&got); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM site_registry.sites").Scan(&got); err != nil {
 		t.Fatalf("count directory sites: %v", err)
 	}
 	if got != want {

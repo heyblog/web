@@ -47,7 +47,7 @@ func (service *Service) sendPasswordLink(ctx context.Context, user dbUser) error
 	if err != nil {
 		return repositoryError("generate reset token", err)
 	}
-	if err := service.repo.createResetToken(ctx, user.ID, email, digestToken(service.config.RefreshSecret, token), time.Now().Add(service.config.PasswordResetTTL)); err != nil {
+	if err := service.repo.createResetToken(ctx, user, digestToken(service.config.RefreshSecret, token), time.Now().Add(service.config.PasswordResetTTL)); err != nil {
 		return repositoryError("store reset token", err)
 	}
 	if service.sender == nil {
@@ -103,7 +103,7 @@ func (service *Service) SetPassword(ctx context.Context, request *http.Request, 
 	if err != nil {
 		return User{}, nil, repositoryError("hash new password", err)
 	}
-	updated, err := service.repo.updatePassword(ctx, user.ID, user.AuthVersion, hash)
+	updated, err := service.repo.updatePassword(ctx, user, hash)
 	if err != nil {
 		return User{}, nil, repositoryError("update password", err)
 	}

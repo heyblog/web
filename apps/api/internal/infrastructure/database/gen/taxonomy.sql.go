@@ -21,9 +21,9 @@ type CreateManagedTagParams struct {
 	Description string
 }
 
-func (q *Queries) CreateManagedTag(ctx context.Context, arg CreateManagedTagParams) (DirectoryTag, error) {
+func (q *Queries) CreateManagedTag(ctx context.Context, arg CreateManagedTagParams) (TaxonomyTag, error) {
 	row := q.db.QueryRow(ctx, createManagedTag, arg.Name, arg.Description)
-	var i DirectoryTag
+	var i TaxonomyTag
 	err := row.Scan(
 		&i.ID,
 		&i.Description,
@@ -97,9 +97,9 @@ SELECT t.id, t.description, t.is_enabled, t.created_at, t.updated_at, t.name, t.
 WHERE t.id=$1 OR t.id=(SELECT a.tag_id FROM taxonomy.tag_identity_aliases a WHERE a.alias_kind='TAG' AND a.alias_id=$1)
 `
 
-func (q *Queries) GetCanonicalTag(ctx context.Context, id pgtype.UUID) (DirectoryTag, error) {
+func (q *Queries) GetCanonicalTag(ctx context.Context, id pgtype.UUID) (TaxonomyTag, error) {
 	row := q.db.QueryRow(ctx, getCanonicalTag, id)
-	var i DirectoryTag
+	var i TaxonomyTag
 	err := row.Scan(
 		&i.ID,
 		&i.Description,
@@ -117,9 +117,9 @@ SELECT t.id, t.description, t.is_enabled, t.created_at, t.updated_at, t.name, t.
 WHERE a.alias_kind='LABEL' AND a.alias_id=$1
 `
 
-func (q *Queries) GetHistoricalTagLabel(ctx context.Context, aliasID pgtype.UUID) (DirectoryTag, error) {
+func (q *Queries) GetHistoricalTagLabel(ctx context.Context, aliasID pgtype.UUID) (TaxonomyTag, error) {
 	row := q.db.QueryRow(ctx, getHistoricalTagLabel, aliasID)
-	var i DirectoryTag
+	var i TaxonomyTag
 	err := row.Scan(
 		&i.ID,
 		&i.Description,
@@ -136,15 +136,15 @@ const listManagedCascades = `-- name: ListManagedCascades :many
 SELECT id, scope, taxonomy_key, level1_tag_id, level2_tag_id, sort_order, is_enabled, created_at, updated_at, merged_into_id FROM taxonomy.tag_cascades ORDER BY id
 `
 
-func (q *Queries) ListManagedCascades(ctx context.Context) ([]DirectoryTagCascade, error) {
+func (q *Queries) ListManagedCascades(ctx context.Context) ([]TaxonomyTagCascade, error) {
 	rows, err := q.db.Query(ctx, listManagedCascades)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectoryTagCascade{}
+	items := []TaxonomyTagCascade{}
 	for rows.Next() {
-		var i DirectoryTagCascade
+		var i TaxonomyTagCascade
 		if err := rows.Scan(
 			&i.ID,
 			&i.Scope,
@@ -171,15 +171,15 @@ const listManagedTags = `-- name: ListManagedTags :many
 SELECT id, description, is_enabled, created_at, updated_at, name, normalized_name FROM taxonomy.tags ORDER BY id
 `
 
-func (q *Queries) ListManagedTags(ctx context.Context) ([]DirectoryTag, error) {
+func (q *Queries) ListManagedTags(ctx context.Context) ([]TaxonomyTag, error) {
 	rows, err := q.db.Query(ctx, listManagedTags)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectoryTag{}
+	items := []TaxonomyTag{}
 	for rows.Next() {
-		var i DirectoryTag
+		var i TaxonomyTag
 		if err := rows.Scan(
 			&i.ID,
 			&i.Description,
@@ -311,4 +311,35 @@ func (q *Queries) UpdateManagedTag(ctx context.Context, arg UpdateManagedTagPara
 		arg.IsEnabled,
 	)
 	return err
+}
+
+const updateSiteCascade = `-- name: UpdateSiteCascade :one
+WITH revised AS (
+    UPDATE site_registry.sites SET revision = revision + 1
+     WHERE id = $1::uuid RETURNING id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle
+), updated AS (
+    UPDATE blog.blogs AS b SET tag_cascade_id = $2::uuid
+      FROM revised AS r WHERE b.id = r.id
+), archived AS (
+    INSERT INTO site_review.profile_snapshots (site_id, profile)
+    SELECT r.id, to_jsonb(r) || COALESCE(p.data, '{}'::jsonb)
+                 || jsonb_build_object('tag_cascade_id', $2::uuid)
+      FROM revised AS r CROSS JOIN LATERAL site_review.last_profile(r.id) AS p(data)
+     WHERE r.blog_status <> 'BLOG'
+       AND (p.data->>'tag_cascade_id')::uuid IS DISTINCT FROM $2::uuid
+)
+SELECT r.id FROM revised AS r
+`
+
+type UpdateSiteCascadeParams struct {
+	SiteID       pgtype.UUID
+	TagCascadeID pgtype.UUID
+}
+
+// Keep the revision and classification change atomic even for archived profiles.
+func (q *Queries) UpdateSiteCascade(ctx context.Context, arg UpdateSiteCascadeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, updateSiteCascade, arg.SiteID, arg.TagCascadeID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }

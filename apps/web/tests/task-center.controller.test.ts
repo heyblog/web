@@ -5,11 +5,25 @@ import test from 'node:test';
 
 import { compileModule } from 'svelte/compiler';
 
-import { newSchedule } from '../src/application/task-center/model.ts';
+import { parseRun } from '../src/api/task-center/tasks.types.ts';
+import {
+  executionDraft,
+  executionOptions,
+  retryChoices,
+} from '../src/application/task-center/execution.ts';
+import { configurationRows, newSchedule } from '../src/application/task-center/model.ts';
 
 const receipt = '11111111-1111-4111-8111-111111111111';
 const modules = new Map<string, string>();
-for (const name of ['page', 'runs.controller', 'run-details', 'signing.controller', 'tracker']) {
+for (const name of [
+  'page',
+  'runs.controller',
+  'run-details',
+  'signing.controller',
+  'tracker',
+  'environment',
+  'task-editor',
+]) {
   const url = new URL(`../src/application/task-center/${name}.svelte.ts`, import.meta.url);
   modules.set(
     url.href,
@@ -32,6 +46,8 @@ const { RunsController } = await import('../src/application/task-center/runs.con
 const { SigningController } =
   await import('../src/application/task-center/signing.controller.svelte.ts');
 const { TaskTracker } = await import('../src/application/task-center/tracker.svelte.ts');
+const { TaskEditorController } =
+  await import('../src/application/task-center/task-editor.svelte.ts');
 hooks.deregister();
 
 test('signing retains an accepted policy revision and key receipt across a failed refresh', async (t) => {
@@ -243,4 +259,99 @@ test('hidden run pages pause polling and refresh only the active list when visib
   document.hidden = false;
   document.dispatchEvent(new Event('visibilitychange'));
   assert.deepEqual(calls, ['runs', 'schedules', 'runs']);
+});
+
+test('retry scope follows the available targets and each dialog starts with a fresh snapshot', () => {
+  const source = parseRun({
+    ...run,
+    state: 'cancelled',
+    allowed_actions: ['retry', 'rerun'],
+    counts: { ...run.counts, total: 10, failed: 2, cancelled: 3, pending: 0, succeeded: 5 },
+    snapshot: { ...run.snapshot, force_dual: true, exclude_sample: true, include_hidden: true },
+  });
+  const open = () => executionDraft({ type: 'retry', run: source });
+  const first = open();
+  assert.deepEqual(first.choices, [
+    { selection: 'failed', count: 2 },
+    { selection: 'unfinished', count: 5 },
+    { selection: 'all', count: 10 },
+  ]);
+  first.options.force_dual = false;
+  first.includeHidden = false;
+  first.selection = 'all';
+  assert.equal(open().selection, 'failed');
+  assert.deepEqual(executionOptions('monitor', open()), {
+    include_hidden: true,
+    force_dual: true,
+    exclude_sample: true,
+  });
+  assert.deepEqual(executionOptions('rss', open()), { include_hidden: true });
+  source.counts.failed = 0;
+  assert.equal(open().selection, 'unfinished');
+  source.counts.cancelled = 0;
+  assert.deepEqual(open().choices, [{ selection: 'all', count: 10 }]);
+  assert.equal(open().selection, 'all');
+  source.allowed_actions = ['retry'];
+  assert.deepEqual(retryChoices(source), []);
+  source.allowed_actions = ['rerun'];
+  source.counts.total = 0;
+  assert.deepEqual(retryChoices(source), []);
+});
+
+test('origin links require valid source IDs and only scheduled snapshots include timing', () => {
+  for (const origin of [
+    { type: 'schedule', id: receipt, selection: 'configured' },
+    { type: 'run', id: receipt, selection: 'unfinished' },
+  ]) {
+    assert.deepEqual(parseRun({ ...run, origin }).origin, origin);
+    assert.throws(() => parseRun({ ...run, origin: { ...origin, id: '../' } }));
+  }
+  assert.equal(parseRun(run).origin, undefined);
+  assert.throws(() =>
+    parseRun({ ...run, origin: { type: 'run', id: receipt, selection: 'configured' } }),
+  );
+  const labels = (source: 'manual' | 'retry' | 'scheduled') =>
+    configurationRows(run.snapshot, 'monitor', source).map(([label]) => label);
+  assert.ok(labels('scheduled').includes('时区'));
+  assert.ok(!labels('manual').includes('调度'));
+  assert.ok(!labels('retry').includes('时区'));
+  assert.ok(labels('retry').includes('来源配置范围'));
+});
+
+test('copy links reject candidate checks, verification and cleaned snapshots', async (t) => {
+  let input: unknown;
+  t.mock.method(globalThis, 'fetch', async (url: string) =>
+    Response.json(url.endsWith(receipt) ? input : []),
+  );
+  for (const change of [
+    { source: 'event', snapshot: { ...run.snapshot, exclude_sample: true } },
+    { kind: 'verification' },
+    { cleaned_at: run.created_at },
+    { source: 'retry' },
+  ]) {
+    input = { ...run, ...change };
+    const editor = new TaskEditorController({ section: 'runs', id: 'new' });
+    editor.readQuery(new URLSearchParams('copy=' + receipt));
+    assert.ok(await editor.refresh());
+    assert.equal(!!editor.scheduleDraft, change.source === 'retry');
+  }
+});
+
+test('refresh removes off-page selections before the next batch', async (t) => {
+  const removed = '22222222-2222-4222-8222-222222222222';
+  let sent: unknown;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/schedules')) return Response.json([]);
+    if (url.endsWith('/batch')) {
+      sent = JSON.parse(String(init.body));
+      return Response.json([]);
+    }
+    return Response.json({ items: [run], page: 1, page_size: 20, total: 1 });
+  });
+  const list = new RunsController(undefined, '');
+  list.checked = [removed, receipt];
+  assert.ok(await list.refresh());
+  assert.deepEqual([...list.checked], [receipt]);
+  assert.ok(await list.batch('cancel'));
+  assert.deepEqual(sent, { action: 'cancel', ids: [receipt] });
 });

@@ -34,7 +34,9 @@ func TestDisplayMetricsDistinguishQueryFromFailedAssembly(t *testing.T) {
 		t.Run(map[bool]string{false: "success", true: "assembly failure"}[failed], func(t *testing.T) {
 			// Given
 			row := testSite("A1b2C3d4E")
-			stub := queryStub{count: 1, announcements: []dbgen.ContentAnnouncement{}, listRandom: func(context.Context, int32) ([]dbgen.DirectorySite, error) { return []dbgen.DirectorySite{row}, nil }}
+			stub := queryStub{count: 1, announcements: []dbgen.ContentAnnouncement{}, listRandom: func(context.Context, int32) ([]dbgen.ListRandomVisibleSitesRow, error) {
+				return []dbgen.ListRandomVisibleSitesRow{dbgen.ListRandomVisibleSitesRow(row)}, nil
+			}}
 			if failed {
 				stub.announcementErr = errors.New("announcement lookup failed")
 			}

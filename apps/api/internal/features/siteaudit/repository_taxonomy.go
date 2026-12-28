@@ -15,16 +15,16 @@ import (
 )
 
 type tagQueries interface {
-	ListManagedTags(context.Context) ([]dbgen.DirectoryTag, error)
-	GetTagByNormalizedName(context.Context, string) (dbgen.DirectoryTag, error)
+	ListManagedTags(context.Context) ([]dbgen.TaxonomyTag, error)
+	GetTagByNormalizedName(context.Context, string) (dbgen.TaxonomyTag, error)
 	EnableCanonicalTag(context.Context, pgtype.UUID) error
-	CreateTag(context.Context, dbgen.CreateTagParams) (dbgen.DirectoryTag, error)
+	CreateTag(context.Context, dbgen.CreateTagParams) (dbgen.TaxonomyTag, error)
 }
 
 type componentQueries interface {
-	GetSoftwareComponentByID(context.Context, pgtype.UUID) (dbgen.DirectorySoftwareComponent, error)
-	GetSoftwareComponentByNormalizedName(context.Context, string) (dbgen.DirectorySoftwareComponent, error)
-	CreateSoftwareComponent(context.Context, dbgen.CreateSoftwareComponentParams) (dbgen.DirectorySoftwareComponent, error)
+	GetSoftwareComponentByID(context.Context, pgtype.UUID) (dbgen.TaxonomySoftwareComponent, error)
+	GetSoftwareComponentByNormalizedName(context.Context, string) (dbgen.TaxonomySoftwareComponent, error)
+	CreateSoftwareComponent(context.Context, dbgen.CreateSoftwareComponentParams) (dbgen.TaxonomySoftwareComponent, error)
 }
 
 func resolveTaxonomy(ctx context.Context, queries *dbgen.Queries, reviewer auth.User, snapshot, current Snapshot) (Snapshot, error) {
@@ -201,7 +201,7 @@ func createCatalogComponent(ctx context.Context, queries componentQueries, compo
 	return canonicalComponentSnapshot(component, created), nil
 }
 
-func canonicalComponentSnapshot(component ComponentSnapshot, row dbgen.DirectorySoftwareComponent) ComponentSnapshot {
+func canonicalComponentSnapshot(component ComponentSnapshot, row dbgen.TaxonomySoftwareComponent) ComponentSnapshot {
 	component.ID, _ = uuidString(row.ID)
 	component.Name = row.Name
 	component.SuggestedName = ""

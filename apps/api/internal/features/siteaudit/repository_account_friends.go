@@ -111,7 +111,7 @@ func (repository *Repository) setAccountFriend(ctx context.Context, user string,
 	if err = checkFriendWrite(ctx, queries, owner.SiteID); err != nil {
 		return err
 	}
-	target, err := queries.GetSiteByShortID(ctx, targetShortID)
+	target, err := queries.GetRegistrySiteByShortID(ctx, targetShortID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return newServiceError("site_not_found", http.StatusNotFound, "the friend site was not found")
 	}
@@ -198,7 +198,7 @@ func (repository *Repository) removeAccountFriend(ctx context.Context, user, sho
 	if err = checkFriendWrite(ctx, queries, owner.SiteID); err != nil {
 		return err
 	}
-	target, err := queries.GetSiteByHost(ctx, targetHost)
+	target, err := queries.GetRegistrySiteByHost(ctx, targetHost)
 	if err == nil && site.BlogStatus(target.BlogStatus) != site.BlogConfirmed {
 		return newServiceError("friend_link_not_found", http.StatusNotFound, "the active friend link was not found")
 	}

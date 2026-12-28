@@ -17,11 +17,11 @@ func TestRandomSiteMapsSelectedCardIncludingWarnings(t *testing.T) {
 	row := testSite("A1b2C3d4E")
 	service := newTestService(queryStub{
 		directoryCascades: []dbgen.ListPublicSiteTagCascadesRow{{Level1Name: "技术", Level2Name: "写作"}},
-		pickRandom: func(_ context.Context, query dbgen.PickRandomVisibleSiteParams) (dbgen.DirectorySite, error) {
+		pickRandom: func(_ context.Context, query dbgen.PickRandomVisibleSiteParams) (dbgen.PickRandomVisibleSiteRow, error) {
 			if query.Level1TagName != "技术" || query.Level2TagName != "写作" {
 				t.Fatalf("random query = %#v", query)
 			}
-			return row, nil
+			return dbgen.PickRandomVisibleSiteRow(row), nil
 		},
 		batchTags: []dbgen.ListPublicSiteTagsBySiteIDsRow{
 			{SiteID: row.ID, Role: "WARNING", Name: "访问提示"},
@@ -51,9 +51,9 @@ func TestRandomSiteRejectsInvalidHierarchyBeforeSelection(t *testing.T) {
 				{Level1Name: "技术", Level2Name: "写作"},
 				{Level1Name: "生活", Level2Name: "旅行"},
 			},
-			pickRandom: func(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.DirectorySite, error) {
+			pickRandom: func(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.PickRandomVisibleSiteRow, error) {
 				t.Fatal("invalid hierarchy reached selection")
-				return dbgen.DirectorySite{}, nil
+				return dbgen.PickRandomVisibleSiteRow{}, nil
 			},
 		})
 		_, err := service.RandomSite(context.Background(), testCase.query)
@@ -71,11 +71,11 @@ func TestRandomSiteLevel1DoesNotNarrowToOneChild(t *testing.T) {
 			{Level1Name: "技术", Level2Name: "写作"},
 			{Level1Name: "技术", Level2Name: "开发"},
 		},
-		pickRandom: func(_ context.Context, query dbgen.PickRandomVisibleSiteParams) (dbgen.DirectorySite, error) {
+		pickRandom: func(_ context.Context, query dbgen.PickRandomVisibleSiteParams) (dbgen.PickRandomVisibleSiteRow, error) {
 			if query.Level1TagName != "技术" || query.Level2TagName != "" {
 				t.Fatalf("level1-only query = %#v", query)
 			}
-			return dbgen.DirectorySite{}, pgx.ErrNoRows
+			return dbgen.PickRandomVisibleSiteRow{}, pgx.ErrNoRows
 		},
 	})
 	if _, err := service.RandomSite(context.Background(), RandomSiteQuery{Level1: "技术"}); err != nil {
@@ -87,8 +87,8 @@ func TestRandomSiteReturnsNullForNoMatch(t *testing.T) {
 	t.Parallel()
 
 	service := newTestService(queryStub{
-		pickRandom: func(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.DirectorySite, error) {
-			return dbgen.DirectorySite{}, pgx.ErrNoRows
+		pickRandom: func(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.PickRandomVisibleSiteRow, error) {
+			return dbgen.PickRandomVisibleSiteRow{}, pgx.ErrNoRows
 		},
 	})
 	view, err := service.RandomSite(context.Background(), RandomSiteQuery{})
@@ -101,8 +101,8 @@ func TestRandomSitePropagatesQueryFailure(t *testing.T) {
 	t.Parallel()
 
 	service := newTestService(queryStub{
-		pickRandom: func(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.DirectorySite, error) {
-			return dbgen.DirectorySite{}, errors.New("database unavailable")
+		pickRandom: func(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.PickRandomVisibleSiteRow, error) {
+			return dbgen.PickRandomVisibleSiteRow{}, errors.New("database unavailable")
 		},
 	})
 	if _, err := service.RandomSite(context.Background(), RandomSiteQuery{}); err == nil {

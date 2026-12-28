@@ -94,7 +94,7 @@ func (r *Repository) EnqueueClaim(ctx context.Context, claim sitemanagement.Clai
 func (r *Repository) ClaimTask(ctx context.Context, claimID, userID string) (*sitemanagement.VerificationTask, error) {
 	var result sitemanagement.VerificationTask
 	err := r.db.QueryRow(ctx, `SELECT r.id::text,r.state,COALESCE(NULLIF(t.reason,''),r.reason)
-		FROM operations.targets t JOIN operations.runs r ON r.id=t.run_id JOIN directory.site_claims c ON c.id=t.claim_id
+		FROM operations.targets t JOIN operations.runs r ON r.id=t.run_id JOIN site_relations.site_claims c ON c.id=t.claim_id
 		WHERE c.id=$1 AND c.user_id=$2 ORDER BY r.created_at DESC,r.id DESC LIMIT 1`, claimID, userID).
 		Scan(&result.ID, &result.State, &result.Reason)
 	if noRows(err) {

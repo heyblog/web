@@ -21,7 +21,7 @@ type auditPersistenceFixture struct {
 	service  *siteaudit.Service
 	reviewer auth.User
 	input    siteaudit.SubmissionInput
-	site     dbgen.DirectorySite
+	site     dbgen.GetSiteByShortIDRow
 }
 
 func newAuditPersistenceFixture(t *testing.T) auditPersistenceFixture {
@@ -170,7 +170,7 @@ func TestSiteAuditAIOperationReview(t *testing.T) {
 	ctx := t.Context()
 	q := dbgen.New(f.pool)
 	var revision int64
-	require.NoError(t, f.pool.QueryRow(ctx, "SELECT revision FROM directory.sites WHERE id=$1", f.site.ID).Scan(&revision))
+	require.NoError(t, f.pool.QueryRow(ctx, "SELECT revision FROM site_registry.sites WHERE id=$1", f.site.ID).Scan(&revision))
 	marked, unmarked := true, false
 	f.input.Site.IsAIOperated = &marked
 	pending, err := f.service.Submit(ctx, siteaudit.ActionUpdate, f.site.ShortID, f.input)

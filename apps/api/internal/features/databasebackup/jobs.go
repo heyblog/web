@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	ErrBusy           = errors.New("database restore is already active")
+	ErrBusy           = errors.New("a database backup operation is already active")
 	ErrJobNotFound    = errors.New("database restore task not found")
 	ErrClosed         = errors.New("database restore manager is closed")
 	ErrOutcomeUnknown = errors.New("database restore outcome is unknown")
@@ -27,16 +27,17 @@ type RestoreProgress struct {
 }
 
 type RestoreJob struct {
-	UploadID  string          `json:"upload_id,omitempty"`
-	ID        string          `json:"id" format:"uuid"`
-	Status    string          `json:"status" enum:"running,cancelling,succeeded,failed,cancelled,unknown"`
-	Progress  RestoreProgress `json:"progress"`
-	Result    *Restoration    `json:"result,omitempty"`
-	ErrorCode string          `json:"error_code,omitempty"`
+	Initialization string          `json:"initialization,omitempty" enum:"pending,initialized"`
+	UploadID       string          `json:"upload_id,omitempty"`
+	ID             string          `json:"id" format:"uuid"`
+	Status         string          `json:"status" enum:"running,cancelling,succeeded,failed,cancelled,unknown"`
+	Progress       RestoreProgress `json:"progress"`
+	Result         *Restoration    `json:"result,omitempty"`
+	ErrorCode      string          `json:"error_code,omitempty"`
 }
 
 type Restorer interface {
-	RestoreWithProgress(context.Context, *os.File, string, string, func(RestoreProgress) error) (Restoration, error)
+	RestoreWithProgress(context.Context, *os.File, string, string, string, RestoreJob, func(RestoreProgress) error) (Restoration, error)
 }
 
 // Jobs owns the sole upload reservation and the latest restore for this process.
@@ -80,10 +81,10 @@ func (jobs *Jobs) release() {
 
 // start transfers file ownership after upload and confirmation have succeeded.
 func (jobs *Jobs) start(ctx context.Context, file *os.File, actor, checksum string) (RestoreJob, error) {
-	return jobs.startOwned(ctx, file, actor, checksum, "", uuid.NewString(), nil)
+	return jobs.startOwned(ctx, file, actor, checksum, "", "", uuid.NewString(), nil)
 }
 
-func (jobs *Jobs) startOwned(ctx context.Context, file *os.File, actor, checksum, uploadID, jobID string, completed func(RestoreJob)) (RestoreJob, error) {
+func (jobs *Jobs) startOwned(ctx context.Context, file *os.File, actor, checksum, source, uploadID, jobID string, completed func(RestoreJob)) (RestoreJob, error) {
 	jobs.mu.Lock()
 	defer jobs.mu.Unlock()
 	if jobs.closed {
@@ -98,14 +99,14 @@ func (jobs *Jobs) startOwned(ctx context.Context, file *os.File, actor, checksum
 	jobs.current.UploadID = uploadID
 	initial := *jobs.current
 	jobs.worker.Add(1)
-	go jobs.run(work, cancel, file, actor, checksum, completed)
+	go jobs.run(work, cancel, file, actor, checksum, source, initial, completed)
 	return initial, nil
 }
 
-func (jobs *Jobs) run(ctx context.Context, cancel context.CancelFunc, file *os.File, actor, checksum string, completed func(RestoreJob)) {
+func (jobs *Jobs) run(ctx context.Context, cancel context.CancelFunc, file *os.File, actor, checksum, source string, initial RestoreJob, completed func(RestoreJob)) {
 	defer jobs.worker.Done()
 	defer cancel()
-	result, err := jobs.service.RestoreWithProgress(ctx, file, actor, checksum, func(progress RestoreProgress) error {
+	result, err := jobs.service.RestoreWithProgress(ctx, file, actor, checksum, source, initial, func(progress RestoreProgress) error {
 		jobs.mu.Lock()
 		defer jobs.mu.Unlock()
 		if progress.Stage == "rolling_back" {
@@ -156,6 +157,8 @@ func restoreErrorCode(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "database_backup_timeout"
+	case errors.Is(err, ErrBusy):
+		return "database_backup_busy"
 	case errors.Is(err, ErrInvalid):
 		return "database_backup_invalid"
 	case errors.Is(err, ErrTarget):

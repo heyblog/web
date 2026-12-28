@@ -93,10 +93,10 @@ func startScale(t *testing.T, size, workers int, dual bool) *scaleFixture {
 	h.execution = taskcenter.NewExecution(h.repo)
 	// The workers use in-memory DNS answers for these simulated sites without external
 	// queries. The local adapter verifies the Proof and synthesizes the reply.
-	_, err = h.fixture.pool.Exec(t.Context(), `INSERT INTO directory.sites(short_id,name,normalized_host,blog_status,access_scope)
-        SELECT 'Blog'||lpad(n::text,5,'0'), 'Blog '||n,
+	_, err = h.fixture.pool.Exec(t.Context(), `WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,blog_status,access_scope)
+        SELECT 'Blog'||lpad(n::text,5,'0'),
         'blog-'||n||'.example.test', 'BLOG', CASE WHEN $2 THEN 'ALL' ELSE 'GL' END
-        FROM generate_series(1,$1::integer) n`, size, dual)
+        FROM generate_series(1,$1::integer) n RETURNING id,short_id) INSERT INTO blog.blogs(id,name) SELECT id,short_id FROM parent`, size, dual)
 	require.NoError(t, err)
 	cache := newIntegrationRedis(t)
 	router, err := httpapi.NewRouter(httpapi.Options{Mode: config.ModeProduction, WebToken: "web-token", HealthcheckToken: "health-token", HTTP: config.HTTPConfig{MaxBodyBytes: 2 << 20}})
@@ -236,7 +236,7 @@ func (s *scaleFixture) check(t *testing.T, id string, started time.Time, size, e
 	var targets, rounds, attempts, distinct, accepted, instances int
 	require.NoError(t, s.fixture.pool.QueryRow(t.Context(), `SELECT
         (SELECT count(*) FROM operations.targets WHERE run_id=$1 AND state='succeeded' AND usable),
-        (SELECT count(*) FROM directory.site_monitoring_rounds),
+        (SELECT count(*) FROM monitoring.site_monitoring_rounds),
         count(*),count(DISTINCT (a.platform,a.target_id)),
         count(*) FILTER(WHERE a.accepted AND a.signed AND a.state='received' AND a.response_meta->>'outcome'='OK'
             AND s.authorized AND s.sent AND s.received AND s.succeeded AND NOT s.unknown),count(DISTINCT a.worker_id)

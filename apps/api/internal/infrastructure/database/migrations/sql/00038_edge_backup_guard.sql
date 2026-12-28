@@ -23,26 +23,6 @@ END $$;
 -- +goose StatementEnd
 SELECT directory.backup_check_schema();
 
-ALTER FUNCTION directory.backup_target_issues(uuid) RENAME TO backup_target_issues_before_edge;
-REVOKE ALL ON FUNCTION directory.backup_target_issues_before_edge(uuid) FROM PUBLIC, api_runtime;
-
--- +goose StatementBegin
-CREATE OR REPLACE FUNCTION directory.backup_target_issues(p_admin uuid) RETURNS SETOF text
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO pg_catalog AS $$
-BEGIN
-    RETURN QUERY SELECT * FROM directory.backup_target_issues_before_edge(p_admin);
-    IF EXISTS (SELECT FROM operations.edge_connection_events)
-       OR (SELECT count(*) FROM operations.edge_connections) <> 2
-       OR EXISTS (SELECT FROM operations.edge_connections
-                  WHERE revision <> 1 OR enabled OR url <> '' OR verified_url <> ''
-                     OR active_key_id IS NOT NULL OR active_private_key IS NOT NULL OR active_public_key IS NOT NULL
-                     OR pending_key_id IS NOT NULL OR pending_private_key IS NOT NULL OR pending_public_key IS NOT NULL
-                     OR verified_key_id IS NOT NULL OR verified_until IS NOT NULL OR last_check_at IS NOT NULL OR last_check_ok)
-    THEN RETURN NEXT 'target_seed_changed'; END IF;
-END $$;
--- +goose StatementEnd
-COMMENT ON FUNCTION directory.backup_target_issues(uuid) IS 'Checks untouched restore seeds, including both deployment-local Edge connections.';
-
 ALTER FUNCTION directory.backup_restore_begin(uuid) RENAME TO backup_restore_begin_before_edge;
 REVOKE ALL ON FUNCTION directory.backup_restore_begin_before_edge(uuid) FROM PUBLIC, api_runtime;
 
@@ -52,9 +32,11 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $$
 BEGIN
     LOCK TABLE operations.edge_connections, operations.edge_connection_events IN EXCLUSIVE MODE NOWAIT;
     PERFORM directory.backup_restore_begin_before_edge(p_admin);
+ TRUNCATE operations.edge_connection_events, operations.edge_connections RESTART IDENTITY;
+ INSERT INTO operations.edge_connections(platform) VALUES ('CF'),('EO');
 END $$;
 -- +goose StatementEnd
-COMMENT ON FUNCTION directory.backup_restore_begin(uuid) IS 'Locks Edge configuration before validating and restoring an untouched target.';
+COMMENT ON FUNCTION directory.backup_restore_begin(uuid) IS 'Reset deployment-local Edge trust atomically with the business data overwrite.';
 REVOKE ALL ON FUNCTION directory.backup_target_issues(uuid), directory.backup_restore_begin(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION directory.backup_target_issues(uuid), directory.backup_restore_begin(uuid) TO api_runtime;
 

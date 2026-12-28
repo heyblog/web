@@ -41,7 +41,7 @@ func (s *Service) CompleteOAuthClaim(ctx context.Context, user auth.User, id str
 	if err != nil || address.CanonicalURL() != claim.Address {
 		return routeError(failure("blogsclub_site_mismatch", "The BlogsClub site address does not match this application", 409))
 	}
-	_, err = s.store.Decide(ctx, Decision{Claim: claim, Status: "VERIFIED", Now: s.now(), OAuthActor: &user, OAuthSubject: proof.Subject})
+	_, err = s.store.Decide(ctx, Decision{Claim: claim, Status: "VERIFIED", Now: s.now(), Applicant: &user, OAuthSubject: proof.Subject})
 	if err != nil {
 		return routeError(err)
 	}

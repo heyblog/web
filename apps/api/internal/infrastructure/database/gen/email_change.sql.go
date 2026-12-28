@@ -209,6 +209,7 @@ UPDATE identity.users
 SET last_login_at = clock_timestamp()
 WHERE id = $1::uuid
   AND auth_version = $2::integer
+  AND COALESCE((SELECT version::text FROM identity.session_versions WHERE user_id=$1::uuid), '') = $3::text
   AND access_status = 'ACTIVE'
   AND deletion_requested_at IS NULL
   AND deleted_at IS NULL
@@ -216,12 +217,13 @@ RETURNING id, email, username, display_name, password_hash, role, access_status,
 `
 
 type RecordPasswordLoginParams struct {
-	ID          pgtype.UUID
-	AuthVersion int32
+	ID             pgtype.UUID
+	AuthVersion    int32
+	SessionVersion string
 }
 
 func (q *Queries) RecordPasswordLogin(ctx context.Context, arg RecordPasswordLoginParams) (IdentityUser, error) {
-	row := q.db.QueryRow(ctx, recordPasswordLogin, arg.ID, arg.AuthVersion)
+	row := q.db.QueryRow(ctx, recordPasswordLogin, arg.ID, arg.AuthVersion, arg.SessionVersion)
 	var i IdentityUser
 	err := row.Scan(
 		&i.ID,
@@ -257,6 +259,7 @@ SET password_hash = $1::text,
     auth_version = auth_version + 1
 WHERE id = $2::uuid
   AND auth_version = $3::integer
+  AND COALESCE((SELECT version::text FROM identity.session_versions WHERE user_id=$2::uuid), '') = $4::text
   AND access_status = 'ACTIVE'
   AND deletion_requested_at IS NULL
   AND deleted_at IS NULL
@@ -264,13 +267,19 @@ RETURNING id, email, username, display_name, password_hash, role, access_status,
 `
 
 type SetSessionUserPasswordParams struct {
-	PasswordHash string
-	ID           pgtype.UUID
-	AuthVersion  int32
+	PasswordHash   string
+	ID             pgtype.UUID
+	AuthVersion    int32
+	SessionVersion string
 }
 
 func (q *Queries) SetSessionUserPassword(ctx context.Context, arg SetSessionUserPasswordParams) (IdentityUser, error) {
-	row := q.db.QueryRow(ctx, setSessionUserPassword, arg.PasswordHash, arg.ID, arg.AuthVersion)
+	row := q.db.QueryRow(ctx, setSessionUserPassword,
+		arg.PasswordHash,
+		arg.ID,
+		arg.AuthVersion,
+		arg.SessionVersion,
+	)
 	var i IdentityUser
 	err := row.Scan(
 		&i.ID,

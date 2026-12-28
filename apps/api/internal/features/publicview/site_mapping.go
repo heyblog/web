@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func mapSiteCard(row dbgen.DirectorySite) (SiteCard, error) {
+func mapSiteCard(row dbgen.GetSiteByIDRow) (SiteCard, error) {
 	directoryStatus, err := directoryStatusFromVisibility(row.Visibility)
 	if err != nil {
 		return SiteCard{}, err

@@ -20,6 +20,37 @@ type taskEvent struct {
 	Run, Actor, Entity, Action, Outcome string
 }
 
+// Manual launches reference the source in the creation event only. They do
+// not participate in the source schedule's lock or a historical retry chain.
+var originActions = map[string]string{
+	"configured": "run_from_schedule",
+	"failed":     "retry_failed",
+	"unfinished": "retry_unfinished",
+	"all":        "rerun_all",
+}
+
+func (r *Repository) runOrigin(ctx context.Context, id string) (*RunOrigin, error) {
+	var action, entityID string
+	err := r.db.QueryRow(ctx, `SELECT action,entity_id::text FROM operations.task_events
+		WHERE run_id=$1 AND entity_id IS NOT NULL ORDER BY created_at,id LIMIT 1`, id).Scan(&action, &entityID)
+	if noRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for selection, name := range originActions {
+		if action == name {
+			origin := &RunOrigin{Type: "run", ID: entityID, Selection: selection}
+			if selection == "configured" {
+				origin.Type = "schedule"
+			}
+			return origin, nil
+		}
+	}
+	return nil, nil
+}
+
 func recordEvent(ctx context.Context, tx pgx.Tx, e taskEvent) error {
 	if e.Outcome == "" {
 		e.Outcome = "accepted"

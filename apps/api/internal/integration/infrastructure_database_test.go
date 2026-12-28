@@ -118,8 +118,8 @@ func verifyDatabaseCatalog(ctx context.Context, t *testing.T, connection *pgx.Co
 	`, []string{"identity", "directory", "content", "site_registry", "blog", "taxonomy", "site_review", "site_relations", "monitoring"}).Scan(&tableCount); err != nil {
 		t.Fatalf("query business tables: %v", err)
 	}
-	if tableCount != 40 {
-		t.Fatalf("business table count = %d, want 40", tableCount)
+	if tableCount != 41 {
+		t.Fatalf("business table count = %d, want 41", tableCount)
 	}
 
 	var graphExists bool

@@ -40,15 +40,15 @@ func verifyRandomClassificationSelection(ctx context.Context, t *testing.T, pool
 	if len(pair) != 2 {
 		t.Fatal("expected a seeded parent with two children")
 	}
-	if _, err := tx.Exec(ctx, `UPDATE directory.sites SET visibility = 'HIDDEN', visibility_reason = 'random fixture' WHERE visibility = 'VISIBLE'`); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE site_registry.sites SET visibility = 'HIDDEN', visibility_reason = 'random fixture' WHERE visibility = 'VISIBLE'`); err != nil {
 		t.Fatal(err)
 	}
 	var siteID pgtype.UUID
-	if err := tx.QueryRow(ctx, `INSERT INTO directory.sites (short_id, name, normalized_host, tag_cascade_id, blog_status) VALUES ('Rnd000001', 'Random Fixture', 'random-fixture.example.com', $1, 'BLOG') RETURNING id`, pair[0].ID).Scan(&siteID); err != nil {
+	if err := tx.QueryRow(ctx, `WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,blog_status) VALUES('Rnd000001','random-fixture.example.com','BLOG') RETURNING id) INSERT INTO blog.blogs(id,name,tag_cascade_id) SELECT id,'Random Fixture',$1 FROM parent RETURNING id`, pair[0].ID).Scan(&siteID); err != nil {
 		t.Fatal(err)
 	}
 	for _, cascade := range pair {
-		if _, err := tx.Exec(ctx, `UPDATE directory.sites SET tag_cascade_id = $2 WHERE id = $1`, siteID, cascade.ID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE blog.blogs SET tag_cascade_id = $2 WHERE id = $1`, siteID, cascade.ID); err != nil {
 			t.Fatal(err)
 		}
 		selected, err := queries.PickRandomVisibleSite(ctx, dbgen.PickRandomVisibleSiteParams{Level1TagName: cascade.Level1Name})

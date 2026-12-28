@@ -15,22 +15,22 @@ func verifyManagedSiteList(ctx context.Context, t *testing.T, pool *pgxpool.Pool
 	t.Helper()
 
 	visibleID := insertBlogSite(ctx, t, pool, "5MgmtA1Bc", "Managed List Visible", "managed-list-visible.example.test")
-	if _, err := pool.Exec(ctx, `UPDATE directory.sites
+	if _, err := pool.Exec(ctx, `UPDATE site_registry.sites
 		SET custom_id = 'managed-visible', scheme = 'http', base_path = '/journal'
 		WHERE id = $1`, visibleID); err != nil {
 		t.Fatalf("configure managed visible site: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE directory.sites SET access_scope = 'GL' WHERE id = $1`, visibleID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE site_registry.sites SET access_scope = 'GL' WHERE id = $1`, visibleID); err != nil {
 		t.Fatalf("record monitoring scope: %v", err)
 	}
 	hiddenID := insertBlogSite(ctx, t, pool, "5MgmtD2Ef", "Managed List Hidden", "managed-list-hidden.example.test")
-	if _, err := pool.Exec(ctx, `UPDATE directory.sites
+	if _, err := pool.Exec(ctx, `UPDATE site_registry.sites
 		SET visibility = 'HIDDEN', visibility_reason = 'Temporarily unavailable'
 		WHERE id = $1`, hiddenID); err != nil {
 		t.Fatalf("configure managed hidden site: %v", err)
 	}
 	removedID := insertBlogSite(ctx, t, pool, "5MgmtG3Hi", "Managed List Removed", "managed-list-removed.example.test")
-	if _, err := pool.Exec(ctx, `UPDATE directory.sites
+	if _, err := pool.Exec(ctx, `UPDATE site_registry.sites
 		SET visibility = 'REMOVED', visibility_reason = 'Owner requested removal'
 		WHERE id = $1`, removedID); err != nil {
 		t.Fatalf("configure managed removed site: %v", err)

@@ -33,18 +33,18 @@ func TestDirectoryClampsPageAndBuildsCurrentSiteCards(t *testing.T) {
 		listDirectory: func(
 			_ context.Context,
 			parameters dbgen.ListDirectorySitesParams,
-		) ([]dbgen.DirectorySite, error) {
+		) ([]dbgen.ListDirectorySitesRow, error) {
 			if parameters.PageOffset != 24 || parameters.PageLimit != directoryPageSize ||
 				parameters.SiteVisibility != "VISIBLE" {
 				t.Fatalf("list parameters = %#v", parameters)
 			}
-			return []dbgen.DirectorySite{row}, nil
+			return []dbgen.ListDirectorySitesRow{dbgen.ListDirectorySitesRow(row)}, nil
 		},
 		batchTags: []dbgen.ListPublicSiteTagsBySiteIDsRow{
 			{SiteID: row.ID, Role: "PRIMARY", Name: "技术"},
 			{SiteID: row.ID, Role: "WARNING", Name: "访问较慢"},
 		},
-		batchFeeds: []dbgen.DirectorySiteFeed{{
+		batchFeeds: []dbgen.BlogSiteFeed{{
 			SiteID: row.ID, Name: "默认订阅", LocationType: "RELATIVE", UrlRef: &feedRef,
 			Format: "ATOM", IsEnabled: true, IsDefault: true,
 		}},
@@ -136,11 +136,11 @@ func TestDirectoryUsesAbnormalCountAndHiddenVisibility(t *testing.T) {
 		listDirectory: func(
 			_ context.Context,
 			parameters dbgen.ListDirectorySitesParams,
-		) ([]dbgen.DirectorySite, error) {
+		) ([]dbgen.ListDirectorySitesRow, error) {
 			if parameters.SiteVisibility != "HIDDEN" {
 				t.Fatalf("visibility = %q, want HIDDEN", parameters.SiteVisibility)
 			}
-			return []dbgen.DirectorySite{}, nil
+			return []dbgen.ListDirectorySitesRow{}, nil
 		},
 	})
 	query := DefaultDirectoryQuery(time.Now())

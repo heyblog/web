@@ -49,23 +49,23 @@ func (repo *Repository) annotationSites(ctx context.Context, filter annotationFi
 	}
 	page.Items = make([]AnnotationSite, 0, len(rows))
 	for _, row := range rows {
-		item := annotationSite(row.DirectorySite, row.PendingAuditID)
-		item.Blocker = blocker(row.Blocker, row.DirectorySite.Visibility)
+		item := annotationSite(row)
+		item.Blocker = blocker(row.Blocker, row.Visibility)
 		page.Items = append(page.Items, item)
 	}
 	return page, tx.Commit(ctx)
 }
 
-func annotationSite(row dbgen.DirectorySite, pending string) AnnotationSite {
+func annotationSite(row dbgen.ListAnnotationSitesRow) AnnotationSite {
 	return AnnotationSite{
-		ShortID: row.ShortID, Name: row.Name, URL: annotationURL(row),
-		BlogStatus: site.BlogStatus(row.BlogStatus), Revision: row.Revision, UpdatedAt: row.UpdatedAt.Time, PendingAuditID: pending,
+		ShortID: row.ShortID, Name: row.Name, URL: row.Scheme + "://" + row.NormalizedHost + row.BasePath,
+		BlogStatus: site.BlogStatus(row.BlogStatus), Revision: row.Revision, UpdatedAt: row.UpdatedAt.Time, PendingAuditID: row.PendingAuditID,
 		IsAIOperated: row.IsAiOperated, QuickAnnotated: row.BlogStatus != string(site.BlogUnreviewed),
 		FriendsAnnotated: row.FriendsAnnotated, BasicAnnotated: row.BasicAnnotated,
 	}
 }
 
-func annotationURL(row dbgen.DirectorySite) string {
+func annotationURL(row dbgen.GetSiteByIDRow) string {
 	return row.Scheme + "://" + row.NormalizedHost + row.BasePath
 }
 
@@ -87,7 +87,7 @@ func (repo *Repository) annotationDetail(ctx context.Context, shortID string) (A
 	if err != nil {
 		return AnnotationDetail{}, err
 	}
-	detail, err := loadAnnotation(ctx, q, row)
+	detail, err := loadAnnotation(ctx, q, dbgen.GetSiteByIDRow(row))
 	if err != nil {
 		return AnnotationDetail{}, err
 	}
@@ -102,7 +102,7 @@ func (repo *Repository) annotationHistory(ctx context.Context, shortID string, p
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := repo.queries.WithTx(tx)
-	row, err := q.GetSiteByShortID(ctx, shortID)
+	row, err := q.GetRegistrySiteByShortID(ctx, shortID)
 	if isNotFound(err) {
 		return page, annotationNotFound()
 	}
@@ -141,7 +141,7 @@ func (repo *Repository) annotationHistory(ctx context.Context, shortID string, p
 	return page, tx.Commit(ctx)
 }
 
-func loadAnnotation(ctx context.Context, q *dbgen.Queries, row dbgen.DirectorySite) (AnnotationDetail, error) {
+func loadAnnotation(ctx context.Context, q *dbgen.Queries, row dbgen.GetSiteByIDRow) (AnnotationDetail, error) {
 	feeds, err := q.ListSiteFeeds(ctx, row.ID)
 	if err != nil {
 		return AnnotationDetail{}, err
@@ -174,12 +174,14 @@ func loadAnnotation(ctx context.Context, q *dbgen.Queries, row dbgen.DirectorySi
 	if detail.NonBlogReference != nil {
 		detail.NonBlogReference.EligibleOutgoing = []AnnotationOutgoing{}
 		for _, archived := range detail.NonBlogReference.Outgoing {
-			var target dbgen.DirectorySite
+			var target dbgen.GetSiteByIDRow
 			var lookupErr error
 			if archived.TargetSite != nil && archived.TargetSite.ShortID != "" {
-				target, lookupErr = q.GetSiteByShortID(ctx, archived.TargetSite.ShortID)
+				found, err := q.GetSiteByShortID(ctx, archived.TargetSite.ShortID)
+				target, lookupErr = dbgen.GetSiteByIDRow(found), err
 			} else {
-				target, lookupErr = q.GetSiteByHost(ctx, archived.TargetHost)
+				found, err := q.GetSiteByHost(ctx, archived.TargetHost)
+				target, lookupErr = dbgen.GetSiteByIDRow(found), err
 			}
 			if isNotFound(lookupErr) {
 				continue
@@ -200,11 +202,16 @@ func loadAnnotation(ctx context.Context, q *dbgen.Queries, row dbgen.DirectorySi
 }
 
 func mapAnnotation(
-	row dbgen.DirectorySite, snapshot Snapshot, feeds []dbgen.DirectorySiteFeed, pending string,
+	row dbgen.GetSiteByIDRow, snapshot Snapshot, feeds []dbgen.BlogSiteFeed, pending string,
 	outgoing []dbgen.ListRecordedOutgoingLinksRow, incoming []dbgen.ListRecordedIncomingLinksRow,
 ) (AnnotationDetail, error) {
 	detail := AnnotationDetail{
-		AnnotationSite: annotationSite(row, pending), Summary: row.Summary, AccessScope: row.AccessScope, Visibility: row.Visibility,
+		AnnotationSite: annotationSite(dbgen.ListAnnotationSitesRow{
+			ShortID: row.ShortID, Name: row.Name, Scheme: row.Scheme, NormalizedHost: row.NormalizedHost,
+			BasePath: row.BasePath, BlogStatus: row.BlogStatus, Revision: row.Revision, UpdatedAt: row.UpdatedAt,
+			PendingAuditID: pending, IsAiOperated: row.IsAiOperated, FriendsAnnotated: row.FriendsAnnotated,
+			BasicAnnotated: row.BasicAnnotated,
+		}), Summary: row.Summary, AccessScope: row.AccessScope, Visibility: row.Visibility,
 		TagCascadeID: snapshot.TagCascadeID, Resources: snapshot.Resources,
 		Tags: make([]AnnotationTag, 0, len(snapshot.Tags)), Components: make([]AnnotationComponent, 0, len(snapshot.Components)),
 		Program: make([]ComponentSnapshot, 0, 1), ProgramDependencies: snapshot.ProgramDependencies,

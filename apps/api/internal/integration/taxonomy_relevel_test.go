@@ -75,7 +75,7 @@ func TestTaxonomyPathChangesAndPreviewConcurrency(t *testing.T) {
 		t.Fatal(err, preview.Blockers)
 	}
 	input.Fingerprint = preview.Fingerprint
-	if _, err = f.pool.Exec(ctx, `INSERT INTO directory.sites(short_id,name,scheme,normalized_host,base_path,summary) VALUES('PreV12345','Concurrent','https','preview.example.test','/','')`); err != nil {
+	if _, err = f.pool.Exec(ctx, `INSERT INTO site_registry.sites(short_id,normalized_host) VALUES('PreV12345','preview.example.test')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = service.Apply(ctx, input); err == nil {

@@ -12,7 +12,7 @@ import (
 )
 
 type annotationTagChange struct {
-	before *dbgen.DirectorySiteTag
+	before *dbgen.BlogSiteTag
 	after  *dbgen.AssignSiteTagParams
 }
 
@@ -51,9 +51,9 @@ func (write annotationWrite) prepareTags(ctx context.Context, before AnnotationD
 	if err != nil {
 		return pgtype.UUID{}, nil, err
 	}
-	current := make(map[pgtype.UUID]dbgen.DirectorySiteTag, len(old))
+	current := make(map[pgtype.UUID]dbgen.BlogSiteTag, len(old))
 	for _, tag := range old {
-		current[tag.TagID] = dbgen.DirectorySiteTag{TagID: tag.TagID, Role: tag.Role, AssignmentSource: tag.AssignmentSource, Position: tag.Position, Note: tag.Note}
+		current[tag.TagID] = dbgen.BlogSiteTag{TagID: tag.TagID, Role: tag.Role, AssignmentSource: tag.AssignmentSource, Position: tag.Position, Note: tag.Note}
 	}
 	next := write.patch.Tags
 	if next == nil {

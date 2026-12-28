@@ -6,35 +6,53 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"heyblog-api/internal/features/auth"
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 )
 
+// DNS and BlogsClub finish an external check started by the applicant.
+// Worker receipts and manual reviews authenticate separately.
+func lockVerificationApplicant(ctx context.Context, q *dbgen.Queries, input Decision) error {
+	claim := input.Claim
+	if input.Applicant == nil || input.Applicant.ID != claim.UserID {
+		if claim.Method == BlogsClub {
+			return failure("oauth_authorization_required", "Fresh BlogsClub authorization is required", 409)
+		}
+		return ErrNotFound
+	}
+	_, current, err := auth.LockSessionActor(ctx, q, *input.Applicant)
+	if err != nil {
+		return repositoryError(err)
+	}
+	if !current {
+		if claim.Method == BlogsClub {
+			return failure("oauth_actor_changed", "The account changed. Restart authorization.", 409)
+		}
+		return &auth.AuthError{StatusCode: 401, Code: "unauthorized", Message: "Authentication is required"}
+	}
+	applicantID, err := uuid(claim.UserID)
+	if err != nil {
+		return err
+	}
+	if err := checkClaimEmailChange(ctx, q, claim, applicantID); err != nil {
+		return err
+	}
+	if claim.Method == BlogsClub {
+		identity, err := q.GetUserProviderIdentity(ctx, dbgen.GetUserProviderIdentityParams{UserID: applicantID, Provider: "BLOGSCLUB"})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err != nil || identity.ProviderUserID != input.OAuthSubject {
+			return failure("blogsclub_account_conflict", "The BlogsClub identity changed. Restart authorization.", 409)
+		}
+	}
+	return nil
+}
+
 func (r *Repository) Decide(ctx context.Context, input Decision) (Claim, error) {
 	err := r.transaction(ctx, func(q *dbgen.Queries) error {
-		if input.Status == "VERIFIED" {
-			if err := lockSiteClaimApplicant(ctx, q, input.Claim); err != nil {
-				return err
-			}
-		}
-		if input.Status == "VERIFIED" && input.Claim.Method == BlogsClub {
-			if input.OAuthActor == nil || input.OAuthActor.ID != input.Claim.UserID {
-				return failure("oauth_authorization_required", "Fresh BlogsClub authorization is required", 409)
-			}
-			applicantID, err := uuid(input.Claim.UserID)
-			if err != nil {
-				return err
-			}
-			actor, err := q.GetUserForUpdate(ctx, applicantID)
-			if err != nil {
-				return repositoryError(err)
-			}
-			if actor.AuthVersion != input.OAuthActor.AuthVersion || actor.AccessStatus != "ACTIVE" || actor.DeletedAt.Valid || actor.DeletionRequestedAt.Valid {
-				return failure("oauth_actor_changed", "The account changed; restart authorization", 409)
-			}
-			identity, err := q.GetUserProviderIdentity(ctx, dbgen.GetUserProviderIdentityParams{UserID: applicantID, Provider: "BLOGSCLUB"})
-			if err != nil || identity.ProviderUserID != input.OAuthSubject {
-				return failure("blogsclub_account_conflict", "The BlogsClub identity changed; restart authorization", 409)
-			}
+		if err := lockDecisionActors(ctx, q, input); err != nil {
+			return err
 		}
 		target, err := q.LockClaimSite(ctx, input.Claim.ShortID)
 		if err != nil {
@@ -76,7 +94,11 @@ func (r *Repository) Decide(ctx context.Context, input Decision) (Claim, error) 
 		if err != nil {
 			return err
 		}
-		actorID, err := uuid(input.ActorID)
+		var reviewerID string
+		if input.Reviewer != nil {
+			reviewerID = input.Reviewer.ID
+		}
+		actorID, err := uuid(reviewerID)
 		if err != nil {
 			return err
 		}
@@ -134,8 +156,11 @@ func (r *Repository) Decide(ctx context.Context, input Decision) (Claim, error) 
 	}
 	return r.Claim(ctx, input.Claim.ID)
 }
-func (r *Repository) Revoke(ctx context.Context, target Site, input OwnershipInput, actor string) error {
+func (r *Repository) Revoke(ctx context.Context, target Site, input OwnershipInput, actor auth.User) error {
 	return r.transaction(ctx, func(q *dbgen.Queries) error {
+		if err := lockClaimActor(ctx, q, actor, true); err != nil {
+			return err
+		}
 		current, err := q.LockOwnershipReviewSite(ctx, target.ShortID)
 		if err != nil {
 			return repositoryError(err)
@@ -144,7 +169,7 @@ func (r *Repository) Revoke(ctx context.Context, target Site, input OwnershipInp
 		if err != nil {
 			return err
 		}
-		actorID, err := uuid(actor)
+		actorID, err := uuid(actor.ID)
 		if err != nil {
 			return err
 		}
@@ -158,7 +183,7 @@ func (r *Repository) Revoke(ctx context.Context, target Site, input OwnershipInp
 		if owner.OID != input.OwnershipID || owner.Revision != input.Revision {
 			return failure("ownership_changed", "Site ownership changed; reload the current ownership", 409)
 		}
-		if owner.OUserID == actor {
+		if owner.OUserID == actor.ID {
 			return failure("self_review", "You cannot revoke your own site ownership", 403)
 		}
 		userID, err := uuid(owner.OUserID)

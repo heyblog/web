@@ -11,14 +11,14 @@ import (
 	"heyblog-api/internal/features/databasebackup"
 )
 
-func verifyBackupRestoreRollback(t *testing.T, target auditMigrationFixture, service *databasebackup.Service, file *os.File, actor, checksum string) {
+func verifyBackupRestoreRollback(t *testing.T, target auditMigrationFixture, service *databasebackup.Service, file *os.File, actor, checksum, source string) {
 	t.Helper()
 	ctx := t.Context()
 	before := databaseBackupSnapshot(t, target)
 	if _, err := target.admin.Exec(ctx, `CREATE FUNCTION public.reject_backup_setting() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic restore failure'; END $$; CREATE TRIGGER reject_backup_setting BEFORE INSERT ON content.announcement_revisions FOR EACH ROW EXECUTE FUNCTION public.reject_backup_setting()`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Restore(ctx, file, actor, checksum); err == nil {
+	if _, err := service.Restore(ctx, file, actor, checksum, source); err == nil {
 		t.Fatal("mid-restore failure unexpectedly committed")
 	}
 	assertDatabaseBackupSnapshot(t, target, before)
@@ -60,7 +60,7 @@ func verifyBackupRestoreLocks(t *testing.T, target auditMigrationFixture, actor 
 		WHERE u.id=$1`, actor).Scan(&retained); err != nil || retained != actor {
 		t.Fatalf("session identity read during restore = %q, %v", retained, err)
 	}
-	for _, table := range []string{"identity.users", "identity.oauth_identities", "identity.user_management_permissions", "directory.site_annotation_history", "operations.edge_connections", "operations.edge_connection_events"} {
+	for _, table := range []string{"identity.users", "identity.oauth_identities", "identity.user_management_permissions", "site_review.site_annotation_history", "operations.edge_connections", "operations.edge_connection_events"} {
 		writer, err := target.pool.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)

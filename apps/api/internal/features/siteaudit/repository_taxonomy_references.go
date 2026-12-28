@@ -156,17 +156,17 @@ func projectSnapshotTaxonomy(ctx context.Context, q *dbgen.Queries, snapshot Sna
 	return snapshot, nil
 }
 
-func historicalTag(ctx context.Context, q *dbgen.Queries, tag TagSnapshot) (dbgen.DirectoryTag, error) {
+func historicalTag(ctx context.Context, q *dbgen.Queries, tag TagSnapshot) (dbgen.TaxonomyTag, error) {
 	if tag.historicalLabelID != "" {
 		id, err := parseUUID(tag.historicalLabelID)
 		if err != nil {
-			return dbgen.DirectoryTag{}, err
+			return dbgen.TaxonomyTag{}, err
 		}
 		return q.GetHistoricalTagLabel(ctx, id)
 	}
 	id, err := parseUUID(tag.ID)
 	if err != nil {
-		return dbgen.DirectoryTag{}, err
+		return dbgen.TaxonomyTag{}, err
 	}
 	return q.GetCanonicalTag(ctx, id)
 }

@@ -80,7 +80,7 @@ func (uploads *Uploads) Inspect(ctx context.Context, owner, id string, service O
 	return preview, errors.Join(inspectErr, closeErr, uploads.saveDetached(entry.record))
 }
 
-func (uploads *Uploads) Restore(ctx context.Context, owner, id, checksum string, serviceJobs *Jobs) (RestoreJob, error) {
+func (uploads *Uploads) Restore(ctx context.Context, owner, id, checksum, source string, serviceJobs *Jobs) (RestoreJob, error) {
 	if err := serviceJobs.reserve(); err != nil {
 		return RestoreJob{}, err
 	}
@@ -96,7 +96,7 @@ func (uploads *Uploads) Restore(ctx context.Context, owner, id, checksum string,
 	if err != nil {
 		return RestoreJob{}, err
 	}
-	if checksum != entry.record.SHA256 || entry.record.Inspection.SHA256 != checksum {
+	if !entry.record.Inspection.permits(source) || checksum != entry.record.SHA256 || entry.record.Inspection.SHA256 != checksum {
 		entry.leased = false
 		return RestoreJob{}, errors.Join(ErrInvalid, file.Close())
 	}
@@ -110,7 +110,7 @@ func (uploads *Uploads) Restore(ctx context.Context, owner, id, checksum string,
 		entry.leased, entry.record = false, previous
 		return RestoreJob{}, errors.Join(err, file.Close())
 	}
-	job, err := serviceJobs.startOwned(ctx, file, owner, checksum, id, jobID, func(result RestoreJob) { uploads.restored(id, result) })
+	job, err := serviceJobs.startOwned(ctx, file, owner, checksum, source, id, jobID, func(result RestoreJob) { uploads.restored(id, result) })
 	if err != nil {
 		entry.leased, entry.record = false, previous
 		return RestoreJob{}, errors.Join(err, file.Close(), uploads.saveDetached(entry.record))

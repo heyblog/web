@@ -43,3 +43,21 @@ WHERE alias_kind='TAG' AND system_key='other';
 -- name: GetHistoricalTagLabel :one
 SELECT t.* FROM taxonomy.tags t JOIN taxonomy.tag_identity_aliases a ON a.tag_id=t.id
 WHERE a.alias_kind='LABEL' AND a.alias_id=$1;
+
+-- name: UpdateSiteCascade :one
+-- Keep the revision and classification change atomic even for archived profiles.
+WITH revised AS (
+    UPDATE site_registry.sites SET revision = revision + 1
+     WHERE id = sqlc.arg(site_id)::uuid RETURNING *
+), updated AS (
+    UPDATE blog.blogs AS b SET tag_cascade_id = sqlc.arg(tag_cascade_id)::uuid
+      FROM revised AS r WHERE b.id = r.id
+), archived AS (
+    INSERT INTO site_review.profile_snapshots (site_id, profile)
+    SELECT r.id, to_jsonb(r) || COALESCE(p.data, '{}'::jsonb)
+                 || jsonb_build_object('tag_cascade_id', sqlc.arg(tag_cascade_id)::uuid)
+      FROM revised AS r CROSS JOIN LATERAL site_review.last_profile(r.id) AS p(data)
+     WHERE r.blog_status <> 'BLOG'
+       AND (p.data->>'tag_cascade_id')::uuid IS DISTINCT FROM sqlc.arg(tag_cascade_id)::uuid
+)
+SELECT r.id FROM revised AS r;

@@ -60,7 +60,7 @@ func verifyDirectoryQueries(ctx context.Context, t *testing.T, connection *pgxpo
 	if err != nil {
 		t.Fatalf("repeat first stable directory page: %v", err)
 	}
-	if len(firstPage) != 24 || !slices.EqualFunc(firstPage, repeatedPage, func(left, right dbgen.DirectorySite) bool {
+	if len(firstPage) != 24 || !slices.EqualFunc(firstPage, repeatedPage, func(left, right dbgen.ListDirectorySitesRow) bool {
 		return left.ID == right.ID
 	}) {
 		t.Fatalf("stable directory page changed between identical queries")
@@ -105,18 +105,18 @@ func verifyDirectoryQueries(ctx context.Context, t *testing.T, connection *pgxpo
 	visiblePartial := insertBlogSite(ctx, t, connection, "F00000002", "Role Fixture Visible Partial", "role-visible-partial.example.com")
 	hiddenBoth := insertBlogSite(ctx, t, connection, "F00000003", "Role Fixture Hidden Both", "role-hidden-both.example.com")
 	removedBoth := insertBlogSite(ctx, t, connection, "F00000004", "Role Fixture Removed Both", "role-removed-both.example.com")
-	if _, err := connection.Exec(ctx, `UPDATE directory.sites SET visibility = 'HIDDEN', visibility_reason = 'fixture' WHERE id = $1`, hiddenBoth); err != nil {
+	if _, err := connection.Exec(ctx, `UPDATE site_registry.sites SET visibility = 'HIDDEN', visibility_reason = 'fixture' WHERE id = $1`, hiddenBoth); err != nil {
 		t.Fatalf("hide directory role fixture: %v", err)
 	}
-	if _, err := connection.Exec(ctx, `UPDATE directory.sites SET visibility = 'REMOVED', visibility_reason = 'fixture' WHERE id = $1`, removedBoth); err != nil {
+	if _, err := connection.Exec(ctx, `UPDATE site_registry.sites SET visibility = 'REMOVED', visibility_reason = 'fixture' WHERE id = $1`, removedBoth); err != nil {
 		t.Fatalf("remove directory role fixture: %v", err)
 	}
 	for _, siteID := range []pgtype.UUID{visibleBoth, hiddenBoth, removedBoth} {
-		if _, updateErr := connection.Exec(ctx, `UPDATE directory.sites SET tag_cascade_id = $2 WHERE id = $1`, siteID, firstCascade.ID); updateErr != nil {
+		if _, updateErr := connection.Exec(ctx, `UPDATE blog.blogs SET tag_cascade_id = $2 WHERE id = $1`, siteID, firstCascade.ID); updateErr != nil {
 			t.Fatalf("assign first directory cascade: %v", updateErr)
 		}
 	}
-	if _, err := connection.Exec(ctx, `UPDATE directory.sites SET tag_cascade_id = $2 WHERE id = $1`, visiblePartial, secondCascade.ID); err != nil {
+	if _, err := connection.Exec(ctx, `UPDATE blog.blogs SET tag_cascade_id = $2 WHERE id = $1`, visiblePartial, secondCascade.ID); err != nil {
 		t.Fatalf("assign second directory cascade: %v", err)
 	}
 	assign := func(siteID, tagID pgtype.UUID, position int16) {
@@ -246,7 +246,7 @@ func verifyDirectoryConstraints(ctx context.Context, t *testing.T, connection *p
 
 	siteID := insertBlogSite(ctx, t, connection, "0Aa1Bb2Cc", "Example Blog", "example.com")
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_feeds (
+		INSERT INTO blog.site_feeds (
 			site_id, name, location_type, url_ref, url_key, is_default
 		) VALUES ($1, 'Default', 'RELATIVE', '/feed.xml', '/feed.xml', true)
 	`, siteID); err != nil {
@@ -255,7 +255,7 @@ func verifyDirectoryConstraints(ctx context.Context, t *testing.T, connection *p
 
 	feedlessSiteID := insertBlogSite(ctx, t, connection, "1Aa2Bb3Cc", "Feed Constraint", "feed.example.com")
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_feeds (
+		INSERT INTO blog.site_feeds (
 			site_id, name, location_type, url_ref, url_key, is_default
 		) VALUES ($1, 'Not Default', 'RELATIVE', '/feed.xml', '/feed.xml', false)
 	`, feedlessSiteID); err == nil {
@@ -263,15 +263,15 @@ func verifyDirectoryConstraints(ctx context.Context, t *testing.T, connection *p
 	}
 
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.sites (short_id, custom_id, name, normalized_host)
-		VALUES ('2Aa3Bb4Cc', 'bad--id', 'Invalid Custom ID', 'invalid-custom.example.com')
+		INSERT INTO site_registry.sites (short_id, custom_id, normalized_host)
+		VALUES ('2Aa3Bb4Cc', 'bad--id', 'invalid-custom.example.com')
 	`); err == nil {
 		t.Fatal("invalid custom ID unexpectedly succeeded")
 	}
 
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.sites (short_id, name, normalized_host)
-		VALUES ('3Aa4Bb5Cc', 'Duplicate Host', 'example.com')
+		INSERT INTO site_registry.sites (short_id, normalized_host)
+		VALUES ('3Aa4Bb5Cc', 'example.com')
 	`); err == nil {
 		t.Fatal("duplicate normalized host unexpectedly succeeded")
 	}
@@ -289,7 +289,7 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 	visibleSiteID := insertBlogSite(ctx, t, connection, "6Pv7Qw8Er", "Public Query", "public-query.example.com")
 	hiddenSiteID := insertBlogSite(ctx, t, connection, "7Pv8Qw9Er", "Hidden Query", "hidden-query.example.com")
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.sites
+		UPDATE site_registry.sites
 		   SET visibility = 'HIDDEN', visibility_reason = 'integration fixture'
 		 WHERE id = $1
 	`, hiddenSiteID); err != nil {
@@ -320,14 +320,14 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 	}
 
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_feeds (
+		INSERT INTO blog.site_feeds (
 			site_id, name, location_type, url_ref, url_key, format, is_enabled, is_default
 		) VALUES ($1, 'Public feed', 'RELATIVE', '/feed.xml', '/feed.xml', 'ATOM', true, true)
 	`, visibleSiteID); err != nil {
 		t.Fatalf("insert public feed fixture: %v", err)
 	}
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_feeds (
+		INSERT INTO blog.site_feeds (
 			site_id, name, location_type, url_ref, url_key, format, is_enabled, is_default
 		) VALUES ($1, 'Disabled feed', 'RELATIVE', '/disabled.xml', '/disabled.xml', 'RSS', false, false)
 	`, visibleSiteID); err != nil {
@@ -352,7 +352,7 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 	}
 
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_resources (
+		INSERT INTO blog.site_resources (
 			site_id, kind, location_type, url_ref, url_key
 		) VALUES ($1, 'SITEMAP', 'RELATIVE', '/sitemap.xml', '/sitemap.xml')
 	`, visibleSiteID); err != nil {
@@ -378,7 +378,7 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 		{name: "Canonical Topic", enabled: true, id: &canonicalTagID},
 	} {
 		if err := connection.QueryRow(ctx, `
-			INSERT INTO directory.tags (name, is_enabled)
+			INSERT INTO taxonomy.tags (name, is_enabled)
 			VALUES ($1, $2)
 			RETURNING id
 		`, fixture.name, fixture.enabled).Scan(fixture.id); err != nil {
@@ -387,14 +387,14 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 	}
 	for _, tagID := range []pgtype.UUID{enabledTagID, disabledTagID, mergedTagID} {
 		if _, err := connection.Exec(ctx, `
-			INSERT INTO directory.site_tags (site_id, tag_id, role)
+			INSERT INTO blog.site_tags (site_id, tag_id, role)
 			VALUES ($1, $2, 'WARNING')
 		`, visibleSiteID, tagID); err != nil {
 			t.Fatalf("assign public view tag fixture: %v", err)
 		}
 	}
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.site_tags
+		UPDATE blog.site_tags
 		SET tag_id=$2
 		WHERE tag_id=$1
 	`, mergedTagID, canonicalTagID); err != nil {
@@ -433,7 +433,7 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 		{name: "Disabled Runtime", enabled: false, id: &disabledComponentID},
 	} {
 		if err := connection.QueryRow(ctx, `
-			INSERT INTO directory.software_components (name, normalized_name, is_enabled)
+			INSERT INTO taxonomy.software_components (name, normalized_name, is_enabled)
 			VALUES ($1, $2, $3)
 			RETURNING id
 		`, fixture.name, strings.ToLower(fixture.name), fixture.enabled).Scan(fixture.id); err != nil {
@@ -442,7 +442,7 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 	}
 	for _, componentID := range []pgtype.UUID{enabledComponentID, disabledComponentID} {
 		if _, err := connection.Exec(ctx, `
-			INSERT INTO directory.site_software_components (
+			INSERT INTO blog.site_software_components (
 				site_id, component_id, role, evidence_source
 			) VALUES ($1, $2, 'RUNTIME', 'MANUAL')
 		`, visibleSiteID, componentID); err != nil {
@@ -487,9 +487,10 @@ func insertSite(
 	t.Helper()
 	var siteID pgtype.UUID
 	if err := connection.QueryRow(ctx, `
-		INSERT INTO directory.sites (short_id, name, normalized_host)
-		VALUES ($1, $2, $3)
-		RETURNING id
+		WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host) VALUES($1,$3) RETURNING *)
+   INSERT INTO site_review.profile_snapshots(site_id,profile)
+   SELECT p.id,to_jsonb(p)||jsonb_build_object('name',$2::text,'summary','','is_ai_operated',false,
+    'tag_cascade_id',(SELECT id FROM taxonomy.tag_cascades WHERE scope='SITE' AND taxonomy_key='other/topic-other-other')) FROM parent p RETURNING site_id
 	`, shortID, name, host).Scan(&siteID); err != nil {
 		t.Fatalf("insert site %q: %v", host, err)
 	}
@@ -500,9 +501,8 @@ func insertBlogSite(ctx context.Context, t *testing.T, connection *pgxpool.Pool,
 	t.Helper()
 	var siteID pgtype.UUID
 	if err := connection.QueryRow(ctx, `
-  INSERT INTO directory.sites (short_id, name, normalized_host, blog_status)
-  VALUES ($1, $2, $3, 'BLOG')
-  RETURNING id
+  WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,blog_status) VALUES ($1,$3,'BLOG') RETURNING id)
+  INSERT INTO blog.blogs(id,name) SELECT id,$2 FROM parent RETURNING id
  `, shortID, name, host).Scan(&siteID); err != nil {
 		t.Fatalf("insert blog fixture %q: %v", host, err)
 	}

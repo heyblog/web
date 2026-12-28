@@ -18,7 +18,7 @@
     ['failed', '失败'],
     ['unknown', '未知'],
     ['duration_ms', '耗时（毫秒）'],
-    ['retries', '逻辑重试次数'],
+    ['retries', '自动重试次数'],
     ['redirects', '重定向跳数'],
     ['fallbacks', '备用目标数'],
   ] as const;

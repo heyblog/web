@@ -169,7 +169,7 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	beforeAssociations := detail.Revision
-	if _, err := fixture.pool.Exec(ctx, "UPDATE directory.sites SET access_scope='CN' WHERE id=$1", id); err != nil {
+	if _, err := fixture.pool.Exec(ctx, "UPDATE site_registry.sites SET access_scope='CN' WHERE id=$1", id); err != nil {
 		t.Fatal(err)
 	}
 	response = save(siteaudit.AnnotationPatch{
@@ -251,17 +251,18 @@ func TestSiteAnnotationClassificationBackfill(t *testing.T) {
 	if _, err := fixture.provider.UpTo(ctx, 16); err != nil {
 		t.Fatal(err)
 	}
-	pending := fixture.pendingCreate(t, "pending-annotation.example.test")
-	fixture.addReviewHistory(t, pending.AuditID)
-	createSite := insertSite(ctx, t, fixture.pool, "AnnotCr01", "Historical create", "historical-create.example.test")
-	insertSite(ctx, t, fixture.pool, "AnnotNo01", "Directory only", "directory-only.example.test")
 	if _, err := fixture.pool.Exec(ctx, `
-		INSERT INTO directory.site_audits
-			(lookup_secret_hash, action, status, site_id, proposed_snapshot, final_snapshot, request_reason, reviewed_by, reviewed_at)
-		SELECT decode(repeat('cd', 32), 'hex'), 'CREATE', 'APPROVED', $2,
-		       proposed_snapshot, proposed_snapshot, '', review_draft_updated_by, now()
-		FROM directory.site_audits WHERE id=$1
-	`, pending.AuditID, createSite); err != nil {
+   INSERT INTO identity.users(email,username,display_name) VALUES('reviewer@example.test','reviewer','Reviewer');
+   INSERT INTO directory.sites(short_id,name,normalized_host)
+   VALUES ('4Fjw77W5U','Historical update','historical-approved.example.test'),
+          ('AnnotCr01','Historical create','historical-create.example.test'),
+          ('AnnotNo01','Directory only','directory-only.example.test');
+   INSERT INTO directory.site_audits(lookup_secret_hash,action,status,site_id,base_revision,base_snapshot,proposed_snapshot,final_snapshot,request_reason,reviewed_by,reviewed_at)
+   SELECT decode(repeat(CASE WHEN short_id='AnnotCr01' THEN 'cd' ELSE 'ab' END,32),'hex'),
+   CASE WHEN short_id='AnnotCr01' THEN 'CREATE' ELSE 'UPDATE' END,'APPROVED',s.id,
+   CASE WHEN short_id<>'AnnotCr01' THEN 1 END,CASE WHEN short_id<>'AnnotCr01' THEN '{}'::jsonb END,'{}','{}','Historical approval',u.id,now()
+   FROM directory.sites s CROSS JOIN identity.users u WHERE short_id<>'AnnotNo01' AND u.username='reviewer';
+ `); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.provider.Up(ctx); err != nil {

@@ -78,7 +78,7 @@ func verifySiteAuditAddressConflicts(ctx context.Context, t *testing.T, pool *pg
 	}
 	assertSiteAuditStatus(t, ctx, pool, invalidAuditID, siteaudit.StatusPending)
 	var invalidSiteCount int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM directory.sites WHERE normalized_host = 'invalid-resource-review.example.com'`).Scan(&invalidSiteCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM site_registry.sites WHERE normalized_host = 'invalid-resource-review.example.com'`).Scan(&invalidSiteCount); err != nil {
 		t.Fatalf("count invalid resource sites: %v", err)
 	}
 	if invalidSiteCount != 0 {
@@ -133,7 +133,7 @@ func verifySiteAuditAddressConflicts(ctx context.Context, t *testing.T, pool *pg
 	assertSiteAuditServiceError(t, err, "site_address_conflict", http.StatusConflict)
 	assertSiteAuditStatus(t, ctx, pool, updateResult.AuditID, siteaudit.StatusPending)
 	var sourceHost string
-	if err := pool.QueryRow(ctx, `SELECT normalized_host FROM directory.sites WHERE id = $1`, updateSiteID).Scan(&sourceHost); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT normalized_host FROM site_registry.sites WHERE id = $1`, updateSiteID).Scan(&sourceHost); err != nil {
 		t.Fatalf("read source site after conflicting update: %v", err)
 	}
 	if sourceHost != "update-source.example.com" {
@@ -191,7 +191,7 @@ func assertSiteAuditServiceError(t *testing.T, err error, code string, status in
 func assertSiteAuditStatus(t *testing.T, ctx context.Context, pool *pgxpool.Pool, auditID string, status siteaudit.Status) {
 	t.Helper()
 	var actual string
-	if err := pool.QueryRow(ctx, `SELECT status FROM directory.site_audits WHERE id = $1`, auditID).Scan(&actual); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT status FROM site_review.site_audits WHERE id = $1`, auditID).Scan(&actual); err != nil {
 		t.Fatalf("read audit status: %v", err)
 	}
 	if actual != string(status) {

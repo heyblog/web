@@ -3,7 +3,6 @@ import {
   createBackupTransport,
 } from '../../api/database-backup/database-backup.browser.ts';
 import { isActiveJob, type RestoreJob } from '../../api/database-backup/database-backup.jobs.ts';
-import { type BackupInspection } from '../../api/database-backup/database-backup.types.ts';
 import type { CurrentBackupUpload } from '../../api/database-backup/database-backup.uploads.ts';
 
 import { backupMessage } from './database-backup.messages.ts';
@@ -18,7 +17,13 @@ export function createBackupController(
 class BackupController {
   readonly upload: BackupUploadController;
   job = $state<RestoreJob | null>(null);
-  busy = $state<'restore' | 'cancel' | null>(null);
+  busy = $state<'restore' | 'cancel' | 'initialize' | null>(null);
+  get initialized() {
+    return this.job?.status === 'succeeded' && this.job.initialization === 'initialized';
+  }
+  get canInitialize() {
+    return this.job?.status === 'succeeded' && this.job.initialization === 'pending';
+  }
   error = $state<string | null>(null);
   checking = $state(true);
   acceptanceUnknown = $state(false);
@@ -28,7 +33,7 @@ class BackupController {
   private disposed = false;
   private uncertainUpload = false;
   private latestJobID: string | null = null;
-  private reviewed: BackupInspection | null = null;
+  private reviewed: { sha256: string; sourceID: string; targetID: string } | null = null;
   private readonly transport: ReturnType<typeof createBackupTransport>;
   constructor(
     transport: ReturnType<typeof createBackupTransport>,
@@ -59,9 +64,45 @@ class BackupController {
     this.error = null;
     await this.upload.start();
   }
-  async restore() {
-    if (!this.upload.session || !this.upload.inspection?.can_restore || this.blocked) return;
-    this.reviewed = this.upload.inspection;
+  async initializeTasks() {
+    const job = this.job;
+    if (job?.status !== 'succeeded' || !this.canInitialize || this.blocked) return;
+    this.busy = 'initialize';
+    this.error = null;
+    this.operation = new AbortController();
+    try {
+      await this.transport.initializeTasks(job.id, this.operation.signal);
+      if (!this.disposed && this.job?.id === job.id)
+        this.job = { ...job, initialization: 'initialized' };
+    } catch (error) {
+      if (!(error instanceof BackupTransportError)) throw error;
+      if (this.disposed) return;
+      const uncertain = error.status === 0 || error.status >= 500 || error.status === 408;
+      if (uncertain || error.code === 'database_backup_restore_job_mismatch') {
+        await this.refresh();
+        if (this.disposed || this.initialized || this.job?.id !== job.id) return;
+      }
+      this.error = backupMessage(uncertain ? 'initialize_outcome_unknown' : error.code);
+    } finally {
+      this.busy = null;
+      this.operation = null;
+    }
+  }
+  async restore(sourceID: string, confirmation: string) {
+    const inspection = this.upload.inspection;
+    if (
+      !this.upload.session ||
+      !inspection?.can_restore ||
+      this.blocked ||
+      confirmation !== '确认覆盖' ||
+      !inspection.source_admins.some((admin) => admin.id === sourceID && admin.issues.length === 0)
+    )
+      return;
+    this.reviewed = {
+      sha256: inspection.sha256,
+      sourceID,
+      targetID: inspection.retained_system_admin_id,
+    };
     this.busy = 'restore';
     this.error = null;
     this.job = null;
@@ -70,7 +111,9 @@ class BackupController {
       this.accept(
         await this.transport.restore(
           this.upload.session.id,
-          this.upload.inspection.sha256,
+          inspection.sha256,
+          sourceID,
+          confirmation,
           this.operation.signal,
         ),
       );
@@ -140,7 +183,9 @@ class BackupController {
     this.poll?.abort();
     this.operation = new AbortController();
     try {
-      this.accept(await this.transport.cancel(this.job.id, this.operation.signal));
+      const job = await this.transport.cancel(this.job.id, this.operation.signal);
+      this.accept(job);
+      if (!isActiveJob(job)) await this.upload.refresh(this.operation.signal);
     } catch (error) {
       this.report(error);
       this.schedule();
@@ -155,8 +200,8 @@ class BackupController {
       job.status === 'succeeded' &&
       this.reviewed &&
       (job.result.sha256 !== this.reviewed.sha256 ||
-        job.result.admin_mapping.source_id !== this.reviewed.excluded_system_admin_id ||
-        job.result.admin_mapping.target_id !== this.reviewed.retained_system_admin_id)
+        job.result.admin_mapping.source_id !== this.reviewed.sourceID ||
+        job.result.admin_mapping.target_id !== this.reviewed.targetID)
     ) {
       this.job = null;
       this.error = backupMessage('restore_outcome_unknown');

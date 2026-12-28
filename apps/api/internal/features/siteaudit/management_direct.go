@@ -85,8 +85,8 @@ func allowedChange(actor auth.User, kind string) bool {
 		return false
 	}
 }
-func managedRow(ctx context.Context, q *dbgen.Queries, short string, lock bool) (dbgen.DirectorySite, error) {
-	row, err := q.GetSiteByShortID(ctx, short)
+func managedRow(ctx context.Context, q *dbgen.Queries, short string, lock bool) (dbgen.SiteRegistrySite, error) {
+	row, err := q.GetRegistrySiteByShortID(ctx, short)
 	if err == nil && lock {
 		row, err = q.LockSiteByID(ctx, row.ID)
 	}
@@ -95,7 +95,7 @@ func managedRow(ctx context.Context, q *dbgen.Queries, short string, lock bool) 
 	}
 	return row, err
 }
-func managedDetail(ctx context.Context, q *dbgen.Queries, user auth.User, row dbgen.DirectorySite) (ManagedDetail, error) {
+func managedDetail(ctx context.Context, q *dbgen.Queries, user auth.User, row dbgen.SiteRegistrySite) (ManagedDetail, error) {
 	var result ManagedDetail
 	control, err := q.SiteControl(ctx, row.ID)
 	if err != nil {
@@ -277,7 +277,7 @@ func compensate(ctx context.Context, q *dbgen.Queries, actor auth.User, record d
 	return q.SiteOwnershipEvent(ctx, dbgen.SiteOwnershipEventParams{Column1: c.SiteID, Column2: c.OwnerID, Column3: record.ActorID, Action: "VERIFIED", Reason: record.Reason, Evidence: &evidence})
 }
 
-func directChange(ctx context.Context, q *dbgen.Queries, row dbgen.DirectorySite, actor auth.User, action Action, in ManagementInput) error {
+func directChange(ctx context.Context, q *dbgen.Queries, row dbgen.SiteRegistrySite, actor auth.User, action Action, in ManagementInput) error {
 	if site.BlogStatus(row.BlogStatus) != site.BlogConfirmed {
 		return annotationNotFound()
 	}

@@ -22,14 +22,13 @@ func TestHTTPClaimsRequireWorkerAttempts(t *testing.T) {
 	for _, method := range []sitemanagement.Method{sitemanagement.Meta, sitemanagement.File} {
 		t.Run(string(method), func(t *testing.T) {
 			h := newTaskHarness(t, "verification")
-			var userID string
+			user := auth.User{Role: auth.RoleSysAdmin}
 			require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name,role)
-				VALUES('claim@example.test','claim_worker','Claim','SYS_ADMIN') RETURNING id::text`).Scan(&userID))
-			user := auth.User{ID: userID, Role: auth.RoleSysAdmin}
+				VALUES('claim@example.test','claim_worker','Claim','SYS_ADMIN') RETURNING id::text,auth_version`).Scan(&user.ID, &user.AuthVersion))
 			var err error
 			insertBlogSite(t.Context(), t, h.fixture.pool, "HTTPprf01", "HTTP proof", "proof.example.test")
 			if method == sitemanagement.File {
-				_, err = h.fixture.pool.Exec(t.Context(), `UPDATE directory.sites SET visibility='HIDDEN',visibility_reason='test' WHERE short_id='HTTPprf01'`)
+				_, err = h.fixture.pool.Exec(t.Context(), `UPDATE site_registry.sites SET visibility='HIDDEN',visibility_reason='test' WHERE short_id='HTTPprf01'`)
 				require.NoError(t, err)
 			}
 			store := sitemanagement.NewRepository(h.fixture.pool)
@@ -118,7 +117,7 @@ func TestWorkerEmailChangeProofRejectsStaleResults(t *testing.T) {
 	ctx := t.Context()
 	var user auth.User
 	require.NoError(t, h.fixture.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name)
-        VALUES('scoped-proof@example.test','scoped_proof','Scope') RETURNING id::text`).Scan(&user.ID))
+        VALUES('scoped-proof@example.test','scoped_proof','Scope') RETURNING id::text,auth_version`).Scan(&user.ID, &user.AuthVersion))
 	siteID := insertBlogSite(ctx, t, h.fixture.pool, "Scoped001", "Scoped proof", "scoped.example.test")
 	store := sitemanagement.NewRepository(h.fixture.pool)
 	service := sitemanagement.NewService(store, nil, claimsProofVerifier{})
@@ -184,7 +183,7 @@ func TestWorkerEmailChangeProofRejectsStaleResults(t *testing.T) {
 			var installed string
 			var revision int64
 			require.NoError(t, h.fixture.pool.QueryRow(ctx, `SELECT verified_claim_id::text,revision
-                FROM directory.site_ownerships WHERE site_id=$1`, siteID).Scan(&installed, &revision))
+                FROM site_relations.site_ownerships WHERE site_id=$1`, siteID).Scan(&installed, &revision))
 			require.Equal(t, ordinary.Claim.ID, installed)
 			require.EqualValues(t, 1, revision)
 			_, err = h.fixture.pool.Exec(ctx, `DELETE FROM identity.email_change_requests WHERE id=$1`, requestID)

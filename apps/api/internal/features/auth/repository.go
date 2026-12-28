@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,7 @@ import (
 )
 
 type dbUser struct {
+	SessionVersion            string
 	ProfileConfirmationStatus string
 	UsernameChangesUsed       int32
 	UpdatedAt                 time.Time
@@ -46,13 +48,85 @@ func (repo *repository) userByID(ctx context.Context, id string) (dbUser, error)
 	if err != nil {
 		return dbUser{}, err
 	}
-	user, err := repo.queries.GetUserByID(ctx, parsed)
-	return mapUser(user), err
+	row, err := repo.queries.GetUserByID(ctx, parsed)
+	return mapUser(row), err
+}
+
+// Read the account generation, permissions and provider bindings from one
+// snapshot so a concurrent overwrite cannot mix two different identities.
+func (repo *repository) sessionPrincipal(ctx context.Context, id string) (User, error) {
+	parsed, err := parseUUID(id)
+	if err != nil {
+		return User{}, err
+	}
+	row, err := repo.queries.GetSessionUser(ctx, parsed)
+	if err != nil {
+		return User{}, err
+	}
+	return accountDTO(sessionUser(row.IdentityUser, row.SessionVersion), row.Permissions, row.OauthProviders), nil
+}
+
+func sessionUser(row dbgen.IdentityUser, version string) dbUser {
+	user := mapUser(row)
+	user.SessionVersion = version
+	return user
+}
+
+func (user dbUser) matchesActor(actor User) bool {
+	return user.ID == actor.ID && isActive(user) && user.DeletionRequestedAt == nil && user.ProfileConfirmationStatus != "PENDING" &&
+		user.AuthVersion == actor.AuthVersion && user.SessionVersion == actor.sessionVersion
+}
+
+// LockSessionActor validates a previously authenticated actor under the account
+// lock and returns the current principal, including current review permissions.
+func LockSessionActor(ctx context.Context, q *dbgen.Queries, actor User) (User, bool, error) {
+	id, err := parseUUID(actor.ID)
+	if err != nil {
+		return User{}, false, err
+	}
+	if _, err := q.GetUserForUpdate(ctx, id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return User{}, false, nil
+		}
+		return User{}, false, err
+	}
+	row, err := q.GetSessionUser(ctx, id)
+	if err != nil {
+		return User{}, false, err
+	}
+	current := sessionUser(row.IdentityUser, row.SessionVersion)
+	if !current.matchesActor(actor) {
+		return User{}, false, nil
+	}
+	return accountDTO(current, row.Permissions, row.OauthProviders), true, nil
+}
+
+// Read the generation under the same row lock as the account mutation.
+func lockSessionUser(ctx context.Context, q *dbgen.Queries, id pgtype.UUID) (dbUser, error) {
+	row, err := q.GetUserForUpdate(ctx, id)
+	if err != nil {
+		return dbUser{}, err
+	}
+	version, err := q.GetSessionVersion(ctx, id)
+	return sessionUser(row, version), err
+}
+
+func (repo *repository) passwordLoginUser(ctx context.Context, identifier string) (dbUser, error) {
+	var args dbgen.GetPasswordLoginUserParams
+	if strings.Contains(identifier, "@") {
+		email := normalizeEmail(identifier)
+		args.Email = &email
+	} else {
+		username := strings.ToLower(identifier)
+		args.Username = &username
+	}
+	row, err := repo.queries.GetPasswordLoginUser(ctx, args)
+	return sessionUser(row.IdentityUser, row.SessionVersion), err
 }
 
 func (repo *repository) userByEmail(ctx context.Context, email string) (dbUser, error) {
-	user, err := repo.queries.GetUserByEmail(ctx, email)
-	return mapUser(user), err
+	row, err := repo.queries.GetPasswordLoginUser(ctx, dbgen.GetPasswordLoginUserParams{Email: &email})
+	return sessionUser(row.IdentityUser, row.SessionVersion), err
 }
 func (repo *repository) userByUsername(ctx context.Context, username string) (dbUser, error) {
 	user, err := repo.queries.GetUserByUsername(ctx, username)
@@ -64,27 +138,27 @@ func (repo *repository) createUser(ctx context.Context, username, email, display
 	return mapUser(user), err
 }
 
-func (repo *repository) recordPasswordLogin(ctx context.Context, id string, version int32) (dbUser, error) {
-	parsed, err := parseUUID(id)
+func (repo *repository) recordPasswordLogin(ctx context.Context, user dbUser) (dbUser, error) {
+	parsed, err := parseUUID(user.ID)
 	if err != nil {
 		return dbUser{}, err
 	}
-	row, err := repo.queries.RecordPasswordLogin(ctx, dbgen.RecordPasswordLoginParams{ID: parsed, AuthVersion: version})
+	row, err := repo.queries.RecordPasswordLogin(ctx, dbgen.RecordPasswordLoginParams{ID: parsed, AuthVersion: user.AuthVersion, SessionVersion: user.SessionVersion})
 	if isNotFound(err) {
 		return dbUser{}, invalidCredentials()
 	}
-	return mapUser(row), err
+	return sessionUser(row, user.SessionVersion), err
 }
-func (repo *repository) updatePassword(ctx context.Context, id string, version int32, hash string) (dbUser, error) {
-	parsed, err := parseUUID(id)
+func (repo *repository) updatePassword(ctx context.Context, user User, hash string) (dbUser, error) {
+	parsed, err := parseUUID(user.ID)
 	if err != nil {
 		return dbUser{}, err
 	}
-	row, err := repo.queries.SetSessionUserPassword(ctx, dbgen.SetSessionUserPasswordParams{ID: parsed, AuthVersion: version, PasswordHash: hash})
+	row, err := repo.queries.SetSessionUserPassword(ctx, dbgen.SetSessionUserPasswordParams{ID: parsed, AuthVersion: user.AuthVersion, SessionVersion: user.sessionVersion, PasswordHash: hash})
 	if isNotFound(err) {
 		return dbUser{}, newAuthError("unauthenticated", 401, "account authentication changed")
 	}
-	return mapUser(row), err
+	return sessionUser(row, user.sessionVersion), err
 }
 
 func mapUser(row dbgen.IdentityUser) dbUser {

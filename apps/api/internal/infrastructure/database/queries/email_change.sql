@@ -50,6 +50,7 @@ UPDATE identity.users
 SET last_login_at = clock_timestamp()
 WHERE id = sqlc.arg(id)::uuid
   AND auth_version = sqlc.arg(auth_version)::integer
+  AND COALESCE((SELECT version::text FROM identity.session_versions WHERE user_id=sqlc.arg(id)::uuid), '') = sqlc.arg(session_version)::text
   AND access_status = 'ACTIVE'
   AND deletion_requested_at IS NULL
   AND deleted_at IS NULL
@@ -65,6 +66,7 @@ SET password_hash = sqlc.arg(password_hash)::text,
     auth_version = auth_version + 1
 WHERE id = sqlc.arg(id)::uuid
   AND auth_version = sqlc.arg(auth_version)::integer
+  AND COALESCE((SELECT version::text FROM identity.session_versions WHERE user_id=sqlc.arg(id)::uuid), '') = sqlc.arg(session_version)::text
   AND access_status = 'ACTIVE'
   AND deletion_requested_at IS NULL
   AND deleted_at IS NULL

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { IconCopy, IconEdit, IconPlayerPlay } from '@tabler/icons-svelte';
 
+  import type { RequestConfig, Schedule } from '@/api/task-center/configuration.types';
+  import { executionOptions } from '@/application/task-center/execution';
   import {
     applyRequestConfig,
     configurationRows,
@@ -10,14 +12,25 @@
   } from '@/application/task-center/model';
   import type { TaskEditorController } from '@/application/task-center/task-editor.svelte';
 
-  import MonitorOptions from './MonitorOptions.svelte';
+  import ExecutionDialog from './ExecutionDialog.svelte';
   import { badgeClass, buttonClass } from './styles';
 
   let { controller }: { controller: TaskEditorController } = $props();
   const detail = $derived(!!controller.route.id);
-  let running = $state('');
-  let options = $state({ force_dual: false, exclude_sample: false });
-  let includeHidden = $state(false);
+  let dialog = $state<ExecutionDialog>();
+
+  function run(schedule: Schedule, config: RequestConfig) {
+    void dialog?.open({ type: 'schedule', schedule, config }, async (draft) => {
+      const accepted = await controller.run(
+        schedule,
+        config,
+        executionOptions(schedule.kind, draft),
+      );
+      const error = controller.error;
+      controller.error = '';
+      return accepted ? '' : error || '未能创建任务，请重试。';
+    });
+  }
 </script>
 
 <div class="grid min-w-0 divide-y divide-line">
@@ -93,15 +106,8 @@
               <button
                 class={buttonClass}
                 disabled={controller.busy || !available}
-                aria-expanded={running === schedule.id}
-                onclick={() => {
-                  running = running === schedule.id ? '' : schedule.id;
-                  includeHidden = schedule.configuration.include_hidden;
-                  options = {
-                    force_dual: schedule.configuration.force_dual,
-                    exclude_sample: schedule.configuration.exclude_sample,
-                  };
-                }}
+                aria-haspopup="dialog"
+                onclick={() => config && run(schedule, config)}
               >
                 <IconPlayerPlay size={16} />立即运行
               </button>
@@ -109,48 +115,6 @@
           {/if}
         </div>
       </div>
-      {#if running === schedule.id}
-        <div class="grid gap-3 rounded-md bg-subtle p-4 text-sm">
-          <label class="flex min-h-11 items-center gap-2">
-            <input
-              type="checkbox"
-              bind:checked={includeHidden}
-              disabled={controller.busy}
-            />本次包含隐藏博客（不含已下架）
-          </label>
-          {#if schedule.kind === 'monitor'}<MonitorOptions
-              bind:options
-              busy={controller.busy}
-            />{/if}
-          <div class="flex flex-wrap justify-end gap-2">
-            <button
-              class={buttonClass}
-              disabled={controller.busy}
-              onclick={() => {
-                running = '';
-              }}
-            >
-              取消
-            </button>
-            <button
-              class={buttonClass}
-              disabled={controller.busy || !available || schedule.archived}
-              onclick={async () => {
-                if (
-                  await controller.run(
-                    schedule,
-                    includeHidden,
-                    schedule.kind === 'monitor' ? options : undefined,
-                  )
-                )
-                  running = '';
-              }}
-            >
-              确认运行
-            </button>
-          </div>
-        </div>
-      {/if}
       {#if detail}
         <div class="flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm">
           <span class="text-fg-muted">请求配置</span>
@@ -200,3 +164,10 @@
     </article>
   {/each}
 </div>
+
+<ExecutionDialog
+  bind:this={dialog}
+  environment={controller.environment}
+  changed={(source) =>
+    source.type === 'schedule' && controller.scheduleChanged(source.schedule, source.config)}
+/>

@@ -155,7 +155,7 @@ func (write annotationWrite) resolveAnnotationProgram(ctx context.Context, curre
 }
 
 func (write annotationWrite) resolveAnnotationComponent(ctx context.Context, component ComponentSnapshot, code string, rejectExistingName bool) (ComponentSnapshot, bool, error) {
-	var row dbgen.DirectorySoftwareComponent
+	var row dbgen.TaxonomySoftwareComponent
 	var err error
 	if component.ID != "" {
 		id, parseErr := parseUUID(component.ID)

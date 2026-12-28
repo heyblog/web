@@ -32,13 +32,13 @@ func TestSiteAnnotationBasicCompletionUsesSavedFields(t *testing.T) {
 	require.False(t, edit.detail.BasicAnnotated)
 
 	// The existing cascade is retained during partial edits even if a catalog entry is disabled.
-	_, err = fixture.pool.Exec(ctx, `UPDATE directory.tag_cascades SET is_enabled = false
-		WHERE id = (SELECT tag_cascade_id FROM directory.sites WHERE id = $1)`, siteID)
+	_, err = fixture.pool.Exec(ctx, `UPDATE taxonomy.tag_cascades SET is_enabled = false
+		WHERE id = (SELECT tag_cascade_id FROM blog.blogs WHERE id = $1)`, siteID)
 	require.NoError(t, err)
 	edit.save(t, map[string]any{"summary": "More partial work"})
 	edit.reject(t, map[string]any{"complete_stages": []string{"basic"}}, http.StatusUnprocessableEntity, "annotation_classification_required")
-	_, err = fixture.pool.Exec(ctx, `UPDATE directory.tag_cascades SET is_enabled = true
-		WHERE id = (SELECT tag_cascade_id FROM directory.sites WHERE id = $1)`, siteID)
+	_, err = fixture.pool.Exec(ctx, `UPDATE taxonomy.tag_cascades SET is_enabled = true
+		WHERE id = (SELECT tag_cascade_id FROM blog.blogs WHERE id = $1)`, siteID)
 	require.NoError(t, err)
 
 	edit.save(t, map[string]any{"complete_stages": []string{"basic"}})
@@ -110,7 +110,7 @@ func TestSiteAnnotationBasicCatalogPermissionAndRollback(t *testing.T) {
 	createdTag, err := q.GetTagByNormalizedName(ctx, newTag.Name)
 	require.NoError(t, err)
 	require.Equal(t, newTag.Description, createdTag.Description)
-	_, err = fixture.pool.Exec(ctx, "UPDATE directory.tags SET is_enabled=false WHERE id=$1", createdTag.ID)
+	_, err = fixture.pool.Exec(ctx, "UPDATE taxonomy.tags SET is_enabled=false WHERE id=$1", createdTag.ID)
 	require.NoError(t, err)
 	edit.reject(t, map[string]any{"tags": []siteaudit.AnnotationTagInput{newTag}}, http.StatusUnprocessableEntity, "annotation_invalid_tags")
 	stillDisabled, err := q.GetTagByNormalizedName(ctx, newTag.Name)

@@ -37,10 +37,10 @@ func (write annotationWrite) saveFriends(ctx context.Context, source site.Addres
 		if _, duplicate := after[host]; duplicate {
 			return invalidAnnotation("only one friend link is allowed per host")
 		}
-		target, err := write.q.GetSiteByHost(ctx, host)
+		target, err := write.q.GetRegistrySiteByHost(ctx, host)
 		switch {
 		case err == nil:
-			link.TargetURL = annotationURL(target)
+			link.TargetURL = target.Scheme + "://" + target.NormalizedHost + target.BasePath
 		case errors.Is(err, pgx.ErrNoRows):
 			link.TargetURL, err = address.HomepageURL()
 			if err != nil {

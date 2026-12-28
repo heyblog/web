@@ -11,9 +11,9 @@ import (
 )
 
 type snapshotQueries interface {
-	GetSiteByID(context.Context, pgtype.UUID) (dbgen.DirectorySite, error)
-	ListPublicSiteFeeds(context.Context, pgtype.UUID) ([]dbgen.DirectorySiteFeed, error)
-	ListSiteResources(context.Context, pgtype.UUID) ([]dbgen.DirectorySiteResource, error)
+	GetSiteByID(context.Context, pgtype.UUID) (dbgen.GetSiteByIDRow, error)
+	ListPublicSiteFeeds(context.Context, pgtype.UUID) ([]dbgen.BlogSiteFeed, error)
+	ListSiteResources(context.Context, pgtype.UUID) ([]dbgen.BlogSiteResource, error)
 	ListSiteTags(context.Context, pgtype.UUID) ([]dbgen.ListSiteTagsRow, error)
 	ListSiteSoftwareComponents(context.Context, pgtype.UUID) ([]dbgen.ListSiteSoftwareComponentsRow, error)
 	ListSoftwareComponentDependencies(context.Context, pgtype.UUID) ([]dbgen.ListSoftwareComponentDependenciesRow, error)
@@ -31,7 +31,7 @@ func loadSnapshot(ctx context.Context, queries snapshotQueries, siteID pgtype.UU
 	return loadSnapshotFromRows(ctx, queries, row, feeds)
 }
 
-func loadSnapshotFromRows(ctx context.Context, queries snapshotQueries, row dbgen.DirectorySite, feeds []dbgen.DirectorySiteFeed) (Snapshot, error) {
+func loadSnapshotFromRows(ctx context.Context, queries snapshotQueries, row dbgen.GetSiteByIDRow, feeds []dbgen.BlogSiteFeed) (Snapshot, error) {
 	siteID := row.ID
 	var err error
 	var cascade dbgen.GetReadableSiteTagCascadeRow
@@ -74,10 +74,10 @@ func loadSnapshotFromRows(ctx context.Context, queries snapshotQueries, row dbge
 }
 
 func mapSnapshot(
-	row dbgen.DirectorySite,
+	row dbgen.GetSiteByIDRow,
 	cascade dbgen.GetReadableSiteTagCascadeRow,
-	feeds []dbgen.DirectorySiteFeed,
-	resources []dbgen.DirectorySiteResource,
+	feeds []dbgen.BlogSiteFeed,
+	resources []dbgen.BlogSiteResource,
 	tags []dbgen.ListSiteTagsRow,
 	components []dbgen.ListSiteSoftwareComponentsRow,
 	dependencies []dbgen.ListSoftwareComponentDependenciesRow,

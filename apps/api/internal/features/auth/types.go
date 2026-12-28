@@ -25,6 +25,7 @@ const (
 )
 
 type User struct {
+	sessionVersion              string
 	DeletionPending             bool            `json:"deletion_pending"`
 	AccessStatus                string          `json:"access_status"`
 	ProfileConfirmationRequired bool            `json:"profile_confirmation_required"`

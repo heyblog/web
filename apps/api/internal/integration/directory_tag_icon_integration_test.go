@@ -27,7 +27,7 @@ func verifyTagAndIconConstraints(ctx context.Context, t *testing.T, connection *
 		{name: "Personal", destination: &alternateTertiaryTagID},
 	} {
 		if err := connection.QueryRow(ctx, `
-			INSERT INTO directory.tags (name)
+			INSERT INTO taxonomy.tags (name)
 			VALUES ($1)
 			RETURNING id
 		`, tag.name).Scan(tag.destination); err != nil {
@@ -35,12 +35,12 @@ func verifyTagAndIconConstraints(ctx context.Context, t *testing.T, connection *
 		}
 	}
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.tags (name)
+		INSERT INTO taxonomy.tags (name)
 		VALUES (' TECHNOLOGY ')
 	`); err == nil {
 		t.Fatal("duplicate normalized tag name unexpectedly succeeded")
 	}
-	if _, err := connection.Exec(ctx, `INSERT INTO directory.tags(name) VALUES ('JavaScript'),('JS')`); err != nil {
+	if _, err := connection.Exec(ctx, `INSERT INTO taxonomy.tags(name) VALUES ('JavaScript'),('JS')`); err != nil {
 		t.Fatalf("independent names must coexist: %v", err)
 	}
 
@@ -55,14 +55,14 @@ func verifyTagAndIconConstraints(ctx context.Context, t *testing.T, connection *
 		{tagID: warningTagID, role: "WARNING", note: stringPointer("Sensitive topic")},
 	} {
 		if _, err := connection.Exec(ctx, `
-			INSERT INTO directory.site_tags (site_id, tag_id, role, assignment_source, note, position)
+			INSERT INTO blog.site_tags (site_id, tag_id, role, assignment_source, note, position)
 			VALUES ($1, $2, $3, 'SYSTEM', $4, $5)
 		`, siteID, assignment.tagID, assignment.role, assignment.note, assignment.position); err != nil {
 			t.Fatalf("assign %s tag: %v", assignment.role, err)
 		}
 	}
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_tags (site_id, tag_id, role, position)
+		INSERT INTO blog.site_tags (site_id, tag_id, role, position)
 		VALUES ($1, $2, 'TERTIARY', 1)
 	`, siteID, alternateTertiaryTagID); err == nil {
 		t.Fatal("duplicate tertiary position unexpectedly succeeded")
@@ -74,13 +74,13 @@ func verifyTagAndIconConstraints(ctx context.Context, t *testing.T, connection *
 		}
 	}
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_tags (site_id, tag_id, role)
+		INSERT INTO blog.site_tags (site_id, tag_id, role)
 		VALUES ($1, $2, 'INVALID')
 	`, otherSiteID, alternateTertiaryTagID); err == nil {
 		t.Fatal("invalid tag role unexpectedly succeeded")
 	}
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_tags (site_id, tag_id, role)
+		INSERT INTO blog.site_tags (site_id, tag_id, role)
 		VALUES ($1, $2, 'WARNING')
 	`, siteID, tertiaryTagID); err == nil {
 		t.Fatal("second role for one site tag unexpectedly succeeded")
@@ -93,23 +93,23 @@ func verifyTagAndIconConstraints(ctx context.Context, t *testing.T, connection *
 	}
 
 	if _, err := connection.Exec(ctx, `
-		INSERT INTO directory.site_icons (site_id, content, media_type, sha256)
+		INSERT INTO blog.site_icons (site_id, content, media_type, sha256)
 		VALUES ($1, decode('00', 'hex'), 'image/png', decode(repeat('00', 32), 'hex'))
 	`, siteID); err != nil {
 		t.Fatalf("insert one-byte icon: %v", err)
 	}
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.site_icons SET content = decode(repeat('ab', 1048576), 'hex') WHERE site_id = $1
+		UPDATE blog.site_icons SET content = decode(repeat('ab', 1048576), 'hex') WHERE site_id = $1
 	`, siteID); err != nil {
 		t.Fatalf("store one-MiB icon: %v", err)
 	}
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.site_icons SET content = ''::bytea WHERE site_id = $1
+		UPDATE blog.site_icons SET content = ''::bytea WHERE site_id = $1
 	`, siteID); err == nil {
 		t.Fatal("empty icon unexpectedly succeeded")
 	}
 	if _, err := connection.Exec(ctx, `
-		UPDATE directory.site_icons SET content = decode(repeat('ab', 1048577), 'hex') WHERE site_id = $1
+		UPDATE blog.site_icons SET content = decode(repeat('ab', 1048577), 'hex') WHERE site_id = $1
 	`, siteID); err == nil {
 		t.Fatal("icon larger than one MiB unexpectedly succeeded")
 	}

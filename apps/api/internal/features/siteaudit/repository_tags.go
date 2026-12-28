@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-func canonicalTag(tag TagSnapshot, canonical dbgen.DirectoryTag, allowDisabled bool) (TagSnapshot, error) {
+func canonicalTag(tag TagSnapshot, canonical dbgen.TaxonomyTag, allowDisabled bool) (TagSnapshot, error) {
 	if !allowDisabled && !canonical.IsEnabled {
 		return TagSnapshot{}, newServiceError("invalid_tag", http.StatusUnprocessableEntity, "the selected tag is no longer available")
 	}

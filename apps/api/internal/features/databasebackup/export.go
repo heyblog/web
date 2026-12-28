@@ -58,19 +58,51 @@ func (service *Service) Export(ctx context.Context) (_ *os.File, resultErr error
 			resultErr = errorsWithCleanup(resultErr, file)
 		}
 	}()
-	tx, err := service.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	// A SELECT inside REPEATABLE READ already establishes the snapshot. Take
+	// the shared counterpart of the restore/initialization lock first, on
+	// the same connection, so TRUNCATE cannot race the first table read.
+	conn, err := service.pool.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Release()
+	var locked bool
+	err = conn.QueryRow(ctx, "SELECT pg_try_advisory_lock_shared(728640312)").Scan(&locked)
+	if err != nil {
+		// The server may have acquired the lock before the reply was lost.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = conn.Conn().Close(cleanup)
+		return nil, err
+	}
+	if !locked {
+		return nil, ErrBusy
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		var released bool
+		if err := conn.QueryRow(cleanup, "SELECT pg_advisory_unlock_shared(728640312)").Scan(&released); err != nil || !released {
+			// Never return an ambiguously locked session to the pool.
+			_ = conn.Conn().Close(cleanup)
+		}
+	}()
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
 	}
 	defer rollback(ctx, tx)
-	admin, err := sourceAdmin(ctx, tx)
-	if err != nil {
+	var hasAdmin bool
+	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM identity.users WHERE role='SYS_ADMIN')").Scan(&hasAdmin); err != nil {
 		return nil, err
+	}
+	if !hasAdmin {
+		return nil, ErrTarget
 	}
 	buffer := bufio.NewWriter(file)
 	writer := &jsonWriter{writer: buffer}
 	writer.write("{\n\"metadata\":")
-	writer.value(Header{Format: Format, Version: 1, SchemaVersion: schemaVersion, GeneratedAt: time.Now().UTC(), SourceRevision: buildRevision(), ExcludedSystemAdminID: admin})
+	writer.value(Header{Format: Format, Version: 2, SchemaVersion: schemaVersion, GeneratedAt: time.Now().UTC(), SourceRevision: buildRevision()})
 	writer.write(",\n\"tables\":{")
 	manifest := make([]Manifest, 0, len(tableNames)+2)
 	for index, name := range tableNames {
@@ -80,7 +112,7 @@ func (service *Service) Export(ctx context.Context) (_ *os.File, resultErr error
 		writer.write("\n")
 		writer.value(name)
 		writer.write(":[\n")
-		rows, err := tx.Query(ctx, "SELECT directory.backup_table_rows($1::text,$2::uuid)", name, admin)
+		rows, err := tx.Query(ctx, "SELECT directory.backup_table_rows($1::text)", name)
 		if err != nil {
 			return nil, fmt.Errorf("export dataset: %w", err)
 		}

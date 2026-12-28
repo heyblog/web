@@ -45,9 +45,10 @@ type Service struct {
 }
 
 type sessionRecord struct {
-	UserID      string `json:"user_id"`
-	AuthVersion int32  `json:"auth_version"`
-	ExpiresAt   int64  `json:"expires_at"`
+	UserID         string `json:"user_id"`
+	AuthVersion    int32  `json:"auth_version"`
+	SessionVersion string `json:"session_version,omitempty"`
+	ExpiresAt      int64  `json:"expires_at"`
 }
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_]{3,32}$`)
@@ -123,7 +124,7 @@ func (service *Service) sendVerificationCode(ctx context.Context, user dbUser) e
 	if err != nil {
 		return repositoryError("generate verification code", err)
 	}
-	if err := service.repo.createVerificationCode(ctx, user.ID, *user.Email, service.codeHash(code), time.Now().Add(service.config.VerificationTTL)); err != nil {
+	if err := service.repo.createVerificationCode(ctx, user, service.codeHash(code), time.Now().Add(service.config.VerificationTTL)); err != nil {
 		return repositoryError("store verification code", err)
 	}
 	if service.mailer == nil {
@@ -141,13 +142,7 @@ func invalidCredentials() *AuthError {
 
 func (service *Service) Login(ctx context.Context, identifier, password string, allowAttempt func(string) error) (User, []string, error) {
 	identifier = strings.TrimSpace(identifier)
-	var user dbUser
-	var err error
-	if strings.Contains(identifier, "@") {
-		user, err = service.repo.userByEmail(ctx, normalizeEmail(identifier))
-	} else {
-		user, err = service.repo.userByUsername(ctx, strings.ToLower(identifier))
-	}
+	user, err := service.repo.passwordLoginUser(ctx, identifier)
 	if err == nil && user.PasswordHash != nil && isActive(user) {
 		if err := allowAttempt(user.ID); err != nil {
 			return User{}, nil, err
@@ -159,7 +154,7 @@ func (service *Service) Login(ctx context.Context, identifier, password string, 
 	if user.VerifiedAt == nil {
 		return User{}, nil, newAuthError("email_not_verified", 403, "email verification is required")
 	}
-	if user, err = service.repo.recordPasswordLogin(ctx, user.ID, user.AuthVersion); err != nil {
+	if user, err = service.repo.recordPasswordLogin(ctx, user); err != nil {
 		return User{}, nil, repositoryError("record login", err)
 	}
 	return service.startSession(ctx, user)

@@ -67,12 +67,12 @@ func TestDatabaseBackupRestoresDeployedSchemas(t *testing.T) {
 			preview, err := service.Inspect(t.Context(), file, retained)
 			require.NoError(t, err)
 			require.True(t, preview.CanRestore, "%+v", preview.Issues)
-			_, err = service.Restore(t.Context(), file, retained, preview.SHA256)
+			_, err = service.Restore(t.Context(), file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 			require.NoError(t, err)
 			// Then content identifiers survive and monitoring starts without stale conclusions.
 			var preserved bool
-			require.NoError(t, target.pool.QueryRow(t.Context(), `SELECT name='Deployed site' AND access_scope IS NULL
-				AND status IS NULL AND monitoring_generation=1 FROM directory.sites WHERE id=$1`, siteID).Scan(&preserved))
+			require.NoError(t, target.pool.QueryRow(t.Context(), `SELECT site_review.last_profile(id)->>'name'='Deployed site' AND access_scope IS NULL
+				AND status IS NULL AND monitoring_generation=1 FROM site_registry.sites WHERE id=$1`, siteID).Scan(&preserved))
 			require.True(t, preserved)
 			var enabled int
 			require.NoError(t, target.pool.QueryRow(t.Context(), `SELECT count(*) FROM operations.request_configs WHERE enabled`).Scan(&enabled))

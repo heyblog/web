@@ -12,7 +12,7 @@ import (
 )
 
 const claimSite = `-- name: ClaimSite :one
-SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM directory.sites WHERE short_id=$1 AND blog_status = 'BLOG'
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM site_registry.sites JOIN blog.blogs USING (id) WHERE short_id=$1 AND blog_status = 'BLOG'
 `
 
 type ClaimSiteRow struct {
@@ -156,7 +156,7 @@ func (q *Queries) FinishSiteClaim(ctx context.Context, arg FinishSiteClaimParams
 }
 
 const getSiteClaim = `-- name: GetSiteClaim :one
-SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,s.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN directory.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid
+SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,b.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN site_registry.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' JOIN blog.blogs b ON b.id = s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid
 `
 
 type GetSiteClaimRow struct {
@@ -257,7 +257,7 @@ func (q *Queries) InvalidateSiteClaims(ctx context.Context, dollar_1 pgtype.UUID
 }
 
 const listSiteClaims = `-- name: ListSiteClaims :many
-SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,s.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN directory.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id
+SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,b.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN site_registry.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' JOIN blog.blogs b ON b.id = s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id
 WHERE ($1::uuid IS NULL OR c.user_id=$1::uuid)
 AND ($2::uuid IS NULL OR c.site_id=$2::uuid)
 AND (NOT $3::boolean OR c.email_change_id IS NULL)
@@ -399,7 +399,7 @@ func (q *Queries) ListSiteOwnershipEvents(ctx context.Context, dollar_1 pgtype.U
 }
 
 const lockClaimSite = `-- name: LockClaimSite :one
-SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM directory.sites WHERE short_id=$1 AND blog_status = 'BLOG' FOR UPDATE
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM site_registry.sites JOIN blog.blogs USING (id) WHERE short_id=$1 AND blog_status = 'BLOG' FOR UPDATE
 `
 
 type LockClaimSiteRow struct {
@@ -424,7 +424,7 @@ func (q *Queries) LockClaimSite(ctx context.Context, shortID string) (LockClaimS
 }
 
 const lockClaimSiteByID = `-- name: LockClaimSiteByID :one
-SELECT id FROM directory.sites WHERE id=$1::uuid AND blog_status = 'BLOG' AND visibility <> 'REMOVED' FOR SHARE
+SELECT id FROM site_registry.sites WHERE id=$1::uuid AND blog_status = 'BLOG' AND visibility <> 'REMOVED' FOR SHARE
 `
 
 func (q *Queries) LockClaimSiteByID(ctx context.Context, dollar_1 pgtype.UUID) (pgtype.UUID, error) {
@@ -435,7 +435,7 @@ func (q *Queries) LockClaimSiteByID(ctx context.Context, dollar_1 pgtype.UUID) (
 }
 
 const lockOwnershipReviewSite = `-- name: LockOwnershipReviewSite :one
-SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM directory.sites WHERE short_id=$1 AND (blog_status = 'BLOG' OR (blog_status = 'URL_INVALID' AND EXISTS (SELECT FROM directory.site_ownerships o WHERE o.site_id=sites.id))) FOR UPDATE
+SELECT id::text, short_id,COALESCE(site_review.last_profile(sites.id)->>'name', normalized_host)::text AS name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM site_registry.sites WHERE short_id=$1 AND (blog_status = 'BLOG' OR (blog_status = 'URL_INVALID' AND EXISTS (SELECT FROM site_relations.site_ownerships o WHERE o.site_id=sites.id))) FOR UPDATE
 `
 
 type LockOwnershipReviewSiteRow struct {
@@ -460,7 +460,7 @@ func (q *Queries) LockOwnershipReviewSite(ctx context.Context, shortID string) (
 }
 
 const lockSiteClaim = `-- name: LockSiteClaim :one
-SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,s.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN directory.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid FOR UPDATE OF c
+SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,b.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN site_registry.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' JOIN blog.blogs b ON b.id = s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid FOR UPDATE OF c
 `
 
 type LockSiteClaimRow struct {
@@ -548,7 +548,7 @@ func (q *Queries) LockSiteOwnership(ctx context.Context, dollar_1 pgtype.UUID) (
 }
 
 const ownershipReviewSite = `-- name: OwnershipReviewSite :one
-SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM directory.sites WHERE short_id=$1 AND (blog_status = 'BLOG' OR (blog_status = 'URL_INVALID' AND EXISTS (SELECT FROM directory.site_ownerships o WHERE o.site_id=sites.id)))
+SELECT id::text, short_id,COALESCE(site_review.last_profile(sites.id)->>'name', normalized_host)::text AS name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM site_registry.sites WHERE short_id=$1 AND (blog_status = 'BLOG' OR (blog_status = 'URL_INVALID' AND EXISTS (SELECT FROM site_relations.site_ownerships o WHERE o.site_id=sites.id)))
 `
 
 type OwnershipReviewSiteRow struct {

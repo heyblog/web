@@ -38,9 +38,17 @@ func TestTaskPrerequisiteRetriesPauseOnlyAutomaticBatches(t *testing.T) {
 		return taskcenter.Schedule{}
 	}
 	require.Zero(t, read().BlockedCount)
+	var scheduledID string
 	for attempt := 1; attempt <= 3; attempt++ {
 		require.NoError(t, h.repo.Tick(ctx))
 		require.NoError(t, h.repo.Tick(ctx))
+		runs, err := h.repo.Runs(ctx, taskcenter.Query{Schedule: schedule.ID})
+		require.NoError(t, err)
+		require.Len(t, runs.Items, 1)
+		if attempt == 1 {
+			scheduledID = runs.Items[0].ID
+		}
+		require.Equal(t, scheduledID, runs.Items[0].ID)
 		s := read()
 		require.Equal(t, attempt, s.BlockedCount)
 		require.Contains(t, s.BlockedReason, "no_worker")

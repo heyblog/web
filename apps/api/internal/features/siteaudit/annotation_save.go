@@ -20,7 +20,7 @@ type annotationChange struct {
 
 type annotationWrite struct {
 	q     *dbgen.Queries
-	row   dbgen.DirectorySite
+	row   dbgen.GetSiteByIDRow
 	patch AnnotationPatch
 }
 
@@ -38,14 +38,17 @@ func (repo *Repository) saveAnnotation(ctx context.Context, change annotationCha
 	if err := q.LockTaxonomy(ctx); err != nil {
 		return AnnotationDetail{}, err
 	}
-	row, err := q.GetSiteByShortID(ctx, change.ShortID)
+	parent, err := q.GetRegistrySiteByShortID(ctx, change.ShortID)
 	if isNotFound(err) {
 		return AnnotationDetail{}, annotationNotFound()
 	}
 	if err != nil {
 		return AnnotationDetail{}, err
 	}
-	row, err = q.LockSiteByID(ctx, row.ID)
+	if _, err = q.LockSiteByID(ctx, parent.ID); err != nil {
+		return AnnotationDetail{}, err
+	}
+	row, err := q.GetSiteByID(ctx, parent.ID)
 	if err != nil {
 		return AnnotationDetail{}, err
 	}
@@ -165,26 +168,26 @@ func annotationHistoryValues(detail AnnotationDetail) (map[string]json.RawMessag
 	return values, nil
 }
 
-func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail) (dbgen.DirectorySite, error) {
+func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail) (dbgen.GetSiteByIDRow, error) {
 	row, patch := write.row, write.patch
 	address := site.Address{Scheme: row.Scheme, NormalizedHost: row.NormalizedHost, BasePath: row.BasePath}
 	if patch.URL != nil {
 		normalized, err := site.NormalizeAddress(*patch.URL)
 		if err != nil || len(strings.TrimSpace(*patch.URL)) > 2048 {
-			return dbgen.DirectorySite{}, invalidAnnotationField("annotation_invalid_url", "the site address is invalid")
+			return dbgen.GetSiteByIDRow{}, invalidAnnotationField("annotation_invalid_url", "the site address is invalid")
 		}
 		address = normalized
 	}
 	if patch.Name != nil {
 		row.Name = strings.TrimSpace(*patch.Name)
 		if row.Name == "" || len(row.Name) > 160 {
-			return dbgen.DirectorySite{}, invalidAnnotationField("annotation_invalid_name", "the site name is required and must not exceed 160 bytes")
+			return dbgen.GetSiteByIDRow{}, invalidAnnotationField("annotation_invalid_name", "the site name is required and must not exceed 160 bytes")
 		}
 	}
 	if patch.Summary != nil {
 		row.Summary = strings.TrimSpace(*patch.Summary)
 		if len(row.Summary) > 2000 {
-			return dbgen.DirectorySite{}, invalidAnnotationField("annotation_invalid_summary", "the site summary must not exceed 2000 bytes")
+			return dbgen.GetSiteByIDRow{}, invalidAnnotationField("annotation_invalid_summary", "the site summary must not exceed 2000 bytes")
 		}
 	}
 	if patch.IsAIOperated != nil {
@@ -192,57 +195,63 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 	}
 	if patch.BlogStatus != nil {
 		if !patch.BlogStatus.IsValid() {
-			return dbgen.DirectorySite{}, invalidAnnotation("the blog classification is invalid")
+			return dbgen.GetSiteByIDRow{}, invalidAnnotation("the blog classification is invalid")
 		}
 		row.BlogStatus = string(*patch.BlogStatus)
 	}
 	if err := write.applyStages(&row, before); err != nil {
-		return dbgen.DirectorySite{}, err
+		return dbgen.GetSiteByIDRow{}, err
 	}
 	cascadeID, tags, err := write.prepareTags(ctx, before)
 	if err != nil {
-		return dbgen.DirectorySite{}, err
+		return dbgen.GetSiteByIDRow{}, err
 	}
 	if err := write.removeChangedTags(ctx, tags); err != nil {
-		return dbgen.DirectorySite{}, err
+		return dbgen.GetSiteByIDRow{}, err
 	}
 	// Change outgoing edges first while the old graph address still identifies the source.
 	// An excluded source becomes eligible only after its classification is updated.
 	restoresClassification := before.BlogStatus != site.BlogConfirmed
 	if patch.Outgoing != nil && !restoresClassification {
 		if err := write.saveFriends(ctx, address, before.Outgoing); err != nil {
-			return dbgen.DirectorySite{}, err
+			return dbgen.GetSiteByIDRow{}, err
 		}
 	}
-	updated, err := write.q.UpdateSiteAnnotation(ctx, dbgen.UpdateSiteAnnotationParams{
-		SiteID: row.ID, Name: row.Name, Scheme: address.Scheme, NormalizedHost: address.NormalizedHost, BasePath: address.BasePath,
-		Summary: row.Summary, BlogStatus: row.BlogStatus, TagCascadeID: cascadeID, Revision: row.Revision,
-		IsAiOperated: row.IsAiOperated, BasicAnnotated: row.BasicAnnotated, FriendsAnnotated: row.FriendsAnnotated,
+	_, err = write.q.UpdateSiteAnnotation(ctx, dbgen.UpdateSiteAnnotationParams{
+		SiteID: row.ID, Scheme: address.Scheme, NormalizedHost: address.NormalizedHost, BasePath: address.BasePath,
+		BlogStatus: row.BlogStatus, Revision: row.Revision,
+		BasicAnnotated: row.BasicAnnotated, FriendsAnnotated: row.FriendsAnnotated,
 	})
 	if isNotFound(err) {
-		return dbgen.DirectorySite{}, annotationConflict()
+		return dbgen.GetSiteByIDRow{}, annotationConflict()
 	}
 	if isSiteAddressConflict(err) {
-		return dbgen.DirectorySite{}, siteAddressConflictError()
+		return dbgen.GetSiteByIDRow{}, siteAddressConflictError()
 	}
 	if err != nil {
-		return dbgen.DirectorySite{}, err
+		return dbgen.GetSiteByIDRow{}, err
+	}
+	if err := write.q.SaveSiteProfile(ctx, dbgen.SaveSiteProfileParams{
+		SiteID: row.ID, Name: row.Name, Summary: row.Summary,
+		TagCascadeID: cascadeID, IsAiOperated: row.IsAiOperated,
+	}); err != nil {
+		return dbgen.GetSiteByIDRow{}, err
 	}
 	if patch.Outgoing != nil && restoresClassification {
 		if err := write.saveFriends(ctx, address, before.Outgoing); err != nil {
-			return dbgen.DirectorySite{}, err
+			return dbgen.GetSiteByIDRow{}, err
 		}
 	}
 	if err := write.addChangedTags(ctx, tags); err != nil {
-		return dbgen.DirectorySite{}, err
+		return dbgen.GetSiteByIDRow{}, err
 	}
 	if err := write.applyComponents(ctx, before); err != nil {
-		return dbgen.DirectorySite{}, err
+		return dbgen.GetSiteByIDRow{}, err
 	}
-	if patch.Feeds != nil || patch.Resources != nil || annotationURL(updated) != before.URL {
+	if patch.Feeds != nil || patch.Resources != nil || address.CanonicalURL() != before.URL {
 		if err := write.saveLocations(ctx, before, address); err != nil {
-			return dbgen.DirectorySite{}, err
+			return dbgen.GetSiteByIDRow{}, err
 		}
 	}
-	return updated, nil
+	return write.q.GetSiteByID(ctx, row.ID)
 }

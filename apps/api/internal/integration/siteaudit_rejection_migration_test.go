@@ -66,11 +66,11 @@ func TestSiteAuditRejectionPreservesSubmission(t *testing.T) {
 	}
 
 	var siteCount int
-	if err := fixture.pool.QueryRow(ctx, `SELECT count(*) FROM directory.sites`).Scan(&siteCount); err != nil || siteCount != 2 {
+	if err := fixture.pool.QueryRow(ctx, `SELECT count(*) FROM site_registry.sites`).Scan(&siteCount); err != nil || siteCount != 2 {
 		t.Fatalf("sites after rejection = %d / %v, want unchanged canonical sites", siteCount, err)
 	}
 	// Approval must still require a site, and successful service approval supplies one.
-	_, err = fixture.pool.Exec(ctx, `UPDATE directory.site_audits SET status = 'APPROVED',
+	_, err = fixture.pool.Exec(ctx, `UPDATE site_review.site_audits SET status = 'APPROVED',
 		final_snapshot = proposed_snapshot, reviewed_by = $2, reviewed_at = now() WHERE id = $1`, approval.AuditID, actor.ID)
 	if err == nil || !strings.Contains(err.Error(), "site_audits_create_site_check") {
 		t.Fatalf("approval without site should fail its constraint: %v", err)
@@ -81,7 +81,7 @@ func TestSiteAuditRejectionPreservesSubmission(t *testing.T) {
 	if err != nil || reviewed.Status != siteaudit.StatusApproved || reviewed.SiteID == "" {
 		t.Fatalf("ordinary approval = %q / %q / %v", reviewed.Status, reviewed.SiteID, err)
 	}
-	_, err = fixture.pool.Exec(ctx, `UPDATE directory.site_audits SET request_reason = 'changed' WHERE id = $1`, duplicate.AuditID)
+	_, err = fixture.pool.Exec(ctx, `UPDATE site_review.site_audits SET request_reason = 'changed' WHERE id = $1`, duplicate.AuditID)
 	if err == nil || !strings.Contains(err.Error(), "submission fields are immutable") {
 		t.Fatalf("submission immutability must survive migration: %v", err)
 	}

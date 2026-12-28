@@ -12,7 +12,9 @@ import (
 
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -27,15 +29,12 @@ func rollback(ctx context.Context, tx pgx.Tx) {
 	_ = tx.Rollback(cleanup)
 }
 
-func sourceAdmin(ctx context.Context, tx pgx.Tx) (string, error) {
-	var ids []string
-	if err := tx.QueryRow(ctx, "SELECT array_agg(id::text) FROM identity.users WHERE role='SYS_ADMIN'").Scan(&ids); err != nil {
-		return "", fmt.Errorf("read backup administrator: %w", err)
+func backupLockError(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "55P03" {
+		return ErrBusy
 	}
-	if len(ids) != 1 {
-		return "", ErrTarget
-	}
-	return ids[0], nil
+	return err
 }
 
 func targetIssues(ctx context.Context, tx pgx.Tx, actor string) ([]Issue, error) {
@@ -81,13 +80,13 @@ func readColumns(ctx context.Context, tx pgx.Tx, query string) (columnInventory,
 	return inventory, rows.Err()
 }
 
-func (service *Service) Restore(ctx context.Context, file *os.File, actor, checksum string) (Restoration, error) {
-	return service.RestoreWithProgress(ctx, file, actor, checksum, nil)
+func (service *Service) Restore(ctx context.Context, file *os.File, actor, checksum, source string) (Restoration, error) {
+	return service.RestoreWithProgress(ctx, file, actor, checksum, source, RestoreJob{ID: uuid.NewString()}, nil)
 }
 
 // RestoreWithProgress keeps all mutations in one transaction. The committing
 // notification is the last cancellation gate; a commit error has an unknown outcome.
-func (service *Service) RestoreWithProgress(ctx context.Context, file *os.File, actor, checksum string, report func(RestoreProgress) error) (result Restoration, resultErr error) {
+func (service *Service) RestoreWithProgress(ctx context.Context, file *os.File, actor, checksum, source string, job RestoreJob, report func(RestoreProgress) error) (result Restoration, resultErr error) {
 	progress := RestoreProgress{Stage: "validating"}
 	notify := func() error {
 		if err := ctx.Err(); err != nil {
@@ -108,7 +107,7 @@ func (service *Service) RestoreWithProgress(ctx context.Context, file *os.File, 
 	if checksum != preview.SHA256 {
 		return Restoration{}, ErrInvalid
 	}
-	if !preview.CanRestore {
+	if !preview.permits(source) {
 		return Restoration{}, ErrTarget
 	}
 	for _, dataset := range preview.Datasets {
@@ -136,7 +135,7 @@ func (service *Service) RestoreWithProgress(ctx context.Context, file *os.File, 
 		}
 	}()
 	var sourceID, targetID pgtype.UUID
-	if err = sourceID.Scan(doc.header.ExcludedSystemAdminID); err != nil {
+	if err = sourceID.Scan(source); err != nil {
 		return Restoration{}, ErrInvalid
 	}
 	if err = targetID.Scan(actor); err != nil {
@@ -144,10 +143,7 @@ func (service *Service) RestoreWithProgress(ctx context.Context, file *os.File, 
 	}
 	queries := dbgen.New(tx)
 	if err = queries.BeginDatabaseRestore(ctx, targetID); err != nil {
-		return Restoration{}, fmt.Errorf("begin database restore: %w", err)
-	}
-	if err = queries.ClearRestoreTargetEmailChange(ctx, targetID); err != nil {
-		return Restoration{}, fmt.Errorf("clear restore target email change: %w", err)
+		return Restoration{}, fmt.Errorf("begin database restore: %w", backupLockError(err))
 	}
 	progress.Stage = "restoring"
 	for _, name := range append(append([]string{}, tablesForSchema(doc.header.SchemaVersion)...), "graph.vertices", "graph.edges") {
@@ -187,7 +183,14 @@ func (service *Service) RestoreWithProgress(ctx context.Context, file *os.File, 
 	if err = notify(); err != nil {
 		return Restoration{}, err
 	}
-	if _, err = tx.Exec(ctx, "SELECT directory.backup_restore_finish($1::integer)", doc.header.SchemaVersion); err != nil {
+	result = Restoration{Status: "restored", SHA256: checksum, Datasets: preview.Datasets, Graph: preview.Graph, AdminMapping: AdminMapping{SourceID: source, TargetID: actor}}
+	job.Status, job.Result, job.Progress = "succeeded", &result, progress
+	job.Progress.Stage = "committing"
+	summary, err := json.Marshal(job)
+	if err != nil {
+		return Restoration{}, err
+	}
+	if err = queries.FinishDatabaseRestore(ctx, dbgen.FinishDatabaseRestoreParams{SchemaVersion: int64(doc.header.SchemaVersion), Job: summary}); err != nil {
 		return Restoration{}, fmt.Errorf("validate database restore: %w", err)
 	}
 	progress.Stage = "committing"
@@ -199,5 +202,29 @@ func (service *Service) RestoreWithProgress(ctx context.Context, file *os.File, 
 		return Restoration{}, fmt.Errorf("commit database restore: %w", err)
 	}
 	committed = true
-	return Restoration{Status: "restored", SHA256: checksum, Datasets: preview.Datasets, Graph: preview.Graph, AdminMapping: AdminMapping{SourceID: doc.header.ExcludedSystemAdminID, TargetID: actor}}, nil
+	return result, nil
+}
+
+// InitializeTasks is a separate, atomic operation so failure cannot undo an accepted restore.
+func (service *Service) InitializeTasks(ctx context.Context, actor, jobID string) error {
+	_, err := service.pool.Exec(ctx, "SELECT operations.initialize_tasks($1::uuid,$2::uuid)", actor, jobID)
+	return backupLockError(err)
+}
+
+// CommittedJob survives both a process restart and expiry of the staged upload.
+func (service *Service) CommittedJob(ctx context.Context, actor string) (*RestoreJob, error) {
+	var job RestoreJob
+	var initialized bool
+	err := service.pool.QueryRow(ctx, `SELECT job, initialized FROM operations.latest_restore WHERE actor=$1`, actor).Scan(&job, &initialized)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	job.Initialization = "pending"
+	if initialized {
+		job.Initialization = "initialized"
+	}
+	return &job, nil
 }

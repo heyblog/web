@@ -10,7 +10,7 @@
     <input type="checkbox" bind:checked={options.force_dual} />强制双节点检测
   </label>
   <label class="flex min-h-11 items-center gap-2">
-    <input type="checkbox" bind:checked={options.exclude_sample} />不计入检测次数
+    <input type="checkbox" bind:checked={options.exclude_sample} />不计入正式采样
   </label>
   <p class="text-xs text-fg-muted sm:col-span-2">
     {options.force_dual

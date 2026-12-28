@@ -86,8 +86,8 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
   may be physically deleted. Do not replace site visibility changes with hard deletion.
 - `site_registry` owns URL identities and shared lifecycle; `blog` owns current BLOG profiles.
   Preserve parent IDs through promotion and demotion. Keep taxonomy, review history, ownership
-  and monitoring in their domain schemas. The `directory` views compose compatible API rows;
-  classification writes must maintain blog membership and immutable recovery snapshots atomically.
+  and monitoring in their domain schemas. Read physical tables directly.
+  Maintain blog membership and immutable recovery snapshots atomically on classification changes.
 - The authoritative friend graph is AGE `directory_graph`. Write through typed wrappers and
   synchronize SiteRef via triggers. Lock endpoints and check eligibility. Keep quick classification
   and URL validity independent of basic and friend review. Only blogs qualify for basic and friend
@@ -128,9 +128,11 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
 - Export and inspection stay request-bound. Accepted restores run independently, exclude
   concurrent inspection and allow cancellation before commit. Preserve upload identity and
   report interrupted work as unknown on restart. Never replay automatically.
-- Require exactly one source SYS_ADMIN. Exclude source administrator authentication and map
-  actors to the retained target administrator on an otherwise untouched seeded database.
-  Preserve identifiers and constraints. Lock, validate and commit graph and table writes
+- Export every SYS_ADMIN and their authentication in version 2. On confirmed overwrite,
+  retain all target SYS_ADMIN accounts and their credentials. Map one selected source administrator
+  to the caller and restore the others, preferring retained identities on UUID matches.
+  Check username, email and OAuth collisions before writing. Preserve independent backup state.
+  Keep task initialization separately confirmed and transactional. Lock, validate and commit graph and table writes
   together via narrow SECURITY DEFINER functions and transaction-local guards. Preserve
   migrator TEMPORARY permission and deny direct runtime graph or unrestricted restore access.
 - Exclude transient email requests and cancel related unfinished claims. Reset monitoring and

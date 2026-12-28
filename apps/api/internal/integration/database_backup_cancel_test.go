@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"heyblog-api/internal/features/databasebackup"
+
+	"github.com/google/uuid"
 )
 
-func verifyBackupRestoreCancellation(t *testing.T, target auditMigrationFixture, service *databasebackup.Service, file *os.File, actor, checksum string) {
+func verifyBackupRestoreCancellation(t *testing.T, target auditMigrationFixture, service *databasebackup.Service, file *os.File, actor, checksum, source string) {
 	t.Helper()
 	for _, scenario := range []struct {
 		name    string
@@ -29,7 +31,7 @@ func verifyBackupRestoreCancellation(t *testing.T, target auditMigrationFixture,
 			defer cancel()
 			interrupted := false
 			var siteLocks int
-			_, err := service.RestoreWithProgress(ctx, file, actor, checksum, func(progress databasebackup.RestoreProgress) error {
+			_, err := service.RestoreWithProgress(ctx, file, actor, checksum, source, databasebackup.RestoreJob{ID: uuid.NewString()}, func(progress databasebackup.RestoreProgress) error {
 				if progress.Stage == "restoring" && (progress.Dataset == "site_registry.sites" || progress.Dataset == "blog.site_feeds") {
 					var locks int
 					if err := target.admin.QueryRow(t.Context(), "SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())").Scan(&locks); err != nil {

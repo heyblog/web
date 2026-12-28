@@ -41,43 +41,40 @@ func (service *Service) sessionClaims(request *http.Request, kind string) (token
 	return verifyToken(cookie.Value, secret, kind, time.Now())
 }
 
-func (service *Service) readSession(ctx context.Context, request *http.Request, kind string) (dbUser, storedSession, error) {
+func (service *Service) readSession(ctx context.Context, request *http.Request, kind string) (User, storedSession, error) {
 	claims, err := service.sessionClaims(request, kind)
 	if err != nil {
-		return dbUser{}, storedSession{}, err
+		return User{}, storedSession{}, err
 	}
 	key := sessionPrefix + claims.SessionID
 	value, err := service.redis.Get(ctx, key).Result()
 	if errors.Is(err, redis.Nil) {
-		return dbUser{}, storedSession{}, newAuthError("session_expired", 401, "authentication is required")
+		return User{}, storedSession{}, newAuthError("session_expired", 401, "authentication is required")
 	}
 	if err != nil {
-		return dbUser{}, storedSession{}, sessionUnavailable(err)
+		return User{}, storedSession{}, sessionUnavailable(err)
 	}
 	var record sessionRecord
 	if json.Unmarshal([]byte(value), &record) != nil || record.UserID != claims.Subject || record.AuthVersion != claims.AuthVersion || record.ExpiresAt <= time.Now().Unix() {
-		return dbUser{}, storedSession{}, newAuthError("session_expired", 401, "authentication is required")
+		return User{}, storedSession{}, newAuthError("session_expired", 401, "authentication is required")
 	}
-	user, err := service.repo.userByID(ctx, claims.Subject)
+	user, err := service.repo.sessionPrincipal(ctx, claims.Subject)
 	if err != nil && !isNotFound(err) {
-		return dbUser{}, storedSession{}, sessionUnavailable(err)
+		return User{}, storedSession{}, sessionUnavailable(err)
 	}
-	if isNotFound(err) || !isActive(user) || user.AuthVersion != claims.AuthVersion {
+	if isNotFound(err) || !user.Active || user.AuthVersion != claims.AuthVersion || user.sessionVersion != record.SessionVersion {
 		invalidAccount := "unauthenticated"
 		if kind == "refresh" {
 			invalidAccount = "session_expired"
 		}
-		return dbUser{}, storedSession{}, newAuthError(invalidAccount, 401, "authentication is required")
+		return User{}, storedSession{}, newAuthError(invalidAccount, 401, "authentication is required")
 	}
 	return user, storedSession{key, value}, nil
 }
 
 func (service *Service) CurrentSession(ctx context.Context, request *http.Request) (User, error) {
 	user, _, err := service.readSession(ctx, request, "access")
-	if err != nil {
-		return User{}, err
-	}
-	return service.toUser(ctx, user)
+	return user, err
 }
 
 // Compare the exact session we validated. Store first so a failed SET never consumes it.
@@ -93,10 +90,6 @@ func (service *Service) Refresh(ctx context.Context, request *http.Request) (Use
 	if err != nil {
 		return User{}, nil, err
 	}
-	authUser, err := service.toUser(ctx, user)
-	if err != nil {
-		return User{}, nil, sessionUnavailable(err)
-	}
 	next, tokens, err := service.prepareSession(user)
 	if err != nil {
 		return User{}, nil, err
@@ -109,7 +102,7 @@ func (service *Service) Refresh(ctx context.Context, request *http.Request) (Use
 	if rotated != 1 {
 		return User{}, nil, newAuthError("session_expired", 401, "authentication is required")
 	}
-	return authUser, tokens, nil
+	return user, tokens, nil
 }
 
 func sessionUnavailable(err error) error {
@@ -132,18 +125,21 @@ func (service *Service) Logout(ctx context.Context, request *http.Request) error
 }
 
 func (service *Service) startSession(ctx context.Context, record dbUser) (User, []string, error) {
-	user, err := service.toUser(ctx, record)
+	user, err := service.repo.sessionPrincipal(ctx, record.ID)
 	if err != nil {
 		return User{}, nil, sessionUnavailable(err)
 	}
-	tokens, err := service.issueSession(ctx, record)
+	if !user.Active || user.sessionVersion != record.SessionVersion || user.AuthVersion != record.AuthVersion {
+		return User{}, nil, newAuthError("unauthenticated", 401, "account authentication changed")
+	}
+	tokens, err := service.issueSession(ctx, user)
 	if err != nil {
 		return User{}, nil, err
 	}
 	return user, tokens, nil
 }
 
-func (service *Service) issueSession(ctx context.Context, user dbUser) ([]string, error) {
+func (service *Service) issueSession(ctx context.Context, user User) ([]string, error) {
 	session, tokens, err := service.prepareSession(user)
 	if err != nil {
 		return nil, err
@@ -154,13 +150,13 @@ func (service *Service) issueSession(ctx context.Context, user dbUser) ([]string
 	return tokens, nil
 }
 
-func (service *Service) prepareSession(user dbUser) (storedSession, []string, error) {
+func (service *Service) prepareSession(user User) (storedSession, []string, error) {
 	sessionID, err := randomToken(24)
 	if err != nil {
 		return storedSession{}, nil, err
 	}
 	now := time.Now()
-	record := sessionRecord{UserID: user.ID, AuthVersion: user.AuthVersion, ExpiresAt: now.Add(service.config.RefreshTTL).Unix()}
+	record := sessionRecord{UserID: user.ID, AuthVersion: user.AuthVersion, SessionVersion: user.sessionVersion, ExpiresAt: now.Add(service.config.RefreshTTL).Unix()}
 	encoded, err := json.Marshal(record)
 	if err != nil {
 		return storedSession{}, nil, err
@@ -203,7 +199,7 @@ func userDTO(record dbUser, permissions []Permission, providers []OAuthProvider)
 	return User{DeletionPending: record.DeletionRequestedAt != nil, AccessStatus: record.AccessStatus, ProfileConfirmationRequired: record.ProfileConfirmationStatus == "PENDING", UsernameChangesRemaining: 1 - record.UsernameChangesUsed, UpdatedAt: record.UpdatedAt.UTC().Format(time.RFC3339Nano), ID: record.ID, Email: record.Email, Username: record.Username, DisplayName: record.DisplayName,
 		AvatarURL: record.AvatarURL, Role: Role(record.Role), Permissions: permissions, Active: isActive(record),
 		EmailVerified: record.VerifiedAt != nil, HasPassword: record.PasswordHash != nil, OAuthProviders: providers,
-		AuthVersion: record.AuthVersion, CreatedAt: record.CreatedAt.UTC().Format(time.RFC3339), LastLoginAt: formatTime(record.LastLoginAt)}
+		AuthVersion: record.AuthVersion, sessionVersion: record.SessionVersion, CreatedAt: record.CreatedAt.UTC().Format(time.RFC3339), LastLoginAt: formatTime(record.LastLoginAt)}
 }
 
 func formatTime(value *time.Time) *string {

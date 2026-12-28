@@ -8,6 +8,10 @@
 
   const eventLabels: Readonly<Record<string, string>> = {
     run_created: '创建运行',
+    run_from_schedule: '从调度计划立即运行',
+    retry_failed: '手动重试失败或超时目标',
+    retry_unfinished: '手动重试未完成目标',
+    rerun_all: '全部重跑',
     run_running: '开始运行',
     run_succeeded: '执行成功',
     run_failed: '执行失败',
@@ -33,9 +37,8 @@
         </p>
         <p class="break-all">{attempt.method} {attempt.url || '地址详情已清理'}</p>
         <p class="text-fg-muted">
-          重试 {attempt.retry} · 重定向 {attempt.hop} · {attempt.accepted
-            ? '结果已接受'
-            : '尚未接受结果'}
+          {attempt.retry ? '自动重试第 ' + attempt.retry + ' 次' : '首次请求'} · 重定向 {attempt.hop}
+          · {attempt.accepted ? '结果已接受' : '尚未接受结果'}
         </p>
         {#if attempt.meta}
           <p>

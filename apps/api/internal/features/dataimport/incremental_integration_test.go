@@ -64,14 +64,14 @@ func TestIncrementalImportPreservesExistingRecordsAndInactiveEdges(t *testing.T)
 	if _, err := NewService(repository, sequenceGenerator("AAAAAAAAA", "BBBBBBBBB")).Import(ctx, legacy); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, "UPDATE directory.sites SET blog_status='BLOG'"); err != nil {
+	if _, err := pool.Exec(ctx, "WITH parent AS (UPDATE site_registry.sites SET blog_status='BLOG' RETURNING id,blog_status) INSERT INTO blog.blogs(id,name,summary,tag_cascade_id,is_ai_operated) SELECT p.id,b.name,b.summary,b.tag_cascade_id,b.is_ai_operated FROM parent p CROSS JOIN LATERAL jsonb_populate_record(NULL::blog.blogs,site_review.last_profile(p.id)) b WHERE p.blog_status='BLOG'"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `SELECT directory.upsert_registered_friend_link($1::uuid, 'http://other.example/', 'other.example', 'INACTIVE')`, testSiteIDOne); err != nil {
 		t.Fatal(err)
 	}
 	var beforeSites, beforeEdges string
-	if err := admin.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(site) ORDER BY id)::text FROM directory.sites AS site`).Scan(&beforeSites); err != nil {
+	if err := admin.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(site) ORDER BY id)::text FROM site_registry.sites AS site`).Scan(&beforeSites); err != nil {
 		t.Fatal(err)
 	}
 	if err := admin.QueryRow(ctx, `SELECT jsonb_agg(properties::text::jsonb ORDER BY id)::text FROM directory_graph."FRIEND_LINK"`).Scan(&beforeEdges); err != nil {
@@ -91,7 +91,7 @@ func TestIncrementalImportPreservesExistingRecordsAndInactiveEdges(t *testing.T)
 		t.Fatalf("counts=%#v", counts)
 	}
 	var afterSites, afterEdges string
-	if err := admin.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(site) ORDER BY id)::text FROM directory.sites AS site`).Scan(&afterSites); err != nil {
+	if err := admin.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(site) ORDER BY id)::text FROM site_registry.sites AS site`).Scan(&afterSites); err != nil {
 		t.Fatal(err)
 	}
 	if err := admin.QueryRow(ctx, `SELECT jsonb_agg(properties::text::jsonb ORDER BY id)::text FROM directory_graph."FRIEND_LINK"`).Scan(&afterEdges); err != nil {
@@ -101,7 +101,7 @@ func TestIncrementalImportPreservesExistingRecordsAndInactiveEdges(t *testing.T)
 		t.Fatal("existing sites or inactive edges changed")
 	}
 
-	if _, err := pool.Exec(ctx, "UPDATE directory.sites SET blog_status = 'NON_BLOG' WHERE id = $1::uuid", testSiteIDTwo); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE site_registry.sites SET blog_status = 'NON_BLOG' WHERE id = $1::uuid", testSiteIDTwo); err != nil {
 		t.Fatal(err)
 	}
 	counts, err = NewService(repository, site.NewShortID).Import(ctx, bundles)

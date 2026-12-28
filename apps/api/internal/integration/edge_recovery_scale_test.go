@@ -4,7 +4,10 @@ package integration_test
 
 import (
 	"context"
+	"heyblog-api/internal/features/databasebackup"
 	"io"
+	"net/http"
+	"os"
 	"os/exec"
 	"sync/atomic"
 	"testing"
@@ -39,7 +42,7 @@ func (s *scaleFixture) completeSmall(t *testing.T, id string) {
 
 func TestEdgeScaleMixed(t *testing.T) {
 	s := startScale(t, 3, 1, true)
-	_, err := s.fixture.pool.Exec(t.Context(), `UPDATE directory.sites SET base_path=CASE short_id WHEN 'Blog00001' THEN '/redirect' WHEN 'Blog00002' THEN '/timeout' ELSE '/retry' END`)
+	_, err := s.fixture.pool.Exec(t.Context(), `UPDATE site_registry.sites SET base_path=CASE short_id WHEN 'Blog00001' THEN '/redirect' WHEN 'Blog00002' THEN '/timeout' ELSE '/retry' END`)
 	require.NoError(t, err)
 	id := s.runSmall(t)
 	s.completeSmall(t, id)
@@ -146,4 +149,84 @@ func TestEdgeScaleLong(t *testing.T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	require.GreaterOrEqual(t, s.codes[304], 3) // both executors and the site verifier
+}
+
+type platformPairing struct {
+	localPairing
+	platform string
+}
+
+func (p platformPairing) RoundTrip(req *http.Request) (*http.Response, error) {
+	local := req.Clone(req.Context())
+	local.Header.Set("X-Fixture-Platform", p.platform)
+	return p.localPairing.RoundTrip(local)
+}
+
+func TestEdgeScaleLiveWorkerRecoversAfterOverwriteAndInitialization(t *testing.T) {
+	ctx := t.Context()
+	s := startScale(t, 1, 1, false)
+	startFixture(t, exec.Command("go", "run", "../../../worker/testdata/scale", s.apiPort, s.edgePort))
+	var workerID string
+	waitForWorker := func() {
+		t.Helper()
+		var current string
+		require.Eventually(t, func() bool {
+			return s.fixture.pool.QueryRow(ctx, `SELECT w.id::text FROM operations.workers w
+    JOIN runtime_cache.worker_platforms p ON p.worker_id=w.id
+    WHERE w.version='scale' AND NOT w.draining`).Scan(&current) == nil
+		}, 40*time.Second, 100*time.Millisecond)
+		if workerID != "" {
+			require.Equal(t, workerID, current)
+		}
+		workerID = current
+	}
+	waitForWorker()
+	svc := databasebackup.New(s.fixture.pool)
+	file, err := svc.Export(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = file.Close(); _ = os.Remove(file.Name()) })
+	preview, err := svc.Inspect(ctx, file, s.actor)
+	require.NoError(t, err)
+	_, err = svc.Restore(ctx, file, s.actor, preview.SHA256, s.actor)
+	require.NoError(t, err)
+	waitForWorker()
+	job, err := svc.CommittedJob(ctx, s.actor)
+	require.NoError(t, err)
+	require.NoError(t, svc.InitializeTasks(ctx, s.actor, job.ID))
+	waitForWorker()
+	// Re-establish both paths using the local Edge adapters and real challenge consumption.
+	for _, platform := range []string{"CF", "EO"} {
+		repo := s.repo.WithEdgeTransport(platformPairing{localPairing(s.edgePort), platform})
+		pending, err := repo.EdgeGenerate(ctx, s.actor, platform, 1)
+		require.NoError(t, err)
+		paired, err := repo.EdgeVerify(ctx, s.cache, s.actor, platform, pending.Revision, "https://edge.example.test/v1/execute")
+		require.NoError(t, err)
+		require.NotNil(t, paired.ActivationNotBefore)
+		time.Sleep(time.Until(*paired.ActivationNotBefore))
+		enabled, err := repo.EdgeActivate(ctx, s.actor, platform, paired.Revision)
+		require.NoError(t, err)
+		require.True(t, enabled.Enabled)
+		require.Equal(t, pending.Pending.JWK.KeyID, enabled.Active.JWK.KeyID)
+	}
+	key, err := s.signing.Generate(ctx, s.actor)
+	require.NoError(t, err)
+	for _, action := range []string{"publish", "activate"} {
+		require.NoError(t, s.signing.Transition(ctx, s.actor, key, action))
+	}
+	configs, err := s.repo.Configurations(ctx)
+	require.NoError(t, err)
+	for _, c := range configs {
+		if c.Purpose == "monitor" {
+			c.Enabled = true
+			_, err = s.repo.SaveConfiguration(ctx, taskAdministrator, c.ID, c.RequestConfigInput)
+			require.NoError(t, err)
+			s.schedule.Configuration.RequestConfigID = c.ID
+		}
+	}
+	run := s.runSmall(t)
+	require.Eventually(t, func() bool {
+		var complete bool
+		return s.fixture.pool.QueryRow(ctx, `SELECT count(*)>0 AND bool_and(a.worker_id=$2 AND t.state='succeeded')
+    FROM operations.targets t JOIN operations.request_attempts a ON a.target_id=t.id WHERE t.run_id=$1`, run, workerID).Scan(&complete) == nil && complete
+	}, 35*time.Second, 100*time.Millisecond)
 }

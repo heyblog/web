@@ -378,13 +378,36 @@ test('run now sends the overrides once and goes directly to the accepted run', a
     blocked_at: null,
     blocked_reason: '',
   };
-  const options = { force_dual: true, exclude_sample: true };
-  assert.ok(await editor.run(schedule, true, options));
+  const config = {
+    id: receipt,
+    purpose: 'monitor',
+    revision: 4,
+    name: '检测',
+    parameters: newSchedule().configuration,
+    enabled: true,
+    archived: false,
+    references: [],
+    verification_default: false,
+  } satisfies import('../src/api/task-center/configuration.types.ts').RequestConfig;
+  schedule.revision = 2;
+  schedule.configuration.request_config_id = config.id;
+  editor.schedules = [schedule];
+  editor.configs = [config];
+  const options = { include_hidden: true, force_dual: true, exclude_sample: true };
+  editor.configs = [{ ...config, revision: 5 }];
+  assert.equal(await editor.run(schedule, config, options), false);
+  assert.match(editor.error, /配置已更新/u);
+  editor.configs = [config];
+  editor.schedules = [{ ...schedule, revision: 3 }];
+  assert.equal(await editor.run(schedule, config, options), false);
+  assert.equal(request.mock.callCount(), 0);
+  editor.schedules = [schedule];
+  assert.ok(await editor.run(schedule, config, options));
   assert.equal(editor.destination, '/tasks/runs/' + receipt);
   assert.equal(request.mock.callCount(), 1);
   assert.equal(
     request.mock.calls[0]?.arguments[1]?.body,
-    JSON.stringify({ include_hidden: true, ...options }),
+    JSON.stringify({ ...options, revision: 2, request_config_revision: 4 }),
   );
 });
 

@@ -26,7 +26,7 @@ type AddOwnerFriendRequestParams struct {
 	NotifyByEmail bool
 }
 
-func (q *Queries) AddOwnerFriendRequest(ctx context.Context, arg AddOwnerFriendRequestParams) (DirectoryOwnerFriendLinkRequest, error) {
+func (q *Queries) AddOwnerFriendRequest(ctx context.Context, arg AddOwnerFriendRequestParams) (SiteRelationsOwnerFriendLinkRequest, error) {
 	row := q.db.QueryRow(ctx, addOwnerFriendRequest,
 		arg.AuditID,
 		arg.SourceSiteID,
@@ -34,7 +34,7 @@ func (q *Queries) AddOwnerFriendRequest(ctx context.Context, arg AddOwnerFriendR
 		arg.OwnershipID,
 		arg.NotifyByEmail,
 	)
-	var i DirectoryOwnerFriendLinkRequest
+	var i SiteRelationsOwnerFriendLinkRequest
 	err := row.Scan(
 		&i.ID,
 		&i.AuditID,
@@ -107,7 +107,7 @@ func (q *Queries) GetAccountFriendRequestAudit(ctx context.Context, arg GetAccou
 }
 
 const getAccountSite = `-- name: GetAccountSite :one
-SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
+SELECT s.id, s.short_id, s.custom_id, s.scheme, s.normalized_host, s.base_path, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.removal_cycle FROM site_registry.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND (o.user_id = $2 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$2))
 `
 
@@ -116,25 +116,22 @@ type GetAccountSiteParams struct {
 	UserID  pgtype.UUID
 }
 
-func (q *Queries) GetAccountSite(ctx context.Context, arg GetAccountSiteParams) (DirectorySite, error) {
+func (q *Queries) GetAccountSite(ctx context.Context, arg GetAccountSiteParams) (SiteRegistrySite, error) {
 	row := q.db.QueryRow(ctx, getAccountSite, arg.ShortID, arg.UserID)
-	var i DirectorySite
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -142,14 +139,13 @@ func (q *Queries) GetAccountSite(ctx context.Context, arg GetAccountSiteParams) 
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const getCurrentSiteOwner = `-- name: GetCurrentSiteOwner :one
-SELECT o.id, o.site_id, o.user_id, o.address, o.verified_claim_id, o.revision, o.created_at, o.updated_at FROM site_relations.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
+SELECT o.id, o.site_id, o.user_id, o.address, o.verified_claim_id, o.revision, o.created_at, o.updated_at FROM site_relations.site_ownerships o JOIN site_registry.sites s ON s.id = o.site_id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND o.user_id = $2 AND s.visibility <> 'REMOVED'
 AND o.address = s.scheme || '://' || s.normalized_host || s.base_path
 `
@@ -159,9 +155,9 @@ type GetCurrentSiteOwnerParams struct {
 	UserID  pgtype.UUID
 }
 
-func (q *Queries) GetCurrentSiteOwner(ctx context.Context, arg GetCurrentSiteOwnerParams) (DirectorySiteOwnership, error) {
+func (q *Queries) GetCurrentSiteOwner(ctx context.Context, arg GetCurrentSiteOwnerParams) (SiteRelationsSiteOwnership, error) {
 	row := q.db.QueryRow(ctx, getCurrentSiteOwner, arg.ShortID, arg.UserID)
-	var i DirectorySiteOwnership
+	var i SiteRelationsSiteOwnership
 	err := row.Scan(
 		&i.ID,
 		&i.SiteID,
@@ -230,15 +226,15 @@ type ListAccountAuditsParams struct {
 	PageOffset      int32
 }
 
-func (q *Queries) ListAccountAudits(ctx context.Context, arg ListAccountAuditsParams) ([]DirectorySiteAudit, error) {
+func (q *Queries) ListAccountAudits(ctx context.Context, arg ListAccountAuditsParams) ([]SiteReviewSiteAudit, error) {
 	rows, err := q.db.Query(ctx, listAccountAudits, arg.SubmitterUserID, arg.PageOffset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySiteAudit{}
+	items := []SiteReviewSiteAudit{}
 	for rows.Next() {
-		var i DirectorySiteAudit
+		var i SiteReviewSiteAudit
 		if err := rows.Scan(
 			&i.ID,
 			&i.LookupSecretHash,
@@ -279,35 +275,32 @@ func (q *Queries) ListAccountAudits(ctx context.Context, arg ListAccountAuditsPa
 }
 
 const listAccountSites = `-- name: ListAccountSites :many
-SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle FROM directory.sites s LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
-WHERE s.blog_status = 'BLOG' AND (o.user_id = $1 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$1)) ORDER BY s.name, s.id
+SELECT s.id, s.short_id, s.custom_id, s.scheme, s.normalized_host, s.base_path, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.removal_cycle FROM site_registry.sites s JOIN blog.blogs b ON b.id=s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
+WHERE s.blog_status = 'BLOG' AND (o.user_id = $1 OR (s.visibility='REMOVED' AND directory.former_site_owner(s.id)=$1)) ORDER BY b.name, s.id
 `
 
-func (q *Queries) ListAccountSites(ctx context.Context, userID pgtype.UUID) ([]DirectorySite, error) {
+func (q *Queries) ListAccountSites(ctx context.Context, userID pgtype.UUID) ([]SiteRegistrySite, error) {
 	rows, err := q.db.Query(ctx, listAccountSites, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySite{}
+	items := []SiteRegistrySite{}
 	for rows.Next() {
-		var i DirectorySite
+		var i SiteRegistrySite
 		if err := rows.Scan(
 			&i.ID,
 			&i.ShortID,
 			&i.CustomID,
-			&i.Name,
 			&i.Scheme,
 			&i.NormalizedHost,
 			&i.BasePath,
-			&i.Summary,
 			&i.AccessScope,
 			&i.Visibility,
 			&i.VisibilityReason,
 			&i.Revision,
 			&i.JoinedAt,
 			&i.UpdatedAt,
-			&i.TagCascadeID,
 			&i.BlogStatus,
 			&i.Status,
 			&i.MonitoringGeneration,
@@ -315,7 +308,6 @@ func (q *Queries) ListAccountSites(ctx context.Context, userID pgtype.UUID) ([]D
 			&i.BasicAnnotated,
 			&i.FriendsAnnotated,
 			&i.NonBlogReference,
-			&i.IsAiOperated,
 			&i.RemovalCycle,
 		); err != nil {
 			return nil, err
@@ -356,9 +348,10 @@ func (q *Queries) ListOwnerDecisionRecipients(ctx context.Context, auditID pgtyp
 }
 
 const listOwnerFriendLinks = `-- name: ListOwnerFriendLinks :many
-SELECT s.short_id AS target_short_id, s.name AS target_name, l.target_host::text AS target_host,
+SELECT s.short_id AS target_short_id, b.name AS target_name, l.target_host::text AS target_host,
 l.target_url::text AS target_url, l.link_status::text AS link_status, l.is_reciprocal::boolean AS is_reciprocal
-FROM directory.list_owner_friend_links($1, true) l LEFT JOIN directory.sites s ON s.id = l.target_site_id::uuid AND s.visibility = 'VISIBLE'
+FROM directory.list_owner_friend_links($1, true) l LEFT JOIN site_registry.sites s ON s.id = l.target_site_id::uuid AND s.visibility = 'VISIBLE'
+LEFT JOIN blog.blogs b ON b.id = s.id
 `
 
 type ListOwnerFriendLinksRow struct {
@@ -450,7 +443,7 @@ func (q *Queries) ListOwnerFriendRequests(ctx context.Context, arg ListOwnerFrie
 }
 
 const lockCurrentSiteOwner = `-- name: LockCurrentSiteOwner :one
-SELECT o.id, o.site_id, o.user_id, o.address, o.verified_claim_id, o.revision, o.created_at, o.updated_at FROM site_relations.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
+SELECT o.id, o.site_id, o.user_id, o.address, o.verified_claim_id, o.revision, o.created_at, o.updated_at FROM site_relations.site_ownerships o JOIN site_registry.sites s ON s.id = o.site_id
 WHERE s.blog_status = 'BLOG' AND s.short_id = $1 AND o.user_id = $2 AND s.visibility <> 'REMOVED'
 AND o.address = s.scheme || '://' || s.normalized_host || s.base_path
 FOR UPDATE OF s, o
@@ -461,9 +454,9 @@ type LockCurrentSiteOwnerParams struct {
 	UserID  pgtype.UUID
 }
 
-func (q *Queries) LockCurrentSiteOwner(ctx context.Context, arg LockCurrentSiteOwnerParams) (DirectorySiteOwnership, error) {
+func (q *Queries) LockCurrentSiteOwner(ctx context.Context, arg LockCurrentSiteOwnerParams) (SiteRelationsSiteOwnership, error) {
 	row := q.db.QueryRow(ctx, lockCurrentSiteOwner, arg.ShortID, arg.UserID)
-	var i DirectorySiteOwnership
+	var i SiteRelationsSiteOwnership
 	err := row.Scan(
 		&i.ID,
 		&i.SiteID,
@@ -478,7 +471,7 @@ func (q *Queries) LockCurrentSiteOwner(ctx context.Context, arg LockCurrentSiteO
 }
 
 const lockFriendEndpointSites = `-- name: LockFriendEndpointSites :many
-SELECT s.id FROM directory.sites s WHERE s.short_id IN ($1, $2)
+SELECT s.id FROM site_registry.sites s WHERE s.short_id IN ($1, $2)
 ORDER BY s.id FOR UPDATE
 `
 
@@ -521,9 +514,9 @@ SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snap
 AND proposed_snapshot ->> 'normalized_host' = $1::text FOR UPDATE
 `
 
-func (q *Queries) LockPendingCreateAuditForHost(ctx context.Context, host string) (DirectorySiteAudit, error) {
+func (q *Queries) LockPendingCreateAuditForHost(ctx context.Context, host string) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, lockPendingCreateAuditForHost, host)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,

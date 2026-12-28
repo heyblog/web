@@ -71,7 +71,11 @@ func (repo *repository) loginOAuth(ctx context.Context, provider OAuthProvider, 
 	if err != nil {
 		return dbUser{}, err
 	}
-	return mapUser(record), tx.Commit(ctx)
+	version, err := q.GetSessionVersion(ctx, record.ID)
+	if err != nil {
+		return dbUser{}, err
+	}
+	return sessionUser(record, version), tx.Commit(ctx)
 }
 
 func (repo *repository) bindOAuth(ctx context.Context, actor User, provider OAuthProvider, identity oauthIdentity, allowBoundSubject bool) error {
@@ -115,12 +119,11 @@ func lockOAuthActor(ctx context.Context, q *dbgen.Queries, actor User) (dbUser, 
 	if err != nil {
 		return dbUser{}, err
 	}
-	row, err := q.GetUserForUpdate(ctx, id)
+	current, err := lockSessionUser(ctx, q, id)
 	if err != nil {
 		return dbUser{}, err
 	}
-	current := mapUser(row)
-	if !isActive(current) || current.DeletionRequestedAt != nil || current.AuthVersion != actor.AuthVersion || current.ProfileConfirmationStatus == "PENDING" {
+	if !current.matchesActor(actor) {
 		return dbUser{}, newAuthError("oauth_actor_changed", 409, "The account changed; restart authorization")
 	}
 	return current, nil
@@ -213,5 +216,5 @@ func (service *Service) OAuthUnbind(ctx context.Context, request *http.Request, 
 	if err := tx.Commit(ctx); err != nil {
 		return User{}, nil, err
 	}
-	return service.startSession(ctx, mapUser(row))
+	return service.startSession(ctx, sessionUser(row, current.SessionVersion))
 }

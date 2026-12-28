@@ -68,3 +68,20 @@ func TestSigningDiagnosticsDoNotExposeProof(t *testing.T) {
 		t.Fatal("unexpected identities must be omitted")
 	}
 }
+
+func TestWorkerHeartbeatReturnsProtocolMismatch(t *testing.T) {
+	router, err := httpapi.NewRouter(httpapi.Options{WebToken: "web-token", HealthcheckToken: "health-token", HTTP: config.HTTPConfig{MaxBodyBytes: 1 << 20}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	RegisterRoutes(router.API, Routes{WebToken: "web-token", WorkerToken: "worker-token"})
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/v1/tasks/heartbeat",
+		strings.NewReader(`{"instance_id":"019f033c-2111-7000-9000-000000000001","protocol":1}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer worker-token")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, req)
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), `"code":"worker_protocol_mismatch"`) {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}

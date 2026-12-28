@@ -37,10 +37,10 @@ func (repository *Repository) ImportTaxonomy(ctx context.Context, bundle TagTaxo
 		} else if !errors.Is(lookupErr, pgx.ErrNoRows) {
 			return Counts{}, lookupErr
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO directory.tags(id,name,description,is_enabled) SELECT $1,$2,COALESCE($3,''),true WHERE NOT EXISTS(SELECT 1 FROM directory.tags WHERE normalized_name=lower(btrim($2)))`, id, tag.Name, tag.Description); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO taxonomy.tags(id,name,description,is_enabled) SELECT $1,$2,COALESCE($3,''),true WHERE NOT EXISTS(SELECT 1 FROM taxonomy.tags WHERE normalized_name=lower(btrim($2)))`, id, tag.Name, tag.Description); err != nil {
 			return Counts{}, fmt.Errorf("insert imported tag: %w", err)
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO directory.tag_identity_aliases(alias_kind,alias_id,tag_id,snapshot) SELECT 'TAG',$1,id,jsonb_build_object('id',$1::text,'name',$2::text) FROM directory.tags WHERE normalized_name=lower(btrim($2)) ON CONFLICT(alias_kind,alias_id) DO NOTHING`, id, tag.Name); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO taxonomy.tag_identity_aliases(alias_kind,alias_id,tag_id,snapshot) SELECT 'TAG',$1::uuid,id,jsonb_build_object('id',($1::uuid)::text,'name',$2::text) FROM taxonomy.tags WHERE normalized_name=lower(btrim($2)) ON CONFLICT(alias_kind,alias_id) DO NOTHING`, id, tag.Name); err != nil {
 			return Counts{}, err
 		}
 	}
@@ -58,7 +58,7 @@ func (repository *Repository) ImportTaxonomy(ctx context.Context, bundle TagTaxo
 func importSiteTaxonomy(ctx context.Context, tx pgx.Tx, site SiteTagTaxonomyMigration) error {
 	q := dbgen.New(tx)
 	var pathID pgtype.UUID
-	if err := tx.QueryRow(ctx, `SELECT id FROM directory.tag_cascades WHERE scope='SITE' AND taxonomy_key=$1`, site.CascadeKey).Scan(&pathID); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT id FROM taxonomy.tag_cascades WHERE scope='SITE' AND taxonomy_key=$1`, site.CascadeKey).Scan(&pathID); err != nil {
 		return fmt.Errorf("find imported classification: %w", err)
 	}
 	path, err := q.GetCanonicalCascade(ctx, pathID)
@@ -74,7 +74,7 @@ func importSiteTaxonomy(ctx context.Context, tx pgx.Tx, site SiteTagTaxonomyMigr
 	for _, tag := range site.TertiaryTags {
 		var id pgtype.UUID
 		if tag.Source == "SQLITE" {
-			err = tx.QueryRow(ctx, `SELECT tag_id FROM directory.tag_identity_aliases WHERE alias_kind='TAG' AND system_key=$1`, tag.TagID).Scan(&id)
+			err = tx.QueryRow(ctx, `SELECT tag_id FROM taxonomy.tag_identity_aliases WHERE alias_kind='TAG' AND system_key=$1`, tag.TagID).Scan(&id)
 		} else {
 			id, err = parseUUIDText(tag.TagID)
 		}
@@ -94,18 +94,22 @@ func importSiteTaxonomy(ctx context.Context, tx pgx.Tx, site SiteTagTaxonomyMigr
 		seen[canonical.ID] = true
 		assignments = append(assignments, selectedTag{id: canonical.ID})
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM directory.site_tags WHERE site_id=$1::uuid AND role='TERTIARY'`, site.SiteID); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM blog.site_tags WHERE site_id=$1::uuid AND role='TERTIARY'`, site.SiteID); err != nil {
 		return err
 	}
-	result, err := tx.Exec(ctx, `UPDATE directory.sites SET tag_cascade_id=$2,revision=revision+1 WHERE id=$1::uuid`, site.SiteID, path.ID)
+	siteID, err := parseUUIDText(site.SiteID)
 	if err != nil {
 		return err
 	}
-	if result.RowsAffected() != 1 {
+	_, err = q.UpdateSiteCascade(ctx, dbgen.UpdateSiteCascadeParams{SiteID: siteID, TagCascadeID: path.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("imported taxonomy site does not exist")
 	}
+	if err != nil {
+		return err
+	}
 	for i, a := range assignments {
-		if _, err = tx.Exec(ctx, `INSERT INTO directory.site_tags(site_id,tag_id,role,assignment_source,position) VALUES($1::uuid,$2,'TERTIARY','IMPORTED',$3)`, site.SiteID, a.id, i+1); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO blog.site_tags(site_id,tag_id,role,assignment_source,position) VALUES($1::uuid,$2,'TERTIARY','IMPORTED',$3)`, site.SiteID, a.id, i+1); err != nil {
 			return fmt.Errorf("assign imported tag: %w", err)
 		}
 	}

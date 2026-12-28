@@ -1,6 +1,6 @@
 import { SvelteURLSearchParams } from 'svelte/reactivity';
 
-import type { MonitorOptions } from '../../api/task-center/configuration.types.ts';
+import type { ExecutionOptions } from '../../api/task-center/configuration.types.ts';
 import {
   createTaskMutations,
   taskAPI,
@@ -75,6 +75,7 @@ export class RunsController extends TaskPage {
         : { ...runs.value, page: lastPage };
       this.query.page = lastPage;
     } else this.runPage = runs.value;
+    this.checked = this.checked.filter((id) => this.runs.some((run) => run.id === id));
   }
   listHref(filters: TaskQuery, page = 1) {
     return '/tasks/runs?' + runSearch(filters, page);
@@ -107,7 +108,7 @@ export class RunsController extends TaskPage {
       return '操作已受理。';
     });
   }
-  async retry(value: Run, selection: RetrySelection, options?: MonitorOptions) {
+  async retry(value: Run, selection: RetrySelection, options: ExecutionOptions) {
     return this.perform(async () => {
       const id = await this.mutations.retry(value.id, selection, options);
       if (!this.disposed) window.location.assign(this.runHref(id));
@@ -116,6 +117,7 @@ export class RunsController extends TaskPage {
   }
   async batch(action: Control) {
     return this.perform(async () => {
+      if (!this.checked.length) return;
       this.batchResults = await this.mutations.batch(this.checked, action);
       this.checked = this.batchResults.filter((r) => r.code !== 'accepted').map((r) => r.id);
       await this.acceptedRefresh();

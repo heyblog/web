@@ -131,15 +131,25 @@ export interface BackupIssue {
   readonly code: string;
   readonly dataset?: string;
 }
+export interface BackupSourceAdmin {
+  readonly id: string;
+  readonly username: string;
+  readonly issues: readonly BackupIssue[];
+}
 export interface BackupInspection {
   readonly sha256: string;
-  readonly version: 1;
+  readonly version: 1 | 2;
   readonly schema_version: 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
   readonly generated_at: string;
   readonly excluded_system_admin_id: string;
   readonly retained_system_admin_id: string;
   readonly datasets: readonly BackupDataset[];
   readonly graph: BackupGraphCounts;
+  readonly source_admins: readonly BackupSourceAdmin[];
+  readonly target_admins: number;
+  readonly target_datasets: readonly BackupDataset[];
+  readonly target_graph: BackupGraphCounts;
+  readonly discards_tasks: boolean;
   readonly target_ready: boolean;
   readonly issues: readonly BackupIssue[];
   readonly can_restore: boolean;
@@ -161,7 +171,7 @@ function isUUID(value: unknown): value is string {
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
-function isDatasetName(value: unknown): value is BackupDatasetName {
+export function isDatasetName(value: unknown): value is BackupDatasetName {
   return [...backupDatasetNames, ...legacyBackupDatasetNames].some((name) => name === value);
 }
 function parseDatasets(
@@ -220,6 +230,20 @@ function parseIssues(value: unknown): readonly BackupIssue[] | null {
   }
   return issues;
 }
+function parseSourceAdmins(value: unknown): readonly BackupSourceAdmin[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const admins: BackupSourceAdmin[] = [];
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (!isRecord(item) || !isUUID(item.id) || typeof item.username !== 'string') return null;
+    const issues = parseIssues(item.issues);
+    const id = item.id.toLowerCase();
+    if (!issues || ids.has(id)) return null;
+    ids.add(id);
+    admins.push({ id: item.id, username: item.username, issues });
+  }
+  return admins;
+}
 function isHash(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value);
 }
@@ -227,7 +251,7 @@ export function parseBackupInspection(value: unknown): BackupInspection | null {
   if (
     !isRecord(value) ||
     !isHash(value.sha256) ||
-    value.version !== 1 ||
+    (value.version !== 1 && value.version !== 2) ||
     (value.schema_version !== 3 &&
       value.schema_version !== 4 &&
       value.schema_version !== 5 &&
@@ -244,7 +268,12 @@ export function parseBackupInspection(value: unknown): BackupInspection | null {
       value.schema_version !== 16) ||
     typeof value.generated_at !== 'string' ||
     !Number.isFinite(Date.parse(value.generated_at)) ||
-    !isUUID(value.excluded_system_admin_id) ||
+    typeof value.excluded_system_admin_id !== 'string' ||
+    (value.version === 1
+      ? !isUUID(value.excluded_system_admin_id)
+      : value.schema_version !== 16 || value.excluded_system_admin_id !== '') ||
+    !isCount(value.target_admins) ||
+    typeof value.discards_tasks !== 'boolean' ||
     !isUUID(value.retained_system_admin_id) ||
     typeof value.target_ready !== 'boolean' ||
     typeof value.can_restore !== 'boolean'
@@ -253,16 +282,28 @@ export function parseBackupInspection(value: unknown): BackupInspection | null {
   const datasets = parseDatasets(value.datasets, value.schema_version);
   const graph = parseGraph(value.graph);
   const issues = parseIssues(value.issues);
+  const sourceAdmins = parseSourceAdmins(value.source_admins);
+  const targetDatasets = parseDatasets(value.target_datasets, 16);
+  const targetGraph = parseGraph(value.target_graph);
   if (
     !datasets ||
     !graph ||
     !issues ||
-    (value.can_restore && (!value.target_ready || issues.length > 0))
+    !sourceAdmins ||
+    !targetDatasets ||
+    !targetGraph ||
+    (value.version === 1 &&
+      (sourceAdmins.length !== 1 || sourceAdmins[0]?.id !== value.excluded_system_admin_id)) ||
+    (value.can_restore &&
+      (!value.target_ready ||
+        issues.length > 0 ||
+        value.target_admins === 0 ||
+        !sourceAdmins.some((admin) => admin.issues.length === 0)))
   )
     return null;
   return {
     sha256: value.sha256,
-    version: 1,
+    version: value.version,
     schema_version: value.schema_version,
     generated_at: value.generated_at,
     excluded_system_admin_id: value.excluded_system_admin_id,
@@ -270,6 +311,11 @@ export function parseBackupInspection(value: unknown): BackupInspection | null {
     datasets,
     graph,
     issues,
+    source_admins: sourceAdmins,
+    target_admins: value.target_admins,
+    target_datasets: targetDatasets,
+    target_graph: targetGraph,
+    discards_tasks: value.discards_tasks,
     target_ready: value.target_ready,
     can_restore: value.can_restore,
   };

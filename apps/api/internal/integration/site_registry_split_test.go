@@ -53,20 +53,23 @@ func TestSiteRegistryMigrationPreservesIdentityAndEvidence(t *testing.T) {
 	_, err = f.provider.Up(ctx)
 	require.NoError(t, err)
 	for table, want := range preserved {
+		schema := map[string]string{"site_ownerships": "site_relations", "site_audits": "site_review", "site_tags": "blog"}[table]
 		var rows string
-		require.NoError(t, f.pool.QueryRow(ctx, "SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text FROM directory."+table+" t").Scan(&rows))
+		require.NoError(t, f.pool.QueryRow(ctx, "SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text FROM "+schema+"."+table+" t").Scan(&rows))
 		require.JSONEq(t, want, rows, table)
 	}
 	var restricted bool
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT NOT has_table_privilege('api_runtime','site_review.profile_snapshots','UPDATE')
  AND NOT has_table_privilege('api_runtime','site_review.profile_snapshots','DELETE')
- AND NOT has_table_privilege('api_runtime','directory.site_annotation_history','UPDATE')
- AND has_table_privilege('api_runtime','blog.blogs','SELECT')`).Scan(&restricted))
+ AND NOT has_table_privilege('api_runtime','site_review.site_annotation_history','UPDATE')
+ AND has_table_privilege('api_runtime','blog.blogs','SELECT')
+ AND NOT EXISTS(SELECT FROM pg_views WHERE schemaname='directory')
+ AND NOT EXISTS(SELECT FROM pg_constraint WHERE contype='f' AND NOT convalidated)`).Scan(&restricted))
 	require.True(t, restricted)
 	for status, id := range ids {
 		var profile string
 		var child bool
-		require.NoError(t, f.pool.QueryRow(ctx, `SELECT to_jsonb(s)::text,EXISTS(SELECT FROM blog.blogs WHERE id=s.id) FROM directory.sites s WHERE id=$1`, id).Scan(&profile, &child))
+		require.NoError(t, f.pool.QueryRow(ctx, `SELECT (to_jsonb(s)||site_review.last_profile(s.id))::text,EXISTS(SELECT FROM blog.blogs WHERE id=s.id) FROM site_registry.sites s WHERE id=$1`, id).Scan(&profile, &child))
 		var before, after map[string]any
 		require.NoError(t, json.Unmarshal([]byte(profiles[status]), &before))
 		require.NoError(t, json.Unmarshal([]byte(profile), &after))
@@ -86,7 +89,7 @@ func TestSiteRegistryMigrationPreservesIdentityAndEvidence(t *testing.T) {
 	require.Equal(t, 1, edges)
 	_, err = f.pool.Exec(ctx, `DELETE FROM blog.blogs WHERE id=$1`, ids["BLOG"])
 	require.ErrorContains(t, err, "blog child and classification disagree")
-	_, err = f.pool.Exec(ctx, `INSERT INTO blog.blogs SELECT $1,name,summary,tag_cascade_id,is_ai_operated FROM directory.sites WHERE id=$1`, ids["HYBRID"])
+	_, err = f.pool.Exec(ctx, `INSERT INTO blog.blogs SELECT $1,name,summary,tag_cascade_id,is_ai_operated FROM jsonb_populate_record(NULL::blog.blogs,site_review.last_profile($1))`, ids["HYBRID"])
 	require.ErrorContains(t, err, "blog child and classification disagree")
 }
 
@@ -135,7 +138,7 @@ func TestExistingParentPromotionAndRecoveryEligibility(t *testing.T) {
 	target := insertBlogSite(ctx, t, db.pool, "Recover02", "Target", "recover-target.example.test")
 	_, err := db.pool.Exec(ctx, `SELECT directory.upsert_friend_link($1,'https://recover-target.example.test/','recover-target.example.test','ACTIVE')`, source)
 	require.NoError(t, err)
-	_, err = db.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='HYBRID' WHERE id=$1`, source)
+	_, err = db.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='HYBRID' WHERE id=$1`, source)
 	require.NoError(t, err)
 	var snapshot string
 	require.NoError(t, db.pool.QueryRow(ctx, `SELECT profile::text FROM site_review.profile_snapshots WHERE site_id=$1 ORDER BY captured_at DESC LIMIT 1`, source).Scan(&snapshot))
@@ -151,21 +154,21 @@ func TestExistingParentPromotionAndRecoveryEligibility(t *testing.T) {
 	require.Len(t, detail.NonBlogReference.Outgoing, 1)
 	require.Len(t, detail.NonBlogReference.EligibleOutgoing, 1)
 	require.Empty(t, detail.Outgoing)
-	_, err = db.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='NON_BLOG' WHERE id=$1`, target)
+	_, err = db.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='NON_BLOG' WHERE id=$1`, target)
 	require.NoError(t, err)
 	detail = read()
 	require.Len(t, detail.NonBlogReference.Outgoing, 1)
 	require.Empty(t, detail.NonBlogReference.EligibleOutgoing)
-	_, err = db.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='BLOG' WHERE id=$1`, source)
+	_, err = db.pool.Exec(ctx, `WITH parent AS (UPDATE site_registry.sites SET blog_status='BLOG' WHERE id=$1 RETURNING id,blog_status) INSERT INTO blog.blogs(id,name,summary,tag_cascade_id,is_ai_operated) SELECT p.id,b.name,b.summary,b.tag_cascade_id,b.is_ai_operated FROM parent p CROSS JOIN LATERAL jsonb_populate_record(NULL::blog.blogs,site_review.last_profile(p.id)) b WHERE p.blog_status='BLOG'`, source)
 	require.NoError(t, err)
 	_, err = db.pool.Exec(ctx, `SELECT directory.upsert_friend_link($1,'https://recover-target.example.test/','recover-target.example.test','ACTIVE')`, source)
 	require.ErrorContains(t, err, "non-blog friend link endpoint")
 	var retained string
 	require.NoError(t, db.pool.QueryRow(ctx, `SELECT profile::text FROM site_review.profile_snapshots WHERE site_id=$1 ORDER BY captured_at DESC LIMIT 1`, source).Scan(&retained))
 	require.Equal(t, snapshot, retained)
-	_, err = db.pool.Exec(ctx, `UPDATE directory.sites SET non_blog_reference=jsonb_set(non_blog_reference,'{friends_reviewed}','true') WHERE id=$1`, source)
+	_, err = db.pool.Exec(ctx, `UPDATE site_registry.sites SET non_blog_reference=jsonb_set(non_blog_reference,'{friends_reviewed}','true') WHERE id=$1`, source)
 	require.NoError(t, err)
-	_, err = db.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='NON_BLOG' WHERE id=$1`, source)
+	_, err = db.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='NON_BLOG' WHERE id=$1`, source)
 	require.NoError(t, err)
 	detail = read()
 	require.Len(t, detail.NonBlogReference.Outgoing, 1)

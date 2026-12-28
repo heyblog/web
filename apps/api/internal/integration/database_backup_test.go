@@ -21,23 +21,14 @@ func TestDatabaseBackupRestoresOriginalIdentifiers(t *testing.T) {
 	if _, err := source.provider.Up(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	var fingerprint string
-	if err := source.admin.QueryRow(t.Context(), "SELECT directory.backup_seed_fingerprint()").Scan(&fingerprint); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("initialization seed fingerprint: %s", fingerprint)
-	var schemaFingerprint string
-	if err := source.admin.QueryRow(t.Context(), `SELECT md5(string_agg(n.nspname||'.'||c.relname||':'||a.attname||':'||a.atttypid::regtype::text||':'||a.attgenerated::text,',' ORDER BY n.nspname,c.relname,a.attnum)) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped WHERE n.nspname IN ('identity','directory','content') AND c.relkind IN ('r','p')`).Scan(&schemaFingerprint); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("backup schema fingerprint: %s", schemaFingerprint)
 	var actor string
 	if err := source.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name,role) VALUES('source@example.test','source_admin','Source','SYS_ADMIN') RETURNING id::text`).Scan(&actor); err != nil {
 		t.Fatal(err)
 	}
 	var siteID pgtype.UUID
-	if err := source.pool.QueryRow(t.Context(), `INSERT INTO directory.sites(short_id,name,normalized_host,revision,is_ai_operated)
-		VALUES('Backup123','Backup site','backup.example.test',9007199254740992,true) RETURNING id`).Scan(&siteID); err != nil {
+	if err := source.pool.QueryRow(t.Context(), `WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,revision,blog_status)
+ VALUES('Backup123','backup.example.test',9007199254740992,'BLOG') RETURNING id)
+ INSERT INTO blog.blogs(id,name,is_ai_operated) SELECT id,'Backup site',true FROM parent RETURNING id`).Scan(&siteID); err != nil {
 		t.Fatal(err)
 	}
 	credential := seedDatabaseBackup(t, source, actor, siteID)
@@ -64,6 +55,14 @@ func TestDatabaseBackupRestoresOriginalIdentifiers(t *testing.T) {
 		FROM identity.users WHERE id=$1::uuid`, retained); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := target.pool.Exec(t.Context(), `WITH u AS (
+ INSERT INTO identity.users(email,username,display_name) VALUES ('prior@example.test','prior_user','Prior') RETURNING id,email
+ ), c AS (
+ INSERT INTO identity.email_verification_codes(user_id,email,code_hash,expires_at) SELECT id,email,'prior-code',now()+interval '1 hour' FROM u)
+ INSERT INTO identity.password_reset_tokens(user_id,email,token_hash,expires_at) SELECT id,email,'prior-reset',now()+interval '1 hour' FROM u`); err != nil {
+		t.Fatal(err)
+	}
+	insertBlogSite(t.Context(), t, target.pool, "PriorSite", "Prior site", "prior.example.test")
 	restore := databasebackup.New(target.pool)
 	preview, err := restore.Inspect(t.Context(), file, retained)
 	if err != nil {
@@ -73,9 +72,9 @@ func TestDatabaseBackupRestoresOriginalIdentifiers(t *testing.T) {
 		t.Fatalf("unexpected inspection: %+v", preview)
 	}
 	verifyBackupRestoreLocks(t, target, retained)
-	verifyBackupRestoreRollback(t, target, restore, file, retained, preview.SHA256)
-	verifyBackupRestoreCancellation(t, target, restore, file, retained, preview.SHA256)
-	result, err := restore.Restore(t.Context(), file, retained, preview.SHA256)
+	verifyBackupRestoreRollback(t, target, restore, file, retained, preview.SHA256, actor)
+	verifyBackupRestoreCancellation(t, target, restore, file, retained, preview.SHA256, actor)
+	result, err := restore.Restore(t.Context(), file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +86,7 @@ func TestDatabaseBackupRestoresOriginalIdentifiers(t *testing.T) {
 		t.Fatalf("restore left %d pending email changes: %v", pendingEmailChanges, err)
 	}
 	var actual string
-	if err := target.pool.QueryRow(t.Context(), `SELECT id::text FROM directory.sites WHERE short_id='Backup123'`).Scan(&actual); err != nil {
+	if err := target.pool.QueryRow(t.Context(), `SELECT id::text FROM site_registry.sites WHERE short_id='Backup123'`).Scan(&actual); err != nil {
 		t.Fatal(err)
 	}
 	if actual != integrationUUIDText(t, siteID) {
@@ -100,7 +99,7 @@ func TestDatabaseBackupRestoresOriginalIdentifiers(t *testing.T) {
 	t.Cleanup(func() { _ = reexport.Close(); _ = os.Remove(reexport.Name()) })
 	compareDatabaseBackups(t, file, reexport, actor, retained)
 	var auditID, canonicalTagID string
-	if err := target.pool.QueryRow(t.Context(), `SELECT a.id::text,t.id::text FROM directory.site_audits a CROSS JOIN directory.tags t
+	if err := target.pool.QueryRow(t.Context(), `SELECT a.id::text,t.id::text FROM site_review.site_audits a CROSS JOIN taxonomy.tags t
 		WHERE a.lookup_secret_hash=decode(repeat('cd',32),'hex') AND t.name='计算机'`).Scan(&auditID, &canonicalTagID); err != nil {
 		t.Fatal(err)
 	}

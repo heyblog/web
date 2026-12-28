@@ -18,7 +18,7 @@ func (patch AnnotationPatch) checksFriendVersion() bool {
 		patch.BlogStatus != nil && *patch.BlogStatus != site.BlogConfirmed
 }
 
-func (write annotationWrite) applyStages(row *dbgen.DirectorySite, before AnnotationDetail) error {
+func (write annotationWrite) applyStages(row *dbgen.GetSiteByIDRow, before AnnotationDetail) error {
 	patch := write.patch
 	mayEditBasic := row.BlogStatus == string(site.BlogConfirmed)
 	mayEditFriends := mayEditBasic

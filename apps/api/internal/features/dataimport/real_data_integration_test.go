@@ -110,11 +110,11 @@ func TestRealCleanedBundlesImportIntoEmptyDatabase(t *testing.T) {
 
 	var sites, feeds, tags, origins, dependencies int
 	if err := pool.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM directory.sites),
-		       (SELECT count(*) FROM directory.site_feeds),
-		       (SELECT count(*) FROM directory.tags),
-		       (SELECT count(*) FROM directory.site_origins),
-		       (SELECT count(*) FROM directory.software_component_dependencies)
+		SELECT (SELECT count(*) FROM site_registry.sites),
+		       (SELECT count(*) FROM blog.site_feeds),
+		       (SELECT count(*) FROM taxonomy.tags),
+		       (SELECT count(*) FROM site_registry.site_origins),
+		       (SELECT count(*) FROM taxonomy.software_component_dependencies)
 	`).Scan(&sites, &feeds, &tags, &origins, &dependencies); err != nil {
 		t.Fatalf("query imported row counts: %v", err)
 	}

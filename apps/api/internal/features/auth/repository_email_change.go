@@ -29,13 +29,12 @@ func (repo *repository) beginEmailChange(ctx context.Context, actor User) (email
 		return emailChangeTransaction{}, err
 	}
 	change := emailChangeTransaction{tx: tx, queries: repo.queries.WithTx(tx), userID: id}
-	row, err := change.queries.GetUserForUpdate(ctx, id)
+	change.user, err = lockSessionUser(ctx, change.queries, id)
 	if err != nil {
 		change.rollback(ctx)
 		return emailChangeTransaction{}, err
 	}
-	change.user = mapUser(row)
-	if !isActive(change.user) || change.user.DeletionRequestedAt != nil || change.user.AuthVersion != actor.AuthVersion || change.user.ProfileConfirmationStatus == "PENDING" {
+	if !change.user.matchesActor(actor) {
 		change.rollback(ctx)
 		return emailChangeTransaction{}, newAuthError("unauthenticated", http.StatusUnauthorized, "account authentication changed")
 	}

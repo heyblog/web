@@ -8,7 +8,7 @@ SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, 
 -- name: IsBlogClaimAttachment :one
 SELECT EXISTS (
  SELECT 1 FROM site_relations.site_claim_attachments a
- JOIN directory.sites s ON s.id=a.site_id AND s.blog_status='BLOG'
+ JOIN site_registry.sites s ON s.id=a.site_id AND s.blog_status='BLOG'
  WHERE a.id=$1::uuid
 );
 -- name: LockSiteClaimAttachment :one

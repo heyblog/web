@@ -185,65 +185,11 @@ CREATE TRIGGER queue_address_check AFTER INSERT OR UPDATE OF status ON site_revi
 COMMENT ON TRIGGER queue_address_check ON site_review.site_audits IS 'Enqueue one check per pending or approved address change.';
 
 -- +goose StatementBegin
-CREATE OR REPLACE FUNCTION directory.backup_target_issues(p_admin uuid) RETURNS SETOF text
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO pg_catalog AS $$
-DECLARE dataset text; occupied boolean;
-BEGIN
- IF (SELECT count(*) FROM identity.users)<>1 OR NOT EXISTS(SELECT 1 FROM identity.users WHERE id=p_admin AND role='SYS_ADMIN' AND access_status='ACTIVE' AND deleted_at IS NULL) THEN
-  RETURN NEXT 'target_admin_invalid';
- END IF;
- FOREACH dataset IN ARRAY directory.backup_tables() LOOP
-  IF dataset=ANY(ARRAY['identity.users','identity.oauth_identities','identity.email_verification_codes','identity.password_reset_tokens',
-   'identity.user_management_permissions','taxonomy.tags','taxonomy.tag_cascades','taxonomy.tag_identity_aliases',
-   'taxonomy.software_components','operations.schedules','operations.signing_policy','operations.request_configs',
-   'operations.task_settings','operations.platform_backoff','operations.signing_events','operations.signing_keys']) THEN CONTINUE; END IF;
-  EXECUTE format('SELECT EXISTS(SELECT 1 FROM %s)',dataset) INTO occupied;
-  IF occupied THEN RETURN NEXT 'target_not_empty'; RETURN; END IF;
- END LOOP;
- IF EXISTS(SELECT FROM operations.signing_events WHERE actor_id IS NOT NULL)
- OR EXISTS(SELECT FROM operations.signing_keys k WHERE NOT EXISTS
- (SELECT FROM operations.signing_events e WHERE e.key_id=k.id AND e.actor_id IS NULL)) THEN RETURN NEXT 'target_not_empty'; END IF;
- IF NOT EXISTS(SELECT FROM operations.schedules WHERE builtin AND name='站点地址自动检测') OR EXISTS(
- SELECT FROM operations.schedules WHERE configuration->'force_dual' IS DISTINCT FROM to_jsonb(builtin) OR configuration->'include_hidden' IS DISTINCT FROM to_jsonb(builtin)) THEN RETURN NEXT 'target_seed_changed'; END IF;
- IF (SELECT count(*) FROM operations.signing_policy)<>1 OR NOT EXISTS(SELECT 1 FROM operations.signing_policy
-  WHERE id=1 AND enabled AND NOT suspended AND rotation_days=90 AND ttl_seconds=300 AND revision=1) THEN RETURN NEXT 'target_seed_changed'; END IF;
- IF (SELECT count(*) FROM operations.schedules)<>3 OR EXISTS(SELECT 1 FROM operations.schedules
-  WHERE enabled<>builtin OR blocked_count<>0 OR archived OR next_at IS NOT NULL OR revision<>1
-  OR (configuration->'force_dual') IS DISTINCT FROM to_jsonb(builtin)
-  OR (configuration->'include_hidden') IS DISTINCT FROM to_jsonb(builtin)
-  OR configuration->>'request_config_id' IS DISTINCT FROM request_config_id::text
-  OR configuration-ARRAY['request_config_id','force_dual','include_hidden'] <> '{"mode":"interval","interval_seconds":3600,"timezone":"Asia/Shanghai","scope":"all","site_ids":[],"concurrency":2,"feed_mode":"all","run_timeout_seconds":86400}'::jsonb)
-  OR NOT EXISTS(SELECT 1 FROM operations.schedules WHERE kind='monitor' AND NOT builtin AND name='站点检测')
-  OR NOT EXISTS(SELECT 1 FROM operations.schedules WHERE kind='rss' AND name='RSS 抓取')
-  OR NOT EXISTS(SELECT FROM operations.schedules s JOIN operations.request_configs c ON c.id=s.request_config_id
-   WHERE s.builtin AND s.name='站点地址自动检测' AND c.purpose='monitor') THEN RETURN NEXT 'target_seed_changed'; END IF;
- IF (SELECT count(*) FROM operations.request_configs)<>3 OR EXISTS(SELECT 1 FROM operations.request_configs c
-  WHERE NOT enabled OR archived OR revision<>1
-  OR parameters IS DISTINCT FROM '{"headers":{},"timeout_seconds":8,"interval_ms":1000,"retries":0,"max_redirects":3}'::jsonb
-  OR purpose<>'verification' AND NOT EXISTS(SELECT 1 FROM operations.schedules s WHERE s.request_config_id=c.id AND s.kind=c.purpose AND s.name=c.name)
-  OR purpose='verification' AND name<>'HTTP 认证') THEN RETURN NEXT 'target_seed_changed'; END IF;
- IF (SELECT count(*) FROM operations.task_settings)<>1 OR NOT EXISTS(SELECT 1 FROM operations.task_settings s
-  JOIN operations.request_configs c ON c.id=s.verification_config_id WHERE s.id=1 AND c.purpose='verification') THEN RETURN NEXT 'target_seed_changed'; END IF;
- IF (SELECT count(*) FROM operations.platform_backoff)<>2 OR EXISTS(SELECT 1 FROM operations.platform_backoff
-  WHERE retry_at IS NOT NULL OR reason<>'' OR stage<>0 OR probe_id IS NOT NULL OR probe_until IS NOT NULL) THEN RETURN NEXT 'target_seed_changed'; END IF;
- IF directory.backup_seed_fingerprint()<>'5f865e286d7181374a1d15c0efc64abc' THEN RETURN NEXT 'target_seed_changed'; END IF;
- IF EXISTS(SELECT 1 FROM directory.backup_graph_rows('vertices')) OR EXISTS(SELECT 1 FROM directory.backup_graph_rows('edges')) THEN RETURN NEXT 'target_graph_not_empty'; END IF;
-END $$;
--- +goose StatementEnd
-
--- +goose StatementBegin
 CREATE OR REPLACE FUNCTION directory.backup_restore_begin(p_admin uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $$
 BEGIN
  PERFORM directory.backup_restore_begin_v8(p_admin);
- DELETE FROM operations.task_settings;
- DELETE FROM operations.schedules;
- DELETE FROM operations.request_configs;
- DELETE FROM operations.signing_events;
- DELETE FROM operations.signing_keys;
- DELETE FROM runtime_cache.signing_counters;
- DELETE FROM operations.signing_policy;
- DELETE FROM operations.platform_backoff;
+ TRUNCATE runtime_cache.signing_counters;
 END $$;
 -- +goose StatementEnd
 
@@ -258,7 +204,7 @@ BEGIN
  UPDATE operations.targets SET lease_token=NULL,lease_until=NULL,worker_id=NULL;
  UPDATE operations.runs SET state='cancelled',reason='database_restored',finished_at=now(),paused_at=NULL
   WHERE state IN ('queued','running','pausing','paused','cancelling');
- UPDATE operations.workers SET draining=true,heartbeat_at='1970-01-01';
+ UPDATE operations.workers SET heartbeat_at='1970-01-01';
  UPDATE operations.request_attempts SET state='unknown' WHERE state IN ('authorized','sent');
  UPDATE operations.request_statistics s SET unknown=true FROM operations.request_attempts a
   WHERE a.id=s.attempt_id AND a.state='unknown' AND NOT s.received;
@@ -273,9 +219,13 @@ BEGIN
  UPDATE operations.request_configs SET enabled=false,parameters=parameters-ARRAY['signed','carrier','ttl_seconds','user_agent'];
  UPDATE operations.schedules SET enabled=false,next_at=NULL,blocked_count=0,blocked_at=NULL,blocked_reason='';
  DELETE FROM runtime_cache.address_checks;
- DELETE FROM directory.site_monitoring_rounds;
+ -- Conversion has advanced every site generation. Reject samples from the new generation.
+ IF EXISTS (SELECT FROM monitoring.site_monitoring_rounds r JOIN site_registry.sites s ON s.id=r.site_id
+            WHERE r.generation >= s.monitoring_generation) THEN
+  RAISE EXCEPTION 'invalid monitoring generation' USING ERRCODE='22023';
+ END IF;
  DELETE FROM operations.route_state;
- UPDATE directory.sites SET status=NULL,access_scope=NULL,last_checked_at=NULL;
+ UPDATE site_registry.sites SET status=NULL,access_scope=NULL,last_checked_at=NULL;
  PERFORM directory.backup_restore_finish_v8();
 END $$;
 -- +goose StatementEnd
@@ -288,14 +238,20 @@ BEGIN
         RAISE EXCEPTION 'unsupported backup schema' USING ERRCODE = '22023';
     END IF;
     -- Validate all source vertices and edges before any legacy normalization.
+    IF NOT directory.backup_restore_is_active() THEN RAISE EXCEPTION 'restore not active'; END IF;
+    UPDATE pg_temp.heyblog_restore_guard SET checked=true;
     PERFORM directory.backup_restore_finish();
     SET CONSTRAINTS ALL DEFERRED;
     IF p_schema_version < 7 THEN
-        UPDATE directory.sites AS site SET blog_status = 'BLOG'
+        UPDATE site_registry.sites AS site SET blog_status = 'BLOG'
         WHERE site.blog_status = 'UNREVIEWED' AND EXISTS (
             SELECT FROM site_review.site_audits AS audit WHERE audit.site_id = site.id
               AND audit.status = 'APPROVED' AND audit.action IN ('CREATE', 'UPDATE')
         );
+        INSERT INTO blog.blogs(id,name,summary,tag_cascade_id,is_ai_operated)
+          SELECT s.id,b.name,b.summary,b.tag_cascade_id,b.is_ai_operated
+          FROM site_registry.sites s CROSS JOIN LATERAL jsonb_populate_record(NULL::blog.blogs,site_review.last_profile(s.id)) b
+          WHERE s.blog_status='BLOG' AND NOT EXISTS(SELECT FROM blog.blogs WHERE id=s.id);
     END IF;
     IF p_schema_version < 10 THEN
         PERFORM directory.backfill_annotation_stages();
@@ -311,6 +267,7 @@ BEGIN
     PERFORM directory.check_non_blog_graph();
     PERFORM directory.reconcile_site_control();
     SET CONSTRAINTS ALL IMMEDIATE;
+    DELETE FROM pg_temp.heyblog_restore_guard;
 END $$;
 -- +goose StatementEnd
 

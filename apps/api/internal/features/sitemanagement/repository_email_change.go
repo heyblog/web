@@ -53,6 +53,10 @@ func lockSiteClaimApplicant(ctx context.Context, q *dbgen.Queries, claim Claim) 
 	if _, err := q.LockSiteClaimUser(ctx, userID); err != nil {
 		return repositoryError(err)
 	}
+	return checkClaimEmailChange(ctx, q, claim, userID)
+}
+
+func checkClaimEmailChange(ctx context.Context, q *dbgen.Queries, claim Claim, userID pgtype.UUID) error {
 	if claim.EmailChangeID == "" {
 		return nil
 	}

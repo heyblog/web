@@ -38,6 +38,12 @@ func (r *Repository) run(ctx context.Context, id string) (Run, error) {
 	if err := readRunCounts(ctx, r.db, &item); err != nil {
 		return item, err
 	}
+	if item.Source == "manual" || item.Source == "retry" || item.Source == "rerun" {
+		item.Origin, err = r.runOrigin(ctx, id)
+		if err != nil {
+			return item, err
+		}
+	}
 	if item.State.Terminal() {
 		err = r.db.QueryRow(ctx, `SELECT ARRAY(SELECT id::text FROM operations.runs
 			WHERE parent_run_id=$1 ORDER BY created_at DESC,id DESC)`, id).Scan(&item.RetryRunIDs)
@@ -67,9 +73,18 @@ func (r *Repository) describeRun(item *Run) {
 	}
 	item.QueueMS = max(0, start.Sub(item.CreatedAt).Milliseconds())
 	item.AllowedActions = item.State.Actions(item.Archived)
-	if item.Kind == "verification" || item.Source == "event" && item.Snapshot.ExcludeSample {
-		item.AllowedActions = slices.DeleteFunc(item.AllowedActions, func(action string) bool { return action == "retry" || action == "rerun" })
-	}
+	candidate := item.Source == "event" && item.Snapshot.ExcludeSample
+	canRepeat := item.Kind != "verification" && !candidate && item.Counts.Total > 0
+	item.AllowedActions = slices.DeleteFunc(item.AllowedActions, func(action string) bool {
+		switch action {
+		case "retry":
+			return !canRepeat || item.Counts.Failed+item.Counts.Pending+item.Counts.Cancelled == 0
+		case "rerun":
+			return !canRepeat
+		default:
+			return false
+		}
+	})
 	if item.CleanedAt != nil {
 		item.AllowedActions = []string{"unarchive"}
 	}
@@ -128,7 +143,6 @@ func (r *Repository) Runs(ctx context.Context, input Query) (Page[Run], error) {
 		if err != nil {
 			return page, err
 		}
-		r.describeRun(&item)
 		positions[item.ID] = len(page.Items)
 		ids = append(ids, item.ID)
 		page.Items = append(page.Items, item)
@@ -151,6 +165,9 @@ func (r *Repository) Runs(ctx context.Context, input Query) (Page[Run], error) {
 			return page, err
 		}
 		page.Items[positions[id]].Counts = c
+	}
+	for i := range page.Items {
+		r.describeRun(&page.Items[i])
 	}
 	return page, counts.Err()
 }

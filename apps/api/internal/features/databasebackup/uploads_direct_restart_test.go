@@ -53,7 +53,7 @@ func TestDirectRestartPreservesVerifiedInspection(t *testing.T) {
 	ready := waitUpload(t, uploads, session.ID, "ready")
 	uploads.mu.Lock()
 	uploads.entries[session.ID].record.State = "inspected"
-	uploads.entries[session.ID].record.Inspection = &Inspection{SHA256: ready.SHA256, CanRestore: true}
+	uploads.entries[session.ID].record.Inspection = &Inspection{SHA256: ready.SHA256, CanRestore: true, SourceAdmins: []SourceAdmin{{ID: fixtureID}}}
 	require.NoError(t, uploads.metadata.Save(t.Context(), uploads.entries[session.ID].record))
 	uploads.mu.Unlock()
 	// When

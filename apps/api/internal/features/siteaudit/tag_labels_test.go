@@ -10,7 +10,7 @@ import (
 )
 
 func TestDisabledTagRequiresExistingAssignment(t *testing.T) {
-	row := dbgen.DirectoryTag{ID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, Name: "旧名称"}
+	row := dbgen.TaxonomyTag{ID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, Name: "旧名称"}
 	_, err := canonicalTag(TagSnapshot{Role: "TERTIARY"}, row, false)
 	require.Error(t, err)
 	tag, err := canonicalTag(TagSnapshot{Role: "TERTIARY"}, row, true)

@@ -434,6 +434,50 @@ func (q *Queries) GetOAuthIdentity(ctx context.Context, arg GetOAuthIdentityPara
 	return i, err
 }
 
+const getPasswordLoginUser = `-- name: GetPasswordLoginUser :one
+SELECT u.id, u.email, u.username, u.display_name, u.password_hash, u.role, u.access_status, u.email_verified_at, u.auth_version, u.profile, u.settings, u.last_login_at, u.deletion_requested_at, u.deletion_scheduled_for, u.deleted_at, u.created_at, u.updated_at, u.profile_confirmation_status, u.username_changes_used, COALESCE(v.version::text, '')::text AS session_version
+FROM identity.users u LEFT JOIN identity.session_versions v ON v.user_id=u.id
+WHERE u.email=$1::text OR u.username=$2::text
+`
+
+type GetPasswordLoginUserParams struct {
+	Email    *string
+	Username *string
+}
+
+type GetPasswordLoginUserRow struct {
+	IdentityUser   IdentityUser
+	SessionVersion string
+}
+
+func (q *Queries) GetPasswordLoginUser(ctx context.Context, arg GetPasswordLoginUserParams) (GetPasswordLoginUserRow, error) {
+	row := q.db.QueryRow(ctx, getPasswordLoginUser, arg.Email, arg.Username)
+	var i GetPasswordLoginUserRow
+	err := row.Scan(
+		&i.IdentityUser.ID,
+		&i.IdentityUser.Email,
+		&i.IdentityUser.Username,
+		&i.IdentityUser.DisplayName,
+		&i.IdentityUser.PasswordHash,
+		&i.IdentityUser.Role,
+		&i.IdentityUser.AccessStatus,
+		&i.IdentityUser.EmailVerifiedAt,
+		&i.IdentityUser.AuthVersion,
+		&i.IdentityUser.Profile,
+		&i.IdentityUser.Settings,
+		&i.IdentityUser.LastLoginAt,
+		&i.IdentityUser.DeletionRequestedAt,
+		&i.IdentityUser.DeletionScheduledFor,
+		&i.IdentityUser.DeletedAt,
+		&i.IdentityUser.CreatedAt,
+		&i.IdentityUser.UpdatedAt,
+		&i.IdentityUser.ProfileConfirmationStatus,
+		&i.IdentityUser.UsernameChangesUsed,
+		&i.SessionVersion,
+	)
+	return i, err
+}
+
 const getPasswordResetToken = `-- name: GetPasswordResetToken :one
 SELECT id, user_id, email, token_hash, expires_at, consumed_at, created_at
   FROM identity.password_reset_tokens
@@ -453,6 +497,62 @@ func (q *Queries) GetPasswordResetToken(ctx context.Context, tokenHash string) (
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getSessionUser = `-- name: GetSessionUser :one
+SELECT u.id, u.email, u.username, u.display_name, u.password_hash, u.role, u.access_status, u.email_verified_at, u.auth_version, u.profile, u.settings, u.last_login_at, u.deletion_requested_at, u.deletion_scheduled_for, u.deleted_at, u.created_at, u.updated_at, u.profile_confirmation_status, u.username_changes_used, COALESCE(v.version::text, '')::text AS session_version,
+       ARRAY(SELECT p.permission_key FROM identity.user_management_permissions p WHERE p.user_id = u.id ORDER BY p.permission_key)::text[] AS permissions,
+       ARRAY(SELECT o.provider FROM identity.oauth_identities o WHERE o.user_id = u.id ORDER BY o.provider)::text[] AS oauth_providers
+FROM identity.users u LEFT JOIN identity.session_versions v ON v.user_id=u.id
+WHERE u.id=$1::uuid
+`
+
+type GetSessionUserRow struct {
+	IdentityUser   IdentityUser
+	SessionVersion string
+	Permissions    []string
+	OauthProviders []string
+}
+
+func (q *Queries) GetSessionUser(ctx context.Context, id pgtype.UUID) (GetSessionUserRow, error) {
+	row := q.db.QueryRow(ctx, getSessionUser, id)
+	var i GetSessionUserRow
+	err := row.Scan(
+		&i.IdentityUser.ID,
+		&i.IdentityUser.Email,
+		&i.IdentityUser.Username,
+		&i.IdentityUser.DisplayName,
+		&i.IdentityUser.PasswordHash,
+		&i.IdentityUser.Role,
+		&i.IdentityUser.AccessStatus,
+		&i.IdentityUser.EmailVerifiedAt,
+		&i.IdentityUser.AuthVersion,
+		&i.IdentityUser.Profile,
+		&i.IdentityUser.Settings,
+		&i.IdentityUser.LastLoginAt,
+		&i.IdentityUser.DeletionRequestedAt,
+		&i.IdentityUser.DeletionScheduledFor,
+		&i.IdentityUser.DeletedAt,
+		&i.IdentityUser.CreatedAt,
+		&i.IdentityUser.UpdatedAt,
+		&i.IdentityUser.ProfileConfirmationStatus,
+		&i.IdentityUser.UsernameChangesUsed,
+		&i.SessionVersion,
+		&i.Permissions,
+		&i.OauthProviders,
+	)
+	return i, err
+}
+
+const getSessionVersion = `-- name: GetSessionVersion :one
+SELECT COALESCE((SELECT version::text FROM identity.session_versions WHERE user_id=$1::uuid), '')::text AS session_version
+`
+
+func (q *Queries) GetSessionVersion(ctx context.Context, userID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getSessionVersion, userID)
+	var session_version string
+	err := row.Scan(&session_version)
+	return session_version, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one

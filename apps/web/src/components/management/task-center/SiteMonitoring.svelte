@@ -22,18 +22,17 @@
   } from '@/application/task-center/model';
   import { TaskTracker } from '@/application/task-center/tracker.svelte';
 
-  import MonitorOptions from './MonitorOptions.svelte';
+  import ExecutionDialog from './ExecutionDialog.svelte';
   import PathSummary from './PathSummary.svelte';
-  import { buttonClass, fieldClass, inputClass, panelClass, primaryClass } from './styles';
+  import { buttonClass, panelClass, primaryClass } from './styles';
 
   let { shortId }: { shortId: string } = $props();
-  let options = $state({ force_dual: false, exclude_sample: false });
+  let dialog = $state<ExecutionDialog>();
   const mutations = createTaskMutations();
   const health = { OK: '正常', WARN: '异常', DOWN: '不可用' };
   let data = $state.raw<Monitoring | null>(null);
   let last = $state.raw<Target | null>(null);
   let configs = $state.raw<RequestConfig[]>([]);
-  let config = $state('');
   let error = $state('');
   let unavailable = $state(false);
   let loading = $state(false);
@@ -58,25 +57,37 @@
         ? c.value.filter((v) => v.purpose === 'monitor' && v.enabled && !v.archived)
         : [];
     if (c.status === 'rejected') error = message(c.reason);
-    if (!configs.some((v) => v.id === config)) config = configs[0]?.id ?? '';
     loading = false;
   }
   onMount(() => {
     void refresh();
     return tracker.mount();
   });
-  function submit() {
-    const chosen = configs.find((c) => c.id === config);
-    if (!chosen || !data) return;
-    const configuration = applyRequestConfig(newSchedule().configuration, chosen);
-    Object.assign(configuration, options);
-    configuration.scope = 'selected';
-    configuration.site_ids = [data.site.id];
-    configuration.include_hidden = data.site.visibility === 'HIDDEN';
-    void tracker.start(async () => {
-      const id = await mutations.create({ kind: 'monitor', configuration });
-      last = null;
-      return id;
+  function checkSite() {
+    if (!data) return;
+    const { site } = data;
+    const source = { type: 'site', site, configs } as const;
+    void dialog?.open(source, async (draft) => {
+      const chosen = source.configs.find((c) => c.id === draft.configId);
+      if (!chosen) return '请选择可用的请求配置。';
+      const configuration = applyRequestConfig(newSchedule().configuration, chosen);
+      Object.assign(configuration, draft.options);
+      configuration.scope = 'selected';
+      configuration.site_ids = [site.id];
+      configuration.include_hidden = site.visibility === 'HIDDEN';
+      const accepted = await tracker.start(async () => {
+        const id = await mutations.create({
+          kind: 'monitor',
+          configuration,
+          request_config_revision: chosen.revision,
+        });
+        last = null;
+        return id;
+      });
+      if (accepted) return '';
+      const reason = tracker.error;
+      tracker.error = '';
+      return reason || '未能创建检测任务，请重试。';
     });
   }
 </script>
@@ -107,27 +118,24 @@
           轮双节点样本更新。
         </p>
       </div>
-      <MonitorOptions bind:options busy={loading || tracker.busy || tracker.following} />
-      <div class="flex flex-wrap items-end gap-3">
-        <label class={fieldClass}>
-          请求配置<select
-            class={inputClass}
-            bind:value={config}
-            disabled={loading || tracker.busy || tracker.following}
-          >
-            {#each configs as c (c.id)}<option value={c.id}>
-                {c.name}
-              </option>{:else}<option value="">暂无可用检测配置</option>{/each}
-          </select>
-        </label>
+      <div class="flex flex-wrap items-center gap-3">
         <button
           class={primaryClass}
-          disabled={loading || tracker.busy || tracker.following || !config}
-          onclick={submit}
+          aria-haspopup="dialog"
+          disabled={loading ||
+            tracker.busy ||
+            tracker.loading ||
+            tracker.following ||
+            !configs.length}
+          onclick={checkSite}
         >
           立即检测
         </button>
+        {#if !configs.length && !loading}<span class="text-sm text-fg-muted">
+            暂无可用检测配置
+          </span>{/if}
       </div>
+      <ExecutionDialog bind:this={dialog} />
       {#if tracker.error}<p role="alert" class="text-danger-fg">{tracker.error}</p>{/if}
       {#if tracker.id}
         <div class="grid gap-3 border-t border-line pt-4 text-sm">

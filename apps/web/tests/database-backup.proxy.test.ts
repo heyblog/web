@@ -258,3 +258,55 @@ test('job queries and cancellation retain bounded methods and same-origin author
   );
   assert.equal(calls, 2);
 });
+
+test('task initialization accepts only authenticated same-origin JSON posts', async () => {
+  let calls = 0;
+  const action = 'initialize-tasks';
+  const dependencies = {
+    configuration,
+    authenticate,
+    fetcher: async (input: string | URL | Request, init?: RequestInit) => {
+      calls++;
+      assert.equal(
+        String(input),
+        'https://internal.example.test/api/web/management/database-backup/initialize-tasks',
+      );
+      assert.equal(init?.method, 'POST');
+      assert.deepEqual(await new Request(input, init).json(), {
+        restore_job_id: '00000000-0000-4000-8000-000000000012',
+        confirmation: '初始化任务系统',
+      });
+      return Response.json({ status: 'initialized' });
+    },
+  };
+  const url = 'https://web.example.test/api/web/management/database-backup/initialize-tasks';
+  const post = new Request(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      restore_job_id: '00000000-0000-4000-8000-000000000012',
+      confirmation: '初始化任务系统',
+    }),
+  });
+  assert.equal(
+    (await forwardDatabaseBackup(new Request(url, { headers }), action, dependencies)).status,
+    405,
+  );
+  assert.equal(
+    (
+      await forwardDatabaseBackup(
+        request({ Origin: 'https://attacker.test' }),
+        action,
+        dependencies,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await forwardDatabaseBackup(request({ 'Content-Type': 'text/plain' }), action, dependencies))
+      .status,
+    415,
+  );
+  assert.equal((await forwardDatabaseBackup(post, action, dependencies)).status, 200);
+  assert.equal(calls, 1);
+});

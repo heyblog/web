@@ -68,7 +68,10 @@ COMMENT ON FUNCTION directory.former_site_owner(uuid) IS 'Only the owner release
 -- +goose StatementBegin
 CREATE FUNCTION directory.bind_restore_cycle() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
- IF NEW.status='PENDING' AND NEW.action IN ('UPDATE','RESTORE') AND NEW.removal_cycle IS NULL THEN
+ -- During import, compare the exact source row first. Reconciliation binds
+ -- pending legacy requests after all sites and ownership events are loaded.
+ IF NEW.status='PENDING' AND NEW.action IN ('UPDATE','RESTORE') AND NEW.removal_cycle IS NULL
+    AND NOT directory.backup_restore_is_active() THEN
    SELECT removal_cycle INTO NEW.removal_cycle FROM directory.sites WHERE id=NEW.site_id;
  END IF;
  RETURN NEW;
@@ -310,7 +313,10 @@ BEGIN
    SELECT FROM directory.site_audits a WHERE a.id=n.audit_id AND a.status='CLOSED' AND a.notify_by_email);
 END $$;
 -- +goose StatementEnd
+-- Assigning removal cycles is a migration, not a user edit.
+ALTER TABLE directory.sites DISABLE TRIGGER sites_touch_site;
 SELECT directory.reconcile_site_control();
+ALTER TABLE directory.sites ENABLE TRIGGER sites_touch_site;
 
 -- +goose StatementBegin
 DO $migration$

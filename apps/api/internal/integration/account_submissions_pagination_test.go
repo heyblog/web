@@ -25,7 +25,7 @@ func TestAccountSubmissionPagination(t *testing.T) {
 		t.Run(fmt.Sprintf("%d submissions", total), func(t *testing.T) {
 			for len(ids) < total {
 				var id string
-				err := fixture.pool.QueryRow(t.Context(), `INSERT INTO directory.site_audits
+				err := fixture.pool.QueryRow(t.Context(), `INSERT INTO site_review.site_audits
 					(lookup_secret_hash, action, proposed_snapshot, request_reason, submitter_user_id, source_channel, created_at)
 					VALUES (sha256(($1::text)::bytea), 'CREATE',
 					jsonb_build_object('name', $1::text, 'scheme', 'https', 'normalized_host', $1::text || '.example.test'),
@@ -60,14 +60,14 @@ func TestAccountSubmissionPagination(t *testing.T) {
 	}
 
 	t.Run("lookahead does not decode a record outside the page", func(t *testing.T) {
-		_, err := fixture.pool.Exec(t.Context(), `INSERT INTO directory.site_audits
+		_, err := fixture.pool.Exec(t.Context(), `INSERT INTO site_review.site_audits
 			(lookup_secret_hash, action, proposed_snapshot, request_reason, submitter_user_id, source_channel, created_at)
 			SELECT sha256(('lookahead-visible-' || n)::bytea), 'CREATE',
 			jsonb_build_object('name', 'visible-' || n, 'normalized_host', 'visible-' || n || '.example.test'),
 			'', $1, 'ACCOUNT_SUBMISSION', '2026-02-01'::timestamptz + n * interval '1 second'
 			FROM generate_series(1, 50) n`, fixture.actor)
 		require.NoError(t, err)
-		_, err = fixture.pool.Exec(t.Context(), `INSERT INTO directory.site_audits
+		_, err = fixture.pool.Exec(t.Context(), `INSERT INTO site_review.site_audits
 			(lookup_secret_hash, action, proposed_snapshot, request_reason, submitter_user_id, source_channel, created_at)
 			VALUES (sha256('pagination-lookahead'::bytea), 'CREATE',
 			'{"name": 42, "normalized_host": "pagination-lookahead.example.test"}',

@@ -11,10 +11,10 @@ DECLARE
     destination integer;
 BEGIN
     PERFORM pg_advisory_xact_lock(74821953);
-    SELECT id INTO existing_source FROM directory.site_sources WHERE source_key = 'LOCAL_DEMO';
+    SELECT id INTO existing_source FROM site_registry.site_sources WHERE source_key = 'LOCAL_DEMO';
     IF existing_source IS NOT NULL THEN
         IF existing_source <> demo_source OR
-            (SELECT count(*) FROM directory.site_origins WHERE source_id = demo_source) <> 36 THEN
+            (SELECT count(*) FROM site_registry.site_origins WHERE source_id = demo_source) <> 36 THEN
             RAISE EXCEPTION 'LOCAL_DEMO marker conflicts with this dataset or is incomplete; inspect it manually';
         END IF;
         RAISE NOTICE 'LOCAL_DEMO already imported; preserving all existing edits';
@@ -69,94 +69,98 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM heyblog_demo_sites AS demo
-        WHERE NOT EXISTS (SELECT 1 FROM directory.tag_cascades AS cascade
+        WHERE NOT EXISTS (SELECT 1 FROM taxonomy.tag_cascades AS cascade
             WHERE cascade.scope = 'SITE' AND cascade.taxonomy_key = demo.taxonomy_key
               AND cascade.is_enabled AND cascade.merged_into_id IS NULL)
     ) THEN
         RAISE EXCEPTION 'Required demo classifications are missing or disabled; run API migrations first';
     END IF;
 
-    INSERT INTO directory.site_sources (id, source_key, name)
+    INSERT INTO site_registry.site_sources (id, source_key, name)
     VALUES (demo_source, 'LOCAL_DEMO', '本地虚拟博客演示集 v1');
 
-    INSERT INTO directory.tags (name)
+    INSERT INTO taxonomy.tags (name)
     SELECT name FROM unnest(ARRAY['随笔', '教程', '开源', '城市漫步', '慢生活',
         '演示：访问缓慢', '演示：长期未更新']) AS name
     ON CONFLICT (normalized_name) DO NOTHING;
 
-    INSERT INTO directory.software_components (name, normalized_name, is_open_source)
+    INSERT INTO taxonomy.software_components (name, normalized_name, is_open_source)
     SELECT name, lower(name), true FROM unnest(ARRAY[
         'Astro', 'WordPress', 'Hugo', 'Hexo', 'Typecho', 'Ghost',
         'TypeScript', 'PHP', 'Go', 'JavaScript', 'Node.js']) AS name
     ON CONFLICT (normalized_name) DO NOTHING;
 
-    INSERT INTO directory.sites (id, short_id, custom_id, name, normalized_host, base_path,
-        summary, access_scope, visibility, visibility_reason, joined_at, updated_at, tag_cascade_id, blog_status)
+    INSERT INTO site_registry.sites (id, short_id, custom_id, normalized_host, base_path,
+        access_scope, visibility, visibility_reason, joined_at, updated_at, blog_status)
     SELECT demo.id, 'Demo' || lpad(n::text, 5, '0'), 'demo-' || lpad(n::text, 2, '0'),
-           demo.name, host, base_path, summary,
+           host, base_path,
            CASE WHEN n % 9 = 0 THEN 'CN' WHEN n % 11 = 0 THEN 'GL' ELSE 'ALL' END,
            CASE WHEN n <= 32 THEN 'VISIBLE' WHEN n <= 34 THEN 'HIDDEN' ELSE 'REMOVED' END,
            CASE WHEN n BETWEEN 33 AND 34 THEN '演示：站点维护中'
                 WHEN n >= 35 THEN '演示：站点已停止运营' END,
-           now() - n * interval '7 days', now() - n * interval '1 day', cascade.id, 'BLOG'
+           now() - n * interval '7 days', now() - n * interval '1 day', 'BLOG'
+      FROM heyblog_demo_sites AS demo ORDER BY n;
+
+    INSERT INTO blog.blogs (id, name, summary, tag_cascade_id)
+    SELECT demo.id, demo.name, demo.summary, cascade.id
       FROM heyblog_demo_sites AS demo
-      JOIN directory.tag_cascades AS cascade ON cascade.scope = 'SITE'
+      JOIN taxonomy.tag_cascades AS cascade ON cascade.scope = 'SITE'
        AND cascade.taxonomy_key = demo.taxonomy_key ORDER BY n;
 
-    INSERT INTO directory.site_origins (site_id, source_id, external_reference, metadata)
+    INSERT INTO site_registry.site_origins (site_id, source_id, external_reference, metadata)
     SELECT id, demo_source, 'demo-' || lpad(n::text, 2, '0'),
            jsonb_build_object('dataset', 'heyblog-local-demo', 'version', 1, 'fictional', true)
       FROM heyblog_demo_sites;
 
-    INSERT INTO directory.site_tags (site_id, tag_id, role, assignment_source, position)
+    INSERT INTO blog.site_tags (site_id, tag_id, role, assignment_source, position)
     SELECT demo.id, tag.id, 'TERTIARY', 'IMPORTED', 1
-      FROM heyblog_demo_sites AS demo JOIN directory.tags AS tag ON tag.name = demo.tertiary_tag;
+      FROM heyblog_demo_sites AS demo JOIN taxonomy.tags AS tag ON tag.name = demo.tertiary_tag;
 
-    INSERT INTO directory.site_tags (site_id, tag_id, role, assignment_source, note)
+    INSERT INTO blog.site_tags (site_id, tag_id, role, assignment_source, note)
     SELECT demo.id, tag.id, 'WARNING', 'IMPORTED', '虚拟状态，仅供页面筛选和提示测试'
-      FROM heyblog_demo_sites AS demo JOIN directory.tags AS tag
+      FROM heyblog_demo_sites AS demo JOIN taxonomy.tags AS tag
         ON tag.name = CASE WHEN n % 14 = 0 THEN '演示：长期未更新' ELSE '演示：访问缓慢' END
      WHERE n % 7 = 0;
 
-    INSERT INTO directory.site_software_components (site_id, component_id, role, evidence_source)
+    INSERT INTO blog.site_software_components (site_id, component_id, role, evidence_source)
     SELECT demo.id, component.id, 'SITE_PROGRAM', 'IMPORTED'
-      FROM heyblog_demo_sites AS demo JOIN directory.software_components AS component
+      FROM heyblog_demo_sites AS demo JOIN taxonomy.software_components AS component
         ON component.normalized_name = demo.program;
 
-    INSERT INTO directory.site_software_components (site_id, component_id, role, evidence_source)
+    INSERT INTO blog.site_software_components (site_id, component_id, role, evidence_source)
     SELECT demo.id, component.id, 'LANGUAGE', 'IMPORTED'
-      FROM heyblog_demo_sites AS demo JOIN directory.software_components AS component
+      FROM heyblog_demo_sites AS demo JOIN taxonomy.software_components AS component
         ON component.normalized_name = CASE demo.program
             WHEN 'astro' THEN 'typescript' WHEN 'hugo' THEN 'go'
             WHEN 'wordpress' THEN 'php' WHEN 'typecho' THEN 'php' ELSE 'javascript' END;
 
-    INSERT INTO directory.site_software_components (site_id, component_id, role, evidence_source)
+    INSERT INTO blog.site_software_components (site_id, component_id, role, evidence_source)
     SELECT demo.id, component.id, 'RUNTIME', 'IMPORTED'
-      FROM heyblog_demo_sites AS demo JOIN directory.software_components AS component
+      FROM heyblog_demo_sites AS demo JOIN taxonomy.software_components AS component
         ON component.normalized_name = 'node.js' WHERE demo.program IN ('astro', 'hexo', 'ghost');
 
-    INSERT INTO directory.site_feeds (site_id, name, location_type, url_ref, url_key, format, is_default)
+    INSERT INTO blog.site_feeds (site_id, name, location_type, url_ref, url_key, format, is_default)
     SELECT id, '默认订阅', 'RELATIVE',
            rtrim(base_path, '/') || '/feed.xml', rtrim(base_path, '/') || '/feed.xml',
            CASE WHEN n % 2 = 0 THEN 'ATOM' ELSE 'RSS' END, true
       FROM heyblog_demo_sites WHERE n % 4 <> 0;
 
-    INSERT INTO directory.site_feeds (site_id, name, location_type, url_ref, url_key, format)
+    INSERT INTO blog.site_feeds (site_id, name, location_type, url_ref, url_key, format)
     SELECT id, 'JSON Feed', 'RELATIVE',
            rtrim(base_path, '/') || '/feed.json', rtrim(base_path, '/') || '/feed.json', 'JSON'
       FROM heyblog_demo_sites WHERE n % 3 = 0 AND n % 4 <> 0;
 
-    INSERT INTO directory.site_resources (site_id, kind, location_type, url_ref, url_key)
+    INSERT INTO blog.site_resources (site_id, kind, location_type, url_ref, url_key)
     SELECT id, 'LINK_PAGE', 'RELATIVE',
            rtrim(base_path, '/') || '/links', rtrim(base_path, '/') || '/links'
       FROM heyblog_demo_sites;
 
-    INSERT INTO directory.site_resources (site_id, kind, location_type, url_ref, url_key)
+    INSERT INTO blog.site_resources (site_id, kind, location_type, url_ref, url_key)
     SELECT id, 'SITEMAP', 'RELATIVE',
            rtrim(base_path, '/') || '/sitemap.xml', rtrim(base_path, '/') || '/sitemap.xml'
       FROM heyblog_demo_sites WHERE n % 2 = 0;
 
-    INSERT INTO directory.site_metrics (site_id, click_count, impression_count, response_count, query_count)
+    INSERT INTO site_registry.site_metrics (site_id, click_count, impression_count, response_count, query_count)
     SELECT id, n * 17, n * 149, n * 73, n * 91 FROM heyblog_demo_sites;
 
     FOR source_site IN SELECT * FROM heyblog_demo_sites WHERE n <= 30 ORDER BY n LOOP

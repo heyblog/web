@@ -48,7 +48,7 @@ func verifySiteAuditLifecycle(ctx context.Context, t *testing.T, pool *pgxpool.P
 	observer := decisionObserver(func(ctx context.Context, message mail.Message) error {
 		notifications++
 		var status string
-		if err := pool.QueryRow(ctx, "SELECT status FROM directory.site_audits WHERE id = $1", notifiedAuditID).Scan(&status); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT status FROM site_review.site_audits WHERE id = $1", notifiedAuditID).Scan(&status); err != nil {
 			t.Fatal(err)
 		}
 		if status == "PENDING" || message.To != input.Contact.Email {

@@ -19,6 +19,8 @@ import (
 type Operations interface {
 	Export(context.Context) (*os.File, error)
 	Inspect(context.Context, *os.File, string) (Inspection, error)
+	InitializeTasks(context.Context, string, string) error
+	CommittedJob(context.Context, string) (*RestoreJob, error)
 	Restorer
 }
 type Authenticator interface {
@@ -41,11 +43,22 @@ type inspectInput struct {
 		UploadID string `json:"upload_id" format:"uuid"`
 	}
 }
+type initializeInput struct {
+	Body struct {
+		RestoreJobID string `json:"restore_job_id" format:"uuid"`
+		Confirmation string `json:"confirmation" enum:"初始化任务系统"`
+	}
+}
+type initialization struct {
+	Status string `json:"status"`
+}
+
 type restoreInput struct {
 	Body struct {
-		UploadID     string `json:"upload_id" format:"uuid"`
-		SHA256       string `json:"sha256" minLength:"64" maxLength:"64" pattern:"^[0-9a-f]{64}$"`
-		Confirmation string `json:"confirmation" enum:"RESTORE"`
+		UploadID      string `json:"upload_id" format:"uuid"`
+		SHA256        string `json:"sha256" minLength:"64" maxLength:"64" pattern:"^[0-9a-f]{64}$"`
+		SourceAdminID string `json:"source_admin_id" format:"uuid"`
+		Confirmation  string `json:"confirmation" enum:"确认覆盖"`
 	}
 }
 
@@ -71,6 +84,10 @@ func RegisterRoutes(api huma.API, service Operations, jobs *Jobs, authenticator 
 	httpapi.Register(api, backupOperation(http.MethodPost, "/export", "export", authenticator, webToken), func(ctx context.Context, _ *emptyInput) (*exportOutput, error) {
 		work, cancel := operationContext(ctx)
 		defer cancel()
+		if err := jobs.reserve(); err != nil {
+			return nil, httpError(err)
+		}
+		defer jobs.release()
 		file, err := service.Export(work)
 		if err != nil {
 			return nil, httpError(err)
@@ -103,14 +120,27 @@ func RegisterRoutes(api huma.API, service Operations, jobs *Jobs, authenticator 
 	restore.DefaultStatus = http.StatusAccepted
 	httpapi.Register(api, restore, func(ctx context.Context, input *restoreInput) (*output[RestoreJob], error) {
 		actor, _ := ctx.Value(actorKey{}).(string)
-		job, err := uploads.Restore(ctx, actor, input.Body.UploadID, input.Body.SHA256, jobs)
+		job, err := uploads.Restore(ctx, actor, input.Body.UploadID, input.Body.SHA256, input.Body.SourceAdminID, jobs)
 		if err != nil {
 			return nil, httpError(err)
 		}
 		return &output[RestoreJob]{CacheControl: "private, no-store", Body: job}, nil
 	})
-	registerUploadRoutes(api, uploads, authenticator, webToken)
-	registerJobRoutes(api, jobs, authenticator, webToken, uploads)
+	httpapi.Register(api, backupOperation(http.MethodPost, "/initialize-tasks", "initialize-tasks", authenticator, webToken), func(ctx context.Context, input *initializeInput) (*output[initialization], error) {
+		if err := jobs.reserve(); err != nil {
+			return nil, httpError(err)
+		}
+		defer jobs.release()
+		actor, _ := ctx.Value(actorKey{}).(string)
+		work, cancel := operationContext(ctx)
+		defer cancel()
+		if err := service.InitializeTasks(work, actor, input.Body.RestoreJobID); err != nil {
+			return nil, initializationError(err)
+		}
+		return &output[initialization]{CacheControl: "private, no-store", Body: initialization{Status: "initialized"}}, nil
+	})
+	registerUploadRoutes(api, uploads, authenticator, webToken, service)
+	registerJobRoutes(api, jobs, authenticator, webToken, uploads, service)
 }
 
 func authorize(service Authenticator) func(huma.Context, func(huma.Context)) {

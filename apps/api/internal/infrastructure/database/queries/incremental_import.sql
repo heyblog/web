@@ -7,7 +7,7 @@ SELECT pg_advisory_xact_lock(hashtextextended('site-ref:' || hosts.host, 0))
 
 -- name: ListIncrementalSites :many
 SELECT id, short_id, normalized_host, scheme, base_path, blog_status
-  FROM directory.sites ORDER BY normalized_host;
+  FROM site_registry.sites ORDER BY normalized_host;
 
 -- name: ListIncrementalFriendPairs :many
 SELECT pairs.source_site_id::uuid AS source_site_id,

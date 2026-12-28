@@ -76,7 +76,7 @@ func verifySiteMetrics(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 
 	t.Run("hidden site remains available", func(t *testing.T) {
 		// Given
-		if _, err := pool.Exec(ctx, "UPDATE directory.sites SET visibility='HIDDEN',visibility_reason='test' WHERE id=$1", id); err != nil {
+		if _, err := pool.Exec(ctx, "UPDATE site_registry.sites SET visibility='HIDDEN',visibility_reason='test' WHERE id=$1", id); err != nil {
 			t.Fatal(err)
 		}
 		// When
@@ -88,7 +88,7 @@ func verifySiteMetrics(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	})
 	t.Run("removed site cannot navigate or add events", func(t *testing.T) {
 		// Given
-		if _, err := pool.Exec(ctx, "UPDATE directory.sites SET visibility='REMOVED',visibility_reason='test' WHERE id=$1", id); err != nil {
+		if _, err := pool.Exec(ctx, "UPDATE site_registry.sites SET visibility='REMOVED',visibility_reason='test' WHERE id=$1", id); err != nil {
 			t.Fatal(err)
 		}
 		// When

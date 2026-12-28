@@ -1,6 +1,11 @@
 -- name: ListAnnotationSites :many
-SELECT sqlc.embed(site), directory.site_blocker(site.id,site.normalized_host)::text AS blocker, COALESCE(pending.id::text, '')::text AS pending_audit_id
-  FROM directory.sites AS site
+SELECT site.short_id, site.scheme, site.normalized_host, site.base_path, site.blog_status,
+       site.revision, site.updated_at, site.friends_annotated, site.basic_annotated, site.visibility,
+       COALESCE(p.data->>'name', site.normalized_host)::text AS name,
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated,
+       directory.site_blocker(site.id,site.normalized_host)::text AS blocker, COALESCE(pending.id::text, '')::text AS pending_audit_id
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
   LEFT JOIN LATERAL (
       SELECT audit.id
         FROM site_review.site_audits AS audit
@@ -18,7 +23,7 @@ SELECT sqlc.embed(site), directory.site_blocker(site.id,site.normalized_host)::t
    AND (sqlc.arg(progress)::text <> 'pending' OR (site.visibility<>'REMOVED' AND directory.site_blocker(site.id,site.normalized_host)=''))
    AND (sqlc.arg(progress)::text = 'all' OR stage.completed = (sqlc.arg(progress) = 'done'))
    AND (sqlc.arg(query_text)::text = ''
-        OR strpos(lower(site.name), lower(sqlc.arg(query_text))) > 0
+        OR strpos(lower(COALESCE(p.data->>'name', site.normalized_host)), lower(sqlc.arg(query_text))) > 0
         OR strpos(lower(site.scheme || '://' || site.normalized_host || site.base_path), lower(sqlc.arg(query_text))) > 0
         OR site.short_id = sqlc.arg(query_text) OR site.custom_id = sqlc.arg(query_text))
  ORDER BY site.updated_at DESC, site.id DESC
@@ -26,7 +31,8 @@ SELECT sqlc.embed(site), directory.site_blocker(site.id,site.normalized_host)::t
 
 -- name: CountAnnotationSites :one
 SELECT count(*)::bigint
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
   CROSS JOIN LATERAL directory.annotation_stage_complete(
       sqlc.arg(mode)::text, site.blog_status, site.basic_annotated, site.friends_annotated
   ) AS stage(completed)
@@ -35,7 +41,7 @@ SELECT count(*)::bigint
    AND (sqlc.arg(progress)::text <> 'pending' OR (site.visibility<>'REMOVED' AND directory.site_blocker(site.id,site.normalized_host)=''))
    AND (sqlc.arg(progress)::text = 'all' OR stage.completed = (sqlc.arg(progress) = 'done'))
    AND (sqlc.arg(query_text)::text = ''
-        OR strpos(lower(site.name), lower(sqlc.arg(query_text))) > 0
+        OR strpos(lower(COALESCE(p.data->>'name', site.normalized_host)), lower(sqlc.arg(query_text))) > 0
         OR strpos(lower(site.scheme || '://' || site.normalized_host || site.base_path), lower(sqlc.arg(query_text))) > 0
         OR site.short_id = sqlc.arg(query_text) OR site.custom_id = sqlc.arg(query_text));
 
@@ -51,17 +57,13 @@ SELECT COALESCE((
 ), '')::text;
 
 -- name: UpdateSiteAnnotation :one
-UPDATE directory.sites
-   SET name = sqlc.arg(name),
-       scheme = sqlc.arg(scheme),
+UPDATE site_registry.sites
+   SET scheme = sqlc.arg(scheme),
        normalized_host = sqlc.arg(normalized_host),
        base_path = sqlc.arg(base_path),
-       summary = sqlc.arg(summary),
        blog_status = sqlc.arg(blog_status),
-       is_ai_operated = sqlc.arg(is_ai_operated),
        basic_annotated = sqlc.arg(basic_annotated),
        friends_annotated = sqlc.arg(friends_annotated),
-       tag_cascade_id = sqlc.arg(tag_cascade_id),
        revision = revision + 1
  WHERE id = sqlc.arg(site_id) AND revision = sqlc.arg(revision)
 RETURNING *;
@@ -119,7 +121,7 @@ SELECT count(*)::bigint AS total,
        count(*) FILTER (WHERE blog_status='UNREVIEWED' AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS quick_blocked,
        count(*) FILTER (WHERE blog_status='BLOG' AND NOT basic_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS basic_blocked,
        count(*) FILTER (WHERE blog_status='BLOG' AND NOT friends_annotated AND (visibility='REMOVED' OR directory.site_blocker(id,normalized_host)<>''))::bigint AS friends_blocked
-  FROM directory.sites;
+  FROM site_registry.sites;
 
 -- name: GetActorAnnotationCounts :one
 SELECT count(DISTINCT site_id)::bigint AS annotated_sites,
@@ -131,7 +133,7 @@ SELECT count(DISTINCT site_id)::bigint AS annotated_sites,
 
 -- name: PickNextAnnotationSite :one
 SELECT short_id
-  FROM directory.sites
+  FROM site_registry.sites
  WHERE directory.annotation_stage_complete(
            sqlc.arg(mode)::text, blog_status, basic_annotated, friends_annotated
        ) = false

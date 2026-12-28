@@ -159,7 +159,7 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 	if t.Kind == "verification" {
 		var applicant string
 		if err := tx.QueryRow(ctx, `SELECT u.id::text FROM identity.users u
-            JOIN directory.site_claims c ON c.user_id=u.id
+            JOIN site_relations.site_claims c ON c.user_id=u.id
             WHERE c.id=$1 AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND u.access_status='ACTIVE' FOR UPDATE OF u`,
 			t.ClaimID).Scan(&applicant); err != nil {
 			if noRows(err) {
@@ -178,7 +178,7 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 		return l, errStaleTarget
 	}
 	if t.Kind == "rss" {
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM directory.site_feeds f JOIN directory.sites s ON s.id=f.site_id
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM blog.site_feeds f JOIN site_registry.sites s ON s.id=f.site_id
 			WHERE f.id=$1 AND f.site_id=$2 AND f.is_enabled AND $3=CASE WHEN f.location_type='EXTERNAL'
 			THEN f.external_url ELSE s.scheme||'://'||s.normalized_host||f.url_ref END)`,
 			t.FeedID, t.SiteID, t.Address).Scan(&valid); err != nil {

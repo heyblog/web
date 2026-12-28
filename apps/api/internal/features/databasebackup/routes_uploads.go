@@ -32,7 +32,7 @@ type signedUploadPart struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-func registerUploadRoutes(api huma.API, uploads *Uploads, authenticator Authenticator, token string) {
+func registerUploadRoutes(api huma.API, uploads *Uploads, authenticator Authenticator, token string, service Operations) {
 	registerDirectPartRoute(api, uploads, authenticator, token)
 	operation := func(method, path, id string) huma.Operation {
 		return backupOperation(method, "/uploads"+path, id, authenticator, token)
@@ -50,6 +50,9 @@ func registerUploadRoutes(api huma.API, uploads *Uploads, authenticator Authenti
 	httpapi.Register(api, operation(http.MethodGet, "/current", "current-upload"), func(ctx context.Context, _ *emptyInput) (*output[currentUpload], error) {
 		actor, _ := ctx.Value(actorKey{}).(string)
 		session, err := uploads.Current(ctx, actor)
+		if err == nil {
+			err = resolveUpload(ctx, service, actor, session)
+		}
 		if err != nil {
 			return nil, httpError(err)
 		}
@@ -58,6 +61,9 @@ func registerUploadRoutes(api huma.API, uploads *Uploads, authenticator Authenti
 	httpapi.Register(api, operation(http.MethodGet, "/{id}", "get-upload"), func(ctx context.Context, input *uploadInput) (*output[UploadSession], error) {
 		actor, _ := ctx.Value(actorKey{}).(string)
 		session, err := uploads.Get(ctx, actor, input.ID)
+		if err == nil {
+			err = resolveUpload(ctx, service, actor, &session)
+		}
 		if err != nil {
 			return nil, httpError(err)
 		}
@@ -91,4 +97,16 @@ func registerUploadRoutes(api huma.API, uploads *Uploads, authenticator Authenti
 		}
 		return &output[UploadSession]{CacheControl: "private, no-store", Body: session}, nil
 	})
+}
+
+// Reconcile the response without changing the cleanup state of the stored upload.
+func resolveUpload(ctx context.Context, service Operations, actor string, session *UploadSession) error {
+	if session == nil || session.JobID == "" || (session.State != "unknown" && session.State != "restoring") {
+		return nil
+	}
+	job, err := resolveJob(ctx, service, actor, session.JobID, nil)
+	if err == nil && job != nil && job.UploadID == session.ID {
+		session.State, session.ErrorCode = "succeeded", ""
+	}
+	return err
 }

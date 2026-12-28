@@ -147,9 +147,21 @@ func (r *Repository) SaveConfiguration(ctx context.Context, actor Actor, id stri
 }
 
 func loadConfiguration(ctx context.Context, tx pgx.Tx, id, kind string) (Configuration, error) {
+	return loadConfigurationRevision(ctx, tx, id, kind, nil)
+}
+
+func sourceChanged() error {
+	return apperror.New(apperror.KindConflict, "source_changed", "execution settings changed, review the current configuration")
+}
+
+func loadConfigurationRevision(ctx context.Context, tx pgx.Tx, id, kind string, expected *int) (Configuration, error) {
 	var parameters Configuration
 	err := tx.QueryRow(ctx, `SELECT parameters FROM operations.request_configs
-		WHERE id=$1 AND purpose=$2 AND enabled AND NOT archived FOR SHARE`, id, kind).Scan(&parameters)
+		WHERE id=$1 AND purpose=$2 AND enabled AND NOT archived
+		AND ($3::int IS NULL OR revision=$3) FOR SHARE`, id, kind, expected).Scan(&parameters)
+	if expected != nil && noRows(err) {
+		return Configuration{}, sourceChanged()
+	}
 	return parameters, taskLookup(err)
 }
 

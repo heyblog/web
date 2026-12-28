@@ -8,14 +8,13 @@
     IconRestore,
     IconTrash,
   } from '@tabler/icons-svelte';
-  import { untrack } from 'svelte';
 
-  import type { MonitorOptions as Options } from '@/api/task-center/configuration.types';
+  import type { ExecutionOptions } from '@/api/task-center/configuration.types';
   import type { Control, RetrySelection, Run } from '@/api/task-center/tasks.types';
+  import { canCopyRun, executionOptions, retryChoices } from '@/application/task-center/execution';
   import { actionLabels } from '@/application/task-center/model';
 
-  import ExecutionMode from './ExecutionMode.svelte';
-  import MonitorOptions from './MonitorOptions.svelte';
+  import ExecutionDialog from './ExecutionDialog.svelte';
   import { buttonClass, inputClass } from './styles';
   let {
     run,
@@ -30,26 +29,18 @@
     busy: boolean;
     system: boolean;
     oncontrol: (action: Control) => void;
-    onretry: (selection: RetrySelection, options?: Options) => void;
+    onretry: (selection: RetrySelection, options: ExecutionOptions) => Promise<string>;
     oncleanup: (confirmation: string) => void;
     danger?: boolean;
   } = $props();
-  let options = $state(
-    untrack(() => ({
-      force_dual: run.snapshot?.force_dual ?? false,
-      exclude_sample: run.snapshot?.exclude_sample ?? false,
-    })),
-  );
-  const candidate = $derived(run.source === 'event' && run.snapshot?.exclude_sample);
-  const canRerun = $derived(
-    !candidate &&
-      run.kind !== 'verification' &&
-      !!run.snapshot &&
-      !run.cleaned_at &&
-      (run.allowed_actions.includes('retry') || run.allowed_actions.includes('rerun')),
-  );
-  function rerun(selection: RetrySelection) {
-    onretry(selection, run.kind === 'monitor' ? options : undefined);
+  let dialog = $state<ExecutionDialog>();
+  const choices = $derived(retryChoices(run));
+  function retry() {
+    void dialog?.open({ type: 'retry', run }, (draft) =>
+      draft.selection
+        ? onretry(draft.selection, executionOptions(run.kind, draft))
+        : Promise.resolve('请选择运行范围。'),
+    );
   }
   let confirmation = $state('');
   let cleaning = $state(false);
@@ -73,58 +64,22 @@
 
 <div class="grid gap-4">
   {#if !danger}
-    {#if canRerun}<ExecutionMode />{/if}
-    {#if canRerun && run.kind === 'monitor'}
-      <details>
-        <summary class="min-h-11 cursor-pointer py-3 text-sm">
-          重跑设置 · {options.force_dual ? '强制双节点' : '按访问范围'} · {options.exclude_sample
-            ? '不计入'
-            : '计入'}采样
-        </summary>
-        <MonitorOptions bind:options {busy} />
-      </details>
-    {/if}
     <div class="flex flex-wrap gap-2">
+      {#if choices.length}
+        <button class={buttonClass} disabled={busy} aria-haspopup="dialog" onclick={retry}>
+          <IconRepeat size={16} />重试运行
+        </button>
+        <ExecutionDialog bind:this={dialog} />
+      {/if}
+      {#if canCopyRun(run)}
+        <a class={buttonClass} href={'/tasks/runs/new?copy=' + run.id}>复制为新任务</a>
+      {/if}
       {#each actions.filter((a) => run.allowed_actions.includes(a)) as action (action)}
         {@const Icon = icons[action]}
         <button class={buttonClass} disabled={busy} onclick={() => control(action)}>
           <Icon size={16} />{actionLabels[action]}
         </button>
       {/each}
-      {#if !candidate && run.kind !== 'verification' && run.snapshot && !run.cleaned_at}
-        {#if run.allowed_actions.includes('retry')}
-          <button
-            class={buttonClass}
-            disabled={busy}
-            onclick={() => {
-              if (window.confirm('创建新的运行并重试失败或超时目标？')) rerun('failed');
-            }}
-          >
-            <IconRestore size={16} />重试失败目标
-          </button>
-          {#if run.state === 'cancelled'}<button
-              class={buttonClass}
-              disabled={busy}
-              onclick={() => {
-                if (window.confirm('重新执行未完成目标？')) rerun('unfinished');
-              }}
-            >
-              重跑未完成目标
-            </button>{/if}
-        {/if}
-        {#if run.allowed_actions.includes('rerun')}
-          <button
-            class={buttonClass}
-            disabled={busy}
-            onclick={() => {
-              if (window.confirm('全部重新运行？')) rerun('all');
-            }}
-          >
-            <IconRepeat size={16} />全部重跑
-          </button>
-        {/if}
-        <a class={buttonClass} href={'/tasks/runs/new?copy=' + run.id}>复制为新任务</a>
-      {/if}
     </div>
   {:else}
     <div class="flex flex-wrap gap-2 text-danger-fg">

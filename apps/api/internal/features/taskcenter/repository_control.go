@@ -153,7 +153,7 @@ func (r *Repository) retry(ctx context.Context, actor Actor, id, selection strin
 			source = "rerun"
 		}
 		created, err = r.createRun(ctx, tx, newRun{Kind: item.Kind, Configuration: item.Snapshot,
-			At: r.now(), Source: source, Actor: actor, Parent: &item, Selection: selection})
+			At: r.now(), Source: source, Actor: actor, OriginID: item.ID, Selection: selection})
 		return err
 	})
 	return created, err
@@ -188,7 +188,7 @@ func (r *Repository) Cleanup(ctx context.Context, actor Actor, id, confirmation 
 			WHERE target_id IN (SELECT id FROM operations.targets WHERE run_id=$1)`, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM operations.task_events WHERE run_id=$1 AND actor_id IS NULL`, id); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM operations.task_events WHERE run_id=$1 AND actor_id IS NULL AND entity_id IS NULL`, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE operations.runs SET snapshot='{}',cleaned_at=$2 WHERE id=$1`, id, r.now()); err != nil {

@@ -21,7 +21,7 @@ func prepareSubmission(ctx context.Context, queries *dbgen.Queries, snapshot, cu
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("list canonical submission tags: %w", err)
 	}
-	tagsByID := make(map[string]dbgen.DirectoryTag, len(tags))
+	tagsByID := make(map[string]dbgen.TaxonomyTag, len(tags))
 	for _, tag := range tags {
 		id, idErr := uuidString(tag.ID)
 		if idErr != nil {

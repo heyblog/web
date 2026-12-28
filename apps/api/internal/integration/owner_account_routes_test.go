@@ -108,7 +108,7 @@ func TestOwnerAccountHTTPWorkflow(t *testing.T) {
 	input.Site.IsAIOperated = &ai
 	input.Site.Resources = []siteaudit.ResourceInput{{Kind: "LINK_PAGE", URL: input.Site.URL}}
 	// RSS history must not prevent the review path from replacing feed associations.
-	if _, err := fixture.pool.Exec(ctx, `INSERT INTO directory.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) SELECT id,'Review RSS','RELATIVE',path,path,path='/a.xml' FROM directory.sites CROSS JOIN (VALUES('/a.xml'),('/b.xml')) AS feeds(path) WHERE short_id='HTTPown01'`); err != nil {
+	if _, err := fixture.pool.Exec(ctx, `INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) SELECT id,'Review RSS','RELATIVE',path,path,path='/a.xml' FROM site_registry.sites CROSS JOIN (VALUES('/a.xml'),('/b.xml')) AS feeds(path) WHERE short_id='HTTPown01'`); err != nil {
 		t.Fatal(err)
 	}
 	master := make([]byte, 32)
@@ -133,7 +133,7 @@ func TestOwnerAccountHTTPWorkflow(t *testing.T) {
 	if err != nil || lease == nil {
 		t.Fatalf("RSS lease: %v", err)
 	}
-	if _, err := fixture.pool.Exec(ctx, "UPDATE directory.sites SET access_scope = 'CN' WHERE short_id = 'HTTPown01'"); err != nil {
+	if _, err := fixture.pool.Exec(ctx, "UPDATE site_registry.sites SET access_scope = 'CN' WHERE short_id = 'HTTPown01'"); err != nil {
 		t.Fatal(err)
 	}
 	body, err := json.Marshal(input)

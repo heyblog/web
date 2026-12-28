@@ -120,7 +120,7 @@ func (s *Service) Create(ctx context.Context, user auth.User, input SiteClaimCre
 		expiry := s.now().Add(24 * time.Hour)
 		claim.ExpiresAt = &expiry
 	}
-	created, err := s.store.Create(ctx, StoredClaim{Claim: claim, UserID: user.ID, AttachmentIDs: claim.AttachmentIDs})
+	created, err := s.store.Create(ctx, StoredClaim{Claim: claim, Applicant: user, AttachmentIDs: claim.AttachmentIDs})
 	if err != nil {
 		return CreateResult{}, err
 	}
@@ -164,7 +164,7 @@ func (s *Service) Check(ctx context.Context, user auth.User, id string) (Claim, 
 	if err := work.Err(); err != nil {
 		return Claim{}, verificationError(err)
 	}
-	result, err := s.store.Decide(work, Decision{Claim: claim, Status: "VERIFIED", Now: s.now()})
+	result, err := s.store.Decide(work, Decision{Claim: claim, Status: "VERIFIED", Now: s.now(), Applicant: &user})
 	return s.present(result, user.ID, false), err
 }
 func (s *Service) applicant(ctx context.Context, user auth.User, id string) (Claim, error) {
@@ -182,7 +182,7 @@ func (s *Service) Cancel(ctx context.Context, user auth.User, id string) (Claim,
 	if err != nil {
 		return Claim{}, err
 	}
-	result, err := s.store.Decide(ctx, Decision{Claim: claim, Status: "CANCELLED", Now: s.now()})
+	result, err := s.store.Decide(ctx, Decision{Claim: claim, Status: "CANCELLED", Now: s.now(), Applicant: &user})
 	return s.present(result, user.ID, false), err
 }
 func (s *Service) Review(ctx context.Context, user auth.User, id string, input SiteClaimReviewInput) (Claim, error) {
@@ -207,7 +207,7 @@ func (s *Service) Review(ctx context.Context, user auth.User, id string, input S
 	if input.Approve {
 		status = "VERIFIED"
 	}
-	result, err := s.store.Decide(ctx, Decision{Claim: claim, Status: status, ActorID: user.ID, Reason: reason, Now: s.now()})
+	result, err := s.store.Decide(ctx, Decision{Claim: claim, Status: status, Reviewer: &user, Reason: reason, Now: s.now()})
 	return s.present(result, user.ID, true), err
 }
 func (s *Service) Revoke(ctx context.Context, user auth.User, shortID string, input OwnershipInput) error {
@@ -224,7 +224,7 @@ func (s *Service) Revoke(ctx context.Context, user auth.User, shortID string, in
 	if err != nil {
 		return err
 	}
-	return s.store.Revoke(ctx, target, input, user.ID)
+	return s.store.Revoke(ctx, target, input, user)
 }
 func canReview(user auth.User) bool {
 	return user.Role == auth.RoleSysAdmin || user.Role == auth.RoleAdmin && slices.Contains(user.Permissions, auth.PermissionSiteAuditReview)

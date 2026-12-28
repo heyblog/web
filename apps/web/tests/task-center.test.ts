@@ -255,8 +255,8 @@ test('manual runs can include or exclude hidden blogs without changing the sched
   });
   const requests = createTaskMutations();
   await requests.run(id);
-  await requests.run(id, true);
-  await requests.run(id, false);
+  await requests.run(id, { include_hidden: true });
+  await requests.run(id, { include_hidden: false });
   assert.deepEqual(bodies, [{}, { include_hidden: true }, { include_hidden: false }]);
   assert.equal(newSchedule().configuration.include_hidden, false);
 });
@@ -487,14 +487,23 @@ test('manual overrides and retries retain the explicit route and sample selectio
     return Response.json({ id });
   });
   const requests = createTaskMutations();
-  const options = { force_dual: true, exclude_sample: true };
-  await requests.run(id, true, options);
+  const options = { include_hidden: true, force_dual: true, exclude_sample: true };
+  await requests.run(id, options);
   await requests.retry(id, 'failed', options);
-  await requests.retry(id, 'all', { force_dual: false, exclude_sample: false });
+  await requests.retry(id, 'unfinished', { include_hidden: true });
+  await requests.retry(id, 'all', {
+    include_hidden: false,
+    force_dual: false,
+    exclude_sample: false,
+  });
   assert.deepEqual(seen, [
-    ['run', { include_hidden: true, ...options }],
+    ['run', options],
     ['retry', { selection: 'failed', ...options }],
-    ['rerun', { selection: 'all', force_dual: false, exclude_sample: false }],
+    ['retry', { selection: 'unfinished', include_hidden: true }],
+    [
+      'rerun',
+      { selection: 'all', include_hidden: false, force_dual: false, exclude_sample: false },
+    ],
   ]);
 });
 

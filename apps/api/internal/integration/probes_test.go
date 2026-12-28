@@ -79,7 +79,7 @@ func TestEdgeProbeRoutes(t *testing.T) {
 	delete(input, "url")
 	input["short_id"] = "Pr0be0001"
 	site := insertBlogSite(ctx, t, f.pool, input["short_id"], "Diagnostic target", "probe.example.test")
-	_, err := f.pool.Exec(ctx, "UPDATE directory.sites SET visibility='HIDDEN',visibility_reason='test' WHERE id=$1", site)
+	_, err := f.pool.Exec(ctx, "UPDATE site_registry.sites SET visibility='HIDDEN',visibility_reason='test' WHERE id=$1", site)
 	require.NoError(t, err)
 	worker := taskprotocol.WorkerInput{InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion, Platforms: []string{"CF"}}
 	_, err = repo.Register(ctx, taskprotocol.Instance{InstanceID: worker.InstanceID, Protocol: worker.Protocol, Platforms: worker.Platforms, Version: "probe"})
@@ -130,7 +130,7 @@ func TestEdgeProbeRoutes(t *testing.T) {
 	var rows int
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM operations.request_statistics)+(SELECT count(*) FROM operations.runs)+(SELECT count(*) FROM operations.request_attempts)`).Scan(&rows))
 	require.Zero(t, rows)
-	_, err = f.pool.Exec(ctx, "UPDATE directory.sites SET visibility='REMOVED' WHERE id=$1", site)
+	_, err = f.pool.Exec(ctx, "UPDATE site_registry.sites SET visibility='REMOVED' WHERE id=$1", site)
 	require.NoError(t, err)
 	request(web, "removed", input, 422)
 	// A signed custom route is no longer usable when the configuration changes after claiming.

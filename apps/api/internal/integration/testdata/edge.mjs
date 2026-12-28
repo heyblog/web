@@ -58,7 +58,7 @@ const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = Buffer.concat(chunks);
-    const platform = req.url === '/v1/execute' ? JSON.parse(body).platform : 'CF';
+    const platform = req.url === '/v1/execute' ? JSON.parse(body).platform : (req.headers['x-fixture-platform'] ?? 'CF');
     const response = await apps.get(platform).request('https://edge.example.test' + req.url, {
       method: req.method,
       headers: req.headers,

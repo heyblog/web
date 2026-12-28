@@ -47,7 +47,7 @@ func (s *Service) Regenerate(ctx context.Context, user auth.User, id string) (Cr
 	if err != nil {
 		return CreateResult{}, err
 	}
-	result, err := s.store.Regenerate(ctx, claim, digest(token), s.now().Add(24*time.Hour))
+	result, err := s.store.Regenerate(ctx, claim, user, digest(token), s.now().Add(24*time.Hour))
 	if err != nil {
 		return CreateResult{}, err
 	}

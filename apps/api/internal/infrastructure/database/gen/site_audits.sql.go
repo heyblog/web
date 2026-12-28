@@ -31,7 +31,7 @@ type ApproveSiteAuditParams struct {
 	ID              pgtype.UUID
 }
 
-func (q *Queries) ApproveSiteAudit(ctx context.Context, arg ApproveSiteAuditParams) (DirectorySiteAudit, error) {
+func (q *Queries) ApproveSiteAudit(ctx context.Context, arg ApproveSiteAuditParams) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, approveSiteAudit,
 		arg.SiteID,
 		arg.FinalSnapshot,
@@ -39,7 +39,7 @@ func (q *Queries) ApproveSiteAudit(ctx context.Context, arg ApproveSiteAuditPara
 		arg.ReviewedBy,
 		arg.ID,
 	)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,
@@ -98,12 +98,12 @@ func (q *Queries) CountSiteAuditsForManagement(ctx context.Context, arg CountSit
 
 const countSitesForManagement = `-- name: CountSitesForManagement :one
 SELECT count(*)::bigint
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site JOIN blog.blogs b ON b.id = site.id
  WHERE site.blog_status = 'BLOG'
    AND ($1::text = '' OR site.visibility = $1)
    AND (
        $2::text = ''
-       OR site.name ILIKE '%' || $2::text || '%'
+       OR b.name ILIKE '%' || $2::text || '%'
        OR site.normalized_host ILIKE '%' || $2::text || '%'
        OR site.short_id = $2::text
        OR site.custom_id = $2::text
@@ -159,7 +159,7 @@ type CreateSiteAuditParams struct {
 	OwnershipID      pgtype.UUID
 }
 
-func (q *Queries) CreateSiteAudit(ctx context.Context, arg CreateSiteAuditParams) (DirectorySiteAudit, error) {
+func (q *Queries) CreateSiteAudit(ctx context.Context, arg CreateSiteAuditParams) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, createSiteAudit,
 		arg.LookupSecretHash,
 		arg.Action,
@@ -176,7 +176,7 @@ func (q *Queries) CreateSiteAudit(ctx context.Context, arg CreateSiteAuditParams
 		arg.SourceSiteID,
 		arg.OwnershipID,
 	)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,
@@ -228,9 +228,9 @@ type DiscardSiteAuditReviewDraftParams struct {
 	ExpectedReviewDraftRevision int64
 }
 
-func (q *Queries) DiscardSiteAuditReviewDraft(ctx context.Context, arg DiscardSiteAuditReviewDraftParams) (DirectorySiteAudit, error) {
+func (q *Queries) DiscardSiteAuditReviewDraft(ctx context.Context, arg DiscardSiteAuditReviewDraftParams) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, discardSiteAuditReviewDraft, arg.ReviewDraftUpdatedBy, arg.ID, arg.ExpectedReviewDraftRevision)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,
@@ -269,9 +269,9 @@ SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snap
  WHERE id = $1
 `
 
-func (q *Queries) GetSiteAuditByID(ctx context.Context, id pgtype.UUID) (DirectorySiteAudit, error) {
+func (q *Queries) GetSiteAuditByID(ctx context.Context, id pgtype.UUID) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, getSiteAuditByID, id)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,
@@ -310,9 +310,9 @@ SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snap
  WHERE lookup_secret_hash = $1
 `
 
-func (q *Queries) GetSiteAuditByLookupHash(ctx context.Context, lookupSecretHash []byte) (DirectorySiteAudit, error) {
+func (q *Queries) GetSiteAuditByLookupHash(ctx context.Context, lookupSecretHash []byte) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, getSiteAuditByLookupHash, lookupSecretHash)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,
@@ -432,7 +432,7 @@ func (q *Queries) ListSiteAuditsForManagement(ctx context.Context, arg ListSiteA
 const listSitesForManagement = `-- name: ListSitesForManagement :many
 SELECT site.short_id,
        site.custom_id,
-       site.name,
+       b.name,
        site.scheme,
        site.normalized_host,
        site.base_path,
@@ -448,13 +448,13 @@ SELECT site.short_id,
        COALESCE((CASE WHEN pending.action = 'UPDATE' AND pending.base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN pending.base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE pending.action END),'')::text AS pending_audit_intent
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site JOIN blog.blogs b ON b.id = site.id
   LEFT JOIN LATERAL (SELECT a.id,a.action,a.base_snapshot FROM site_review.site_audits a WHERE a.status='PENDING' AND (a.site_id=site.id OR (a.action='CREATE' AND a.proposed_snapshot->>'normalized_host'=site.normalized_host)) ORDER BY a.id LIMIT 1) pending ON true
  WHERE site.blog_status = 'BLOG'
    AND ($1::text = '' OR site.visibility = $1)
    AND (
        $2::text = ''
-       OR site.name ILIKE '%' || $2::text || '%'
+       OR b.name ILIKE '%' || $2::text || '%'
        OR site.normalized_host ILIKE '%' || $2::text || '%'
        OR site.short_id = $2::text
        OR site.custom_id = $2::text
@@ -538,9 +538,9 @@ SELECT id, lookup_secret_hash, action, status, site_id, base_revision, base_snap
  FOR UPDATE
 `
 
-func (q *Queries) LockSiteAuditByID(ctx context.Context, id pgtype.UUID) (DirectorySiteAudit, error) {
+func (q *Queries) LockSiteAuditByID(ctx context.Context, id pgtype.UUID) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, lockSiteAuditByID, id)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,
@@ -589,9 +589,9 @@ type RejectSiteAuditParams struct {
 	ID              pgtype.UUID
 }
 
-func (q *Queries) RejectSiteAudit(ctx context.Context, arg RejectSiteAuditParams) (DirectorySiteAudit, error) {
+func (q *Queries) RejectSiteAudit(ctx context.Context, arg RejectSiteAuditParams) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, rejectSiteAudit, arg.ReviewerComment, arg.ReviewedBy, arg.ID)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,
@@ -644,14 +644,14 @@ type SaveSiteAuditReviewDraftParams struct {
 	ExpectedReviewDraftRevision int64
 }
 
-func (q *Queries) SaveSiteAuditReviewDraft(ctx context.Context, arg SaveSiteAuditReviewDraftParams) (DirectorySiteAudit, error) {
+func (q *Queries) SaveSiteAuditReviewDraft(ctx context.Context, arg SaveSiteAuditReviewDraftParams) (SiteReviewSiteAudit, error) {
 	row := q.db.QueryRow(ctx, saveSiteAuditReviewDraft,
 		arg.ReviewDraftSnapshot,
 		arg.ReviewDraftUpdatedBy,
 		arg.ID,
 		arg.ExpectedReviewDraftRevision,
 	)
-	var i DirectorySiteAudit
+	var i SiteReviewSiteAudit
 	err := row.Scan(
 		&i.ID,
 		&i.LookupSecretHash,

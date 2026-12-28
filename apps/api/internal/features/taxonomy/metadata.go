@@ -79,7 +79,7 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateInput) (Cat
 			return err
 		}
 		if !input.Enabled {
-			if _, err = tx.Exec(ctx, `UPDATE directory.tag_cascades SET is_enabled=false WHERE level1_tag_id=$1 OR level2_tag_id=$1`, uuid); err != nil {
+			if _, err = tx.Exec(ctx, `UPDATE taxonomy.tag_cascades SET is_enabled=false WHERE level1_tag_id=$1 OR level2_tag_id=$1`, uuid); err != nil {
 				return err
 			}
 		}
@@ -109,13 +109,13 @@ func (s *Service) Delete(ctx context.Context, id string, input DeleteInput) (Cat
 			}
 		}
 		var historical bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM directory.site_audits a CROSS JOIN unnest($1::text[]) AS reference WHERE strpos(COALESCE(a.base_snapshot::text,'')||COALESCE(a.proposed_snapshot::text,'')||COALESCE(a.review_draft_snapshot::text,'')||COALESCE(a.final_snapshot::text,''),reference)>0)`, ids).Scan(&historical); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM site_review.site_audits a CROSS JOIN unnest($1::text[]) AS reference WHERE strpos(COALESCE(a.base_snapshot::text,'')||COALESCE(a.proposed_snapshot::text,'')||COALESCE(a.review_draft_snapshot::text,'')||COALESCE(a.final_snapshot::text,''),reference)>0)`, ids).Scan(&historical); err != nil {
 			return err
 		}
 		if historical {
 			return invalid("tag_in_audit_history")
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM directory.tag_cascades WHERE level1_tag_id=$1::uuid OR level2_tag_id=$1::uuid`, id); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM taxonomy.tag_cascades WHERE level1_tag_id=$1::uuid OR level2_tag_id=$1::uuid`, id); err != nil {
 			return err
 		}
 		uuid, err := parseID(id)

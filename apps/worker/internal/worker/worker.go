@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -17,19 +18,20 @@ import (
 )
 
 type Worker struct {
-	config   config.Config
-	client   *http.Client
-	logger   *slog.Logger
-	instance taskprotocol.Instance
-	ready    atomic.Bool
-	draining atomic.Bool
+	config            config.Config
+	client            *http.Client
+	logger            *slog.Logger
+	instance          taskprotocol.Instance
+	ready             atomic.Bool
+	draining          atomic.Bool
+	checkRegistration chan struct{}
 }
 
 func New(c config.Config, logger *slog.Logger) *Worker {
 	// Edge endpoints and short-lived credentials are supplied by the API per request.
 	// Advertise both supported capabilities so the API can route against its managed state.
 	platforms := []string{"CF", "EO"}
-	return &Worker{config: c, logger: logger,
+	return &Worker{config: c, logger: logger, checkRegistration: make(chan struct{}, 1),
 		instance: taskprotocol.Instance{Platforms: platforms, InstanceID: uuid.NewString(), Protocol: taskprotocol.ProtocolVersion, Version: c.Version},
 		client: &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{MaxIdleConns: 32, MaxIdleConnsPerHost: 20,
 			IdleConnTimeout: time.Minute, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 8 * time.Second},
@@ -61,23 +63,35 @@ func (w *Worker) Run(ctx context.Context) {
 	w.run(ctx, poll.C, heartbeat.C)
 }
 
-func (w *Worker) run(ctx context.Context, poll, heartbeat <-chan time.Time) {
-	executions, stop := context.WithCancel(context.WithoutCancel(ctx))
-	defer stop()
-	for {
+func (w *Worker) register(ctx context.Context) bool {
+	for delay := time.Second; ctx.Err() == nil; delay = min(2*delay, 30*time.Second) {
 		info, err := call[taskprotocol.Worker](ctx, w, "register", w.instance)
-		if err == nil {
-			w.ready.Store(true)
+		if err == nil && info.Online {
 			w.draining.Store(info.Draining)
-			break
+			w.ready.Store(true)
+			return true
+		}
+		if failure, ok := errors.AsType[*APIError](err); ok && failure.Code == taskprotocol.CodeWorkerProtocolMismatch {
+			w.logger.Error("worker protocol mismatch", "event", "worker_protocol_mismatch")
+			return false
 		}
 		w.logger.Warn("worker registration unavailable", "event", "worker_registration_failed")
 		select {
 		case <-ctx.Done():
-			return
-		case <-poll:
+			return false
+		case <-time.After(delay):
 		}
 	}
+	return false
+}
+
+func (w *Worker) run(ctx context.Context, poll, heartbeat <-chan time.Time) {
+	defer w.ready.Store(false)
+	if !w.register(ctx) {
+		return
+	}
+	executions, stop := context.WithCancel(context.WithoutCancel(ctx))
+	defer stop()
 	var workers sync.WaitGroup
 	for range 16 {
 		workers.Go(func() { w.claimLoop(ctx, executions) })
@@ -127,11 +141,20 @@ func (w *Worker) heartbeatLoop(ctx context.Context, ticks <-chan time.Time) {
 		case <-ctx.Done():
 			return
 		case <-ticks:
-			info, err := call[taskprotocol.Worker](ctx, w, "heartbeat", w.identity())
-			w.ready.Store(err == nil)
-			if err == nil {
-				w.draining.Store(info.Draining)
+		case <-w.checkRegistration:
+			if w.ready.Load() {
+				continue
 			}
+		}
+		info, err := call[taskprotocol.Worker](ctx, w, "heartbeat", w.identity())
+		if err == nil && info.Online {
+			w.draining.Store(info.Draining)
+			w.ready.Store(true)
+			continue
+		}
+		w.ready.Store(false)
+		if failure, ok := errors.AsType[*APIError](err); ok && failure.Code == taskprotocol.CodeWorkerRegistrationLost {
+			w.register(ctx)
 		}
 	}
 }
@@ -145,6 +168,9 @@ func (w *Worker) schedule(ctx context.Context) {
 		return
 	}
 	for _, s := range due.Schedules {
+		if !w.ready.Load() || w.draining.Load() || ctx.Err() != nil {
+			return
+		}
 		next, err := s.Configuration.Next(due.ServerTime)
 		if err != nil {
 			continue

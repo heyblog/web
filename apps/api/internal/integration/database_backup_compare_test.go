@@ -39,10 +39,24 @@ func compareDatabaseBackups(t *testing.T, source, target *os.File, oldAdmin, new
 		t.Fatal("incomplete table inventory")
 	}
 	for table, rows := range want.Tables {
-		if len(rows) == 0 && !strings.HasPrefix(table, "operations.") && table != "monitoring.site_monitoring_rounds" {
+		if table == "identity.users" {
+			rows = slices.DeleteFunc(rows, func(r map[string]any) bool { return r["id"] == oldAdmin })
+			got.Tables[table] = slices.DeleteFunc(got.Tables[table], func(r map[string]any) bool { return r["id"] == newAdmin })
+		}
+		if slices.Contains([]string{"identity.email_verification_codes", "identity.password_reset_tokens", "identity.oauth_identities", "identity.user_management_permissions"}, table) {
+			rows = slices.DeleteFunc(rows, func(r map[string]any) bool { return r["user_id"] == oldAdmin })
+		}
+		if len(rows) == 0 && (!strings.HasPrefix(table, "operations.") || strings.HasPrefix(table, "operations.feed_")) {
 			t.Errorf("roundtrip fixture has no rows for %s", table)
 		}
 		for _, row := range rows {
+			if (table == "identity.email_verification_codes" || table == "identity.password_reset_tokens") && row["consumed_at"] == nil {
+				i := slices.IndexFunc(got.Tables[table], func(r map[string]any) bool { return r["id"] == row["id"] })
+				if i < 0 || got.Tables[table][i]["consumed_at"] == nil {
+					t.Fatalf("restored %s credential missing or still usable", table)
+				}
+				row["consumed_at"] = got.Tables[table][i]["consumed_at"]
+			}
 			// The fixture deliberately references an obsolete ownership generation.
 			if table == "site_relations.owner_friend_link_requests" && row["status"] == "PENDING" {
 				row["status"] = "CANCELLED"

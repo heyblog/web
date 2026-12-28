@@ -61,7 +61,7 @@ SELECT count(*)::bigint
 -- name: ListSitesForManagement :many
 SELECT site.short_id,
        site.custom_id,
-       site.name,
+       b.name,
        site.scheme,
        site.normalized_host,
        site.base_path,
@@ -77,13 +77,13 @@ SELECT site.short_id,
        COALESCE((CASE WHEN pending.action = 'UPDATE' AND pending.base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN pending.base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE pending.action END),'')::text AS pending_audit_intent
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site JOIN blog.blogs b ON b.id = site.id
   LEFT JOIN LATERAL (SELECT a.id,a.action,a.base_snapshot FROM site_review.site_audits a WHERE a.status='PENDING' AND (a.site_id=site.id OR (a.action='CREATE' AND a.proposed_snapshot->>'normalized_host'=site.normalized_host)) ORDER BY a.id LIMIT 1) pending ON true
  WHERE site.blog_status = 'BLOG'
    AND (sqlc.arg(visibility)::text = '' OR site.visibility = sqlc.arg(visibility))
    AND (
        sqlc.arg(query_text)::text = ''
-       OR site.name ILIKE '%' || sqlc.arg(query_text)::text || '%'
+       OR b.name ILIKE '%' || sqlc.arg(query_text)::text || '%'
        OR site.normalized_host ILIKE '%' || sqlc.arg(query_text)::text || '%'
        OR site.short_id = sqlc.arg(query_text)::text
        OR site.custom_id = sqlc.arg(query_text)::text
@@ -93,12 +93,12 @@ SELECT site.short_id,
 
 -- name: CountSitesForManagement :one
 SELECT count(*)::bigint
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site JOIN blog.blogs b ON b.id = site.id
  WHERE site.blog_status = 'BLOG'
    AND (sqlc.arg(visibility)::text = '' OR site.visibility = sqlc.arg(visibility))
    AND (
        sqlc.arg(query_text)::text = ''
-       OR site.name ILIKE '%' || sqlc.arg(query_text)::text || '%'
+       OR b.name ILIKE '%' || sqlc.arg(query_text)::text || '%'
        OR site.normalized_host ILIKE '%' || sqlc.arg(query_text)::text || '%'
        OR site.short_id = sqlc.arg(query_text)::text
        OR site.custom_id = sqlc.arg(query_text)::text

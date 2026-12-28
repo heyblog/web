@@ -1,62 +1,105 @@
 -- name: CreateSite :one
-INSERT INTO directory.sites (
-    short_id,
-    custom_id,
-    name,
-    scheme,
-    normalized_host,
-    base_path,
-    summary,
-    tag_cascade_id,
-    blog_status,
-    basic_annotated,
-    is_ai_operated
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'BLOG', true, $9)
+INSERT INTO site_registry.sites (short_id, custom_id, scheme, normalized_host, base_path, blog_status, basic_annotated)
+VALUES ($1, $2, $3, $4, $5, 'BLOG', true)
 RETURNING *;
 
--- name: GetSiteByID :one
-SELECT * FROM directory.sites WHERE id = $1;
+-- name: SaveSiteProfile :exec
+-- The caller has just inserted or revision-checked the parent in the same transaction.
+WITH profile AS (
+    SELECT s.id, s.blog_status, sqlc.arg(name)::text AS name, sqlc.arg(summary)::text AS summary,
+           COALESCE(sqlc.arg(tag_cascade_id)::uuid, (
+               SELECT id FROM taxonomy.tag_cascades WHERE scope = 'SITE' AND taxonomy_key = 'other/topic-other-other'
+           )) AS tag_cascade_id,
+           sqlc.arg(is_ai_operated)::boolean AS is_ai_operated
+      FROM site_registry.sites s WHERE s.id = sqlc.arg(site_id)
+), saved AS (
+    UPDATE blog.blogs b
+       SET name = p.name, summary = p.summary, tag_cascade_id = p.tag_cascade_id, is_ai_operated = p.is_ai_operated
+      FROM profile p WHERE p.blog_status = 'BLOG' AND b.id = p.id
+    RETURNING b.id
+), created AS (
+    INSERT INTO blog.blogs (id, name, summary, tag_cascade_id, is_ai_operated)
+    SELECT id, name, summary, tag_cascade_id, is_ai_operated FROM profile p
+     WHERE p.blog_status = 'BLOG' AND NOT EXISTS (SELECT 1 FROM saved s WHERE s.id = p.id)
+)
+INSERT INTO site_review.profile_snapshots (site_id, profile)
+SELECT s.id, to_jsonb(s) || to_jsonb(p)
+  FROM profile p JOIN site_registry.sites s ON s.id = p.id
+ WHERE p.blog_status <> 'BLOG'
+   AND NOT COALESCE(site_review.last_profile(s.id) @> (to_jsonb(p) - 'id' - 'blog_status'), false);
 
 -- name: LockSiteByID :one
-SELECT * FROM directory.sites WHERE id = $1 FOR UPDATE;
+SELECT * FROM site_registry.sites WHERE id = $1 FOR UPDATE;
+
+-- name: GetRegistrySiteByID :one
+SELECT * FROM site_registry.sites WHERE id = $1;
+
+-- name: GetRegistrySiteByHost :one
+SELECT * FROM site_registry.sites WHERE normalized_host = $1;
+
+-- name: GetRegistrySiteByShortID :one
+SELECT * FROM site_registry.sites WHERE short_id = $1;
+
+-- name: GetSiteByID :one
+SELECT site.*, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
+       COALESCE(p.data->>'summary', '')::text AS summary,
+       (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
+ WHERE site.id = $1;
 
 -- name: GetSiteByShortID :one
-SELECT * FROM directory.sites WHERE short_id = $1;
-
--- name: GetSiteByCustomID :one
-SELECT * FROM directory.sites WHERE custom_id = $1;
+SELECT site.*, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
+       COALESCE(p.data->>'summary', '')::text AS summary,
+       (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
+ WHERE site.short_id = $1;
 
 -- name: GetSiteByHost :one
-SELECT * FROM directory.sites WHERE normalized_host = $1;
+SELECT site.*, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
+       COALESCE(p.data->>'summary', '')::text AS summary,
+       (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
+ WHERE site.normalized_host = $1;
+
+-- name: GetSiteByCustomID :one
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
+ WHERE site.custom_id = $1;
 
 -- name: ListVisibleSites :many
-SELECT *
-  FROM directory.sites
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
- ORDER BY joined_at DESC, id DESC
+ ORDER BY joined_at DESC, site.id DESC
  LIMIT $1 OFFSET $2;
 
 -- name: ListRandomVisibleSites :many
-SELECT *
-  FROM directory.sites
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
  ORDER BY random()
 LIMIT $1;
 
 -- name: PickRandomVisibleSite :one
-SELECT site.*
-  FROM directory.sites AS site
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE site.blog_status = 'BLOG' AND site.visibility = 'VISIBLE'
    AND (sqlc.arg(level1_tag_name)::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
-       WHERE cascade.id = site.tag_cascade_id AND cascade.scope = 'SITE'
+       WHERE cascade.id = b.tag_cascade_id AND cascade.scope = 'SITE'
          AND tag.normalized_name=lower(btrim(sqlc.arg(level1_tag_name)::text))
    ))
    AND (sqlc.arg(level2_tag_name)::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
-       WHERE cascade.id = site.tag_cascade_id AND cascade.scope = 'SITE'
+       WHERE cascade.id = b.tag_cascade_id AND cascade.scope = 'SITE'
          AND tag.normalized_name=lower(btrim(sqlc.arg(level2_tag_name)::text))
    ))
  ORDER BY random()
@@ -94,18 +137,18 @@ SELECT cascade.id, cascade.taxonomy_key, cascade.sort_order,
 
 -- name: CountVisibleSites :one
 SELECT count(*)::bigint
-  FROM directory.sites
+  FROM site_registry.sites
  WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE';
 
 -- name: CountDirectorySitesByStatus :one
 SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_count,
        count(*) FILTER (WHERE site.visibility = 'HIDDEN')::bigint AS abnormal_count
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
    AND (
        sqlc.arg(query_text)::text = ''
        OR strpos(
-           lower(site.name || ' ' || site.normalized_host || ' ' || site.summary),
+           lower(b.name || ' ' || site.normalized_host || ' ' || b.summary),
            lower(sqlc.arg(query_text)::text)
        ) > 0
        OR site.id IN (
@@ -113,7 +156,7 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
            JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
            WHERE strpos(tag.normalized_name, lower(sqlc.arg(query_text)::text)) > 0
        )
-       OR site.tag_cascade_id IN (
+       OR b.tag_cascade_id IN (
            SELECT cascade.id FROM taxonomy.tag_cascades AS cascade
            JOIN taxonomy.tags AS tag ON tag.id IN (cascade.level1_tag_id, cascade.level2_tag_id)
            WHERE strpos(tag.normalized_name, lower(sqlc.arg(query_text)::text)) > 0
@@ -122,13 +165,13 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
    AND (sqlc.arg(level1_tag_name)::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
-       WHERE cascade.id = site.tag_cascade_id
+       WHERE cascade.id = b.tag_cascade_id
          AND tag.normalized_name = lower(btrim(sqlc.arg(level1_tag_name)::text))
    ))
    AND (sqlc.arg(level2_tag_name)::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
-       WHERE cascade.id = site.tag_cascade_id
+       WHERE cascade.id = b.tag_cascade_id
          AND tag.normalized_name = lower(btrim(sqlc.arg(level2_tag_name)::text))
    ))
    AND (coalesce(cardinality(sqlc.arg(tertiary_tag_names)::text[]), 0) = 0 OR (
@@ -185,13 +228,13 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
    );
 
 -- name: ListDirectorySites :many
-SELECT site.*
-  FROM directory.sites AS site
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE site.blog_status = 'BLOG' AND site.visibility = sqlc.arg(site_visibility)::text
    AND (
        sqlc.arg(query_text)::text = ''
        OR strpos(
-           lower(site.name || ' ' || site.normalized_host || ' ' || site.summary),
+           lower(b.name || ' ' || site.normalized_host || ' ' || b.summary),
            lower(sqlc.arg(query_text)::text)
        ) > 0
        OR site.id IN (
@@ -199,7 +242,7 @@ SELECT site.*
            JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
            WHERE strpos(tag.normalized_name, lower(sqlc.arg(query_text)::text)) > 0
        )
-       OR site.tag_cascade_id IN (
+       OR b.tag_cascade_id IN (
            SELECT cascade.id FROM taxonomy.tag_cascades AS cascade
            JOIN taxonomy.tags AS tag ON tag.id IN (cascade.level1_tag_id, cascade.level2_tag_id)
            WHERE strpos(tag.normalized_name, lower(sqlc.arg(query_text)::text)) > 0
@@ -208,13 +251,13 @@ SELECT site.*
    AND (sqlc.arg(level1_tag_name)::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
-       WHERE cascade.id = site.tag_cascade_id
+       WHERE cascade.id = b.tag_cascade_id
          AND tag.normalized_name = lower(btrim(sqlc.arg(level1_tag_name)::text))
    ))
    AND (sqlc.arg(level2_tag_name)::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
-       WHERE cascade.id = site.tag_cascade_id
+       WHERE cascade.id = b.tag_cascade_id
          AND tag.normalized_name = lower(btrim(sqlc.arg(level2_tag_name)::text))
    ))
    AND (coalesce(cardinality(sqlc.arg(tertiary_tag_names)::text[]), 0) = 0 OR (
@@ -292,18 +335,18 @@ OFFSET sqlc.arg(page_offset)::integer;
 -- name: ListDirectoryTagOptions :many
 WITH assignments AS (
     SELECT cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, site.visibility
-      FROM directory.sites AS site
-      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id
+      FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
+      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id
      WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT cascade.level2_tag_id, 'SECONDARY'::text, site.visibility
-      FROM directory.sites AS site
-      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id
+      FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
+      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id
      WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT assignment.tag_id, assignment.role, site.visibility
       FROM blog.site_tags AS assignment
-      JOIN directory.sites AS site ON site.id = assignment.site_id
+      JOIN site_registry.sites AS site ON site.id = assignment.site_id
      WHERE assignment.role IN ('TERTIARY', 'WARNING')
        AND site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
 ), counts AS (
@@ -330,46 +373,34 @@ SELECT component.name, component.normalized_name,
        )::bigint AS abnormal_count
   FROM blog.site_software_components AS assignment
   JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
-  JOIN directory.sites AS site ON site.id = assignment.site_id
+  JOIN site_registry.sites AS site ON site.id = assignment.site_id
  WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN') AND component.is_enabled
  GROUP BY component.id, component.name, component.normalized_name
  ORDER BY normal_count DESC, abnormal_count DESC, component.name, component.normalized_name;
 
 -- name: UpdateSiteAddress :one
-UPDATE directory.sites
+UPDATE site_registry.sites
    SET scheme = $2,
        normalized_host = $3,
        base_path = $4
  WHERE id = $1 AND revision = $5
 RETURNING *;
 
--- name: UpdateSiteDirectoryProfile :one
-UPDATE directory.sites
-   SET custom_id = $2,
-       name = $3,
-       summary = $4
- WHERE id = $1 AND revision = $5
-RETURNING *;
-
 -- name: ApplySiteSnapshot :one
-UPDATE directory.sites
-   SET name = $2,
-       scheme = $3,
-       normalized_host = $4,
-       base_path = $5,
-       summary = $6,
-       is_ai_operated = sqlc.arg(is_ai_operated),
-       visibility = $7,
-       visibility_reason = $8,
-       tag_cascade_id = $9,
+UPDATE site_registry.sites
+   SET scheme = $2,
+       normalized_host = $3,
+       base_path = $4,
+       visibility = $5,
+       visibility_reason = $6,
        revision = revision + 1,
        blog_status = CASE WHEN sqlc.arg(approve_blog)::boolean THEN 'BLOG' ELSE blog_status END,
        basic_annotated = basic_annotated OR sqlc.arg(approve_blog)::boolean
- WHERE id = $1 AND revision = $10
+ WHERE id = $1 AND revision = $7
 RETURNING *;
 
 -- name: SetSiteVisibility :one
-UPDATE directory.sites
+UPDATE site_registry.sites
    SET visibility = $2,
        visibility_reason = $3
  WHERE id = $1 AND revision = $4
@@ -521,10 +552,10 @@ SELECT assignment.*, tag.name, tag.description
 -- name: ListPublicSiteTags :many
 WITH assignments AS (
 	SELECT site.id AS site_id, cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, 'SYSTEM'::text AS assignment_source, NULL::smallint AS position, NULL::text AS note, site.joined_at AS created_at
-	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = $1
+	  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id WHERE site.id = $1
 	UNION ALL
 	SELECT site.id, cascade.level2_tag_id, 'SECONDARY'::text, 'SYSTEM'::text, NULL::smallint, NULL::text, site.joined_at
-	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = $1
+	  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id WHERE site.id = $1
 	UNION ALL
 	SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.position, assignment.note, assignment.created_at
 	  FROM blog.site_tags AS assignment WHERE assignment.site_id = $1 AND assignment.role IN ('TERTIARY', 'WARNING')
@@ -537,10 +568,10 @@ SELECT assignment.*, tag.name, tag.description
 -- name: ListPublicSiteTagsBySiteIDs :many
 WITH assignments AS (
 	SELECT site.id AS site_id, cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, 'SYSTEM'::text AS assignment_source, NULL::smallint AS position, NULL::text AS note, site.joined_at AS created_at
-	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = ANY(sqlc.arg(site_ids)::uuid[])
+	  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id WHERE site.id = ANY(sqlc.arg(site_ids)::uuid[])
 	UNION ALL
 	SELECT site.id, cascade.level2_tag_id, 'SECONDARY'::text, 'SYSTEM'::text, NULL::smallint, NULL::text, site.joined_at
-	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = ANY(sqlc.arg(site_ids)::uuid[])
+	  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id WHERE site.id = ANY(sqlc.arg(site_ids)::uuid[])
 	UNION ALL
 	SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.position, assignment.note, assignment.created_at
 	  FROM blog.site_tags AS assignment WHERE assignment.site_id = ANY(sqlc.arg(site_ids)::uuid[]) AND assignment.role IN ('TERTIARY', 'WARNING')
@@ -687,12 +718,13 @@ SELECT origin.*, source.source_key, source.name, source.base_url
 SELECT * FROM site_registry.site_sources WHERE source_key = $1;
 
 -- name: SearchSitesForSubmission :many
-SELECT sqlc.embed(s), EXISTS(SELECT FROM site_relations.site_ownerships WHERE site_id=s.id)::boolean AS owned,
+SELECT s.scheme, s.normalized_host, s.base_path, s.blog_status, s.short_id, s.visibility, b.name,
+       EXISTS(SELECT FROM site_relations.site_ownerships WHERE site_id=s.id)::boolean AS owned,
        (s.visibility='REMOVED' AND directory.former_site_owner(s.id) IS NOT NULL)::boolean AS former
-  FROM directory.sites AS s
+  FROM site_registry.sites AS s JOIN blog.blogs AS b ON b.id = s.id
  WHERE blog_status = 'BLOG'
    AND (name ILIKE '%' || sqlc.arg(query)::text || '%'
      OR normalized_host ILIKE '%' || sqlc.arg(query)::text || '%'
      OR short_id = sqlc.arg(query)::text)
- ORDER BY visibility, name, id
+ ORDER BY visibility, b.name, s.id
  LIMIT 12;

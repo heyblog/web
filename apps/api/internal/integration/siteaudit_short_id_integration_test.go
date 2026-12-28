@@ -19,7 +19,7 @@ func verifySiteAuditShortIDMaintenance(ctx context.Context, t *testing.T, pool *
 	const shortID = "8Qa9Rb0Sc"
 	const customID = "maintenance-alias"
 	siteID := insertBlogSite(ctx, t, pool, shortID, "Maintenance Target", "maintenance.example.com")
-	if _, err := pool.Exec(ctx, `UPDATE directory.sites SET custom_id = $2 WHERE id = $1`, siteID, customID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE site_registry.sites SET custom_id = $2 WHERE id = $1`, siteID, customID); err != nil {
 		t.Fatalf("set maintenance site custom ID: %v", err)
 	}
 
@@ -63,7 +63,7 @@ func verifySiteAuditShortIDMaintenance(ctx context.Context, t *testing.T, pool *
 		t.Fatalf("submission short ID = %q, want %q", result.ShortID, shortID)
 	}
 	var storedSiteID pgtype.UUID
-	if err := pool.QueryRow(ctx, `SELECT site_id FROM directory.site_audits WHERE id = $1`, result.AuditID).Scan(&storedSiteID); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT site_id FROM site_review.site_audits WHERE id = $1`, result.AuditID).Scan(&storedSiteID); err != nil {
 		t.Fatalf("read submitted audit site ID: %v", err)
 	}
 	if storedSiteID != siteID {

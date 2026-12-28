@@ -71,10 +71,20 @@ func readDocument(reader io.Reader, visit rowVisitor) (document, error) {
 	if err := requireEOF(decoder); err != nil {
 		return document{}, err
 	}
-	if len(sections) != 4 || doc.header.Format != Format || doc.header.Version != 1 || doc.header.SchemaVersion < 3 || doc.header.SchemaVersion > schemaVersion || doc.header.GeneratedAt.IsZero() {
+	if len(sections) != 4 || doc.header.Format != Format || doc.header.SchemaVersion < 3 || doc.header.SchemaVersion > schemaVersion || doc.header.GeneratedAt.IsZero() {
 		return document{}, ErrInvalid
 	}
-	if _, err := uuid.Parse(doc.header.ExcludedSystemAdminID); err != nil {
+	switch doc.header.Version {
+	case 1:
+		id, err := uuid.Parse(doc.header.ExcludedSystemAdminID)
+		if err != nil || id.String() != doc.header.ExcludedSystemAdminID {
+			return document{}, ErrInvalid
+		}
+	case 2:
+		if doc.header.SchemaVersion != schemaVersion || doc.header.ExcludedSystemAdminID != "" {
+			return document{}, ErrInvalid
+		}
+	default:
 		return document{}, ErrInvalid
 	}
 	expectedTables := tablesForSchema(doc.header.SchemaVersion)
@@ -131,7 +141,7 @@ func readRowsContents(decoder *json.Decoder, name string, visit rowVisitor) (Man
 
 func (doc document) inspection(checksum, actor string) Inspection {
 	preview := Inspection{
-		SHA256: checksum, Version: doc.header.Version, SchemaVersion: doc.header.SchemaVersion,
+		DiscardsTasks: doc.header.SchemaVersion < schemaVersion, SHA256: checksum, Version: doc.header.Version, SchemaVersion: doc.header.SchemaVersion,
 		GeneratedAt: doc.header.GeneratedAt, ExcludedSystemAdminID: doc.header.ExcludedSystemAdminID,
 		RetainedSystemAdminID: actor, Datasets: make([]Dataset, 0, len(tableNames)), Issues: []Issue{},
 	}

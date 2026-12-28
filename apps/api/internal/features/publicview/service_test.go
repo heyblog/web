@@ -25,12 +25,12 @@ func TestHomeLoadsFreshRandomCardsWithPublicResources(t *testing.T) {
 	randomCalls := 0
 	queries := queryStub{
 		count: 8,
-		listRandom: func(_ context.Context, limit int32) ([]dbgen.DirectorySite, error) {
+		listRandom: func(_ context.Context, limit int32) ([]dbgen.ListRandomVisibleSitesRow, error) {
 			randomCalls++
 			if limit != homeSiteLimit {
 				t.Fatalf("ListRandomVisibleSites() limit = %d", limit)
 			}
-			return []dbgen.DirectorySite{first, second}, nil
+			return []dbgen.ListRandomVisibleSitesRow{dbgen.ListRandomVisibleSitesRow(first), dbgen.ListRandomVisibleSitesRow(second)}, nil
 		},
 		announcementErr: pgx.ErrNoRows,
 		batchTags: []dbgen.ListPublicSiteTagsBySiteIDsRow{
@@ -38,10 +38,10 @@ func TestHomeLoadsFreshRandomCardsWithPublicResources(t *testing.T) {
 			{SiteID: first.ID, Role: "SECONDARY", Name: "生活"},
 			{SiteID: first.ID, Role: "WARNING", Name: "访问提示", Description: "部分地区可能较慢"},
 		},
-		batchFeeds: []dbgen.DirectorySiteFeed{{
+		batchFeeds: []dbgen.BlogSiteFeed{{
 			SiteID: first.ID, Name: "主订阅", LocationType: "RELATIVE", UrlRef: &feedRef, Format: "ATOM", IsEnabled: true, IsDefault: true,
 		}},
-		batchSitemaps: []dbgen.DirectorySiteResource{{
+		batchSitemaps: []dbgen.BlogSiteResource{{
 			SiteID: first.ID, Kind: "SITEMAP", LocationType: "RELATIVE", UrlRef: &sitemapRef,
 		}},
 	}
@@ -84,8 +84,8 @@ func TestHomeRejectsInvalidRandomSiteUpdatedAt(t *testing.T) {
 	row.UpdatedAt = pgtype.Timestamptz{}
 	service := newTestService(queryStub{
 		count: 1,
-		listRandom: func(context.Context, int32) ([]dbgen.DirectorySite, error) {
-			return []dbgen.DirectorySite{row}, nil
+		listRandom: func(context.Context, int32) ([]dbgen.ListRandomVisibleSitesRow, error) {
+			return []dbgen.ListRandomVisibleSitesRow{dbgen.ListRandomVisibleSitesRow(row)}, nil
 		},
 		announcementErr: pgx.ErrNoRows,
 	})
@@ -116,7 +116,7 @@ func TestHomeRejectsNegativeDirectoryCount(t *testing.T) {
 	listCalled := false
 	service := newTestService(queryStub{
 		count: -1,
-		listRandom: func(context.Context, int32) ([]dbgen.DirectorySite, error) {
+		listRandom: func(context.Context, int32) ([]dbgen.ListRandomVisibleSitesRow, error) {
 			listCalled = true
 			return nil, nil
 		},
@@ -142,7 +142,7 @@ func TestHomeMapsRandomCardQueryFailuresToInternalErrors(t *testing.T) {
 		{
 			name: "random sites",
 			configure: func(stub *queryStub) {
-				stub.listRandom = func(context.Context, int32) ([]dbgen.DirectorySite, error) {
+				stub.listRandom = func(context.Context, int32) ([]dbgen.ListRandomVisibleSitesRow, error) {
 					return nil, queryFailure
 				}
 			},
@@ -157,8 +157,8 @@ func TestHomeMapsRandomCardQueryFailuresToInternalErrors(t *testing.T) {
 			t.Parallel()
 			stub := queryStub{
 				count: 1,
-				listRandom: func(context.Context, int32) ([]dbgen.DirectorySite, error) {
-					return []dbgen.DirectorySite{row}, nil
+				listRandom: func(context.Context, int32) ([]dbgen.ListRandomVisibleSitesRow, error) {
+					return []dbgen.ListRandomVisibleSitesRow{dbgen.ListRandomVisibleSitesRow(row)}, nil
 				},
 				announcementErr: pgx.ErrNoRows,
 			}
@@ -302,10 +302,10 @@ func TestSiteProfileMapsOnlyPublicReadModel(t *testing.T) {
 	repository := "https://github.com/withastro/astro"
 	queries := queryStub{
 		byShortID: row,
-		feeds: []dbgen.DirectorySiteFeed{{
+		feeds: []dbgen.BlogSiteFeed{{
 			Name: "主订阅", LocationType: "RELATIVE", UrlRef: &feedRef, Format: "ATOM", IsEnabled: true, IsDefault: true,
 		}},
-		resources: []dbgen.DirectorySiteResource{{
+		resources: []dbgen.BlogSiteResource{{
 			Kind: "SITEMAP", LocationType: "EXTERNAL", ExternalUrl: &resourceURL,
 		}},
 		tags: []dbgen.ListPublicSiteTagsRow{
@@ -406,11 +406,11 @@ func TestSiteProfileRejectsInvalidIdentifierBeforeQuery(t *testing.T) {
 	}
 }
 
-func testSite(shortID string) dbgen.DirectorySite {
+func testSite(shortID string) dbgen.GetSiteByIDRow {
 	joined := time.Date(2025, time.January, 2, 0, 0, 0, 0, time.UTC)
 	id := [16]byte{1}
 	copy(id[1:], shortID)
-	return dbgen.DirectorySite{
+	return dbgen.GetSiteByIDRow{
 		BlogStatus:     "BLOG",
 		ID:             pgtype.UUID{Bytes: id, Valid: true},
 		ShortID:        shortID,
@@ -437,30 +437,30 @@ type queryStub struct {
 	countErr                 error
 	directoryCounts          dbgen.CountDirectorySitesByStatusRow
 	countDirectory           func(context.Context, dbgen.CountDirectorySitesByStatusParams) (dbgen.CountDirectorySitesByStatusRow, error)
-	listDirectory            func(context.Context, dbgen.ListDirectorySitesParams) ([]dbgen.DirectorySite, error)
+	listDirectory            func(context.Context, dbgen.ListDirectorySitesParams) ([]dbgen.ListDirectorySitesRow, error)
 	directoryTags            []dbgen.ListDirectoryTagOptionsRow
 	directoryTagsErr         error
 	directoryCascades        []dbgen.ListPublicSiteTagCascadesRow
 	directoryTechnologies    []dbgen.ListDirectoryTechnologyOptionsRow
 	directoryTechnologiesErr error
-	listRandom               func(context.Context, int32) ([]dbgen.DirectorySite, error)
-	pickRandom               func(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.DirectorySite, error)
+	listRandom               func(context.Context, int32) ([]dbgen.ListRandomVisibleSitesRow, error)
+	pickRandom               func(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.PickRandomVisibleSiteRow, error)
 	announcement             dbgen.ContentAnnouncement
 	announcements            []dbgen.ContentAnnouncement
 	announcementErr          error
-	byID                     dbgen.DirectorySite
+	byID                     dbgen.GetSiteByIDRow
 	byIDErr                  error
-	byShortID                dbgen.DirectorySite
+	byShortID                dbgen.GetSiteByIDRow
 	byShortIDErr             error
-	byCustomID               dbgen.DirectorySite
+	byCustomID               dbgen.GetSiteByIDRow
 	byCustomIDErr            error
-	feeds                    []dbgen.DirectorySiteFeed
+	feeds                    []dbgen.BlogSiteFeed
 	feedsErr                 error
-	batchFeeds               []dbgen.DirectorySiteFeed
+	batchFeeds               []dbgen.BlogSiteFeed
 	batchFeedsErr            error
-	resources                []dbgen.DirectorySiteResource
+	resources                []dbgen.BlogSiteResource
 	resourcesErr             error
-	batchSitemaps            []dbgen.DirectorySiteResource
+	batchSitemaps            []dbgen.BlogSiteResource
 	batchSitemapErr          error
 	tags                     []dbgen.ListPublicSiteTagsRow
 	tagsErr                  error
@@ -490,11 +490,11 @@ func (stub queryStub) CountDirectorySitesByStatus(
 func (stub queryStub) ListDirectorySites(
 	ctx context.Context,
 	parameters dbgen.ListDirectorySitesParams,
-) ([]dbgen.DirectorySite, error) {
+) ([]dbgen.ListDirectorySitesRow, error) {
 	if stub.listDirectory != nil {
 		return stub.listDirectory(ctx, parameters)
 	}
-	return []dbgen.DirectorySite{}, nil
+	return []dbgen.ListDirectorySitesRow{}, nil
 }
 
 func (stub queryStub) GetDirectoryTaxonomyRevision(context.Context) (int64, error) {
@@ -519,21 +519,21 @@ func (stub queryStub) ListDirectoryTechnologyOptions(
 	return stub.directoryTechnologies, stub.directoryTechnologiesErr
 }
 
-func (stub queryStub) ListRandomVisibleSites(ctx context.Context, limit int32) ([]dbgen.DirectorySite, error) {
+func (stub queryStub) ListRandomVisibleSites(ctx context.Context, limit int32) ([]dbgen.ListRandomVisibleSitesRow, error) {
 	if stub.listRandom != nil {
 		return stub.listRandom(ctx, limit)
 	}
-	return []dbgen.DirectorySite{}, nil
+	return []dbgen.ListRandomVisibleSitesRow{}, nil
 }
 
 func (stub queryStub) PickRandomVisibleSite(
 	ctx context.Context,
 	parameters dbgen.PickRandomVisibleSiteParams,
-) (dbgen.DirectorySite, error) {
+) (dbgen.PickRandomVisibleSiteRow, error) {
 	if stub.pickRandom != nil {
 		return stub.pickRandom(ctx, parameters)
 	}
-	return dbgen.DirectorySite{}, pgx.ErrNoRows
+	return dbgen.PickRandomVisibleSiteRow{}, pgx.ErrNoRows
 }
 
 func (stub queryStub) GetLeadingActiveMainAnnouncement(context.Context) (dbgen.ContentAnnouncement, error) {
@@ -563,31 +563,31 @@ func (stub queryStub) GetPublicAnnouncementByID(context.Context, pgtype.UUID) (d
 	return stub.announcement, stub.announcementErr
 }
 
-func (stub queryStub) GetSiteByID(context.Context, pgtype.UUID) (dbgen.DirectorySite, error) {
+func (stub queryStub) GetSiteByID(context.Context, pgtype.UUID) (dbgen.GetSiteByIDRow, error) {
 	return stub.byID, stub.byIDErr
 }
 
-func (stub queryStub) GetSiteByShortID(context.Context, string) (dbgen.DirectorySite, error) {
-	return stub.byShortID, stub.byShortIDErr
+func (stub queryStub) GetSiteByShortID(context.Context, string) (dbgen.GetSiteByShortIDRow, error) {
+	return dbgen.GetSiteByShortIDRow(stub.byShortID), stub.byShortIDErr
 }
 
-func (stub queryStub) GetSiteByCustomID(context.Context, *string) (dbgen.DirectorySite, error) {
-	return stub.byCustomID, stub.byCustomIDErr
+func (stub queryStub) GetSiteByCustomID(context.Context, *string) (dbgen.GetSiteByCustomIDRow, error) {
+	return dbgen.GetSiteByCustomIDRow(stub.byCustomID), stub.byCustomIDErr
 }
 
-func (stub queryStub) ListPublicSiteFeeds(context.Context, pgtype.UUID) ([]dbgen.DirectorySiteFeed, error) {
+func (stub queryStub) ListPublicSiteFeeds(context.Context, pgtype.UUID) ([]dbgen.BlogSiteFeed, error) {
 	return stub.feeds, stub.feedsErr
 }
 
-func (stub queryStub) ListDefaultPublicSiteFeedsBySiteIDs(context.Context, []pgtype.UUID) ([]dbgen.DirectorySiteFeed, error) {
+func (stub queryStub) ListDefaultPublicSiteFeedsBySiteIDs(context.Context, []pgtype.UUID) ([]dbgen.BlogSiteFeed, error) {
 	return stub.batchFeeds, stub.batchFeedsErr
 }
 
-func (stub queryStub) ListSiteResources(context.Context, pgtype.UUID) ([]dbgen.DirectorySiteResource, error) {
+func (stub queryStub) ListSiteResources(context.Context, pgtype.UUID) ([]dbgen.BlogSiteResource, error) {
 	return stub.resources, stub.resourcesErr
 }
 
-func (stub queryStub) ListPublicSitemapsBySiteIDs(context.Context, []pgtype.UUID) ([]dbgen.DirectorySiteResource, error) {
+func (stub queryStub) ListPublicSitemapsBySiteIDs(context.Context, []pgtype.UUID) ([]dbgen.BlogSiteResource, error) {
 	return stub.batchSitemaps, stub.batchSitemapErr
 }
 

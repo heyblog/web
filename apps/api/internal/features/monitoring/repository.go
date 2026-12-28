@@ -90,7 +90,7 @@ func RecordTx(ctx context.Context, tx pgx.Tx, round Round) error {
 	return queries.UpdateMonitoringSummary(ctx, dbgen.UpdateMonitoringSummaryParams{SiteID: siteID, Generation: round.Generation, Status: status, AccessScope: access, CheckedAt: pgtype.Timestamptz{Time: round.StartedAt, Valid: true}})
 }
 
-func rounds(rows []dbgen.DirectorySiteMonitoringRound) []Round {
+func rounds(rows []dbgen.MonitoringSiteMonitoringRound) []Round {
 	result := make([]Round, len(rows))
 	for i, row := range rows {
 		result[i] = Round{SinglePlatform: row.SinglePlatform, CN: Outcome(row.CnOutcome), GL: Outcome(row.GlOutcome)}

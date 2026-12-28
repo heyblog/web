@@ -56,7 +56,7 @@ func (r *Repository) sweep(ctx context.Context, tx pgx.Tx) error {
 		WHERE r.id=t.run_id AND s.id=t.site_id AND t.state IN ('pending','running','retry_wait') AND
 		(s.monitoring_generation<>t.generation OR s.blog_status<>'BLOG' OR
 		NOT (s.visibility='VISIBLE' OR s.visibility='HIDDEN' AND (t.kind='verification' OR COALESCE((COALESCE(c.configuration,r.snapshot)->>'include_hidden')::boolean,false))) OR
-		 t.kind='rss' AND NOT EXISTS(SELECT 1 FROM directory.site_feeds f WHERE f.id=t.feed_id AND f.is_enabled
+		 t.kind='rss' AND NOT EXISTS(SELECT 1 FROM blog.site_feeds f WHERE f.id=t.feed_id AND f.is_enabled
 		   AND f.site_id=t.site_id AND t.address=CASE WHEN f.location_type='EXTERNAL' THEN f.external_url
 		    ELSE s.scheme||'://'||s.normalized_host||f.url_ref END))`, r.now()); err != nil {
 		return err

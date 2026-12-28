@@ -168,15 +168,15 @@ type OwnershipInput struct {
 	Evidence    string `json:"evidence" minLength:"1" maxLength:"4000"`
 }
 type Decision struct {
-	Claim                   Claim
-	Status, ActorID, Reason string
-	Now                     time.Time
-	OAuthActor              *auth.User
-	OAuthSubject            string
+	Claim               Claim
+	Status, Reason      string
+	Now                 time.Time
+	Applicant, Reviewer *auth.User
+	OAuthSubject        string
 }
 type StoredClaim struct {
 	Claim         Claim
-	UserID        string
+	Applicant     auth.User
 	AttachmentIDs []string
 }
 type AttachmentStore interface {
@@ -193,10 +193,10 @@ type Store interface {
 	Create(context.Context, StoredClaim) (Claim, error)
 	Claim(context.Context, string) (Claim, error)
 	List(context.Context, ClaimFilter) ([]Claim, error)
-	Regenerate(context.Context, Claim, string, time.Time) (Claim, error)
+	Regenerate(context.Context, Claim, auth.User, string, time.Time) (Claim, error)
 	History(context.Context, string) ([]OwnershipEvent, error)
 	Decide(context.Context, Decision) (Claim, error)
-	Revoke(context.Context, Site, OwnershipInput, string) error
+	Revoke(context.Context, Site, OwnershipInput, auth.User) error
 }
 type Authentication interface {
 	Current(context.Context, *http.Request) (auth.User, error)

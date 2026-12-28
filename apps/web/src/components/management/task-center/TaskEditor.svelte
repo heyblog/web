@@ -126,6 +126,11 @@
         }}
       />
     {:else if controller.scheduleDraft}
+      {#if controller.copyingRun}
+        <p class="text-sm text-warning-fg">
+          仅复制任务配置。创建时会重新计算目标范围，可能包含原任务未执行的博客。
+        </p>
+      {/if}
       <ScheduleForm
         initial={controller.scheduleDraft}
         configs={controller.configs}
@@ -145,17 +150,18 @@
       </p>
       <a class={buttonClass} href={controller.backHref}>返回{manual ? '运行记录' : label}</a>
     {/if}
-  {:else if !list.items.length}
-    <p class="py-6 text-sm text-fg-muted">
-      {id
-        ? '找不到此' + label + '。'
-        : (config ? controller.configs : controller.schedules).length
-          ? '没有符合筛选条件的' + label + '。'
-          : '暂无' + label + '。'}
-    </p>
   {:else}
+    {#if !list.items.length}
+      <p class="py-6 text-sm text-fg-muted">
+        {id
+          ? '找不到此' + label + '。'
+          : (config ? controller.configs : controller.schedules).length
+            ? '没有符合筛选条件的' + label + '。'
+            : '暂无' + label + '。'}
+      </p>
+    {/if}
     {#if config}<ConfigList {controller} />{:else}<ScheduleList {controller} />{/if}
-    {#if !id}<Pagination
+    {#if !id && list.items.length}<Pagination
         page={list.page}
         total={list.total}
         busy={controller.busy}

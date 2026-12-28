@@ -5,6 +5,8 @@ import (
 	"maps"
 	"strconv"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Validate the original version's shape before adding or resetting fields. The
@@ -42,6 +44,10 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 	case "directory.sites":
 		if version < removalCycleSchemaVersion {
 			row["removal_cycle"] = json.RawMessage("null")
+			if string(row["visibility"]) == `"REMOVED"` {
+				// The lifecycle trigger requires a non-null generation on insertion.
+				row["removal_cycle"] = json.RawMessage(strconv.Quote(uuid.NewString()))
+			}
 		}
 		if version < aiOperatedSchemaVersion {
 			row["is_ai_operated"] = json.RawMessage(`false`)
@@ -113,7 +119,7 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 			return nil, err
 		}
 	case "operations.workers":
-		row["draining"] = json.RawMessage(`true`)
+		row["draining"] = json.RawMessage(`false`)
 		row["heartbeat_at"] = json.RawMessage(`"1970-01-01T00:00:00+00:00"`)
 	case "operations.platform_backoff":
 		row["retry_at"], row["probe_id"], row["probe_until"] = json.RawMessage(`null`), json.RawMessage(`null`), json.RawMessage(`null`)
@@ -122,7 +128,9 @@ func convertMonitoringRow(name string, raw json.RawMessage, version int, convert
 		row["initialized"], row["suspended"] = json.RawMessage(`true`), json.RawMessage(`true`)
 	case "operations.signing_keys":
 		row["state"] = json.RawMessage(`"revoked"`)
-		row["revoked_at"], _ = json.Marshal(convertedAt.UTC().Format("2006-01-02T15:04:05.999999+00:00"))
+		if string(row["revoked_at"]) == "null" {
+			row["revoked_at"], _ = json.Marshal(convertedAt.UTC().Format("2006-01-02T15:04:05.999999+00:00"))
+		}
 	}
 	return json.Marshal(row)
 }

@@ -22,7 +22,7 @@ func TestManualClaimEvidenceLimitsAndLifecycle(t *testing.T) {
 	repo := sitemanagement.NewRepository(fixture.pool)
 	service := sitemanagement.NewService(repo, nil, claimsProofVerifier{})
 	user := auth.User{Role: auth.RoleUser}
-	require.NoError(t, fixture.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name) VALUES ('manual@example.test','manual_user','Manual') RETURNING id::text`).Scan(&user.ID))
+	require.NoError(t, fixture.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name) VALUES ('manual@example.test','manual_user','Manual') RETURNING id::text,auth_version`).Scan(&user.ID, &user.AuthVersion))
 	siteID := insertBlogSite(ctx, t, fixture.pool, "Manual001", "Manual evidence", "manual-evidence.example.com")
 	target, err := repo.Site(ctx, "Manual001")
 	require.NoError(t, err)
@@ -56,12 +56,12 @@ func TestManualClaimEvidenceLimitsAndLifecycle(t *testing.T) {
 	_, err = service.Cancel(ctx, user, created.Claim.ID)
 	require.NoError(t, err)
 	var status string
-	require.NoError(t, fixture.pool.QueryRow(ctx, `SELECT status FROM directory.site_claim_attachments WHERE id=$1::uuid`, files[0].ID).Scan(&status))
+	require.NoError(t, fixture.pool.QueryRow(ctx, `SELECT status FROM site_relations.site_claim_attachments WHERE id=$1::uuid`, files[0].ID).Scan(&status))
 	require.Equal(t, "CLEANUP_PENDING", status)
 	// Abandoned uploads expire before cleanup; ready evidence has a full day.
 	abandoned, err := repo.CreateAttachmentMetadata(ctx, user.ID, target, sitemanagement.AttachmentUploadInput{Filename: "abandoned.pdf", ContentType: "application/pdf", Size: 10, StorageIdentity: "source"})
 	require.NoError(t, err)
-	_, err = fixture.admin.Exec(ctx, `UPDATE directory.site_claim_attachments SET created_at=clock_timestamp()-interval '16 minutes' WHERE id=$1::uuid`, abandoned.ID)
+	_, err = fixture.admin.Exec(ctx, `UPDATE site_relations.site_claim_attachments SET created_at=clock_timestamp()-interval '16 minutes' WHERE id=$1::uuid`, abandoned.ID)
 	require.NoError(t, err)
 	items, err := repo.ListAttachmentCleanup(ctx)
 	require.NoError(t, err)
@@ -75,9 +75,9 @@ func TestManualClaimEvidenceLimitsAndLifecycle(t *testing.T) {
 	require.True(t, found)
 	// Removing a site schedules attached evidence without physical deletion.
 	removal := ready("remove.pdf", 10)
-	_, err = fixture.admin.Exec(ctx, `UPDATE directory.sites SET visibility='REMOVED' WHERE id=$1`, siteID)
+	_, err = fixture.admin.Exec(ctx, `UPDATE site_registry.sites SET visibility='REMOVED' WHERE id=$1`, siteID)
 	require.NoError(t, err)
-	require.NoError(t, fixture.pool.QueryRow(ctx, `SELECT status FROM directory.site_claim_attachments WHERE id=$1::uuid`, removal.ID).Scan(&status))
+	require.NoError(t, fixture.pool.QueryRow(ctx, `SELECT status FROM site_relations.site_claim_attachments WHERE id=$1::uuid`, removal.ID).Scan(&status))
 	require.Equal(t, "CLEANUP_PENDING", status)
 }
 
@@ -86,7 +86,7 @@ func TestManualClaimConcurrentAccountQuota(t *testing.T) {
 	_, err := fixture.provider.Up(t.Context())
 	require.NoError(t, err)
 	user := auth.User{Role: auth.RoleUser}
-	require.NoError(t, fixture.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name) VALUES ('quota@example.test','quota_user','Quota') RETURNING id::text`).Scan(&user.ID))
+	require.NoError(t, fixture.pool.QueryRow(t.Context(), `INSERT INTO identity.users(email,username,display_name) VALUES ('quota@example.test','quota_user','Quota') RETURNING id::text,auth_version`).Scan(&user.ID, &user.AuthVersion))
 	service := sitemanagement.NewService(sitemanagement.NewRepository(fixture.pool), nil, claimsProofVerifier{})
 	for i := 0; i < 6; i++ {
 		insertBlogSite(t.Context(), t, fixture.pool, fmt.Sprintf("Quota%04d", i), "Quota", fmt.Sprintf("quota%d.example.com", i))

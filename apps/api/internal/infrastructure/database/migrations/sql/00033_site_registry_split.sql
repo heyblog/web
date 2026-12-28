@@ -60,27 +60,22 @@ COMMENT ON COLUMN site_review.profile_snapshots.captured_at IS 'Time the histori
 GRANT SELECT, INSERT ON site_review.profile_snapshots TO api_runtime;
 
 INSERT INTO blog.blogs SELECT id,name,summary,tag_cascade_id,is_ai_operated FROM directory.sites WHERE blog_status='BLOG';
--- Preserve unresolved relationships even when an older review marked its reference reviewed.
--- +goose StatementBegin
-DO $capture$
-DECLARE definition text;
-BEGIN
- definition:=pg_get_functiondef('directory.capture_non_blog_reference(directory.sites)'::regprocedure);
- definition:=replace(definition,'CASE WHEN p_site.non_blog_reference->>''friends_reviewed'' = ''false'' THEN p_site.non_blog_reference->''outgoing'' END','p_site.non_blog_reference->''outgoing''');
- definition:=replace(definition,'CASE WHEN p_site.non_blog_reference->>''friends_reviewed'' = ''false'' THEN p_site.non_blog_reference->''incoming'' END','p_site.non_blog_reference->''incoming''');
- EXECUTE definition;
-END $capture$;
--- +goose StatementEnd
--- Capture all endpoints before pruning any graph relationship.
+CREATE INDEX site_ref_properties ON directory_graph."SiteRef"
+    USING gin (properties ag_catalog.gin_agtype_ops) WITH (fastupdate = off);
+COMMENT ON INDEX directory_graph.site_ref_properties IS 'SiteRef containment lookups by site ID or normalized host.';
+
+-- These are estimates for joins against site_registry.sites. High-degree sites still return every edge.
+ALTER FUNCTION directory.list_recorded_friend_links(uuid) ROWS 10;
+ALTER FUNCTION directory.list_recorded_incoming_links(text) ROWS 10;
+ANALYZE directory_graph."SiteRef";
+ANALYZE directory_graph."FRIEND_LINK";
+ANALYZE directory.sites;
+ANALYZE blog.blogs;
+
+-- Preserve each original profile before dropping its columns. Complete these
+-- snapshots with association evidence once all entities have moved.
 INSERT INTO site_review.profile_snapshots(site_id,profile)
- SELECT s.id,to_jsonb(s)||jsonb_build_object('recovery',directory.capture_non_blog_reference(s))
- FROM directory.sites s WHERE blog_status<>'BLOG';
-ALTER TABLE directory.sites DISABLE TRIGGER sites_touch_site;
-ALTER TABLE directory.sites DISABLE TRIGGER sites_reconcile_annotation;
-UPDATE directory.sites s SET non_blog_reference=p.profile->'recovery',friends_annotated=false
- FROM site_review.profile_snapshots p WHERE p.site_id=s.id AND s.blog_status<>'URL_INVALID';
-SELECT directory.purge_site_friend_edges(id) FROM directory.sites WHERE blog_status NOT IN ('BLOG','URL_INVALID');
-ALTER TABLE directory.sites ENABLE TRIGGER sites_touch_site;
+ SELECT s.id,to_jsonb(s) FROM directory.sites s WHERE blog_status<>'BLOG';
 DROP TRIGGER sites_reconcile_annotation ON directory.sites;
 DROP TRIGGER sites_ensure_cascade_scope ON directory.sites;
 DROP TRIGGER invalidate_public_graph ON directory.sites;
@@ -114,85 +109,22 @@ ALTER TABLE directory.site_monitoring_rounds SET SCHEMA monitoring;
 -- Foreign keys, UUIDs, routing identifiers, sequences and grants follow their original tables.
 ALTER TABLE site_registry.sites DROP COLUMN name, DROP COLUMN summary, DROP COLUMN tag_cascade_id, DROP COLUMN is_ai_operated;
 ALTER TABLE site_registry.sites DROP CONSTRAINT sites_friends_annotation_check;
-ALTER TABLE site_registry.sites ADD CONSTRAINT sites_friends_annotation_check CHECK (NOT friends_annotated OR blog_status='BLOG');
 COMMENT ON TABLE site_registry.sites IS 'Hostname-unique URL identities and shared lifecycle; BLOG membership is constrained by the blog child.';
 
--- Scalar profile projections keep FOR UPDATE locking on the single parent row.
--- The historical fallback is review data, never a public blog membership signal.
-CREATE VIEW directory.sites AS
-SELECT s.id,s.short_id,s.custom_id,
- coalesce((SELECT b.name FROM blog.blogs b WHERE b.id=s.id),(SELECT p.profile->>'name' FROM site_review.profile_snapshots p WHERE p.site_id=s.id ORDER BY p.captured_at DESC,p.id DESC LIMIT 1),s.normalized_host)::text AS name,
- s.scheme,s.normalized_host,s.base_path,
- coalesce((SELECT b.summary FROM blog.blogs b WHERE b.id=s.id),(SELECT p.profile->>'summary' FROM site_review.profile_snapshots p WHERE p.site_id=s.id ORDER BY p.captured_at DESC,p.id DESC LIMIT 1),'')::text AS summary,
- s.access_scope,s.visibility,s.visibility_reason,s.revision,s.joined_at,s.updated_at,
- coalesce((SELECT b.tag_cascade_id FROM blog.blogs b WHERE b.id=s.id),(SELECT (p.profile->>'tag_cascade_id')::uuid FROM site_review.profile_snapshots p WHERE p.site_id=s.id ORDER BY p.captured_at DESC,p.id DESC LIMIT 1))::uuid AS tag_cascade_id,
- s.blog_status,s.status,s.monitoring_generation,s.last_checked_at,s.basic_annotated,s.friends_annotated,s.non_blog_reference,
- coalesce((SELECT b.is_ai_operated FROM blog.blogs b WHERE b.id=s.id),(SELECT (p.profile->>'is_ai_operated')::boolean FROM site_review.profile_snapshots p WHERE p.site_id=s.id ORDER BY p.captured_at DESC,p.id DESC LIMIT 1),false)::boolean AS is_ai_operated,
- s.removal_cycle
-FROM site_registry.sites s;
-COMMENT ON VIEW directory.sites IS 'Stable API projection of URL identity, current blog profile or historical review profile.';
-GRANT SELECT, INSERT, UPDATE ON directory.sites TO api_runtime;
-ALTER VIEW directory.sites ALTER COLUMN id SET DEFAULT uuidv7();
-ALTER VIEW directory.sites ALTER COLUMN scheme SET DEFAULT 'https';
-ALTER VIEW directory.sites ALTER COLUMN base_path SET DEFAULT '/';
-ALTER VIEW directory.sites ALTER COLUMN summary SET DEFAULT '';
-ALTER VIEW directory.sites ALTER COLUMN visibility SET DEFAULT 'VISIBLE';
-ALTER VIEW directory.sites ALTER COLUMN revision SET DEFAULT 1;
-ALTER VIEW directory.sites ALTER COLUMN joined_at SET DEFAULT now();
-ALTER VIEW directory.sites ALTER COLUMN updated_at SET DEFAULT now();
-ALTER VIEW directory.sites ALTER COLUMN blog_status SET DEFAULT 'UNREVIEWED';
-ALTER VIEW directory.sites ALTER COLUMN monitoring_generation SET DEFAULT 1;
-ALTER VIEW directory.sites ALTER COLUMN basic_annotated SET DEFAULT false;
-ALTER VIEW directory.sites ALTER COLUMN friends_annotated SET DEFAULT false;
-ALTER VIEW directory.sites ALTER COLUMN is_ai_operated SET DEFAULT false;
-CREATE VIEW directory.tags WITH (security_invoker=true) AS SELECT * FROM taxonomy.tags;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.tags TO api_runtime;
-CREATE VIEW directory.tag_cascades WITH (security_invoker=true) AS SELECT * FROM taxonomy.tag_cascades;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.tag_cascades TO api_runtime;
-CREATE VIEW directory.tag_identity_aliases WITH (security_invoker=true) AS SELECT * FROM taxonomy.tag_identity_aliases;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.tag_identity_aliases TO api_runtime;
-CREATE VIEW directory.tag_assignment_archive WITH (security_invoker=true) AS SELECT * FROM taxonomy.tag_assignment_archive;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.tag_assignment_archive TO api_runtime;
-CREATE VIEW directory.software_components WITH (security_invoker=true) AS SELECT * FROM taxonomy.software_components;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.software_components TO api_runtime;
-CREATE VIEW directory.software_component_dependencies WITH (security_invoker=true) AS SELECT * FROM taxonomy.software_component_dependencies;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.software_component_dependencies TO api_runtime;
-CREATE VIEW directory.site_sources WITH (security_invoker=true) AS SELECT * FROM site_registry.site_sources;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_sources TO api_runtime;
-CREATE VIEW directory.site_origins WITH (security_invoker=true) AS SELECT * FROM site_registry.site_origins;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_origins TO api_runtime;
-CREATE VIEW directory.site_metrics WITH (security_invoker=true) AS SELECT * FROM site_registry.site_metrics;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_metrics TO api_runtime;
-CREATE VIEW directory.site_metric_events WITH (security_invoker=true) AS SELECT * FROM site_registry.site_metric_events;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_metric_events TO api_runtime;
-CREATE VIEW directory.site_feeds WITH (security_invoker=true) AS SELECT * FROM blog.site_feeds;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_feeds TO api_runtime;
-CREATE VIEW directory.site_icons WITH (security_invoker=true) AS SELECT * FROM blog.site_icons;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_icons TO api_runtime;
-CREATE VIEW directory.site_resources WITH (security_invoker=true) AS SELECT * FROM blog.site_resources;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_resources TO api_runtime;
-CREATE VIEW directory.site_software_components WITH (security_invoker=true) AS SELECT * FROM blog.site_software_components;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_software_components TO api_runtime;
-CREATE VIEW directory.site_tags WITH (security_invoker=true) AS SELECT * FROM blog.site_tags;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_tags TO api_runtime;
-CREATE VIEW directory.site_audits WITH (security_invoker=true) AS SELECT * FROM site_review.site_audits;
-GRANT SELECT,INSERT,UPDATE ON directory.site_audits TO api_runtime;
-CREATE VIEW directory.site_changes WITH (security_invoker=true) AS SELECT * FROM site_review.site_changes;
-GRANT SELECT,INSERT ON directory.site_changes TO api_runtime;
-CREATE VIEW directory.site_annotation_history WITH (security_invoker=true) AS SELECT * FROM site_review.site_annotation_history;
-GRANT SELECT,INSERT ON directory.site_annotation_history TO api_runtime;
-CREATE VIEW directory.site_claims WITH (security_invoker=true) AS SELECT * FROM site_relations.site_claims;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_claims TO api_runtime;
-CREATE VIEW directory.site_claim_attachments WITH (security_invoker=true) AS SELECT * FROM site_relations.site_claim_attachments;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_claim_attachments TO api_runtime;
-CREATE VIEW directory.site_ownerships WITH (security_invoker=true) AS SELECT * FROM site_relations.site_ownerships;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_ownerships TO api_runtime;
-CREATE VIEW directory.site_ownership_events WITH (security_invoker=true) AS SELECT * FROM site_relations.site_ownership_events;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_ownership_events TO api_runtime;
-CREATE VIEW directory.owner_friend_link_requests WITH (security_invoker=true) AS SELECT * FROM site_relations.owner_friend_link_requests;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.owner_friend_link_requests TO api_runtime;
-CREATE VIEW directory.site_monitoring_rounds WITH (security_invoker=true) AS SELECT * FROM monitoring.site_monitoring_rounds;
-GRANT SELECT,INSERT,UPDATE,DELETE ON directory.site_monitoring_rounds TO api_runtime;
+-- +goose StatementBegin
+CREATE FUNCTION site_review.last_profile(p_id uuid) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path TO pg_catalog AS $$
+ SELECT coalesce(
+   (SELECT to_jsonb(b)-'id' FROM blog.blogs b WHERE b.id=p_id),
+   (SELECT jsonb_build_object('name',profile->'name','summary',profile->'summary',
+                              'tag_cascade_id',profile->'tag_cascade_id','is_ai_operated',profile->'is_ai_operated')
+      FROM site_review.profile_snapshots WHERE site_id=p_id ORDER BY captured_at DESC,id DESC LIMIT 1)
+ );
+$$;
+-- +goose StatementEnd
+COMMENT ON FUNCTION site_review.last_profile(uuid) IS 'Recover profile attributes for review from current membership or the latest immutable snapshot.';
+REVOKE ALL ON FUNCTION site_review.last_profile(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION site_review.last_profile(uuid) TO api_runtime;
 
 -- Rewrite late-bound stored function references after moving their tables.
 -- Frozen backup inventories are deliberately excluded and remain byte-for-byte historical.
@@ -202,13 +134,20 @@ DECLARE f record; definition text; mapping record;
 BEGIN
  FOR f IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname IN ('directory','identity','content','operations','runtime_cache')
-    AND p.prokind='f' AND p.proname NOT LIKE 'backup_%'
+    AND p.prokind='f' AND (p.proname NOT LIKE 'backup_%' OR p.proname IN ('backup_restore_is_active','backup_restore_graph_row'))
+    AND p.proname NOT IN ('site_change_state','revert_site_state','capture_non_blog_reference')
  LOOP
   definition:=pg_get_functiondef(f.oid);
-  IF f.oid='directory.upgrade_annotation_history()'::regprocedure THEN
-   definition:=replace(definition,'directory.sites','site_registry.sites');
+  IF f.oid='directory.public_friend_graph(uuid)'::regprocedure THEN
+   definition:=replace(replace(definition,'site.name, site.normalized_host','b.name, site.normalized_host'),
+     'FROM directory.sites AS site','FROM directory.sites AS site JOIN blog.blogs b ON b.id=site.id');
+  ELSIF f.oid='directory.ensure_site_tag_assignment()'::regprocedure THEN
+   definition:=replace(definition,'site.tag_cascade_id','(site_review.last_profile(site.id)->>''tag_cascade_id'')::uuid');
+  ELSIF f.oid IN ('directory.annotation_incoming_links(text)'::regprocedure,'directory.annotation_outgoing_links(uuid)'::regprocedure) THEN
+   definition:=regexp_replace(definition,'(source|target)[.](name|summary)\M','site_review.last_profile(\1.id)->>''\2''','g');
   END IF;
   FOR mapping IN SELECT * FROM (VALUES
+   ('directory.sites','site_registry.sites'),
    ('directory.tags','taxonomy.tags'),
    ('directory.tag_cascades','taxonomy.tag_cascades'),
    ('directory.tag_identity_aliases','taxonomy.tag_identity_aliases'),
@@ -241,21 +180,45 @@ BEGIN
 END $rewrite$;
 -- +goose StatementEnd
 
--- The original function argument followed the moved parent type. Recreate it
--- against the complete API profile for snapshot capture.
+-- Preserve edge timestamps when merging previous review evidence.
 -- +goose StatementBegin
-CREATE OR REPLACE FUNCTION directory.capture_non_blog_reference(p_site directory.sites) RETURNS jsonb
+CREATE OR REPLACE FUNCTION directory.merge_annotation_reference_links(p_previous jsonb, p_current jsonb, p_direction text)
+RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path TO 'pg_catalog'
+AS $$
+    WITH current_links AS (
+        SELECT link FROM jsonb_array_elements(p_current) AS link
+    ), retained_links AS (
+        SELECT link FROM current_links
+        UNION ALL
+        SELECT previous.link FROM jsonb_array_elements(p_previous) AS previous(link)
+         WHERE NOT EXISTS (
+             SELECT FROM current_links AS current
+              WHERE CASE p_direction
+                  WHEN 'OUTGOING' THEN current.link->>'target_host' = previous.link->>'target_host'
+                    OR current.link->'target_site'->>'short_id' = previous.link->'target_site'->>'short_id'
+                  WHEN 'INCOMING' THEN current.link->>'source_short_id' = previous.link->>'source_short_id'
+              END
+         )
+    )
+    SELECT COALESCE(jsonb_agg(link ORDER BY
+        CASE p_direction WHEN 'OUTGOING' THEN link->>'target_host' WHEN 'INCOMING' THEN link->>'source_short_id' END
+    ), '[]'::jsonb) FROM retained_links;
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION directory.capture_non_blog_reference(p_site site_registry.sites) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path TO 'pg_catalog'
 AS $$
     SELECT jsonb_build_object(
         'captured_at', statement_timestamp(),
         'friends_reviewed', false,
         'site', jsonb_build_object(
-            'name', p_site.name, 'summary', p_site.summary, 'blog_status', p_site.blog_status,
+            'name', profile.name, 'summary', profile.summary, 'blog_status', p_site.blog_status,
             'url', directory.canonical_site_url(p_site.scheme, p_site.normalized_host, p_site.base_path),
-            'is_ai_operated', p_site.is_ai_operated,
+            'is_ai_operated', profile.is_ai_operated,
             'visibility', p_site.visibility,
-            'tag_cascade_id', COALESCE(p_site.tag_cascade_id::text, ''),
+            'tag_cascade_id', COALESCE(profile.tag_cascade_id::text, ''),
             'tags', COALESCE((
                 SELECT jsonb_agg(jsonb_build_object(
                     'id', tag.id, 'name', tag.name, 'description', tag.description, 'role', assignment.role,
@@ -263,10 +226,10 @@ AS $$
                 ) ORDER BY assignment.level, assignment.role, assignment.position, tag.id)
                   FROM (
                     SELECT level1_tag_id AS tag_id, 'PRIMARY' AS role, 1 AS level, 0 AS position, NULL::uuid AS parent_id
-                      FROM taxonomy.tag_cascades WHERE id = p_site.tag_cascade_id
+                      FROM taxonomy.tag_cascades WHERE id = profile.tag_cascade_id
                     UNION ALL
                     SELECT level2_tag_id, 'SECONDARY', 2, 0, level1_tag_id
-                      FROM taxonomy.tag_cascades WHERE id = p_site.tag_cascade_id
+                      FROM taxonomy.tag_cascades WHERE id = profile.tag_cascade_id
                     UNION ALL
                     SELECT tag_id, role, 3, position, NULL::uuid
                       FROM blog.site_tags WHERE site_id = p_site.id
@@ -296,19 +259,31 @@ AS $$
         ),
         'outgoing', directory.merge_annotation_reference_links(
             p_site.non_blog_reference->'outgoing',
-            (SELECT jsonb_agg(to_jsonb(link)) FROM directory.annotation_outgoing_links(p_site.id) AS link), 'OUTGOING'
+            (SELECT jsonb_agg((to_jsonb(link)-'is_reciprocal') || jsonb_build_object('target_site',
+                 CASE WHEN t.id IS NOT NULL THEN jsonb_build_object(
+                  'short_id',t.short_id,'name',details->>'name','summary',details->>'summary',
+                  'url',directory.canonical_site_url(t.scheme,t.normalized_host,t.base_path),'blog_status',t.blog_status)
+                 END))
+             FROM directory.list_recorded_friend_links(p_site.id) link
+             LEFT JOIN site_registry.sites t ON t.id=link.target_site_id
+             LEFT JOIN LATERAL site_review.last_profile(t.id) details ON true), 'OUTGOING'
         ),
         'incoming', directory.merge_annotation_reference_links(
             p_site.non_blog_reference->'incoming',
-            (SELECT jsonb_agg(to_jsonb(link)) FROM directory.annotation_incoming_links(p_site.normalized_host) AS link), 'INCOMING'
+            (SELECT jsonb_agg(to_jsonb(link) || jsonb_build_object(
+                'source_short_id',src.short_id,'source_name',details->>'name','source_summary',details->>'summary',
+                'source_blog_status',src.blog_status,'source_url',directory.canonical_site_url(src.scheme,src.normalized_host,src.base_path)))
+             FROM directory.graph_incoming_links(p_site.normalized_host) link
+             JOIN site_registry.sites src ON src.id=link.source_site_id
+             CROSS JOIN LATERAL site_review.last_profile(src.id) details), 'INCOMING'
         )
-    );
+    ) FROM jsonb_populate_record(NULL::blog.blogs,site_review.last_profile(p_site.id)) profile;
 $$;
 -- +goose StatementEnd
 
 
-COMMENT ON FUNCTION directory.capture_non_blog_reference(directory.sites) IS 'Captures the complete profile and both friend directions before detaching a blog child.';
-REVOKE ALL ON FUNCTION directory.capture_non_blog_reference(directory.sites) FROM PUBLIC;
+COMMENT ON FUNCTION directory.capture_non_blog_reference(site_registry.sites) IS 'Captures the complete profile and both friend directions before detaching a blog child.';
+REVOKE ALL ON FUNCTION directory.capture_non_blog_reference(site_registry.sites) FROM PUBLIC;
 
 -- +goose StatementBegin
 CREATE FUNCTION site_registry.check_blog_membership() RETURNS trigger
@@ -342,89 +317,41 @@ COMMENT ON TRIGGER invalidate_public_graph ON site_registry.sites IS 'Invalidate
 COMMENT ON TRIGGER invalidate_public_graph ON blog.blogs IS 'Invalidates cached graph profiles.';
 
 -- +goose StatementBegin
-CREATE FUNCTION site_registry.write_site_profile() RETURNS trigger
+CREATE OR REPLACE FUNCTION directory.reconcile_site_annotation() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $$
-DECLARE parent site_registry.sites; original_profile jsonb:=to_jsonb(NEW); restoring boolean := directory.backup_restore_is_active();
+DECLARE evidence jsonb;
 BEGIN
- IF NEW.tag_cascade_id IS NULL THEN
-  SELECT id INTO NEW.tag_cascade_id FROM taxonomy.tag_cascades WHERE scope='SITE' AND taxonomy_key='other/topic-other-other';
+ IF NEW.blog_status<>'BLOG' THEN
+  NEW.basic_annotated:=false;
+  NEW.friends_annotated:=false;
  END IF;
- IF NEW.blog_status<>'BLOG' THEN NEW.basic_annotated:=false; NEW.friends_annotated:=false; END IF;
- IF TG_OP='UPDATE' AND NOT restoring THEN
-  IF OLD.blog_status IN ('BLOG','URL_INVALID') AND NEW.blog_status<>'BLOG' AND OLD.blog_status<>NEW.blog_status THEN
-   PERFORM directory.lock_friend_graph_write();
-   INSERT INTO site_review.profile_snapshots(site_id,profile)
-    VALUES(OLD.id,to_jsonb(OLD)||jsonb_build_object('recovery',directory.capture_non_blog_reference(OLD)));
-   -- Invalid URLs retain existing links for reclassification and undo, but cannot add links.
-   IF NEW.blog_status<>'URL_INVALID' THEN
-    NEW.non_blog_reference:=directory.capture_non_blog_reference(OLD);
-    PERFORM directory.purge_site_friend_edges(OLD.id);
-   END IF;
+ IF OLD.blog_status IN ('BLOG','URL_INVALID') AND NEW.blog_status<>'BLOG' AND OLD.blog_status<>NEW.blog_status THEN
+  PERFORM directory.lock_friend_graph_write();
+  evidence:=directory.capture_non_blog_reference(OLD);
+  INSERT INTO site_review.profile_snapshots(site_id,profile)
+    VALUES(OLD.id,to_jsonb(OLD)||site_review.last_profile(OLD.id)||jsonb_build_object('recovery',evidence));
+  IF NEW.blog_status<>'URL_INVALID' THEN
+   NEW.non_blog_reference:=evidence;
+   PERFORM directory.purge_site_friend_edges(OLD.id);
   END IF;
-  IF ROW(NEW.name,NEW.summary,NEW.tag_cascade_id,NEW.is_ai_operated) IS DISTINCT FROM ROW(OLD.name,OLD.summary,OLD.tag_cascade_id,OLD.is_ai_operated) THEN
-   NEW.revision:=OLD.revision+1;
-  END IF;
- END IF;
- IF TG_OP='INSERT' THEN
-  INSERT INTO site_registry.sites(id,short_id,custom_id,scheme,normalized_host,base_path,access_scope,visibility,visibility_reason,revision,joined_at,updated_at,blog_status,status,monitoring_generation,last_checked_at,basic_annotated,friends_annotated,non_blog_reference,removal_cycle)
-  VALUES(NEW.id,NEW.short_id,NEW.custom_id,NEW.scheme,NEW.normalized_host,NEW.base_path,NEW.access_scope,NEW.visibility,NEW.visibility_reason,NEW.revision,NEW.joined_at,NEW.updated_at,NEW.blog_status,NEW.status,NEW.monitoring_generation,NEW.last_checked_at,NEW.basic_annotated,NEW.friends_annotated,NEW.non_blog_reference,NEW.removal_cycle)
-  RETURNING * INTO parent;
- ELSE
-  UPDATE site_registry.sites SET short_id=NEW.short_id,custom_id=NEW.custom_id,scheme=NEW.scheme,normalized_host=NEW.normalized_host,base_path=NEW.base_path,access_scope=NEW.access_scope,visibility=NEW.visibility,visibility_reason=NEW.visibility_reason,revision=NEW.revision,joined_at=NEW.joined_at,updated_at=NEW.updated_at,blog_status=NEW.blog_status,status=NEW.status,monitoring_generation=NEW.monitoring_generation,last_checked_at=NEW.last_checked_at,basic_annotated=NEW.basic_annotated,friends_annotated=NEW.friends_annotated,non_blog_reference=NEW.non_blog_reference,removal_cycle=NEW.removal_cycle
-  WHERE id=OLD.id AND revision=OLD.revision RETURNING * INTO parent;
-  IF NOT FOUND THEN RETURN NULL; END IF;
- END IF;
- NEW.id:=parent.id; NEW.revision:=parent.revision; NEW.updated_at:=parent.updated_at; NEW.removal_cycle:=parent.removal_cycle;
- NEW.access_scope:=parent.access_scope; NEW.status:=parent.status; NEW.monitoring_generation:=parent.monitoring_generation; NEW.last_checked_at:=parent.last_checked_at;
- IF NEW.blog_status='BLOG' THEN
-  UPDATE blog.blogs SET name=NEW.name,summary=NEW.summary,tag_cascade_id=NEW.tag_cascade_id,is_ai_operated=NEW.is_ai_operated WHERE id=NEW.id;
-  IF NOT FOUND THEN
-   INSERT INTO blog.blogs(id,name,summary,tag_cascade_id,is_ai_operated)
-   VALUES(NEW.id,NEW.name,NEW.summary,NEW.tag_cascade_id,NEW.is_ai_operated);
-  END IF;
- ELSE
-  DELETE FROM blog.blogs WHERE id=NEW.id;
-  IF TG_OP='INSERT' OR ROW(NEW.name,NEW.summary,NEW.tag_cascade_id,NEW.is_ai_operated) IS DISTINCT FROM ROW(OLD.name,OLD.summary,OLD.tag_cascade_id,OLD.is_ai_operated) THEN
-   INSERT INTO site_review.profile_snapshots(site_id,profile) VALUES(NEW.id,CASE WHEN restoring THEN original_profile ELSE to_jsonb(NEW) END);
-  END IF;
+  DELETE FROM blog.blogs WHERE id=OLD.id;
  END IF;
  RETURN NEW;
 END $$;
 -- +goose StatementEnd
-CREATE TRIGGER sites_write_profile INSTEAD OF INSERT OR UPDATE ON directory.sites
- FOR EACH ROW EXECUTE FUNCTION site_registry.write_site_profile();
-COMMENT ON FUNCTION site_registry.write_site_profile() IS 'Atomically writes shared URL identity and eligible blog profile while preserving recovery evidence.';
-COMMENT ON TRIGGER sites_write_profile ON directory.sites IS 'Maintains the stable API projection over separately owned records.';
-REVOKE ALL ON FUNCTION site_registry.write_site_profile() FROM PUBLIC;
-
--- +goose StatementBegin
-DO $comments$
-DECLARE item record; source_table text;
-BEGIN
- FOR item IN SELECT c.relname,c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='directory' AND c.relkind='v' LOOP
-  SELECT n.nspname||'.'||c.relname INTO source_table FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-   WHERE c.relname=item.relname AND n.nspname IN ('site_registry','blog','taxonomy','site_review','site_relations','monitoring') AND c.relkind='r';
-  IF source_table IS NOT NULL THEN
-   EXECUTE format('COMMENT ON VIEW directory.%I IS %L',item.relname,'Compatibility projection of '||source_table||'.');
-   FOR item IN SELECT a.attname,coalesce(col_description(source_table::regclass,a.attnum),'Historical blog profile field.') AS description
-    FROM pg_attribute a WHERE a.attrelid=source_table::regclass AND a.attnum>0 AND NOT a.attisdropped LOOP
-    EXECUTE format('COMMENT ON COLUMN directory.%I.%I IS %L',split_part(source_table,'.',2),item.attname,item.description);
-   END LOOP;
-  END IF;
- END LOOP;
-END $comments$;
--- +goose StatementEnd
-COMMENT ON COLUMN directory.sites.name IS 'Current blog profile or archived review value.'; -- Current blog profile or archived review value.
-COMMENT ON COLUMN directory.sites.summary IS 'Current blog profile or archived review value.'; -- Current blog profile or archived review value.
-COMMENT ON COLUMN directory.sites.tag_cascade_id IS 'Current blog profile or archived review value.'; -- Current blog profile or archived review value.
-COMMENT ON COLUMN directory.sites.is_ai_operated IS 'Current blog profile or archived review value.'; -- Current blog profile or archived review value.
+CREATE TRIGGER sites_reconcile_annotation BEFORE UPDATE OF blog_status ON site_registry.sites
+ FOR EACH ROW EXECUTE FUNCTION directory.reconcile_site_annotation();
+COMMENT ON TRIGGER sites_reconcile_annotation ON site_registry.sites IS 'Archive departing profiles before detaching membership. Invalid URLs retain graph history.';
+CREATE TRIGGER invalidate_taxonomy AFTER INSERT OR DELETE OR UPDATE OR TRUNCATE ON blog.blogs
+ FOR EACH STATEMENT EXECUTE FUNCTION runtime_cache.invalidate_taxonomy();
+COMMENT ON TRIGGER invalidate_taxonomy ON blog.blogs IS 'Invalidate classification counts after profile changes.';
 
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION directory.backfill_annotation_stages() RETURNS void
 LANGUAGE plpgsql SET search_path TO 'pg_catalog'
 AS $$
 BEGIN
-    UPDATE directory.sites AS site SET basic_annotated = true
+    UPDATE site_registry.sites AS site SET basic_annotated = true
      WHERE site.blog_status = 'BLOG' AND NOT site.basic_annotated
        AND EXISTS (
            SELECT FROM site_review.site_audits AS audit
@@ -440,7 +367,7 @@ LANGUAGE plpgsql SET search_path TO 'pg_catalog'
 AS $$
 BEGIN
     IF EXISTS (
-        SELECT FROM directory.sites AS site
+        SELECT FROM site_registry.sites AS site
          WHERE site.blog_status NOT IN ('BLOG','URL_INVALID')
            AND (EXISTS (SELECT FROM directory.list_recorded_friend_links(site.id))
                 OR EXISTS (SELECT FROM directory.list_recorded_incoming_links(site.normalized_host)))
@@ -458,7 +385,7 @@ AS $$
 BEGIN
     PERFORM directory.lock_friend_graph_write();
     IF EXISTS (
-        SELECT FROM directory.sites WHERE blog_status <> 'BLOG'
+        SELECT FROM site_registry.sites WHERE blog_status <> 'BLOG'
           AND (id = p_source_site_id OR normalized_host = p_target_host)
     ) THEN
         RAISE EXCEPTION 'non-blog friend link endpoint' USING ERRCODE = '23514', CONSTRAINT = 'friend_endpoint_excluded';
@@ -486,16 +413,25 @@ CREATE OR REPLACE FUNCTION directory.archive_and_purge_legacy_non_blogs() RETURN
 LANGUAGE plpgsql SET search_path TO pg_catalog AS $$
 BEGIN
  PERFORM directory.lock_friend_graph_write();
- INSERT INTO site_review.profile_snapshots(site_id,profile)
- SELECT s.id,to_jsonb(s)||jsonb_build_object('recovery',directory.capture_non_blog_reference(s)) FROM directory.sites s WHERE blog_status NOT IN ('BLOG','URL_INVALID');
- UPDATE site_registry.sites s SET non_blog_reference=(
-  SELECT p.profile->'recovery' FROM site_review.profile_snapshots p
-  WHERE p.site_id=s.id AND p.profile ? 'recovery' ORDER BY p.captured_at DESC,p.id DESC LIMIT 1
- ),friends_annotated=false,basic_annotated=false WHERE s.blog_status NOT IN ('BLOG','URL_INVALID');
+ -- Only the split migration and pre-split transfers need this step. Both
+ -- start with one uncommitted snapshot per non-blog and no live history.
+ UPDATE site_review.profile_snapshots p
+ SET profile=p.profile||jsonb_build_object('recovery',directory.capture_non_blog_reference(s))
+ FROM site_registry.sites s WHERE s.id=p.site_id AND s.blog_status<>'BLOG';
+ UPDATE site_registry.sites s SET non_blog_reference=p.profile->'recovery',
+   friends_annotated=false,basic_annotated=false
+ FROM site_review.profile_snapshots p WHERE p.site_id=s.id AND s.blog_status NOT IN ('BLOG','URL_INVALID');
  PERFORM directory.purge_site_friend_edges(id) FROM site_registry.sites WHERE blog_status NOT IN ('BLOG','URL_INVALID');
  UPDATE runtime_cache.public_graph_revision SET revision=revision+1 WHERE singleton;
 END $$;
 -- +goose StatementEnd
+
+-- Capture both directions across the complete graph before pruning edges.
+ALTER TABLE site_registry.sites DISABLE TRIGGER sites_touch_site;
+SELECT directory.archive_and_purge_legacy_non_blogs();
+SET CONSTRAINTS ALL IMMEDIATE;
+ALTER TABLE site_registry.sites ENABLE TRIGGER sites_touch_site;
+ALTER TABLE site_registry.sites ADD CONSTRAINT sites_friends_annotation_check CHECK (NOT friends_annotated OR blog_status='BLOG');
 
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION directory.validate_owner_audit_submission() RETURNS trigger
@@ -509,7 +445,7 @@ BEGIN
     IF directory.backup_restore_is_active() THEN RETURN NEW; END IF;
     IF NEW.source_channel NOT IN ('OWNER_UPDATE', 'OWNER_FRIEND_LINK') THEN RETURN NEW; END IF;
     SELECT scheme || '://' || normalized_host || base_path INTO current_url
-      FROM directory.sites WHERE id = NEW.source_site_id AND blog_status = 'BLOG' AND visibility <> 'REMOVED' FOR UPDATE;
+      FROM site_registry.sites WHERE id = NEW.source_site_id AND blog_status = 'BLOG' AND visibility <> 'REMOVED' FOR UPDATE;
     SELECT * INTO owner_row FROM site_relations.site_ownerships WHERE id = NEW.ownership_id FOR UPDATE;
     IF current_url IS NULL OR owner_row.id IS NULL OR owner_row.site_id <> NEW.source_site_id
        OR owner_row.user_id IS DISTINCT FROM NEW.submitter_user_id OR owner_row.address <> current_url THEN
@@ -562,10 +498,10 @@ END $$;
 -- +goose StatementBegin
 CREATE FUNCTION site_relations.record_import_friend_link(p_source uuid,p_url text,p_host text,p_status text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $$
-DECLARE source directory.sites; target directory.sites; evidence jsonb; outgoing jsonb; incoming jsonb;
+DECLARE source site_registry.sites; target site_registry.sites; evidence jsonb; outgoing jsonb; incoming jsonb;
 BEGIN
- SELECT * INTO STRICT source FROM directory.sites WHERE id=p_source FOR UPDATE;
- SELECT * INTO STRICT target FROM directory.sites WHERE normalized_host=p_host FOR UPDATE;
+ SELECT * INTO STRICT source FROM site_registry.sites WHERE id=p_source FOR UPDATE;
+ SELECT * INTO STRICT target FROM site_registry.sites WHERE normalized_host=p_host FOR UPDATE;
  IF p_url <> target.scheme||'://'||target.normalized_host||target.base_path OR source.id=target.id OR p_status NOT IN ('ACTIVE','INACTIVE') THEN
   RAISE EXCEPTION 'invalid imported friend endpoint' USING ERRCODE='23514';
  END IF;
@@ -574,22 +510,121 @@ BEGIN
   RETURN;
  END IF;
  outgoing:=jsonb_build_array(jsonb_build_object('target_host',p_host,'target_url',p_url,'link_status',p_status,
-  'target_site',jsonb_build_object('short_id',target.short_id,'name',target.name,'summary',target.summary,'url',p_url,'blog_status',target.blog_status)));
+  'target_site',jsonb_build_object('short_id',target.short_id,'name',site_review.last_profile(target.id)->>'name','summary',site_review.last_profile(target.id)->>'summary','url',p_url,'blog_status',target.blog_status)));
  evidence:=coalesce(source.non_blog_reference,directory.capture_non_blog_reference(source));
  evidence:=jsonb_set(evidence,'{outgoing}',directory.merge_annotation_reference_links(evidence->'outgoing',outgoing,'OUTGOING'));
- INSERT INTO site_review.profile_snapshots(site_id,profile) VALUES(source.id,to_jsonb(source)||jsonb_build_object('recovery',evidence));
+ INSERT INTO site_review.profile_snapshots(site_id,profile) VALUES(source.id,to_jsonb(source)||site_review.last_profile(source.id)||jsonb_build_object('recovery',evidence));
  UPDATE site_registry.sites SET non_blog_reference=evidence WHERE id=source.id;
- incoming:=jsonb_build_array(jsonb_build_object('source_short_id',source.short_id,'source_name',source.name,'source_summary',source.summary,
+ incoming:=jsonb_build_array(jsonb_build_object('source_short_id',source.short_id,'source_name',site_review.last_profile(source.id)->>'name','source_summary',site_review.last_profile(source.id)->>'summary',
   'source_blog_status',source.blog_status,'source_url',source.scheme||'://'||source.normalized_host||source.base_path,'link_status',p_status));
  evidence:=coalesce(target.non_blog_reference,directory.capture_non_blog_reference(target));
  evidence:=jsonb_set(evidence,'{incoming}',directory.merge_annotation_reference_links(evidence->'incoming',incoming,'INCOMING'));
- INSERT INTO site_review.profile_snapshots(site_id,profile) VALUES(target.id,to_jsonb(target)||jsonb_build_object('recovery',evidence));
+ INSERT INTO site_review.profile_snapshots(site_id,profile) VALUES(target.id,to_jsonb(target)||site_review.last_profile(target.id)||jsonb_build_object('recovery',evidence));
  UPDATE site_registry.sites SET non_blog_reference=evidence WHERE id=target.id;
 END $$;
 -- +goose StatementEnd
 COMMENT ON FUNCTION site_relations.record_import_friend_link(uuid,text,text,text) IS 'Imports eligible graph edges and retains other relationships as immutable review evidence.';
 REVOKE ALL ON FUNCTION site_relations.record_import_friend_link(uuid,text,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION site_relations.record_import_friend_link(uuid,text,text,text) TO api_runtime;
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION directory.site_change_state(p_site uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO pg_catalog AS $$
+ SELECT jsonb_build_object(
+    'profile', jsonb_build_object('name',b.name,'scheme',s.scheme,'normalized_host',s.normalized_host,
+        'base_path',s.base_path,'summary',b.summary,'is_ai_operated',b.is_ai_operated,'visibility',s.visibility,'visibility_reason',s.visibility_reason,
+        'tag_cascade_id',b.tag_cascade_id,'blog_status',s.blog_status,
+        'basic_annotated',s.basic_annotated,'friends_annotated',s.friends_annotated,'non_blog_reference',s.non_blog_reference),
+    'tags',(SELECT jsonb_agg(to_jsonb(t) ORDER BY tag_id) FROM blog.site_tags t WHERE site_id=s.id),
+    'components',(SELECT jsonb_agg(to_jsonb(c)-'identified_by' ORDER BY component_id,role) FROM blog.site_software_components c WHERE site_id=s.id),
+    'feeds',(SELECT jsonb_agg(to_jsonb(f)-'updated_at' ORDER BY id) FROM blog.site_feeds f WHERE site_id=s.id),
+    'resources',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM blog.site_resources r WHERE site_id=s.id),
+    'outgoing',(SELECT jsonb_agg(to_jsonb(o)-'is_reciprocal' ORDER BY target_host) FROM directory.list_recorded_friend_links(s.id) o),
+    'incoming',(SELECT jsonb_agg(to_jsonb(i) ORDER BY source_site_id) FROM directory.graph_incoming_links(s.normalized_host) i),
+    'ownership',(SELECT jsonb_build_object('id',o.id,'address',o.address,'revision',o.revision,'claim',o.verified_claim_id)
+                 FROM site_relations.site_ownerships o WHERE o.site_id=s.id))
+ FROM site_registry.sites s CROSS JOIN LATERAL jsonb_populate_record(NULL::blog.blogs,site_review.last_profile(s.id)) b WHERE s.id=p_site;
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION directory.revert_site_state(p_change uuid, p_actor uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $$
+DECLARE
+ c site_review.site_changes;
+ profile site_registry.sites;
+ details blog.blogs;
+ edge jsonb;
+ prior jsonb;
+ live jsonb;
+BEGIN
+ SELECT * INTO STRICT c FROM site_review.site_changes WHERE id=p_change;
+ PERFORM 1 FROM site_registry.sites WHERE id=c.site_id FOR UPDATE;
+ PERFORM directory.lock_friend_graph_write();
+ live := directory.site_change_state(c.site_id);
+ prior := c.before_state;
+ IF c.kind NOT IN ('UPDATE','DELETE','RESTORE','ANNOTATION') OR prior IS NULL
+    OR live IS DISTINCT FROM c.after_state OR live->'ownership'<>'null'::jsonb
+    OR directory.site_blocker(c.site_id,live->'profile'->>'normalized_host')<>''
+    OR EXISTS(SELECT FROM site_review.site_changes WHERE reverts=c.id)
+    OR EXISTS(SELECT FROM site_review.site_changes n WHERE n.site_id=c.site_id AND n.id>c.id AND n.reverts IS NULL
+              AND NOT EXISTS(SELECT FROM site_review.site_changes u WHERE u.reverts=n.id)) THEN
+    RAISE EXCEPTION 'operation no longer reversible' USING ERRCODE='23514',CONSTRAINT='site_revert_conflict';
+ END IF;
+ SELECT * INTO profile FROM jsonb_populate_record(NULL::site_registry.sites,prior->'profile');
+ SELECT * INTO details FROM jsonb_populate_record(NULL::blog.blogs,prior->'profile');
+ IF prior->'tags' IS DISTINCT FROM live->'tags' OR details.tag_cascade_id IS DISTINCT FROM (live->'profile'->>'tag_cascade_id')::uuid THEN
+    DELETE FROM blog.site_tags WHERE site_id=c.site_id;
+ END IF;
+ UPDATE site_registry.sites SET scheme=profile.scheme,normalized_host=profile.normalized_host,base_path=profile.base_path,
+    visibility=profile.visibility,visibility_reason=profile.visibility_reason,blog_status=profile.blog_status,
+    basic_annotated=profile.basic_annotated,friends_annotated=profile.friends_annotated,
+    non_blog_reference=profile.non_blog_reference,revision=revision+1 WHERE id=c.site_id;
+ IF profile.blog_status='BLOG' THEN
+   UPDATE blog.blogs SET name=details.name,summary=details.summary,
+     tag_cascade_id=details.tag_cascade_id,is_ai_operated=details.is_ai_operated WHERE id=c.site_id;
+   IF NOT FOUND THEN
+     INSERT INTO blog.blogs(id,name,summary,tag_cascade_id,is_ai_operated)
+     VALUES(c.site_id,details.name,details.summary,details.tag_cascade_id,details.is_ai_operated);
+   END IF;
+ ELSE
+   INSERT INTO site_review.profile_snapshots(site_id,profile) VALUES(c.site_id,prior->'profile');
+ END IF;
+ IF prior->'tags' IS DISTINCT FROM live->'tags' OR details.tag_cascade_id IS DISTINCT FROM (live->'profile'->>'tag_cascade_id')::uuid THEN
+    INSERT INTO blog.site_tags SELECT * FROM jsonb_populate_recordset(NULL::blog.site_tags,NULLIF(prior->'tags','null')) WHERE site_id=c.site_id;
+ END IF;
+ IF prior->'components' IS DISTINCT FROM live->'components' THEN
+    DELETE FROM blog.site_software_components WHERE site_id=c.site_id;
+    INSERT INTO blog.site_software_components SELECT * FROM jsonb_populate_recordset(jsonb_populate_record(NULL::blog.site_software_components,jsonb_build_object('identified_by',p_actor)),NULLIF(prior->'components','null')) WHERE site_id=c.site_id;
+ END IF;
+ IF prior->'resources' IS DISTINCT FROM live->'resources' THEN
+    DELETE FROM blog.site_resources WHERE site_id=c.site_id;
+    INSERT INTO blog.site_resources SELECT * FROM jsonb_populate_recordset(NULL::blog.site_resources,NULLIF(prior->'resources','null')) WHERE site_id=c.site_id;
+ END IF;
+ IF prior->'feeds' IS DISTINCT FROM live->'feeds' THEN
+    DELETE FROM blog.site_feeds f WHERE f.site_id=c.site_id AND NOT EXISTS
+       (SELECT FROM jsonb_array_elements(NULLIF(prior->'feeds','null')) item WHERE item->>'id'=f.id::text AND item->>'url_key'=f.url_key);
+    UPDATE blog.site_feeds SET is_default=false WHERE site_id=c.site_id AND is_default;
+    INSERT INTO blog.site_feeds SELECT * FROM jsonb_populate_recordset(jsonb_populate_record(NULL::blog.site_feeds,jsonb_build_object('updated_at',now())),NULLIF(prior->'feeds','null')) WHERE site_id=c.site_id
+    ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,format=EXCLUDED.format,is_enabled=EXCLUDED.is_enabled,is_default=EXCLUDED.is_default
+      WHERE blog.site_feeds.site_id=c.site_id;
+ END IF;
+ IF prior->'outgoing' IS DISTINCT FROM live->'outgoing' OR prior->'incoming' IS DISTINCT FROM live->'incoming' THEN
+    PERFORM directory.purge_site_friend_edges(c.site_id);
+    FOR edge IN SELECT value FROM jsonb_array_elements(NULLIF(prior->'outgoing','null')) LOOP
+      PERFORM directory.merge_friend_link_graph(c.site_id,edge->>'target_host',edge->>'target_url',edge->>'link_status',
+          (edge->>'created_at_ms')::bigint,(edge->>'updated_at_ms')::bigint);
+    END LOOP;
+    FOR edge IN SELECT value FROM jsonb_array_elements(NULLIF(prior->'incoming','null')) LOOP
+      PERFORM directory.merge_friend_link_graph((edge->>'source_site_id')::uuid,profile.normalized_host,edge->>'target_url',edge->>'link_status',
+          (edge->>'created_at_ms')::bigint,(edge->>'updated_at_ms')::bigint);
+    END LOOP;
+ END IF;
+ IF (directory.site_change_state(c.site_id) #- '{profile,non_blog_reference}') IS DISTINCT FROM (prior #- '{profile,non_blog_reference}') THEN
+    RAISE EXCEPTION 'related records changed' USING ERRCODE='23514',CONSTRAINT='site_revert_conflict';
+ END IF;
+END $$;
+-- +goose StatementEnd
 
 -- +goose Down
 -- +goose StatementBegin

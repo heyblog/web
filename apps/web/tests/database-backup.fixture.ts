@@ -17,9 +17,28 @@ export const inspectionFixture = {
     count: name === 'site_registry.sites' ? 2 : 0,
   })),
   graph: { vertices: 3, edges: 2 },
+  source_admins: [{ id: sourceAdmin, username: '', issues: [] }],
+  target_admins: 2,
+  target_datasets: backupDatasetNames.map((name) => ({
+    name,
+    count: name === 'site_registry.sites' ? 5 : 0,
+  })),
+  target_graph: { vertices: 5, edges: 4 },
+  discards_tasks: true,
   target_ready: true,
   issues: [],
   can_restore: true,
+} satisfies BackupInspection;
+export const multiAdminFixture = {
+  ...inspectionFixture,
+  version: 2,
+  schema_version: 16,
+  excluded_system_admin_id: '',
+  source_admins: [
+    { id: sourceAdmin, username: 'alpha', issues: [{ code: 'admin_email_conflict' }] },
+    { id: '019f033c-2111-7000-9000-000000000005', username: 'beta', issues: [] },
+  ],
+  discards_tasks: false,
 } satisfies BackupInspection;
 export const restorationFixture = {
   status: 'restored',

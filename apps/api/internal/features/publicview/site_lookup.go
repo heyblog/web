@@ -34,25 +34,26 @@ func (service *Service) SiteMetadataByIdentifier(ctx context.Context, identifier
 	return loadProfile(ctx, service.profile, profileLookup{row: row, err: err})
 }
 
-func siteRowByIdentifier(ctx context.Context, queries IdentifierQueries, identifier SiteIdentifier) (dbgen.DirectorySite, error) {
+func siteRowByIdentifier(ctx context.Context, queries IdentifierQueries, identifier SiteIdentifier) (dbgen.GetSiteByIDRow, error) {
 	var (
-		row dbgen.DirectorySite
+		row dbgen.GetSiteByIDRow
 		err error
 	)
 	switch identifier.Kind {
 	case IdentifierUUID:
 		var id pgtype.UUID
 		if scanErr := id.Scan(identifier.Value); scanErr != nil || !id.Valid {
-			return dbgen.DirectorySite{}, badIdentifier("identifier")
+			return dbgen.GetSiteByIDRow{}, badIdentifier("identifier")
 		}
 		row, err = queries.GetSiteByID(ctx, id)
 	case IdentifierShortID:
 		if validateErr := site.ValidateShortID(identifier.Value); validateErr != nil {
-			return dbgen.DirectorySite{}, badIdentifier("identifier")
+			return dbgen.GetSiteByIDRow{}, badIdentifier("identifier")
 		}
-		row, err = queries.GetSiteByShortID(ctx, identifier.Value)
+		found, lookupErr := queries.GetSiteByShortID(ctx, identifier.Value)
+		row, err = dbgen.GetSiteByIDRow(found), lookupErr
 	default:
-		return dbgen.DirectorySite{}, badIdentifier("identifier")
+		return dbgen.GetSiteByIDRow{}, badIdentifier("identifier")
 	}
 	return publicBlog(row, err)
 }
@@ -61,7 +62,8 @@ func (service *Service) SiteByCustomID(ctx context.Context, customID string) (Si
 	if err := site.ValidateCustomID(customID); err != nil {
 		return SiteProfile{}, badIdentifier("customId")
 	}
-	row, err := publicBlog(service.lookup.GetSiteByCustomID(ctx, &customID))
+	found, err := service.lookup.GetSiteByCustomID(ctx, &customID)
+	row, err := publicBlog(dbgen.GetSiteByIDRow(found), err)
 	return service.displayProfile(ctx, profileLookup{row: row, err: err})
 }
 
@@ -80,9 +82,9 @@ func (service *Service) displayProfile(ctx context.Context, lookup profileLookup
 	return profile, nil
 }
 
-func publicBlog(row dbgen.DirectorySite, err error) (dbgen.DirectorySite, error) {
+func publicBlog(row dbgen.GetSiteByIDRow, err error) (dbgen.GetSiteByIDRow, error) {
 	if err == nil && site.BlogStatus(row.BlogStatus) != site.BlogConfirmed {
-		return dbgen.DirectorySite{}, pgx.ErrNoRows
+		return dbgen.GetSiteByIDRow{}, pgx.ErrNoRows
 	}
 	return row, err
 }

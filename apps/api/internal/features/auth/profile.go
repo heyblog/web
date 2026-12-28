@@ -40,7 +40,7 @@ func (service *Service) ConfirmProfile(ctx context.Context, request *http.Reques
 	if err != nil {
 		return User{}, nil, err
 	}
-	record, changed, err := service.repo.changeProfile(ctx, profileMutation{UserID: current.ID, AuthVersion: current.AuthVersion, Username: input.Username, DisplayName: input.DisplayName, Confirm: true})
+	record, changed, err := service.repo.changeProfile(ctx, profileMutation{UserID: current.ID, AuthVersion: current.AuthVersion, SessionVersion: current.sessionVersion, Username: input.Username, DisplayName: input.DisplayName, Confirm: true})
 	if err != nil {
 		return User{}, nil, err
 	}
@@ -56,7 +56,7 @@ func (service *Service) ChangeUsername(ctx context.Context, request *http.Reques
 	if err != nil {
 		return User{}, nil, err
 	}
-	record, changed, err := service.repo.changeProfile(ctx, profileMutation{UserID: current.ID, AuthVersion: current.AuthVersion, Username: input.Username})
+	record, changed, err := service.repo.changeProfile(ctx, profileMutation{UserID: current.ID, AuthVersion: current.AuthVersion, SessionVersion: current.sessionVersion, Username: input.Username})
 	if err != nil {
 		return User{}, nil, err
 	}
@@ -72,7 +72,7 @@ func (service *Service) ChangeDisplayName(ctx context.Context, request *http.Req
 	if err != nil {
 		return User{}, err
 	}
-	record, _, err := service.repo.changeProfile(ctx, profileMutation{UserID: current.ID, AuthVersion: current.AuthVersion, DisplayName: input.DisplayName})
+	record, _, err := service.repo.changeProfile(ctx, profileMutation{UserID: current.ID, AuthVersion: current.AuthVersion, SessionVersion: current.sessionVersion, DisplayName: input.DisplayName})
 	if err != nil {
 		return User{}, err
 	}

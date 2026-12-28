@@ -7,7 +7,7 @@ import (
 )
 
 // Both submissions and decisions check provenance while holding the target row lock.
-func validateSubmissionAuthority(ctx context.Context, q *dbgen.Queries, row dbgen.DirectorySite, p submissionProvenance) error {
+func validateSubmissionAuthority(ctx context.Context, q *dbgen.Queries, row dbgen.SiteRegistrySite, p submissionProvenance) error {
 	control, err := q.SiteControl(ctx, row.ID)
 	if err != nil {
 		return err

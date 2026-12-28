@@ -40,11 +40,11 @@ type CardTagQueries interface {
 }
 
 type CardFeedQueries interface {
-	ListDefaultPublicSiteFeedsBySiteIDs(context.Context, []pgtype.UUID) ([]dbgen.DirectorySiteFeed, error)
+	ListDefaultPublicSiteFeedsBySiteIDs(context.Context, []pgtype.UUID) ([]dbgen.BlogSiteFeed, error)
 }
 
 type CardSitemapQueries interface {
-	ListPublicSitemapsBySiteIDs(context.Context, []pgtype.UUID) ([]dbgen.DirectorySiteResource, error)
+	ListPublicSitemapsBySiteIDs(context.Context, []pgtype.UUID) ([]dbgen.BlogSiteResource, error)
 }
 
 type CardQueries interface {
@@ -59,7 +59,7 @@ type AnnouncementQueries interface {
 
 type HomeSiteQueries interface {
 	CardQueries
-	ListRandomVisibleSites(context.Context, int32) ([]dbgen.DirectorySite, error)
+	ListRandomVisibleSites(context.Context, int32) ([]dbgen.ListRandomVisibleSitesRow, error)
 }
 
 type HomeQueries interface {
@@ -74,7 +74,7 @@ type DirectoryQueries interface {
 		context.Context,
 		dbgen.CountDirectorySitesByStatusParams,
 	) (dbgen.CountDirectorySitesByStatusRow, error)
-	ListDirectorySites(context.Context, dbgen.ListDirectorySitesParams) ([]dbgen.DirectorySite, error)
+	ListDirectorySites(context.Context, dbgen.ListDirectorySitesParams) ([]dbgen.ListDirectorySitesRow, error)
 }
 
 type ClassificationQueries interface {
@@ -91,29 +91,29 @@ type DirectoryOptionsQueries interface {
 type RandomQueries interface {
 	CardQueries
 	ClassificationQueries
-	PickRandomVisibleSite(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.DirectorySite, error)
+	PickRandomVisibleSite(context.Context, dbgen.PickRandomVisibleSiteParams) (dbgen.PickRandomVisibleSiteRow, error)
 }
 
 type IdentifierQueries interface {
-	GetSiteByID(context.Context, pgtype.UUID) (dbgen.DirectorySite, error)
-	GetSiteByShortID(context.Context, string) (dbgen.DirectorySite, error)
+	GetSiteByID(context.Context, pgtype.UUID) (dbgen.GetSiteByIDRow, error)
+	GetSiteByShortID(context.Context, string) (dbgen.GetSiteByShortIDRow, error)
 }
 
 type LookupQueries interface {
 	IdentifierQueries
-	GetSiteByCustomID(context.Context, *string) (dbgen.DirectorySite, error)
+	GetSiteByCustomID(context.Context, *string) (dbgen.GetSiteByCustomIDRow, error)
 }
 
 type ProfileQueries interface {
-	ListPublicSiteFeeds(context.Context, pgtype.UUID) ([]dbgen.DirectorySiteFeed, error)
-	ListSiteResources(context.Context, pgtype.UUID) ([]dbgen.DirectorySiteResource, error)
+	ListPublicSiteFeeds(context.Context, pgtype.UUID) ([]dbgen.BlogSiteFeed, error)
+	ListSiteResources(context.Context, pgtype.UUID) ([]dbgen.BlogSiteResource, error)
 	ListPublicSiteTags(context.Context, pgtype.UUID) ([]dbgen.ListPublicSiteTagsRow, error)
 	ListPublicSiteSoftwareComponents(context.Context, pgtype.UUID) ([]dbgen.ListPublicSiteSoftwareComponentsRow, error)
 	GetSiteIconHash(context.Context, pgtype.UUID) ([]byte, error)
 }
 
 type IconQueries interface {
-	GetSiteIcon(context.Context, pgtype.UUID) (dbgen.DirectorySiteIcon, error)
+	GetSiteIcon(context.Context, pgtype.UUID) (dbgen.BlogSiteIcon, error)
 }
 
 type Queries interface {

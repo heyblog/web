@@ -90,7 +90,7 @@ func TestSiteIconHTTPWithDatabase(t *testing.T) {
 		t.Run(state.name, func(t *testing.T) {
 			id := insertBlogSite(ctx, t, pool, state.id, state.name, strings.ToLower(state.id)+".example.test")
 			if state.visibility != "VISIBLE" {
-				if _, err := pool.Exec(ctx, "UPDATE directory.sites SET visibility=$2,visibility_reason='test' WHERE id=$1", id, state.visibility); err != nil {
+				if _, err := pool.Exec(ctx, "UPDATE site_registry.sites SET visibility=$2,visibility_reason='test' WHERE id=$1", id, state.visibility); err != nil {
 					t.Fatal(err)
 				}
 			}

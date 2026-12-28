@@ -99,7 +99,7 @@ func TestSiteControls(t *testing.T) {
 	command.ExpectedRevision = detail.Site.Revision
 	_, err = repo.Manage(ctx, fx.reviewer, id, siteaudit.ActionDelete, "", command)
 	assertSiteAuditServiceError(t, err, "submission_pending", 409)
-	_, err = db.pool.Exec(ctx, "INSERT INTO directory.site_ownerships(site_id,user_id,address) VALUES($1,$2,$3)", fx.siteID, fx.user.ID, proposal.Site.URL)
+	_, err = db.pool.Exec(ctx, "INSERT INTO site_relations.site_ownerships(site_id,user_id,address) VALUES($1,$2,$3)", fx.siteID, fx.user.ID, proposal.Site.URL)
 	require.NoError(t, err)
 	receipt, err := fx.audits.Query(ctx, pending.LookupToken)
 	require.NoError(t, err)
@@ -136,8 +136,8 @@ func TestPendingSourceProtectsFriendWrites(t *testing.T) {
 	fx.input.Contact.NotifyByEmail = true
 	recommendation, err := fx.accounts.Submit(ctx, fx.user, id, "OWNER_FRIEND_LINK", fx.input)
 	require.NoError(t, err)
-	_, err = db.pool.Exec(ctx, `INSERT INTO directory.site_ownerships(site_id,user_id,address)
- SELECT id,$1,'https://owner-friend.example.test/' FROM directory.sites WHERE short_id='Friend001'`, fx.user.ID)
+	_, err = db.pool.Exec(ctx, `INSERT INTO site_relations.site_ownerships(site_id,user_id,address)
+ SELECT id,$1,'https://owner-friend.example.test/' FROM site_registry.sites WHERE short_id='Friend001'`, fx.user.ID)
 	require.NoError(t, err)
 	shared, err := fx.accounts.Submit(ctx, fx.user, "Friend001", "OWNER_FRIEND_LINK", fx.input)
 	require.NoError(t, err)
@@ -198,13 +198,13 @@ func TestLegacySiteControlMigration(t *testing.T) {
 	require.NoError(t, err)
 	var valid bool
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT s.removal_cycle IS NOT NULL AND directory.former_site_owner(s.id) IS NULL
- AND (SELECT count(*) FROM directory.site_ownership_events WHERE site_id=s.id)=1
- AND EXISTS(SELECT FROM directory.site_claims WHERE site_id=s.id AND status='CANCELLED')
- FROM directory.sites s WHERE short_id='Legacy001'`).Scan(&valid))
+ AND (SELECT count(*) FROM site_relations.site_ownership_events WHERE site_id=s.id)=1
+ AND EXISTS(SELECT FROM site_relations.site_claims WHERE site_id=s.id AND status='CANCELLED')
+ FROM site_registry.sites s WHERE short_id='Legacy001'`).Scan(&valid))
 	require.True(t, valid)
 
-	_, err = f.admin.Exec(ctx, `INSERT INTO directory.site_changes(site_id,kind,reason,site_revision,after_state,reverts)
- SELECT id,'REVERT','orphan',revision,'{}',uuidv7() FROM directory.sites WHERE short_id='Legacy001'`)
+	_, err = f.admin.Exec(ctx, `INSERT INTO site_review.site_changes(site_id,kind,reason,site_revision,after_state,reverts)
+ SELECT id,'REVERT','orphan',revision,'{}',uuidv7() FROM site_registry.sites WHERE short_id='Legacy001'`)
 	require.NoError(t, err)
 	_, err = f.admin.Exec(ctx, "SELECT directory.reconcile_site_control()")
 	require.ErrorContains(t, err, "invalid site change compensation")

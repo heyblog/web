@@ -3,6 +3,7 @@
   import { untrack } from 'svelte';
 
   import type { Run } from '@/api/task-center/tasks.types';
+  import { selectionLabels } from '@/application/task-center/execution';
   import {
     configurationRows,
     date,
@@ -41,6 +42,8 @@
     failure = $state(filters.reason ?? ''),
     statusFilter = $state(filters.state ?? '');
   const counts = $derived(run.counts);
+  const scheduleId = $derived(run.origin?.type === 'schedule' ? run.origin.id : run.schedule_id);
+  const selection = $derived(run.origin?.selection ?? (run.source === 'rerun' ? 'all' : undefined));
 </script>
 
 {#snippet actions(danger: boolean)}
@@ -51,8 +54,11 @@
       oncontrol={(action) => {
         void controller.control(run, action);
       }}
-      onretry={(selection, options) => {
-        void controller.retry(run, selection, options);
+      onretry={async (selection, options) => {
+        const accepted = await controller.retry(run, selection, options);
+        const error = controller.error;
+        controller.error = '';
+        return accepted ? '' : error || '未能创建任务，请重试。';
       }}
       oncleanup={(confirmation) => {
         void controller.cleanup(run, confirmation);
@@ -87,21 +93,40 @@
         ></div>
       </div>
     {/if}
-    {#if run.schedule_id}<a
+    {#if run.origin?.type === 'run'}
+      <a
         class="w-fit text-sm text-tint-fg hover:underline"
-        href={'/tasks/schedules/' + run.schedule_id}
+        href={controller.runHref(run.origin.id)}
       >
-        查看调度计划 →
+        来源任务 · {run.origin.id.slice(0, 8)} →
+      </a>
+    {:else if scheduleId}<a
+        class="w-fit text-sm text-tint-fg hover:underline"
+        href={'/tasks/schedules/' + encodeURIComponent(scheduleId)}
+      >
+        来源调度 · {scheduleId.slice(0, 8)} →
       </a>{/if}
     <dl class="grid gap-4 text-sm sm:grid-cols-2">
-      {#each [['来源', sourceLabels[run.source]], ['创建时间', date(run.created_at)], ['首次执行', date(run.started_at)], ['结束时间', date(run.finished_at)], ['排队耗时', `${Math.round(run.queue_ms / 1000)} 秒`], ['执行耗时', `${Math.round(run.elapsed_ms / 1000)} / ${run.timeout_seconds} 秒`], ['完全暂停', `${Math.round(run.paused_ms / 1000)} 秒`], ['重试序号', String(run.retry_number)]] as [label, value] (label)}<div>
+      {#each [['来源', sourceLabels[run.source]], ['创建时间', date(run.created_at)], ['首次执行', date(run.started_at)], ['结束时间', date(run.finished_at)], ['排队耗时', `${Math.round(run.queue_ms / 1000)} 秒`], ['执行耗时', `${Math.round(run.elapsed_ms / 1000)} / ${run.timeout_seconds} 秒`], ['完全暂停', `${Math.round(run.paused_ms / 1000)} 秒`], ['实际目标', counts.total + ' 个']] as [label, value] (label)}<div>
           <dt class="text-fg-muted">{label}</dt>
           <dd>{value}</dd>
         </div>{/each}
+      {#if selection}
+        <div>
+          <dt class="text-fg-muted">本次运行范围</dt>
+          <dd>{selectionLabels[selection]}</dd>
+        </div>
+      {/if}
+      {#if run.snapshot && run.kind !== 'verification'}
+        <div>
+          <dt class="text-fg-muted">隐藏博客</dt>
+          <dd>{run.snapshot.include_hidden ? '包含' : '不包含'}</dd>
+        </div>
+      {/if}
     </dl>
     {#if run.kind === 'monitor' && run.snapshot}<p class="text-sm">
         {run.snapshot.force_dual ? '强制双节点' : '按访问范围选节点'} · {run.snapshot.exclude_sample
-          ? '不计入检测次数'
+          ? '不计入正式采样'
           : '正式采样'}
       </p>{/if}
     <p class="text-sm">
@@ -112,7 +137,10 @@
   </section>
   {#if run.parent_run_id || (run.root_run_id && run.root_run_id !== run.id) || run.retry_run_ids.length}
     <section class="grid gap-2">
-      <h2 class="text-lg font-semibold">关联运行</h2>
+      <h2 class="text-lg font-semibold">历史关联运行</h2>
+      {#if run.retry_number}<p class="text-sm text-fg-muted">
+          历史重试序号 {run.retry_number}
+        </p>{/if}
       <div class="flex flex-wrap gap-3">
         {#if run.parent_run_id}<a class={buttonClass} href={controller.runHref(run.parent_run_id)}>
             上一运行
@@ -149,7 +177,7 @@
   {#if section === 'snapshot'}
     {#if run.snapshot}
       <dl class="mt-4 grid gap-3 text-sm">
-        {#each configurationRows(run.snapshot, run.kind) as [label, value] (label)}
+        {#each configurationRows(run.snapshot, run.kind, run.source) as [label, value] (label)}
           <div class="min-w-0">
             <dt class="text-fg-muted">{label}</dt>
             <dd class="break-all whitespace-pre-wrap">{value}</dd>

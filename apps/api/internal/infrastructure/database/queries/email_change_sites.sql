@@ -1,7 +1,8 @@
 -- name: ListEmailChangeSites :many
-SELECT s.short_id, s.name, (s.scheme || '://' || s.normalized_host || s.base_path)::text AS address,
+SELECT s.short_id, b.name, (s.scheme || '://' || s.normalized_host || s.base_path)::text AS address,
        coalesce(proof.status, 'required')::text AS status, coalesce(proof.id, '')::text AS claim_id
-FROM site_relations.site_ownerships o JOIN directory.sites s ON s.id = o.site_id
+FROM site_relations.site_ownerships o JOIN site_registry.sites s ON s.id = o.site_id
+JOIN blog.blogs b ON b.id = s.id
 LEFT JOIN LATERAL (
     SELECT lower(c.status)::text AS status, c.id::text
     FROM site_relations.site_claims c
@@ -11,7 +12,7 @@ LEFT JOIN LATERAL (
     ORDER BY (c.status = 'VERIFIED') DESC, c.created_at DESC, c.id DESC LIMIT 1
 ) proof ON true
 WHERE o.user_id = sqlc.arg(user_id)::uuid AND s.visibility <> 'REMOVED' AND s.blog_status = 'BLOG'
-ORDER BY s.name, s.short_id;
+ORDER BY b.name, s.short_id;
 
 -- name: CompleteEmailChangeSiteProofs :one
 SELECT directory.complete_email_change_site_proofs(sqlc.arg(user_id)::uuid, sqlc.arg(request_id)::uuid)::boolean;

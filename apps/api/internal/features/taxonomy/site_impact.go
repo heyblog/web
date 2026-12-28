@@ -31,9 +31,9 @@ func siteImpact(ctx context.Context, tx pgx.Tx, p *changePlan, apply bool) ([]af
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT s.id,s.revision,EXISTS(SELECT FROM directory.site_ownerships o WHERE o.site_id=s.id),
+	rows, err := tx.Query(ctx, `SELECT s.id,s.revision,EXISTS(SELECT FROM site_relations.site_ownerships o WHERE o.site_id=s.id),
  directory.site_blocker(s.id,s.normalized_host)='pending',s.visibility='REMOVED'
- FROM directory.sites s WHERE s.id=ANY($1::uuid[]) ORDER BY s.id FOR UPDATE`, ids)
+ FROM site_registry.sites s WHERE s.id=ANY($1::uuid[]) ORDER BY s.id FOR UPDATE`, ids)
 	if err != nil {
 		return nil, err
 	}

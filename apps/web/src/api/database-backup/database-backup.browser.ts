@@ -130,11 +130,31 @@ export function createBackupTransport(fetcher: typeof fetch = fetch) {
     async inspect(id: string, signal: AbortSignal) {
       return decode(await upload('inspect', { upload_id: id }, signal), parseBackupInspection);
     },
-    async restore(id: string, sha256: string, signal: AbortSignal) {
+    async initializeTasks(jobID: string, signal: AbortSignal) {
+      const response = await upload(
+        'initialize-tasks',
+        { restore_job_id: jobID, confirmation: '初始化任务系统' },
+        signal,
+      );
+      await decode(response, (value) =>
+        isRecord(value) && value.status === 'initialized' ? value.status : null,
+      );
+    },
+    async restore(
+      id: string,
+      sha256: string,
+      sourceAdminID: string,
+      confirmation: string,
+      signal: AbortSignal,
+    ) {
       let result;
       try {
         result = await decode(
-          await upload('restore', { upload_id: id, sha256, confirmation: 'RESTORE' }, signal),
+          await upload(
+            'restore',
+            { upload_id: id, sha256, source_admin_id: sourceAdminID, confirmation },
+            signal,
+          ),
           parseRestoreJob,
         );
       } catch (error) {
@@ -144,7 +164,9 @@ export function createBackupTransport(fetcher: typeof fetch = fetch) {
       }
       if (
         result.upload_id !== id ||
-        (result.status === 'succeeded' && result.result.sha256 !== sha256)
+        (result.status === 'succeeded' &&
+          (result.result.sha256 !== sha256 ||
+            result.result.admin_mapping.source_id !== sourceAdminID))
       )
         throw new BackupTransportError('restore_outcome_unknown');
       return result;

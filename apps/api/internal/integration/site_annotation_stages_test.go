@@ -262,19 +262,19 @@ func TestURLInvalidClassificationMigration(t *testing.T) {
 	_, err = f.provider.Up(ctx)
 	require.NoError(t, err)
 	var statuses, prior []string
-	require.NoError(t, f.pool.QueryRow(ctx, `SELECT array_agg(blog_status ORDER BY short_id) FROM directory.sites WHERE revision=3 AND updated_at='2025-07-01'`).Scan(&statuses))
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT array_agg(blog_status ORDER BY short_id) FROM site_registry.sites WHERE revision=3 AND updated_at='2025-07-01'`).Scan(&statuses))
 	require.Equal(t, []string{"URL_INVALID", "URL_INVALID", "URL_INVALID", "URL_INVALID", "UNREVIEWED", "BLOG", "HYBRID", "NON_BLOG"}, statuses)
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT array_agg(before_snapshot->>'blog_status' ORDER BY s.short_id)
-        FROM directory.site_annotation_history h JOIN directory.sites s ON s.id=h.site_id
+        FROM site_review.site_annotation_history h JOIN site_registry.sites s ON s.id=h.site_id
         JOIN identity.users u ON u.id=h.actor_id WHERE h.site_revision=3 AND h.created_at='2025-07-01'
         AND h.after_snapshot='{"blog_status":"URL_INVALID"}' AND u.username='annotation_migration'`).Scan(&prior))
 	require.Equal(t, []string{"UNREVIEWED", "BLOG", "HYBRID", "NON_BLOG"}, prior)
 	var preserved bool
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT NOT basic_annotated AND NOT friends_annotated
        AND EXISTS(SELECT FROM directory.annotation_outgoing_links(id)) AND EXISTS(SELECT FROM directory.annotation_incoming_links(normalized_host))
-       FROM directory.sites WHERE short_id='Legacy002'`).Scan(&preserved))
+       FROM site_registry.sites WHERE short_id='Legacy002'`).Scan(&preserved))
 	require.True(t, preserved)
-	_, err = f.pool.Exec(ctx, `SELECT directory.revert_site_state(id,actor_id) FROM directory.site_changes WHERE kind='ANNOTATION'`)
+	_, err = f.pool.Exec(ctx, `SELECT directory.revert_site_state(id,actor_id) FROM site_review.site_changes WHERE kind='ANNOTATION'`)
 	require.NoError(t, err)
 	restored, err := dbgen.New(f.pool).GetSiteByShortID(ctx, "Legacy002")
 	require.NoError(t, err)

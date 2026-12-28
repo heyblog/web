@@ -97,6 +97,12 @@ func openUploads(ctx context.Context, metadata uploadMetadata, storage uploadSto
 			cancel()
 			return nil, ErrInvalid
 		}
+		if record.Inspection != nil && len(record.Inspection.SourceAdmins) == 0 {
+			record.Inspection = nil
+			if record.State == "inspected" {
+				record.State = "ready"
+			}
+		}
 		switch record.State {
 		case "restoring":
 			record.State, record.ErrorCode, record.CleanupStatus = "unknown", "restore_outcome_unknown", "pending"

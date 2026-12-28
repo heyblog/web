@@ -17,7 +17,7 @@ type currentJob struct {
 	Job *RestoreJob `json:"job"`
 }
 
-func registerJobRoutes(api huma.API, jobs *Jobs, authenticator Authenticator, webToken string, uploads *Uploads) {
+func registerJobRoutes(api huma.API, jobs *Jobs, authenticator Authenticator, webToken string, uploads *Uploads, service Operations) {
 	operation := func(method, suffix, id string) huma.Operation {
 		return huma.Operation{OperationID: "database-backup-" + id, Method: method, Path: Path + "/restore-jobs/" + suffix,
 			Tags: []string{"Database backup"}, Errors: []int{401, 403, 404, 422, 503},
@@ -34,6 +34,10 @@ func registerJobRoutes(api huma.API, jobs *Jobs, authenticator Authenticator, we
 				job = nil
 			}
 		}
+		job, err := resolveJob(ctx, service, actor, "", job)
+		if err != nil {
+			return nil, httpError(err)
+		}
 		return &output[currentJob]{CacheControl: "private, no-store", Body: currentJob{Job: job}}, nil
 	})
 	httpapi.Register(api, operation(http.MethodGet, "{id}", "get-restore-job"), func(ctx context.Context, input *jobInput) (*output[RestoreJob], error) {
@@ -47,10 +51,20 @@ func registerJobRoutes(api huma.API, jobs *Jobs, authenticator Authenticator, we
 		if err == nil && job.UploadID != "" {
 			_, err = uploads.StoredJob(actor, input.ID)
 		}
+		var visible *RestoreJob
+		if err == nil {
+			visible = &job
+		} else if !errors.Is(err, ErrJobNotFound) {
+			return nil, httpError(err)
+		}
+		visible, err = resolveJob(ctx, service, actor, input.ID, visible)
 		if err != nil {
 			return nil, httpError(err)
 		}
-		return &output[RestoreJob]{CacheControl: "private, no-store", Body: job}, nil
+		if visible == nil {
+			return nil, httpError(ErrJobNotFound)
+		}
+		return &output[RestoreJob]{CacheControl: "private, no-store", Body: *visible}, nil
 	})
 	httpapi.Register(api, operation(http.MethodPost, "{id}/cancel", "cancel-restore-job"), func(ctx context.Context, input *jobInput) (*output[RestoreJob], error) {
 		actor, _ := ctx.Value(actorKey{}).(string)
@@ -63,6 +77,29 @@ func registerJobRoutes(api huma.API, jobs *Jobs, authenticator Authenticator, we
 		if err != nil {
 			return nil, httpError(err)
 		}
-		return &output[RestoreJob]{CacheControl: "private, no-store", Body: job}, nil
+		resolved, err := resolveJob(ctx, service, actor, input.ID, &job)
+		if err != nil {
+			return nil, httpError(err)
+		}
+		return &output[RestoreJob]{CacheControl: "private, no-store", Body: *resolved}, nil
 	})
+}
+
+// Only the committed database record authorizes initialization. A matching
+// record also resolves an interrupted job whose commit response was lost.
+func resolveJob(ctx context.Context, service Operations, actor, id string, job *RestoreJob) (*RestoreJob, error) {
+	if job != nil {
+		if job.Status != "succeeded" && job.Status != "unknown" {
+			return job, nil
+		}
+		id = job.ID
+	}
+	committed, err := service.CommittedJob(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if committed != nil && (id == "" || committed.ID == id) && (job == nil || job.UploadID == committed.UploadID) {
+		return committed, nil
+	}
+	return job, nil
 }

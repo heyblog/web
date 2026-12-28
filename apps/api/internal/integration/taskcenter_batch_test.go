@@ -29,9 +29,9 @@ func TestTaskLargeBatch(t *testing.T) {
 	c.Headers = map[string]string{}
 	c.Scope, c.Concurrency, c.RunTimeoutSeconds = "selected", 2, 60
 	err := h.fixture.pool.QueryRow(ctx, `WITH blogs AS (
-        INSERT INTO directory.sites(short_id,name,normalized_host,blog_status)
-        SELECT 'Blog'||lpad(n::text,5,'0'), 'Blog '||n, 'blog-'||n||'.example.test', 'BLOG'
-        FROM generate_series(1,$1::integer) n RETURNING id)
+        INSERT INTO site_registry.sites(short_id,normalized_host,blog_status)
+        SELECT 'Blog'||lpad(n::text,5,'0'), 'blog-'||n||'.example.test', 'BLOG'
+        FROM generate_series(1,$1::integer) n RETURNING id,short_id),profiles AS (INSERT INTO blog.blogs(id,name) SELECT id,short_id FROM blogs)
         SELECT array_agg(id::text) FROM blogs`, size).Scan(&c.SiteIDs)
 	require.NoError(t, err)
 	require.Len(t, c.SiteIDs, size)

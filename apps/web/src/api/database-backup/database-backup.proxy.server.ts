@@ -32,7 +32,7 @@ export async function forwardDatabaseBackup(
   const candidate = request.headers.get('X-Request-ID') ?? '';
   const requestID = validRequestID.test(candidate) ? candidate : randomBytes(16).toString('hex');
   const failure = (status: number, code: string) => backupFailure(status, code, requestID);
-  const backupAction = ['export', 'inspect', 'restore'].includes(action);
+  const backupAction = ['export', 'inspect', 'restore', 'initialize-tasks'].includes(action);
   const id = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
   const jobAction =
     new RegExp(`^restore-jobs/(?:current|${id})(?:/cancel)?$`, 'iu').test(action) &&
@@ -70,7 +70,7 @@ export async function forwardDatabaseBackup(
   if (
     binaryPart
       ? !/^application\/octet-stream(?:\s*;|$)/iu.test(request.headers.get('content-type') ?? '')
-      : (action === 'inspect' || action === 'restore' || uploadWrite) &&
+      : ((backupAction && action !== 'export') || uploadWrite) &&
         !/^application\/json(?:\s*;|$)/iu.test(request.headers.get('content-type') ?? '')
   )
     return failure(415, 'unsupported_media_type');

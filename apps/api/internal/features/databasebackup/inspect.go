@@ -96,7 +96,14 @@ func (service *Service) inspect(ctx context.Context, file *os.File, actor string
 	if _, err = file.Seek(0, io.SeekStart); err != nil {
 		return Inspection{}, document{}, err
 	}
+	identities, err := readTargetAdmins(ctx, tx, actor)
+	if err != nil {
+		return Inspection{}, document{}, err
+	}
 	_, err = readDocument(reader, func(name string, row json.RawMessage) error {
+		if err := identities.check(doc.header, name, row); err != nil {
+			return err
+		}
 		converted, conversionErr := doc.convertRow(name, row)
 		if conversionErr != nil {
 			return conversionErr
@@ -115,7 +122,9 @@ func (service *Service) inspect(ctx context.Context, file *os.File, actor string
 		return Inspection{}, document{}, err
 	}
 	preview.TargetReady = len(preview.Issues) == 0
-	preview.CanRestore = preview.TargetReady
+	if err = identities.complete(ctx, tx, &preview); err != nil {
+		return Inspection{}, document{}, err
+	}
 	return preview, doc, tx.Commit(ctx)
 }
 

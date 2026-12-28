@@ -30,8 +30,8 @@ func TestTaskRunsPage(t *testing.T) {
 	h := newTaskHarness(t, "monitor")
 	// Equal timestamps exercise the ID tie-breaker. Alternate runs have no targets.
 	_, err := h.fixture.pool.Exec(ctx, `
-		INSERT INTO directory.sites(short_id,name,normalized_host,blog_status)
-		SELECT 'Page0000'||n, 'Page '||n, 'page-'||n||'.example.test', 'BLOG' FROM generate_series(1,5) n;
+		WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,blog_status)
+		SELECT 'Page0000'||n, 'page-'||n||'.example.test', 'BLOG' FROM generate_series(1,5) n RETURNING id,short_id) INSERT INTO blog.blogs(id,name) SELECT id,short_id FROM parent;
 		INSERT INTO operations.runs(kind,state,snapshot,source,scheduled_at,finished_at,reason)
 		SELECT 'monitor','partial_failed','{}','manual',now(),now(),n::text FROM generate_series(1,101) n;
 		INSERT INTO operations.targets(run_id,site_id,kind,address,generation,state,usable,finished_at)
@@ -67,11 +67,13 @@ func TestTaskRunsPage(t *testing.T) {
 				}
 				previous = run.ID
 				want := taskprotocol.TaskCounts{}
+				actions := []string{"archive"}
 				if (offset+i)%2 == 0 {
+					actions = []string{"retry", "rerun", "archive"}
 					want = taskprotocol.TaskCounts{Total: 5, Succeeded: 1, Failed: 2, Skipped: 1, Cancelled: 1, Usable: 1}
 				}
 				require.Equal(t, want, run.Counts)
-				require.Equal(t, []string{"retry", "rerun", "archive"}, run.AllowedActions)
+				require.Equal(t, actions, run.AllowedActions)
 			}
 		}
 	}

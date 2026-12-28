@@ -3,6 +3,8 @@
 package integration_test
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
@@ -52,13 +54,19 @@ func TestDatabaseBackupRestoresSchemaNineAnnotationStagesAndArchive(t *testing.T
 	t.Run("current version rejects excluded edges atomically", func(t *testing.T) {
 		_, err := source.provider.Up(t.Context())
 		require.NoError(t, err)
-		current := deployedAnnotationArchive(t, source, admin, 16)
+		exported, err := databasebackup.New(source.pool).Export(t.Context())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = exported.Close(); _ = os.Remove(exported.Name()) })
+		var current legacyBudgetTransfer
+		decoder := json.NewDecoder(exported)
+		decoder.UseNumber()
+		require.NoError(t, decoder.Decode(&current))
 		current.Graph = archive.Graph
 		file := current.file(t)
 		preview, err := service.Inspect(t.Context(), file, retained)
 		require.NoError(t, err)
 		require.True(t, preview.CanRestore)
-		_, err = service.Restore(t.Context(), file, retained, preview.SHA256)
+		_, err = service.Restore(t.Context(), file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 		var pgError *pgconn.PgError
 		require.ErrorAs(t, err, &pgError)
 		require.Equal(t, "23514", pgError.Code)
@@ -69,13 +77,13 @@ func TestDatabaseBackupRestoresSchemaNineAnnotationStagesAndArchive(t *testing.T
 	require.NoError(t, err)
 	require.Equal(t, 9, preview.SchemaVersion)
 	require.EqualValues(t, 3, preview.Graph.Edges)
-	_, err = service.Restore(ctx, file, retained, preview.SHA256)
+	_, err = service.Restore(ctx, file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 	require.NoError(t, err)
 
 	var actual []string
 	require.NoError(t, target.pool.QueryRow(ctx, `
 		SELECT array_agg(concat_ws('|',short_id,blog_status,basic_annotated,friends_annotated,revision) ORDER BY short_id)
-		  FROM directory.sites
+		  FROM site_registry.sites
 	`).Scan(&actual))
 	require.Equal(t, []string{
 		"AnnHybrid|HYBRID|f|f|1",
@@ -88,12 +96,19 @@ func TestDatabaseBackupRestoresSchemaNineAnnotationStagesAndArchive(t *testing.T
 	require.NoError(t, target.pool.QueryRow(ctx, `
 		SELECT non_blog_reference #>> '{site,name}', non_blog_reference #>> '{outgoing,0,target_url}',
 		       non_blog_reference #>> '{incoming,0,source_url}', updated_at
-		  FROM directory.sites WHERE short_id='AnnLegacy'
+		  FROM site_registry.sites WHERE short_id='AnnLegacy'
 	`).Scan(&name, &outgoing, &incoming, &updatedAt))
 	require.Equal(t, "Legacy Excluded", name)
 	require.Equal(t, "https://hybrid.example.test/", outgoing)
 	require.Equal(t, "https://hybrid.example.test/", incoming)
 	require.WithinDuration(t, time.Date(2024, 5, 6, 7, 8, 9, 0, time.UTC), updatedAt, 0)
+
+	var complete bool
+	require.NoError(t, target.pool.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(
+		profile #>> '{recovery,outgoing,0,created_at_ms}' IS NOT NULL AND
+		profile #>> '{recovery,incoming,0,updated_at_ms}' IS NOT NULL)
+		FROM site_review.profile_snapshots`).Scan(&complete))
+	require.True(t, complete)
 
 	var liveEdges []string
 	require.NoError(t, target.pool.QueryRow(ctx, `
@@ -117,6 +132,9 @@ func TestDatabaseBackupUpgradesSchemaTenAnnotations(t *testing.T) {
                ('AnnTenTwo','Archived','archived.example.test','BLOG',false,false,false),
                ('AnnTenTri','Valid','valid.example.test','BLOG',false,true,true);
         UPDATE directory.sites SET blog_status='NON_BLOG' WHERE short_id='AnnTenTwo';
+        UPDATE directory.sites SET visibility='REMOVED',visibility_reason='Archived' WHERE short_id='AnnTenTri';
+        INSERT INTO directory.site_audits(lookup_secret_hash,action,site_id,base_revision,base_snapshot,proposed_snapshot,request_reason)
+        SELECT decode(repeat('ba',32),'hex'),'RESTORE',id,revision,to_jsonb(s),'{}','Relist' FROM directory.sites s WHERE short_id='AnnTenTri';
     `)
 	require.NoError(t, err)
 	archive := deployedAnnotationArchive(t, source, admin, 10)
@@ -132,17 +150,19 @@ func TestDatabaseBackupUpgradesSchemaTenAnnotations(t *testing.T) {
 	preview, err := service.Inspect(ctx, file, retained)
 	require.NoError(t, err)
 	require.True(t, preview.CanRestore)
-	_, err = service.Restore(ctx, file, retained, preview.SHA256)
+	_, err = service.Restore(ctx, file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 	require.NoError(t, err)
 
 	var preserved bool
 	require.NoError(t, target.pool.QueryRow(ctx, `
-        SELECT bool_and(NOT is_ai_operated) AND
+        SELECT EXISTS(SELECT FROM site_review.site_audits a JOIN site_registry.sites s ON s.id=a.site_id
+                       WHERE s.short_id='AnnTenTri' AND a.status='PENDING' AND a.removal_cycle=s.removal_cycle) AND
+               bool_and(NOT (site_review.last_profile(id)->>'is_ai_operated')::boolean) AND
                bool_or(short_id = 'AnnTenOne' AND blog_status='URL_INVALID' AND NOT basic_annotated AND NOT friends_annotated) AND
                bool_or(short_id = 'AnnTenTri' AND blog_status='BLOG' AND basic_annotated AND friends_annotated) AND
                bool_or(short_id = 'AnnTenTwo' AND non_blog_reference #>> '{site,name}' = 'Archived'
                        AND NOT (non_blog_reference->'site' ? 'url_invalid'))
-          FROM directory.sites
+          FROM site_registry.sites
     `).Scan(&preserved))
 	require.True(t, preserved)
 }
@@ -179,7 +199,7 @@ func TestDatabaseBackupUpgradesSchemaThirteenAnnotationHistory(t *testing.T) {
 	preview, err := service.Inspect(ctx, file, retained)
 	require.NoError(t, err)
 	require.True(t, preview.CanRestore)
-	_, err = service.Restore(ctx, file, retained, preview.SHA256)
+	_, err = service.Restore(ctx, file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 	require.NoError(t, err)
 
 	var upgraded bool
@@ -189,8 +209,8 @@ func TestDatabaseBackupUpgradesSchemaThirteenAnnotationHistory(t *testing.T) {
 		   AND NOT (h.before_snapshot ? 'url_invalid' OR h.after_snapshot ? 'url_invalid')
 		   AND c.before_state #>> '{profile,blog_status}'='HYBRID' AND NOT (c.before_state->'profile' ? 'url_invalid')
 		   AND c.after_state=directory.site_change_state(s.id)
-		  FROM directory.sites s JOIN directory.site_annotation_history h ON h.site_id=s.id
-		  JOIN directory.site_changes c ON c.site_id=s.id AND c.site_revision=h.site_revision
+		  FROM site_registry.sites s JOIN site_review.site_annotation_history h ON h.site_id=s.id
+		  JOIN site_review.site_changes c ON c.site_id=s.id AND c.site_revision=h.site_revision
 		 WHERE s.short_id='AnnOldUrl'
 	`).Scan(&upgraded))
 	require.True(t, upgraded)
@@ -239,7 +259,7 @@ func TestDatabaseBackupPreservesSchemaThirteenHybridEvidence(t *testing.T) {
 	preview, err := service.Inspect(t.Context(), file, retained)
 	require.NoError(t, err)
 	require.True(t, preview.CanRestore)
-	_, err = service.Restore(t.Context(), file, retained, preview.SHA256)
+	_, err = service.Restore(t.Context(), file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 	require.NoError(t, err)
 	var preserved, eligible bool
 	var revision string
@@ -283,23 +303,23 @@ func TestDatabaseBackupPreservesSchemaFourteenInvalidURLLinks(t *testing.T) {
 	preview, err := service.Inspect(ctx, file, retained)
 	require.NoError(t, err)
 	require.True(t, preview.CanRestore, "%+v", preview.Issues)
-	_, err = service.Restore(ctx, file, retained, preview.SHA256)
+	_, err = service.Restore(ctx, file, retained, preview.SHA256, preview.SourceAdmins[0].ID)
 	require.NoError(t, err)
 	var preserved bool
 	require.NoError(t, target.pool.QueryRow(ctx, `
-		SELECT blog_status='URL_INVALID' AND name='Invalid site' AND non_blog_reference IS NULL
+		SELECT blog_status='URL_INVALID' AND site_review.last_profile(s.id)->>'name'='Invalid site' AND non_blog_reference IS NULL
 		   AND NOT EXISTS(SELECT FROM blog.blogs WHERE id=s.id)
 		   AND EXISTS(SELECT FROM directory.annotation_outgoing_links(s.id))
 		   AND EXISTS(SELECT FROM directory.annotation_incoming_links(s.normalized_host))
-		  FROM directory.sites s WHERE id=$1 AND short_id='Invalid14'`, id).Scan(&preserved))
+		  FROM site_registry.sites s WHERE id=$1 AND short_id='Invalid14'`, id).Scan(&preserved))
 	require.True(t, preserved)
-	_, err = target.pool.Exec(ctx, `UPDATE directory.sites SET blog_status='HYBRID' WHERE id=$1`, id)
+	_, err = target.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='HYBRID' WHERE id=$1`, id)
 	require.NoError(t, err)
 	var archived bool
 	require.NoError(t, target.pool.QueryRow(ctx, `
 		SELECT jsonb_array_length(non_blog_reference->'outgoing')=1
 		   AND jsonb_array_length(non_blog_reference->'incoming')=1
 		   AND NOT EXISTS(SELECT FROM directory.backup_graph_rows('edges'))
-		  FROM directory.sites WHERE id=$1`, id).Scan(&archived))
+		  FROM site_registry.sites WHERE id=$1`, id).Scan(&archived))
 	require.True(t, archived)
 }

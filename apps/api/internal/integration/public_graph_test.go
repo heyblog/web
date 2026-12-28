@@ -64,7 +64,7 @@ func verifyPublicFriendGraph(ctx context.Context, t *testing.T, pool *pgxpool.Po
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = tx.Exec(ctx, "UPDATE directory.sites SET name='Rolled back' WHERE id=$1", source); err != nil {
+		if _, err = tx.Exec(ctx, "UPDATE blog.blogs SET name='Rolled back' WHERE id=$1", source); err != nil {
 			t.Fatal(err)
 		}
 		if err = tx.Rollback(ctx); err != nil {
@@ -74,7 +74,7 @@ func verifyPublicFriendGraph(ctx context.Context, t *testing.T, pool *pgxpool.Po
 		if err != nil || unchanged != revision {
 			t.Fatalf("rollback revision=%d want=%d err=%v", unchanged, revision, err)
 		}
-		if _, err = pool.Exec(ctx, "UPDATE directory.sites SET name='Committed graph name' WHERE id=$1", source); err != nil {
+		if _, err = pool.Exec(ctx, "UPDATE blog.blogs SET name='Committed graph name' WHERE id=$1", source); err != nil {
 			t.Fatal(err)
 		}
 		graph, err := service.Graph(ctx)
@@ -124,7 +124,7 @@ func verifyPublicFriendGraph(ctx context.Context, t *testing.T, pool *pgxpool.Po
 		t.Fatal("confirmed target blog did not join the graph")
 	})
 	t.Run("hidden center and endpoint", func(t *testing.T) {
-		if _, err := pool.Exec(ctx, "UPDATE directory.sites SET visibility = 'HIDDEN', visibility_reason = 'private' WHERE id = $1", source); err != nil {
+		if _, err := pool.Exec(ctx, "UPDATE site_registry.sites SET visibility = 'HIDDEN', visibility_reason = 'private' WHERE id = $1", source); err != nil {
 			t.Fatal(err)
 		}
 		graph, err := service.SiteGraphByIdentifier(ctx, publicview.SiteIdentifier{Kind: publicview.IdentifierShortID, Value: "G1a2B3c4D"})
@@ -143,7 +143,7 @@ func verifyPublicFriendGraph(ctx context.Context, t *testing.T, pool *pgxpool.Po
 		}
 	})
 	t.Run("moved address preserves graph identity", func(t *testing.T) {
-		if _, err := pool.Exec(ctx, "UPDATE directory.sites SET scheme = 'http', normalized_host = 'graph-moved.example.com', base_path = '/blog' WHERE id = $1", target); err != nil {
+		if _, err := pool.Exec(ctx, "UPDATE site_registry.sites SET scheme = 'http', normalized_host = 'graph-moved.example.com', base_path = '/blog' WHERE id = $1", target); err != nil {
 			t.Fatal(err)
 		}
 		graph, err := service.SiteGraphByIdentifier(ctx, publicview.SiteIdentifier{Kind: publicview.IdentifierShortID, Value: "G2a3B4c5D"})
@@ -152,7 +152,7 @@ func verifyPublicFriendGraph(ctx context.Context, t *testing.T, pool *pgxpool.Po
 		}
 	})
 	t.Run("removed and missing centers return not found", func(t *testing.T) {
-		if _, err := pool.Exec(ctx, "UPDATE directory.sites SET visibility = 'REMOVED', visibility_reason = 'removed' WHERE id = $1", source); err != nil {
+		if _, err := pool.Exec(ctx, "UPDATE site_registry.sites SET visibility = 'REMOVED', visibility_reason = 'removed' WHERE id = $1", source); err != nil {
 			t.Fatal(err)
 		}
 		for _, shortID := range []string{"G1a2B3c4D", "Z9z8Y7y6X"} {

@@ -62,7 +62,7 @@ func verifyOwnerSiteWorkflows(ctx context.Context, t *testing.T, pool *pgxpool.P
 		t.Fatalf("removed friend = %#v / %v", friends, err)
 	}
 	t.Run("existing external friend links can be removed only by their owner", func(t *testing.T) {
-		_, err := pool.Exec(ctx, `UPDATE directory.sites SET visibility='HIDDEN' WHERE id=$1`, fixture.siteID)
+		_, err := pool.Exec(ctx, `UPDATE site_registry.sites SET visibility='HIDDEN' WHERE id=$1`, fixture.siteID)
 		require.NoError(t, err)
 		for _, host := range []string{"owner-external-one.example.test", "owner-external-two.example.test"} {
 			if _, err := pool.Exec(ctx, `SELECT directory.upsert_friend_link($1,$2,$3,'ACTIVE')`, fixture.siteID, "https://"+host+"/friends", host); err != nil {
@@ -89,7 +89,7 @@ func verifyOwnerSiteWorkflows(ctx context.Context, t *testing.T, pool *pgxpool.P
 		if statuses["owner-external-one.example.test"] != "INACTIVE" || statuses["owner-external-two.example.test"] != "ACTIVE" {
 			t.Fatalf("external friends = %#v", statuses)
 		}
-		_, err = pool.Exec(ctx, `UPDATE directory.sites SET visibility='VISIBLE' WHERE id=$1`, fixture.siteID)
+		_, err = pool.Exec(ctx, `UPDATE site_registry.sites SET visibility='VISIBLE' WHERE id=$1`, fixture.siteID)
 		require.NoError(t, err)
 	})
 	t.Run("friend removal and target address updates share a lock order", func(t *testing.T) {
@@ -114,7 +114,7 @@ func verifyOwnerSiteWorkflows(ctx context.Context, t *testing.T, pool *pgxpool.P
 			return err == nil && waiting
 		}, 3*time.Second, 10*time.Millisecond)
 		// When the target moves while removal waits, neither transaction deadlocks.
-		_, err = tx.Exec(ctx, `UPDATE directory.sites SET base_path='/moved' WHERE short_id='Friend001'`)
+		_, err = tx.Exec(ctx, `UPDATE site_registry.sites SET base_path='/moved' WHERE short_id='Friend001'`)
 		require.NoError(t, err)
 		require.NoError(t, tx.Commit(ctx))
 		require.NoError(t, <-finished)
@@ -167,9 +167,12 @@ func newOwnerWorkflowFixture(ctx context.Context, t *testing.T, pool *pgxpool.Po
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := pool.QueryRow(ctx, `UPDATE identity.users SET role='SYS_ADMIN' WHERE id=$1 RETURNING auth_version`, reviewer.ID).Scan(&reviewer.AuthVersion); err != nil {
+		t.Fatal(err)
+	}
 	siteID := insertBlogSite(ctx, t, pool, "Owner0001", "Owner source", "owner-source.example.test")
 	insertBlogSite(ctx, t, pool, "Friend001", "Registered friend", "owner-friend.example.test")
-	if _, err := pool.Exec(ctx, `INSERT INTO directory.site_ownerships(site_id,user_id,address) VALUES($1,$2,'https://owner-source.example.test/')`, siteID, user.ID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO site_relations.site_ownerships(site_id,user_id,address) VALUES($1,$2,'https://owner-source.example.test/')`, siteID, user.ID); err != nil {
 		t.Fatal(err)
 	}
 	cascades, err := queries.ListEnabledSiteTagCascades(ctx)
@@ -188,7 +191,7 @@ func newOwnerWorkflowFixture(ctx context.Context, t *testing.T, pool *pgxpool.Po
 	email := "owner-workflow@example.test"
 	return ownerWorkflowFixture{accounts: siteaudit.NewAccountService(repository, audits), audits: audits,
 		user:     auth.User{ID: integrationUUIDText(t, user.ID), DisplayName: "Owner workflow", Email: &email},
-		reviewer: auth.User{ID: integrationUUIDText(t, reviewer.ID), Role: auth.RoleSysAdmin}, siteID: siteID, input: input, mail: recorder}
+		reviewer: auth.User{ID: integrationUUIDText(t, reviewer.ID), Role: auth.RoleSysAdmin, AuthVersion: reviewer.AuthVersion}, siteID: siteID, input: input, mail: recorder}
 }
 
 func verifyOwnerAddressChange(ctx context.Context, t *testing.T, pool *pgxpool.Pool, fixture ownerWorkflowFixture) {
@@ -203,7 +206,7 @@ func verifyOwnerAddressChange(ctx context.Context, t *testing.T, pool *pgxpool.P
 			t.Fatalf("unverified address error = %v", err)
 		}
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO directory.site_claims(site_id,user_id,address,method,status,evidence,verified_at)
+	if _, err := pool.Exec(ctx, `INSERT INTO site_relations.site_claims(site_id,user_id,address,method,status,evidence,verified_at)
 	VALUES($1,$2,$3,'MANUAL','VERIFIED','Public proof',now())`, fixture.siteID, fixture.user.ID, input.Site.URL); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +224,7 @@ func verifyOwnerAddressChange(ctx context.Context, t *testing.T, pool *pgxpool.P
 	}
 	var address string
 	var consumed bool
-	if err := pool.QueryRow(ctx, `SELECT o.address, c.consumed_at IS NOT NULL FROM directory.site_ownerships o JOIN directory.site_claims c ON c.id=o.verified_claim_id WHERE o.site_id=$1`, fixture.siteID).Scan(&address, &consumed); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT o.address, c.consumed_at IS NOT NULL FROM site_relations.site_ownerships o JOIN site_relations.site_claims c ON c.id=o.verified_claim_id WHERE o.site_id=$1`, fixture.siteID).Scan(&address, &consumed); err != nil {
 		t.Fatal(err)
 	}
 	if address != input.Site.URL || !consumed {
@@ -248,10 +251,10 @@ func verifyOwnerFriendApproval(ctx context.Context, t *testing.T, pool *pgxpool.
 	t.Run("older pending friends survive a full page of finished history", func(t *testing.T) {
 		source := insertBlogSite(ctx, t, pool, "OwnPage01", "Friend history source", "owner-history-page.example.test")
 		var ownership string
-		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO directory.site_ownerships(site_id,user_id,address) VALUES($1,$2::uuid,'https://owner-history-page.example.test/') RETURNING id::text`, source, fixture.user.ID).Scan(&ownership))
+		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO site_relations.site_ownerships(site_id,user_id,address) VALUES($1,$2::uuid,'https://owner-history-page.example.test/') RETURNING id::text`, source, fixture.user.ID).Scan(&ownership))
 		var pending string
-		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO directory.owner_friend_link_requests(audit_id,source_site_id,user_id,ownership_id,created_at) VALUES($1::uuid,$2,$3::uuid,$4::uuid,now()-interval '1 hour') RETURNING id::text`, result.AuditID, source, fixture.user.ID, ownership).Scan(&pending))
-		_, err := pool.Exec(ctx, `INSERT INTO directory.owner_friend_link_requests(audit_id,source_site_id,user_id,ownership_id,status) SELECT $1::uuid,$2,$3::uuid,uuidv7(),'CANCELLED' FROM generate_series(1,51)`, result.AuditID, source, fixture.user.ID)
+		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO site_relations.owner_friend_link_requests(audit_id,source_site_id,user_id,ownership_id,created_at) VALUES($1::uuid,$2,$3::uuid,$4::uuid,now()-interval '1 hour') RETURNING id::text`, result.AuditID, source, fixture.user.ID, ownership).Scan(&pending))
+		_, err := pool.Exec(ctx, `INSERT INTO site_relations.owner_friend_link_requests(audit_id,source_site_id,user_id,ownership_id,status) SELECT $1::uuid,$2,$3::uuid,uuidv7(),'CANCELLED' FROM generate_series(1,51)`, result.AuditID, source, fixture.user.ID)
 		require.NoError(t, err)
 		friends, err := fixture.accounts.Friends(ctx, fixture.user, "OwnPage01")
 		require.NoError(t, err)
@@ -280,7 +283,7 @@ func verifyOwnerFriendApproval(ctx context.Context, t *testing.T, pool *pgxpool.
 		t.Fatalf("pending recommendation not applied = %#v / %v", friends, err)
 	}
 	var originCount int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM directory.site_origins o JOIN directory.site_sources s ON s.id=o.source_id JOIN directory.sites site ON site.id=o.site_id
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM site_registry.site_origins o JOIN site_registry.site_sources s ON s.id=o.source_id JOIN site_registry.sites site ON site.id=o.site_id
 WHERE site.normalized_host='owner-new-friend.example.test' AND s.source_key='OWNER_FRIEND_LINK' AND o.metadata->'recommendations'->0->>'source_site_id'=$1`, integrationUUIDText(t, fixture.siteID)).Scan(&originCount); err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +315,7 @@ WHERE site.normalized_host='owner-new-friend.example.test' AND s.source_key='OWN
 		t.Fatal(err)
 	}
 	var status string
-	if err := pool.QueryRow(ctx, `SELECT status FROM directory.owner_friend_link_requests WHERE id=$1`, cancelled.RequestID).Scan(&status); err != nil || status != "CANCELLED" {
+	if err := pool.QueryRow(ctx, `SELECT status FROM site_relations.owner_friend_link_requests WHERE id=$1`, cancelled.RequestID).Scan(&status); err != nil || status != "CANCELLED" {
 		t.Fatalf("cancelled request status = %s / %v", status, err)
 	}
 }
@@ -330,10 +333,10 @@ func verifyOwnerGenerationRollback(ctx context.Context, t *testing.T, pool *pgxp
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM directory.site_ownerships WHERE site_id=$1`, fixture.siteID); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM site_relations.site_ownerships WHERE site_id=$1`, fixture.siteID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO directory.site_ownerships(site_id,user_id,address) VALUES($1,$2,$3)`, fixture.siteID, fixture.user.ID, input.Site.URL); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO site_relations.site_ownerships(site_id,user_id,address) VALUES($1,$2,$3)`, fixture.siteID, fixture.user.ID, input.Site.URL); err != nil {
 		t.Fatal(err)
 	}
 	_, err = fixture.audits.Review(ctx, fixture.reviewer, siteaudit.ReviewInput{AuditID: result.AuditID, Decision: siteaudit.DecisionApprove, ExpectedSiteRevision: before.Revision})

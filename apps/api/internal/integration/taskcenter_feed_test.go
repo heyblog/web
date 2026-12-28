@@ -21,7 +21,7 @@ func newFeedTask(t *testing.T) (*taskHarness, *taskprotocol.Work, string) {
 	h := newTaskHarness(t, "rss")
 	siteID := insertBlogSite(t.Context(), t, h.fixture.pool, "FeedTest1", "Feed", "feed.example.test")
 	var feedID string
-	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `INSERT INTO directory.site_feeds(site_id,name,location_type,url_ref,url_key,format,is_enabled,is_default)
+	require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,format,is_enabled,is_default)
 		VALUES($1,'RSS','RELATIVE','/feed.xml','/feed.xml','RSS',true,true) RETURNING id::text`, siteID).Scan(&feedID))
 	return h, h.start(t), feedID
 }
@@ -85,9 +85,9 @@ func TestRSSNotModified_when_ValidatorsAreRefreshed(t *testing.T) {
 
 func TestRSSResultRejectsChangedIdentity(t *testing.T) {
 	for _, change := range []string{
-		`UPDATE directory.sites SET monitoring_generation=monitoring_generation+1`,
-		`UPDATE directory.site_feeds SET is_enabled=false,is_default=false`,
-		`UPDATE directory.site_feeds SET url_ref='/changed.xml',url_key='/changed.xml'`,
+		`UPDATE site_registry.sites SET monitoring_generation=monitoring_generation+1`,
+		`UPDATE blog.site_feeds SET is_enabled=false,is_default=false`,
+		`UPDATE blog.site_feeds SET url_ref='/changed.xml',url_key='/changed.xml'`,
 	} {
 		t.Run(change, func(t *testing.T) {
 			// Given a response in flight for the original source.

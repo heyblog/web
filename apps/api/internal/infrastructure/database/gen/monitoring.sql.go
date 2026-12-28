@@ -54,15 +54,15 @@ type ListMonitoringHealthWindowParams struct {
 	Generation int64
 }
 
-func (q *Queries) ListMonitoringHealthWindow(ctx context.Context, arg ListMonitoringHealthWindowParams) ([]DirectorySiteMonitoringRound, error) {
+func (q *Queries) ListMonitoringHealthWindow(ctx context.Context, arg ListMonitoringHealthWindowParams) ([]MonitoringSiteMonitoringRound, error) {
 	rows, err := q.db.Query(ctx, listMonitoringHealthWindow, arg.SiteID, arg.Generation)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySiteMonitoringRound{}
+	items := []MonitoringSiteMonitoringRound{}
 	for rows.Next() {
-		var i DirectorySiteMonitoringRound
+		var i MonitoringSiteMonitoringRound
 		if err := rows.Scan(
 			&i.SiteID,
 			&i.Generation,
@@ -93,15 +93,15 @@ type ListMonitoringScopeWindowParams struct {
 	Generation int64
 }
 
-func (q *Queries) ListMonitoringScopeWindow(ctx context.Context, arg ListMonitoringScopeWindowParams) ([]DirectorySiteMonitoringRound, error) {
+func (q *Queries) ListMonitoringScopeWindow(ctx context.Context, arg ListMonitoringScopeWindowParams) ([]MonitoringSiteMonitoringRound, error) {
 	rows, err := q.db.Query(ctx, listMonitoringScopeWindow, arg.SiteID, arg.Generation)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySiteMonitoringRound{}
+	items := []MonitoringSiteMonitoringRound{}
 	for rows.Next() {
-		var i DirectorySiteMonitoringRound
+		var i MonitoringSiteMonitoringRound
 		if err := rows.Scan(
 			&i.SiteID,
 			&i.Generation,

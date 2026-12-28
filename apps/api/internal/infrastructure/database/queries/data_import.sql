@@ -6,7 +6,7 @@ SELECT current_setting('max_locks_per_transaction')::integer;
 
 -- name: DirectoryIsEmpty :one
 SELECT NOT EXISTS (
-    SELECT 1 FROM directory.sites
+    SELECT 1 FROM site_registry.sites
     UNION ALL SELECT 1 FROM blog.site_feeds
     UNION ALL SELECT 1 FROM blog.site_resources
     UNION ALL SELECT 1 FROM blog.site_icons
@@ -23,34 +23,21 @@ SELECT NOT EXISTS (
 );
 
 -- name: InsertSite :exec
-INSERT INTO directory.sites (
-    id,
-    short_id,
-    name,
-    scheme,
-    normalized_host,
-    base_path,
-    summary,
-    visibility,
-    visibility_reason,
-    tag_cascade_id,
-    joined_at,
-    updated_at
-) VALUES (
-    sqlc.arg(id)::uuid,
-    sqlc.arg(short_id),
-    sqlc.arg(name),
-    sqlc.arg(scheme),
-    sqlc.arg(normalized_host),
-    sqlc.arg(base_path),
-    sqlc.arg(summary),
-    sqlc.arg(visibility),
-    sqlc.narg(visibility_reason)::text,
-    (SELECT id FROM taxonomy.tag_cascades
-      WHERE scope = 'SITE' AND taxonomy_key = 'other/topic-other-other'),
-    sqlc.arg(joined_at)::timestamptz,
-    sqlc.arg(updated_at)::timestamptz
-);
+WITH imported AS (
+    INSERT INTO site_registry.sites (
+        id, short_id, scheme, normalized_host, base_path, visibility, visibility_reason, joined_at, updated_at
+    ) VALUES (
+        sqlc.arg(id)::uuid, sqlc.arg(short_id), sqlc.arg(scheme), sqlc.arg(normalized_host),
+        sqlc.arg(base_path), sqlc.arg(visibility), sqlc.narg(visibility_reason)::text,
+        sqlc.arg(joined_at)::timestamptz, sqlc.arg(updated_at)::timestamptz
+    ) RETURNING *
+)
+INSERT INTO site_review.profile_snapshots (site_id, profile)
+SELECT i.id, to_jsonb(i) || jsonb_build_object(
+    'name', sqlc.arg(name)::text, 'summary', sqlc.arg(summary)::text, 'is_ai_operated', false,
+    'tag_cascade_id', (SELECT id FROM taxonomy.tag_cascades
+        WHERE scope = 'SITE' AND taxonomy_key = 'other/topic-other-other')
+) FROM imported AS i;
 
 -- name: InsertFeed :exec
 INSERT INTO blog.site_feeds (

@@ -9,9 +9,11 @@ import (
 )
 
 type manualOverride struct {
-	ForceDual     *bool `json:"force_dual,omitempty"`
-	ExcludeSample *bool `json:"exclude_sample,omitempty"`
-	IncludeHidden *bool `json:"include_hidden,omitempty"`
+	ForceDual             *bool `json:"force_dual,omitempty"`
+	ExcludeSample         *bool `json:"exclude_sample,omitempty"`
+	IncludeHidden         *bool `json:"include_hidden,omitempty"`
+	Revision              *int  `json:"revision,omitempty" minimum:"1" doc:"Schedule revision confirmed at launch."`
+	RequestConfigRevision *int  `json:"request_config_revision,omitempty" minimum:"1" doc:"Request configuration revision confirmed at launch."`
 }
 
 func registerConfigurationRoutes(api huma.API, r Routes) {

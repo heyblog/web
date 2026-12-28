@@ -44,7 +44,7 @@ func probeAddress(raw string) (string, error) {
 
 func probeBlog(ctx context.Context, tx pgx.Tx, shortID string) (string, error) {
 	var raw string
-	err := tx.QueryRow(ctx, `SELECT scheme||'://'||normalized_host||base_path FROM directory.sites
+	err := tx.QueryRow(ctx, `SELECT scheme||'://'||normalized_host||base_path FROM site_registry.sites
         WHERE short_id=$1 AND blog_status='BLOG' AND visibility IN ('VISIBLE','HIDDEN') FOR SHARE`, shortID).Scan(&raw)
 	if err != nil {
 		return "", err

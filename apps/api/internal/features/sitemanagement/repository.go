@@ -160,12 +160,12 @@ func (r *Repository) transaction(ctx context.Context, operation func(*dbgen.Quer
 func (r *Repository) Create(ctx context.Context, input StoredClaim) (Claim, error) {
 	var claimID string
 	err := r.transaction(ctx, func(q *dbgen.Queries) error {
-		userID, err := uuid(input.UserID)
+		userID, err := uuid(input.Applicant.ID)
 		if err != nil {
 			return err
 		}
-		if _, err := q.LockSiteClaimUser(ctx, userID); err != nil {
-			return repositoryError(err)
+		if err := lockClaimActor(ctx, q, input.Applicant, false); err != nil {
+			return err
 		}
 		requestID, err := uuid(input.Claim.EmailChangeID)
 		if err != nil {
@@ -193,7 +193,7 @@ func (r *Repository) Create(ctx context.Context, input StoredClaim) (Claim, erro
 		}
 		var ownershipID pgtype.UUID
 		if requestID.Valid {
-			if ownerErr != nil || owner.OUserID != input.UserID {
+			if ownerErr != nil || owner.OUserID != input.Applicant.ID {
 				return failure("email_change_site_unavailable", "The site is no longer owned by the account", 409)
 			}
 			if input.Claim.Address != target.Address {
@@ -232,7 +232,7 @@ func (r *Repository) Create(ctx context.Context, input StoredClaim) (Claim, erro
 				return failure("manual_rejected_cooldown", "Wait 24 hours after a rejected manual verification application", 409)
 			}
 		}
-		if ownerErr == nil && owner.OUserID != input.UserID {
+		if ownerErr == nil && owner.OUserID != input.Applicant.ID {
 			return failure("site_already_owned", "This site already has a verified owner", 409)
 		}
 		if !requestID.Valid && ownerErr == nil && owner.Address == target.Address && input.Claim.Address == target.Address {

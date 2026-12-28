@@ -1,6 +1,6 @@
 import {
-  backupDatasetNames,
   type BackupRestoration,
+  isDatasetName,
   isRecord,
   parseBackupRestoration,
 } from './database-backup.types.ts';
@@ -26,6 +26,7 @@ export type RestoreJob = JobBase &
     | {
         readonly status: 'succeeded';
         readonly result: BackupRestoration;
+        readonly initialization?: 'pending' | 'initialized';
         readonly error_code?: never;
       }
     | {
@@ -60,7 +61,7 @@ export function parseRestoreJob(value: unknown): RestoreJob | null {
   if (
     typeof p.dataset !== 'string' ||
     (p.dataset !== '' &&
-      !backupDatasetNames.some((name) => name === p.dataset) &&
+      !isDatasetName(p.dataset) &&
       p.dataset !== 'graph.vertices' &&
       p.dataset !== 'graph.edges') ||
     typeof p.completed !== 'number' ||
@@ -78,11 +79,23 @@ export function parseRestoreJob(value: unknown): RestoreJob | null {
   } satisfies JobBase;
   if (value.status === 'succeeded') {
     const result = parseBackupRestoration(value.result);
+    const initialization = value.initialization;
+    if (
+      initialization !== undefined &&
+      initialization !== 'pending' &&
+      initialization !== 'initialized'
+    )
+      return null;
     return result && value.error_code === undefined
-      ? { ...base, status: 'succeeded', result }
+      ? {
+          ...base,
+          status: 'succeeded',
+          result,
+          ...(initialization === undefined ? {} : { initialization }),
+        }
       : null;
   }
-  if (value.result !== undefined) return null;
+  if (value.result !== undefined || value.initialization !== undefined) return null;
   if (value.status === 'running' || value.status === 'cancelling')
     return value.error_code === undefined ? { ...base, status: value.status } : null;
   if (value.status === 'failed' || value.status === 'cancelled' || value.status === 'unknown')

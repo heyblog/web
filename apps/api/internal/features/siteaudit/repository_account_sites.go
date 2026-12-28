@@ -43,7 +43,7 @@ func (repository *Repository) accountSite(ctx context.Context, user string, shor
 	}
 	return repository.accountSnapshot(ctx, row)
 }
-func (repository *Repository) accountSnapshot(ctx context.Context, row dbgen.DirectorySite) (Snapshot, error) {
+func (repository *Repository) accountSnapshot(ctx context.Context, row dbgen.SiteRegistrySite) (Snapshot, error) {
 	s, err := loadSnapshot(ctx, repository.queries, row.ID)
 	if err != nil {
 		return Snapshot{}, err

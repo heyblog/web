@@ -20,21 +20,17 @@ func (q *Queries) BeginDatabaseRestore(ctx context.Context, adminID pgtype.UUID)
 	return err
 }
 
-const clearRestoreTargetEmailChange = `-- name: ClearRestoreTargetEmailChange :exec
-DELETE FROM identity.email_change_requests WHERE user_id = $1::uuid
+const finishDatabaseRestore = `-- name: FinishDatabaseRestore :exec
+SELECT directory.backup_restore_finish($1::bigint::integer,$2::jsonb)
 `
 
-func (q *Queries) ClearRestoreTargetEmailChange(ctx context.Context, adminID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, clearRestoreTargetEmailChange, adminID)
-	return err
+type FinishDatabaseRestoreParams struct {
+	SchemaVersion int64
+	Job           []byte
 }
 
-const finishDatabaseRestore = `-- name: FinishDatabaseRestore :exec
-SELECT directory.backup_restore_finish()
-`
-
-func (q *Queries) FinishDatabaseRestore(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, finishDatabaseRestore)
+func (q *Queries) FinishDatabaseRestore(ctx context.Context, arg FinishDatabaseRestoreParams) error {
+	_, err := q.db.Exec(ctx, finishDatabaseRestore, arg.SchemaVersion, arg.Job)
 	return err
 }
 

@@ -10,9 +10,9 @@ import (
 )
 
 type profileMutation struct {
-	AuthVersion                   int32
-	UserID, Username, DisplayName string
-	Confirm                       bool
+	AuthVersion                                   int32
+	UserID, Username, DisplayName, SessionVersion string
+	Confirm                                       bool
 }
 
 func (repo *repository) changeProfile(ctx context.Context, change profileMutation) (dbUser, bool, error) {
@@ -26,12 +26,11 @@ func (repo *repository) changeProfile(ctx context.Context, change profileMutatio
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := repo.queries.WithTx(tx)
-	row, err := queries.GetUserForUpdate(ctx, id)
+	user, err := lockSessionUser(ctx, queries, id)
 	if err != nil {
 		return dbUser{}, false, err
 	}
-	user := mapUser(row)
-	if user.AuthVersion != change.AuthVersion {
+	if user.AuthVersion != change.AuthVersion || user.SessionVersion != change.SessionVersion {
 		return dbUser{}, false, newAuthError("unauthenticated", 401, "authentication is required")
 	}
 	if !isActive(user) || user.DeletionRequestedAt != nil {
@@ -75,7 +74,7 @@ func (repo *repository) changeProfile(ctx context.Context, change profileMutatio
 	if err := tx.Commit(ctx); err != nil {
 		return dbUser{}, false, err
 	}
-	return mapUser(updated), renamed, nil
+	return sessionUser(updated, user.SessionVersion), renamed, nil
 }
 
 func identityError(err error) error {

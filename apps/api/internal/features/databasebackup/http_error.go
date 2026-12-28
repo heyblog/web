@@ -16,7 +16,28 @@ import (
 	"heyblog-api/internal/platform/apperror"
 )
 
+// A database rejection rolls back only the independent initialization. A
+// transport failure can leave its outcome unknown even after a successful restore.
+func initializationError(err error) error {
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) {
+		return httpError(err)
+	}
+	switch pg.Code {
+	case "55000":
+		return apperror.New(apperror.KindConflict, "database_backup_restore_job_mismatch", "only the administrator who performed the latest successful restore may initialize tasks")
+	case "55P03":
+		return httpError(ErrBusy)
+	case "42501":
+		return apperror.Wrap(err, apperror.KindForbidden, "database_backup_forbidden", "an active system administrator is required", "task initialization")
+	}
+	return apperror.Wrap(err, apperror.KindConflict, "database_backup_initialize_failed",
+		"task initialization was rolled back. The restored database is unchanged", "task initialization").
+		WithDiagnostics([]apperror.Diagnostic{{Key: "sqlstate", Value: pg.Code}})
+}
+
 func httpError(err error) error {
+	err = backupLockError(err)
 	var databaseError *pgconn.PgError
 	var networkError net.Error
 	var fileError *os.PathError
@@ -89,9 +110,9 @@ func httpError(err error) error {
 	case errors.Is(err, ErrInvalid), errors.Is(err, multipart.ErrMessageTooLarge), errors.As(err, &protocolError):
 		return wrap(apperror.KindValidation, "database_backup_invalid", "the backup file or confirmation is invalid")
 	case errors.Is(err, ErrTarget):
-		return wrap(apperror.KindConflict, "database_backup_target_not_ready", "restore requires an initialized database")
+		return wrap(apperror.KindConflict, "database_backup_target_not_ready", "check the target administrator and selected source account before restoring")
 	case errors.As(err, &databaseError):
-		if databaseError.Code == "55000" || databaseError.Code == "55P03" {
+		if databaseError.Code == "55000" {
 			return wrap(apperror.KindConflict, "database_backup_target_not_ready", "the database is not ready for restoration")
 		}
 		return wrap(apperror.KindValidation, "database_backup_restore_failed", "the backup could not be restored; no changes were saved")

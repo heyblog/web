@@ -110,7 +110,7 @@ func TestSigningRejectsOversizedFinalHeadersBeforeAuthorization(t *testing.T) {
 	// Given a long path that makes the signed headers exceed the header limit.
 	h := newTaskHarness(t, "monitor")
 	insertBlogSite(t.Context(), t, h.fixture.pool, "LongHdr01", "Long headers", "headers.example.test")
-	_, err := h.fixture.pool.Exec(t.Context(), `UPDATE directory.sites SET base_path=$1 WHERE short_id='LongHdr01'`, "/"+strings.Repeat("a", 5800))
+	_, err := h.fixture.pool.Exec(t.Context(), `UPDATE site_registry.sites SET base_path=$1 WHERE short_id='LongHdr01'`, "/"+strings.Repeat("a", 5800))
 	require.NoError(t, err)
 	w := h.start(t)
 	// When final proof-bearing headers exceed the bound.

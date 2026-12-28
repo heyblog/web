@@ -56,7 +56,7 @@ func readGraph(ctx context.Context, tx pgx.Tx) (graph, error) {
 	for _, c := range cascades {
 		result.Cascades = append(result.Cascades, Cascade{ID: idText(c.ID), Scope: c.Scope, PrimaryID: idText(c.Level1TagID), SecondaryID: idText(c.Level2TagID), Key: c.TaxonomyKey, Enabled: c.IsEnabled, MergedIntoID: idText(c.MergedIntoID)})
 	}
-	rows, err := tx.Query(ctx, `SELECT 'SITE',s.id::text,s.tag_cascade_id::text,s.revision::text,COALESCE(a.tag_id::text,''),COALESCE(a.role,''),COALESCE(a.assignment_source,''),COALESCE(a.position,0),a.note,COALESCE(a.created_at::text,'') FROM directory.sites s LEFT JOIN directory.site_tags a ON a.site_id=s.id
+	rows, err := tx.Query(ctx, `SELECT 'SITE',s.id::text,COALESCE(site_review.last_profile(s.id)->>'tag_cascade_id',''),s.revision::text,COALESCE(a.tag_id::text,''),COALESCE(a.role,''),COALESCE(a.assignment_source,''),COALESCE(a.position,0),a.note,COALESCE(a.created_at::text,'') FROM site_registry.sites s LEFT JOIN blog.site_tags a ON a.site_id=s.id
  UNION ALL SELECT 'ARTICLE',s.id::text,s.tag_cascade_id::text,s.updated_at::text,COALESCE(a.tag_id::text,''),COALESCE(a.role,''),COALESCE(a.assignment_source,''),COALESCE(a.position,0),a.note,COALESCE(a.created_at::text,'') FROM content.articles s LEFT JOIN content.article_tags a ON a.article_id=s.id ORDER BY 1,2,8,5`)
 	if err != nil {
 		return graph{}, err

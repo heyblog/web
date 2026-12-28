@@ -25,7 +25,7 @@ func (repository *Repository) CreateSubmission(ctx context.Context, record submi
 		if err := bound.queries.LockTaxonomy(ctx); err != nil {
 			return "", err
 		}
-		if _, err := bound.queries.GetSiteByHost(ctx, record.Proposed.NormalizedHost); err == nil {
+		if _, err := bound.queries.GetRegistrySiteByHost(ctx, record.Proposed.NormalizedHost); err == nil {
 			return "", siteAddressConflictError()
 		} else if !isNotFound(err) {
 			return "", err
@@ -82,7 +82,7 @@ func (repository *Repository) addFriendRequest(ctx context.Context, auditID stri
 	if err != nil {
 		return err
 	}
-	source, err := repository.queries.GetSiteByID(ctx, sourceID)
+	source, err := repository.queries.GetRegistrySiteByID(ctx, sourceID)
 	if err != nil {
 		return err
 	}
@@ -141,7 +141,7 @@ func accountWriteError(err error) error {
 	return err
 }
 
-func ownerIdentity(owner dbgen.DirectorySiteOwnership) (submissionProvenance, error) {
+func ownerIdentity(owner dbgen.SiteRelationsSiteOwnership) (submissionProvenance, error) {
 	userID, err := uuidString(owner.UserID)
 	if err != nil {
 		return submissionProvenance{}, err

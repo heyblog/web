@@ -7,9 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"heyblog.local/taskprotocol"
 )
 
-type APIError struct{ Status int }
+type APIError struct {
+	Status int
+	Code   string
+}
 
 func (e *APIError) Error() string { return fmt.Sprintf("task API status %d", e.Status) }
 
@@ -32,7 +37,29 @@ func call[T any](ctx context.Context, w *Worker, path string, body any) (T, erro
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return result, &APIError{Status: response.StatusCode}
+		failure := &APIError{Status: response.StatusCode}
+		if response.StatusCode == http.StatusConflict {
+			var problem struct {
+				Code string `json:"code"`
+			}
+			if err := json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&problem); err == nil {
+				failure.Code = problem.Code
+			}
+		}
+		switch failure.Code {
+		case taskprotocol.CodeWorkerRegistrationLost:
+			w.ready.Store(false)
+			// A single heartbeat confirms loss even if many parallel claims failed.
+			if path != "heartbeat" && path != "register" {
+				select {
+				case w.checkRegistration <- struct{}{}:
+				default:
+				}
+			}
+		case taskprotocol.CodeWorkerProtocolMismatch:
+			w.ready.Store(false)
+		}
+		return result, failure
 	}
 	err = json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(&result)
 	if err != nil {

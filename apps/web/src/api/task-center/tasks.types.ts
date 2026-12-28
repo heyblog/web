@@ -78,12 +78,21 @@ export function parseCounts(value: unknown) {
     usable: number(v.usable),
   };
 }
+function parseOrigin(value: unknown) {
+  const v = record(value);
+  const type = choice(v.type, ['run', 'schedule']);
+  const id = parseAccepted(v);
+  return type === 'schedule'
+    ? { type, id, selection: choice(v.selection, ['configured']) }
+    : { type, id, selection: choice(v.selection, ['failed', 'unfinished', 'all']) };
+}
 export function parseRun(value: unknown) {
   const v = record(value);
   const cleaned = nullable(v.cleaned_at);
   return {
     id: text(v.id),
     schedule_id: nullable(v.schedule_id),
+    ...(v.origin == null ? {} : { origin: parseOrigin(v.origin) }),
     kind: choice(v.kind, ['monitor', 'rss', 'verification']),
     state: choice(v.state, runStates),
     snapshot: cleaned ? null : parseConfiguration(v.snapshot),

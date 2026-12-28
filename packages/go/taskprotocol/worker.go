@@ -4,6 +4,12 @@ import (
 	"time"
 )
 
+// Conflict codes distinguish a lost live registration from an incompatible worker.
+const (
+	CodeWorkerRegistrationLost = "worker_registration_lost"
+	CodeWorkerProtocolMismatch = "worker_protocol_mismatch"
+)
+
 type Instance struct {
 	Platforms  []string `json:"platforms,omitempty" maxItems:"2" uniqueItems:"true"`
 	InstanceID string   `json:"instance_id" format:"uuid"`

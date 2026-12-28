@@ -26,7 +26,7 @@ const (
 
 var (
 	ErrInvalid  = errors.New("invalid database backup")
-	ErrTarget   = errors.New("database restore target is not initialized")
+	ErrTarget   = errors.New("database restore target or administrator mapping is invalid")
 	ErrTooLarge = errors.New("database backup exceeds size limit")
 )
 
@@ -59,7 +59,7 @@ type Header struct {
 	SchemaVersion         int       `json:"schema_version"`
 	GeneratedAt           time.Time `json:"generated_at"`
 	SourceRevision        string    `json:"source_revision"`
-	ExcludedSystemAdminID string    `json:"excluded_system_admin_id"`
+	ExcludedSystemAdminID string    `json:"excluded_system_admin_id,omitempty"`
 }
 
 type Dataset struct {
@@ -82,18 +82,29 @@ type Issue struct {
 	Dataset string `json:"dataset,omitempty"`
 }
 
+type SourceAdmin struct {
+	ID       string  `json:"id"`
+	Username string  `json:"username"`
+	Issues   []Issue `json:"issues"`
+}
+
 type Inspection struct {
-	SHA256                string      `json:"sha256"`
-	Version               int         `json:"version"`
-	SchemaVersion         int         `json:"schema_version"`
-	GeneratedAt           time.Time   `json:"generated_at"`
-	ExcludedSystemAdminID string      `json:"excluded_system_admin_id"`
-	RetainedSystemAdminID string      `json:"retained_system_admin_id"`
-	Datasets              []Dataset   `json:"datasets"`
-	Graph                 GraphCounts `json:"graph"`
-	TargetReady           bool        `json:"target_ready"`
-	Issues                []Issue     `json:"issues"`
-	CanRestore            bool        `json:"can_restore"`
+	SourceAdmins          []SourceAdmin `json:"source_admins"`
+	TargetAdmins          int           `json:"target_admins"`
+	TargetDatasets        []Dataset     `json:"target_datasets"`
+	TargetGraph           GraphCounts   `json:"target_graph"`
+	DiscardsTasks         bool          `json:"discards_tasks"`
+	SHA256                string        `json:"sha256"`
+	Version               int           `json:"version"`
+	SchemaVersion         int           `json:"schema_version"`
+	GeneratedAt           time.Time     `json:"generated_at"`
+	ExcludedSystemAdminID string        `json:"excluded_system_admin_id"`
+	RetainedSystemAdminID string        `json:"retained_system_admin_id"`
+	Datasets              []Dataset     `json:"datasets"`
+	Graph                 GraphCounts   `json:"graph"`
+	TargetReady           bool          `json:"target_ready"`
+	Issues                []Issue       `json:"issues"`
+	CanRestore            bool          `json:"can_restore"`
 }
 
 type AdminMapping struct {

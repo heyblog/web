@@ -15,7 +15,7 @@ import (
 
 type auditTransaction struct {
 	queries    *dbgen.Queries
-	locked     dbgen.DirectorySiteAudit
+	locked     dbgen.SiteReviewSiteAudit
 	newShortID func() (string, error)
 	before     []byte
 }
@@ -112,7 +112,7 @@ func (transaction *auditTransaction) ApplySite(ctx context.Context, change revie
 		return Snapshot{}, err
 	}
 	if siteID.Valid {
-		row, e := transaction.queries.GetSiteByID(ctx, siteID)
+		row, e := transaction.queries.GetRegistrySiteByID(ctx, siteID)
 		if e != nil {
 			return Snapshot{}, e
 		}
@@ -146,7 +146,7 @@ func (transaction *auditTransaction) ApplySite(ctx context.Context, change revie
 	final.SiteID, _ = uuidString(id)
 	final.Revision = revision
 	if change.Action == ActionCreate {
-		created, e := transaction.queries.GetSiteByID(ctx, id)
+		created, e := transaction.queries.GetRegistrySiteByID(ctx, id)
 		if e != nil {
 			return Snapshot{}, e
 		}

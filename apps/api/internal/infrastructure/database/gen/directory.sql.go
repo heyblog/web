@@ -34,7 +34,7 @@ type AddSiteOriginParams struct {
 	Metadata          []byte
 }
 
-func (q *Queries) AddSiteOrigin(ctx context.Context, arg AddSiteOriginParams) (DirectorySiteOrigin, error) {
+func (q *Queries) AddSiteOrigin(ctx context.Context, arg AddSiteOriginParams) (SiteRegistrySiteOrigin, error) {
 	row := q.db.QueryRow(ctx, addSiteOrigin,
 		arg.SiteID,
 		arg.SourceID,
@@ -42,7 +42,7 @@ func (q *Queries) AddSiteOrigin(ctx context.Context, arg AddSiteOriginParams) (D
 		arg.FirstDiscoveredAt,
 		arg.Metadata,
 	)
-	var i DirectorySiteOrigin
+	var i SiteRegistrySiteOrigin
 	err := row.Scan(
 		&i.SiteID,
 		&i.SourceID,
@@ -68,9 +68,9 @@ type AddSoftwareComponentDependencyParams struct {
 	Role                  string
 }
 
-func (q *Queries) AddSoftwareComponentDependency(ctx context.Context, arg AddSoftwareComponentDependencyParams) (DirectorySoftwareComponentDependency, error) {
+func (q *Queries) AddSoftwareComponentDependency(ctx context.Context, arg AddSoftwareComponentDependencyParams) (TaxonomySoftwareComponentDependency, error) {
 	row := q.db.QueryRow(ctx, addSoftwareComponentDependency, arg.ComponentID, arg.DependencyComponentID, arg.Role)
-	var i DirectorySoftwareComponentDependency
+	var i TaxonomySoftwareComponentDependency
 	err := row.Scan(
 		&i.ComponentID,
 		&i.DependencyComponentID,
@@ -81,70 +81,55 @@ func (q *Queries) AddSoftwareComponentDependency(ctx context.Context, arg AddSof
 }
 
 const applySiteSnapshot = `-- name: ApplySiteSnapshot :one
-UPDATE directory.sites
-   SET name = $2,
-       scheme = $3,
-       normalized_host = $4,
-       base_path = $5,
-       summary = $6,
-       is_ai_operated = $11,
-       visibility = $7,
-       visibility_reason = $8,
-       tag_cascade_id = $9,
+UPDATE site_registry.sites
+   SET scheme = $2,
+       normalized_host = $3,
+       base_path = $4,
+       visibility = $5,
+       visibility_reason = $6,
        revision = revision + 1,
-       blog_status = CASE WHEN $12::boolean THEN 'BLOG' ELSE blog_status END,
-       basic_annotated = basic_annotated OR $12::boolean
- WHERE id = $1 AND revision = $10
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
+       blog_status = CASE WHEN $8::boolean THEN 'BLOG' ELSE blog_status END,
+       basic_annotated = basic_annotated OR $8::boolean
+ WHERE id = $1 AND revision = $7
+RETURNING id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle
 `
 
 type ApplySiteSnapshotParams struct {
 	ID               pgtype.UUID
-	Name             string
 	Scheme           string
 	NormalizedHost   string
 	BasePath         string
-	Summary          string
 	Visibility       string
 	VisibilityReason *string
-	TagCascadeID     pgtype.UUID
 	Revision         int64
-	IsAiOperated     bool
 	ApproveBlog      bool
 }
 
-func (q *Queries) ApplySiteSnapshot(ctx context.Context, arg ApplySiteSnapshotParams) (DirectorySite, error) {
+func (q *Queries) ApplySiteSnapshot(ctx context.Context, arg ApplySiteSnapshotParams) (SiteRegistrySite, error) {
 	row := q.db.QueryRow(ctx, applySiteSnapshot,
 		arg.ID,
-		arg.Name,
 		arg.Scheme,
 		arg.NormalizedHost,
 		arg.BasePath,
-		arg.Summary,
 		arg.Visibility,
 		arg.VisibilityReason,
-		arg.TagCascadeID,
 		arg.Revision,
-		arg.IsAiOperated,
 		arg.ApproveBlog,
 	)
-	var i DirectorySite
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -152,7 +137,6 @@ func (q *Queries) ApplySiteSnapshot(ctx context.Context, arg ApplySiteSnapshotPa
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
 	)
 	return i, err
@@ -184,7 +168,7 @@ type AssignSiteSoftwareComponentParams struct {
 	IdentifiedBy   pgtype.UUID
 }
 
-func (q *Queries) AssignSiteSoftwareComponent(ctx context.Context, arg AssignSiteSoftwareComponentParams) (DirectorySiteSoftwareComponent, error) {
+func (q *Queries) AssignSiteSoftwareComponent(ctx context.Context, arg AssignSiteSoftwareComponentParams) (BlogSiteSoftwareComponent, error) {
 	row := q.db.QueryRow(ctx, assignSiteSoftwareComponent,
 		arg.SiteID,
 		arg.ComponentID,
@@ -193,7 +177,7 @@ func (q *Queries) AssignSiteSoftwareComponent(ctx context.Context, arg AssignSit
 		arg.Confidence,
 		arg.IdentifiedBy,
 	)
-	var i DirectorySiteSoftwareComponent
+	var i BlogSiteSoftwareComponent
 	err := row.Scan(
 		&i.SiteID,
 		&i.ComponentID,
@@ -233,7 +217,7 @@ type AssignSiteTagParams struct {
 	Note             *string
 }
 
-func (q *Queries) AssignSiteTag(ctx context.Context, arg AssignSiteTagParams) (DirectorySiteTag, error) {
+func (q *Queries) AssignSiteTag(ctx context.Context, arg AssignSiteTagParams) (BlogSiteTag, error) {
 	row := q.db.QueryRow(ctx, assignSiteTag,
 		arg.SiteID,
 		arg.TagID,
@@ -242,7 +226,7 @@ func (q *Queries) AssignSiteTag(ctx context.Context, arg AssignSiteTagParams) (D
 		arg.Position,
 		arg.Note,
 	)
-	var i DirectorySiteTag
+	var i BlogSiteTag
 	err := row.Scan(
 		&i.SiteID,
 		&i.TagID,
@@ -267,12 +251,12 @@ func (q *Queries) ClearSiteFeedDefaults(ctx context.Context, siteID pgtype.UUID)
 const countDirectorySitesByStatus = `-- name: CountDirectorySitesByStatus :one
 SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_count,
        count(*) FILTER (WHERE site.visibility = 'HIDDEN')::bigint AS abnormal_count
-  FROM directory.sites AS site
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
    AND (
        $1::text = ''
        OR strpos(
-           lower(site.name || ' ' || site.normalized_host || ' ' || site.summary),
+           lower(b.name || ' ' || site.normalized_host || ' ' || b.summary),
            lower($1::text)
        ) > 0
        OR site.id IN (
@@ -280,7 +264,7 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
            JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
            WHERE strpos(tag.normalized_name, lower($1::text)) > 0
        )
-       OR site.tag_cascade_id IN (
+       OR b.tag_cascade_id IN (
            SELECT cascade.id FROM taxonomy.tag_cascades AS cascade
            JOIN taxonomy.tags AS tag ON tag.id IN (cascade.level1_tag_id, cascade.level2_tag_id)
            WHERE strpos(tag.normalized_name, lower($1::text)) > 0
@@ -289,13 +273,13 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
    AND ($2::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
-       WHERE cascade.id = site.tag_cascade_id
+       WHERE cascade.id = b.tag_cascade_id
          AND tag.normalized_name = lower(btrim($2::text))
    ))
    AND ($3::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
-       WHERE cascade.id = site.tag_cascade_id
+       WHERE cascade.id = b.tag_cascade_id
          AND tag.normalized_name = lower(btrim($3::text))
    ))
    AND (coalesce(cardinality($4::text[]), 0) = 0 OR (
@@ -386,7 +370,7 @@ func (q *Queries) CountDirectorySitesByStatus(ctx context.Context, arg CountDire
 
 const countVisibleSites = `-- name: CountVisibleSites :one
 SELECT count(*)::bigint
-  FROM directory.sites
+  FROM site_registry.sites
  WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
 `
 
@@ -398,63 +382,41 @@ func (q *Queries) CountVisibleSites(ctx context.Context) (int64, error) {
 }
 
 const createSite = `-- name: CreateSite :one
-INSERT INTO directory.sites (
-    short_id,
-    custom_id,
-    name,
-    scheme,
-    normalized_host,
-    base_path,
-    summary,
-    tag_cascade_id,
-    blog_status,
-    basic_annotated,
-    is_ai_operated
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'BLOG', true, $9)
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
+INSERT INTO site_registry.sites (short_id, custom_id, scheme, normalized_host, base_path, blog_status, basic_annotated)
+VALUES ($1, $2, $3, $4, $5, 'BLOG', true)
+RETURNING id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle
 `
 
 type CreateSiteParams struct {
 	ShortID        string
 	CustomID       *string
-	Name           string
 	Scheme         string
 	NormalizedHost string
 	BasePath       string
-	Summary        string
-	TagCascadeID   pgtype.UUID
-	IsAiOperated   bool
 }
 
-func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (DirectorySite, error) {
+func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (SiteRegistrySite, error) {
 	row := q.db.QueryRow(ctx, createSite,
 		arg.ShortID,
 		arg.CustomID,
-		arg.Name,
 		arg.Scheme,
 		arg.NormalizedHost,
 		arg.BasePath,
-		arg.Summary,
-		arg.TagCascadeID,
-		arg.IsAiOperated,
 	)
-	var i DirectorySite
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -462,7 +424,6 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Directo
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
 	)
 	return i, err
@@ -489,7 +450,7 @@ type CreateSoftwareComponentParams struct {
 	IsOpenSource   bool
 }
 
-func (q *Queries) CreateSoftwareComponent(ctx context.Context, arg CreateSoftwareComponentParams) (DirectorySoftwareComponent, error) {
+func (q *Queries) CreateSoftwareComponent(ctx context.Context, arg CreateSoftwareComponentParams) (TaxonomySoftwareComponent, error) {
 	row := q.db.QueryRow(ctx, createSoftwareComponent,
 		arg.Name,
 		arg.NormalizedName,
@@ -498,7 +459,7 @@ func (q *Queries) CreateSoftwareComponent(ctx context.Context, arg CreateSoftwar
 		arg.RepositoryUrl,
 		arg.IsOpenSource,
 	)
-	var i DirectorySoftwareComponent
+	var i TaxonomySoftwareComponent
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -525,9 +486,9 @@ type CreateTagParams struct {
 	Description string
 }
 
-func (q *Queries) CreateTag(ctx context.Context, arg CreateTagParams) (DirectoryTag, error) {
+func (q *Queries) CreateTag(ctx context.Context, arg CreateTagParams) (TaxonomyTag, error) {
 	row := q.db.QueryRow(ctx, createTag, arg.Name, arg.Description)
-	var i DirectoryTag
+	var i TaxonomyTag
 	err := row.Scan(
 		&i.ID,
 		&i.Description,
@@ -636,29 +597,26 @@ func (q *Queries) GetReadableSiteTagCascade(ctx context.Context, id pgtype.UUID)
 	return i, err
 }
 
-const getSiteByCustomID = `-- name: GetSiteByCustomID :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE custom_id = $1
+const getRegistrySiteByHost = `-- name: GetRegistrySiteByHost :one
+SELECT id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle FROM site_registry.sites WHERE normalized_host = $1
 `
 
-func (q *Queries) GetSiteByCustomID(ctx context.Context, customID *string) (DirectorySite, error) {
-	row := q.db.QueryRow(ctx, getSiteByCustomID, customID)
-	var i DirectorySite
+func (q *Queries) GetRegistrySiteByHost(ctx context.Context, normalizedHost string) (SiteRegistrySite, error) {
+	row := q.db.QueryRow(ctx, getRegistrySiteByHost, normalizedHost)
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -666,35 +624,193 @@ func (q *Queries) GetSiteByCustomID(ctx context.Context, customID *string) (Dire
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
+	)
+	return i, err
+}
+
+const getRegistrySiteByID = `-- name: GetRegistrySiteByID :one
+SELECT id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle FROM site_registry.sites WHERE id = $1
+`
+
+func (q *Queries) GetRegistrySiteByID(ctx context.Context, id pgtype.UUID) (SiteRegistrySite, error) {
+	row := q.db.QueryRow(ctx, getRegistrySiteByID, id)
+	var i SiteRegistrySite
+	err := row.Scan(
+		&i.ID,
+		&i.ShortID,
+		&i.CustomID,
+		&i.Scheme,
+		&i.NormalizedHost,
+		&i.BasePath,
+		&i.AccessScope,
+		&i.Visibility,
+		&i.VisibilityReason,
+		&i.Revision,
+		&i.JoinedAt,
+		&i.UpdatedAt,
+		&i.BlogStatus,
+		&i.Status,
+		&i.MonitoringGeneration,
+		&i.LastCheckedAt,
+		&i.BasicAnnotated,
+		&i.FriendsAnnotated,
+		&i.NonBlogReference,
+		&i.RemovalCycle,
+	)
+	return i, err
+}
+
+const getRegistrySiteByShortID = `-- name: GetRegistrySiteByShortID :one
+SELECT id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle FROM site_registry.sites WHERE short_id = $1
+`
+
+func (q *Queries) GetRegistrySiteByShortID(ctx context.Context, shortID string) (SiteRegistrySite, error) {
+	row := q.db.QueryRow(ctx, getRegistrySiteByShortID, shortID)
+	var i SiteRegistrySite
+	err := row.Scan(
+		&i.ID,
+		&i.ShortID,
+		&i.CustomID,
+		&i.Scheme,
+		&i.NormalizedHost,
+		&i.BasePath,
+		&i.AccessScope,
+		&i.Visibility,
+		&i.VisibilityReason,
+		&i.Revision,
+		&i.JoinedAt,
+		&i.UpdatedAt,
+		&i.BlogStatus,
+		&i.Status,
+		&i.MonitoringGeneration,
+		&i.LastCheckedAt,
+		&i.BasicAnnotated,
+		&i.FriendsAnnotated,
+		&i.NonBlogReference,
+		&i.RemovalCycle,
+	)
+	return i, err
+}
+
+const getSiteByCustomID = `-- name: GetSiteByCustomID :one
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
+ WHERE site.custom_id = $1
+`
+
+type GetSiteByCustomIDRow struct {
+	ID                   pgtype.UUID
+	ShortID              string
+	CustomID             *string
+	Scheme               string
+	NormalizedHost       string
+	BasePath             string
+	AccessScope          *string
+	Visibility           string
+	VisibilityReason     *string
+	Revision             int64
+	JoinedAt             pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	BlogStatus           string
+	Status               *string
+	MonitoringGeneration int64
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	RemovalCycle         pgtype.UUID
+	Name                 string
+	Summary              string
+	TagCascadeID         pgtype.UUID
+	IsAiOperated         bool
+}
+
+func (q *Queries) GetSiteByCustomID(ctx context.Context, customID *string) (GetSiteByCustomIDRow, error) {
+	row := q.db.QueryRow(ctx, getSiteByCustomID, customID)
+	var i GetSiteByCustomIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.ShortID,
+		&i.CustomID,
+		&i.Scheme,
+		&i.NormalizedHost,
+		&i.BasePath,
+		&i.AccessScope,
+		&i.Visibility,
+		&i.VisibilityReason,
+		&i.Revision,
+		&i.JoinedAt,
+		&i.UpdatedAt,
+		&i.BlogStatus,
+		&i.Status,
+		&i.MonitoringGeneration,
+		&i.LastCheckedAt,
+		&i.BasicAnnotated,
+		&i.FriendsAnnotated,
+		&i.NonBlogReference,
+		&i.RemovalCycle,
+		&i.Name,
+		&i.Summary,
+		&i.TagCascadeID,
+		&i.IsAiOperated,
 	)
 	return i, err
 }
 
 const getSiteByHost = `-- name: GetSiteByHost :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE normalized_host = $1
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
+       COALESCE(p.data->>'summary', '')::text AS summary,
+       (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
+ WHERE site.normalized_host = $1
 `
 
-func (q *Queries) GetSiteByHost(ctx context.Context, normalizedHost string) (DirectorySite, error) {
+type GetSiteByHostRow struct {
+	ID                   pgtype.UUID
+	ShortID              string
+	CustomID             *string
+	Scheme               string
+	NormalizedHost       string
+	BasePath             string
+	AccessScope          *string
+	Visibility           string
+	VisibilityReason     *string
+	Revision             int64
+	JoinedAt             pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	BlogStatus           string
+	Status               *string
+	MonitoringGeneration int64
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	RemovalCycle         pgtype.UUID
+	Name                 string
+	Summary              string
+	TagCascadeID         pgtype.UUID
+	IsAiOperated         bool
+}
+
+func (q *Queries) GetSiteByHost(ctx context.Context, normalizedHost string) (GetSiteByHostRow, error) {
 	row := q.db.QueryRow(ctx, getSiteByHost, normalizedHost)
-	var i DirectorySite
+	var i GetSiteByHostRow
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -702,35 +818,68 @@ func (q *Queries) GetSiteByHost(ctx context.Context, normalizedHost string) (Dir
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
+		&i.Name,
+		&i.Summary,
+		&i.TagCascadeID,
+		&i.IsAiOperated,
 	)
 	return i, err
 }
 
 const getSiteByID = `-- name: GetSiteByID :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE id = $1
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
+       COALESCE(p.data->>'summary', '')::text AS summary,
+       (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
+ WHERE site.id = $1
 `
 
-func (q *Queries) GetSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySite, error) {
+type GetSiteByIDRow struct {
+	ID                   pgtype.UUID
+	ShortID              string
+	CustomID             *string
+	Scheme               string
+	NormalizedHost       string
+	BasePath             string
+	AccessScope          *string
+	Visibility           string
+	VisibilityReason     *string
+	Revision             int64
+	JoinedAt             pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	BlogStatus           string
+	Status               *string
+	MonitoringGeneration int64
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	RemovalCycle         pgtype.UUID
+	Name                 string
+	Summary              string
+	TagCascadeID         pgtype.UUID
+	IsAiOperated         bool
+}
+
+func (q *Queries) GetSiteByID(ctx context.Context, id pgtype.UUID) (GetSiteByIDRow, error) {
 	row := q.db.QueryRow(ctx, getSiteByID, id)
-	var i DirectorySite
+	var i GetSiteByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -738,35 +887,68 @@ func (q *Queries) GetSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySit
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
+		&i.Name,
+		&i.Summary,
+		&i.TagCascadeID,
+		&i.IsAiOperated,
 	)
 	return i, err
 }
 
 const getSiteByShortID = `-- name: GetSiteByShortID :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE short_id = $1
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
+       COALESCE(p.data->>'summary', '')::text AS summary,
+       (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+  FROM site_registry.sites AS site
+ CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
+ WHERE site.short_id = $1
 `
 
-func (q *Queries) GetSiteByShortID(ctx context.Context, shortID string) (DirectorySite, error) {
+type GetSiteByShortIDRow struct {
+	ID                   pgtype.UUID
+	ShortID              string
+	CustomID             *string
+	Scheme               string
+	NormalizedHost       string
+	BasePath             string
+	AccessScope          *string
+	Visibility           string
+	VisibilityReason     *string
+	Revision             int64
+	JoinedAt             pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	BlogStatus           string
+	Status               *string
+	MonitoringGeneration int64
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	RemovalCycle         pgtype.UUID
+	Name                 string
+	Summary              string
+	TagCascadeID         pgtype.UUID
+	IsAiOperated         bool
+}
+
+func (q *Queries) GetSiteByShortID(ctx context.Context, shortID string) (GetSiteByShortIDRow, error) {
 	row := q.db.QueryRow(ctx, getSiteByShortID, shortID)
-	var i DirectorySite
+	var i GetSiteByShortIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -774,8 +956,11 @@ func (q *Queries) GetSiteByShortID(ctx context.Context, shortID string) (Directo
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
+		&i.Name,
+		&i.Summary,
+		&i.TagCascadeID,
+		&i.IsAiOperated,
 	)
 	return i, err
 }
@@ -784,9 +969,9 @@ const getSiteIcon = `-- name: GetSiteIcon :one
 SELECT site_id, content, media_type, sha256, source_location_type, source_url_ref, source_external_url, fetched_at, created_at, updated_at FROM blog.site_icons WHERE site_id = $1
 `
 
-func (q *Queries) GetSiteIcon(ctx context.Context, siteID pgtype.UUID) (DirectorySiteIcon, error) {
+func (q *Queries) GetSiteIcon(ctx context.Context, siteID pgtype.UUID) (BlogSiteIcon, error) {
 	row := q.db.QueryRow(ctx, getSiteIcon, siteID)
-	var i DirectorySiteIcon
+	var i BlogSiteIcon
 	err := row.Scan(
 		&i.SiteID,
 		&i.Content,
@@ -817,9 +1002,9 @@ const getSiteSourceByKey = `-- name: GetSiteSourceByKey :one
 SELECT id, source_key, name, base_url, is_enabled, created_at, updated_at FROM site_registry.site_sources WHERE source_key = $1
 `
 
-func (q *Queries) GetSiteSourceByKey(ctx context.Context, sourceKey string) (DirectorySiteSource, error) {
+func (q *Queries) GetSiteSourceByKey(ctx context.Context, sourceKey string) (SiteRegistrySiteSource, error) {
 	row := q.db.QueryRow(ctx, getSiteSourceByKey, sourceKey)
-	var i DirectorySiteSource
+	var i SiteRegistrySiteSource
 	err := row.Scan(
 		&i.ID,
 		&i.SourceKey,
@@ -836,9 +1021,9 @@ const getSoftwareComponentByID = `-- name: GetSoftwareComponentByID :one
 SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM taxonomy.software_components WHERE id = $1
 `
 
-func (q *Queries) GetSoftwareComponentByID(ctx context.Context, id pgtype.UUID) (DirectorySoftwareComponent, error) {
+func (q *Queries) GetSoftwareComponentByID(ctx context.Context, id pgtype.UUID) (TaxonomySoftwareComponent, error) {
 	row := q.db.QueryRow(ctx, getSoftwareComponentByID, id)
-	var i DirectorySoftwareComponent
+	var i TaxonomySoftwareComponent
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -858,9 +1043,9 @@ const getSoftwareComponentByNormalizedName = `-- name: GetSoftwareComponentByNor
 SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM taxonomy.software_components WHERE normalized_name = $1
 `
 
-func (q *Queries) GetSoftwareComponentByNormalizedName(ctx context.Context, normalizedName string) (DirectorySoftwareComponent, error) {
+func (q *Queries) GetSoftwareComponentByNormalizedName(ctx context.Context, normalizedName string) (TaxonomySoftwareComponent, error) {
 	row := q.db.QueryRow(ctx, getSoftwareComponentByNormalizedName, normalizedName)
-	var i DirectorySoftwareComponent
+	var i TaxonomySoftwareComponent
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -880,9 +1065,9 @@ const getTagByNormalizedName = `-- name: GetTagByNormalizedName :one
 SELECT id, description, is_enabled, created_at, updated_at, name, normalized_name FROM taxonomy.tags WHERE normalized_name=lower(btrim($1))
 `
 
-func (q *Queries) GetTagByNormalizedName(ctx context.Context, btrim string) (DirectoryTag, error) {
+func (q *Queries) GetTagByNormalizedName(ctx context.Context, btrim string) (TaxonomyTag, error) {
 	row := q.db.QueryRow(ctx, getTagByNormalizedName, btrim)
-	var i DirectoryTag
+	var i TaxonomyTag
 	err := row.Scan(
 		&i.ID,
 		&i.Description,
@@ -904,15 +1089,15 @@ SELECT id, site_id, name, location_type, url_ref, external_url, url_key, format,
  ORDER BY site_id
 `
 
-func (q *Queries) ListDefaultPublicSiteFeedsBySiteIDs(ctx context.Context, siteIds []pgtype.UUID) ([]DirectorySiteFeed, error) {
+func (q *Queries) ListDefaultPublicSiteFeedsBySiteIDs(ctx context.Context, siteIds []pgtype.UUID) ([]BlogSiteFeed, error) {
 	rows, err := q.db.Query(ctx, listDefaultPublicSiteFeedsBySiteIDs, siteIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySiteFeed{}
+	items := []BlogSiteFeed{}
 	for rows.Next() {
-		var i DirectorySiteFeed
+		var i BlogSiteFeed
 		if err := rows.Scan(
 			&i.ID,
 			&i.SiteID,
@@ -938,13 +1123,13 @@ func (q *Queries) ListDefaultPublicSiteFeedsBySiteIDs(ctx context.Context, siteI
 }
 
 const listDirectorySites = `-- name: ListDirectorySites :many
-SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated, site.removal_cycle
-  FROM directory.sites AS site
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE site.blog_status = 'BLOG' AND site.visibility = $1::text
    AND (
        $2::text = ''
        OR strpos(
-           lower(site.name || ' ' || site.normalized_host || ' ' || site.summary),
+           lower(b.name || ' ' || site.normalized_host || ' ' || b.summary),
            lower($2::text)
        ) > 0
        OR site.id IN (
@@ -952,7 +1137,7 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
            JOIN taxonomy.tags AS tag ON tag.id = assignment.tag_id
            WHERE strpos(tag.normalized_name, lower($2::text)) > 0
        )
-       OR site.tag_cascade_id IN (
+       OR b.tag_cascade_id IN (
            SELECT cascade.id FROM taxonomy.tag_cascades AS cascade
            JOIN taxonomy.tags AS tag ON tag.id IN (cascade.level1_tag_id, cascade.level2_tag_id)
            WHERE strpos(tag.normalized_name, lower($2::text)) > 0
@@ -961,13 +1146,13 @@ SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.norm
    AND ($3::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
-       WHERE cascade.id = site.tag_cascade_id
+       WHERE cascade.id = b.tag_cascade_id
          AND tag.normalized_name = lower(btrim($3::text))
    ))
    AND ($4::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
-       WHERE cascade.id = site.tag_cascade_id
+       WHERE cascade.id = b.tag_cascade_id
          AND tag.normalized_name = lower(btrim($4::text))
    ))
    AND (coalesce(cardinality($5::text[]), 0) = 0 OR (
@@ -1060,7 +1245,34 @@ type ListDirectorySitesParams struct {
 	PageLimit        int32
 }
 
-func (q *Queries) ListDirectorySites(ctx context.Context, arg ListDirectorySitesParams) ([]DirectorySite, error) {
+type ListDirectorySitesRow struct {
+	ID                   pgtype.UUID
+	ShortID              string
+	CustomID             *string
+	Scheme               string
+	NormalizedHost       string
+	BasePath             string
+	AccessScope          *string
+	Visibility           string
+	VisibilityReason     *string
+	Revision             int64
+	JoinedAt             pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	BlogStatus           string
+	Status               *string
+	MonitoringGeneration int64
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	RemovalCycle         pgtype.UUID
+	Name                 string
+	Summary              string
+	TagCascadeID         pgtype.UUID
+	IsAiOperated         bool
+}
+
+func (q *Queries) ListDirectorySites(ctx context.Context, arg ListDirectorySitesParams) ([]ListDirectorySitesRow, error) {
 	rows, err := q.db.Query(ctx, listDirectorySites,
 		arg.SiteVisibility,
 		arg.QueryText,
@@ -1081,25 +1293,22 @@ func (q *Queries) ListDirectorySites(ctx context.Context, arg ListDirectorySites
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySite{}
+	items := []ListDirectorySitesRow{}
 	for rows.Next() {
-		var i DirectorySite
+		var i ListDirectorySitesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ShortID,
 			&i.CustomID,
-			&i.Name,
 			&i.Scheme,
 			&i.NormalizedHost,
 			&i.BasePath,
-			&i.Summary,
 			&i.AccessScope,
 			&i.Visibility,
 			&i.VisibilityReason,
 			&i.Revision,
 			&i.JoinedAt,
 			&i.UpdatedAt,
-			&i.TagCascadeID,
 			&i.BlogStatus,
 			&i.Status,
 			&i.MonitoringGeneration,
@@ -1107,8 +1316,11 @@ func (q *Queries) ListDirectorySites(ctx context.Context, arg ListDirectorySites
 			&i.BasicAnnotated,
 			&i.FriendsAnnotated,
 			&i.NonBlogReference,
-			&i.IsAiOperated,
 			&i.RemovalCycle,
+			&i.Name,
+			&i.Summary,
+			&i.TagCascadeID,
+			&i.IsAiOperated,
 		); err != nil {
 			return nil, err
 		}
@@ -1123,18 +1335,18 @@ func (q *Queries) ListDirectorySites(ctx context.Context, arg ListDirectorySites
 const listDirectoryTagOptions = `-- name: ListDirectoryTagOptions :many
 WITH assignments AS (
     SELECT cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, site.visibility
-      FROM directory.sites AS site
-      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id
+      FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
+      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id
      WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT cascade.level2_tag_id, 'SECONDARY'::text, site.visibility
-      FROM directory.sites AS site
-      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id
+      FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
+      JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id
      WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT assignment.tag_id, assignment.role, site.visibility
       FROM blog.site_tags AS assignment
-      JOIN directory.sites AS site ON site.id = assignment.site_id
+      JOIN site_registry.sites AS site ON site.id = assignment.site_id
      WHERE assignment.role IN ('TERTIARY', 'WARNING')
        AND site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
 ), counts AS (
@@ -1195,7 +1407,7 @@ SELECT component.name, component.normalized_name,
        )::bigint AS abnormal_count
   FROM blog.site_software_components AS assignment
   JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
-  JOIN directory.sites AS site ON site.id = assignment.site_id
+  JOIN site_registry.sites AS site ON site.id = assignment.site_id
  WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN') AND component.is_enabled
  GROUP BY component.id, component.name, component.normalized_name
  ORDER BY normal_count DESC, abnormal_count DESC, component.name, component.normalized_name
@@ -1327,15 +1539,15 @@ const listEnabledSoftwareComponents = `-- name: ListEnabledSoftwareComponents :m
 SELECT id, name, normalized_name, description, homepage_url, repository_url, is_open_source, is_enabled, created_at, updated_at FROM taxonomy.software_components WHERE is_enabled ORDER BY name, id
 `
 
-func (q *Queries) ListEnabledSoftwareComponents(ctx context.Context) ([]DirectorySoftwareComponent, error) {
+func (q *Queries) ListEnabledSoftwareComponents(ctx context.Context) ([]TaxonomySoftwareComponent, error) {
 	rows, err := q.db.Query(ctx, listEnabledSoftwareComponents)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySoftwareComponent{}
+	items := []TaxonomySoftwareComponent{}
 	for rows.Next() {
-		var i DirectorySoftwareComponent
+		var i TaxonomySoftwareComponent
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
@@ -1364,15 +1576,15 @@ SELECT id, description, is_enabled, created_at, updated_at, name, normalized_nam
  ORDER BY name, id
 `
 
-func (q *Queries) ListEnabledTags(ctx context.Context) ([]DirectoryTag, error) {
+func (q *Queries) ListEnabledTags(ctx context.Context) ([]TaxonomyTag, error) {
 	rows, err := q.db.Query(ctx, listEnabledTags)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectoryTag{}
+	items := []TaxonomyTag{}
 	for rows.Next() {
-		var i DirectoryTag
+		var i TaxonomyTag
 		if err := rows.Scan(
 			&i.ID,
 			&i.Description,
@@ -1399,15 +1611,15 @@ SELECT id, site_id, name, location_type, url_ref, external_url, url_key, format,
  ORDER BY is_default DESC, created_at, id
 `
 
-func (q *Queries) ListPublicSiteFeeds(ctx context.Context, siteID pgtype.UUID) ([]DirectorySiteFeed, error) {
+func (q *Queries) ListPublicSiteFeeds(ctx context.Context, siteID pgtype.UUID) ([]BlogSiteFeed, error) {
 	rows, err := q.db.Query(ctx, listPublicSiteFeeds, siteID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySiteFeed{}
+	items := []BlogSiteFeed{}
 	for rows.Next() {
-		var i DirectorySiteFeed
+		var i BlogSiteFeed
 		if err := rows.Scan(
 			&i.ID,
 			&i.SiteID,
@@ -1543,10 +1755,10 @@ func (q *Queries) ListPublicSiteTagCascades(ctx context.Context) ([]ListPublicSi
 const listPublicSiteTags = `-- name: ListPublicSiteTags :many
 WITH assignments AS (
 	SELECT site.id AS site_id, cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, 'SYSTEM'::text AS assignment_source, NULL::smallint AS position, NULL::text AS note, site.joined_at AS created_at
-	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = $1
+	  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id WHERE site.id = $1
 	UNION ALL
 	SELECT site.id, cascade.level2_tag_id, 'SECONDARY'::text, 'SYSTEM'::text, NULL::smallint, NULL::text, site.joined_at
-	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = $1
+	  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id WHERE site.id = $1
 	UNION ALL
 	SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.position, assignment.note, assignment.created_at
 	  FROM blog.site_tags AS assignment WHERE assignment.site_id = $1 AND assignment.role IN ('TERTIARY', 'WARNING')
@@ -1602,10 +1814,10 @@ func (q *Queries) ListPublicSiteTags(ctx context.Context, id pgtype.UUID) ([]Lis
 const listPublicSiteTagsBySiteIDs = `-- name: ListPublicSiteTagsBySiteIDs :many
 WITH assignments AS (
 	SELECT site.id AS site_id, cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, 'SYSTEM'::text AS assignment_source, NULL::smallint AS position, NULL::text AS note, site.joined_at AS created_at
-	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = ANY($1::uuid[])
+	  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id WHERE site.id = ANY($1::uuid[])
 	UNION ALL
 	SELECT site.id, cascade.level2_tag_id, 'SECONDARY'::text, 'SYSTEM'::text, NULL::smallint, NULL::text, site.joined_at
-	  FROM directory.sites AS site JOIN taxonomy.tag_cascades AS cascade ON cascade.id = site.tag_cascade_id WHERE site.id = ANY($1::uuid[])
+	  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id WHERE site.id = ANY($1::uuid[])
 	UNION ALL
 	SELECT assignment.site_id, assignment.tag_id, assignment.role, assignment.assignment_source, assignment.position, assignment.note, assignment.created_at
 	  FROM blog.site_tags AS assignment WHERE assignment.site_id = ANY($1::uuid[]) AND assignment.role IN ('TERTIARY', 'WARNING')
@@ -1666,15 +1878,15 @@ SELECT id, site_id, kind, location_type, url_ref, external_url, url_key, created
  ORDER BY site_id
 `
 
-func (q *Queries) ListPublicSitemapsBySiteIDs(ctx context.Context, siteIds []pgtype.UUID) ([]DirectorySiteResource, error) {
+func (q *Queries) ListPublicSitemapsBySiteIDs(ctx context.Context, siteIds []pgtype.UUID) ([]BlogSiteResource, error) {
 	rows, err := q.db.Query(ctx, listPublicSitemapsBySiteIDs, siteIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySiteResource{}
+	items := []BlogSiteResource{}
 	for rows.Next() {
-		var i DirectorySiteResource
+		var i BlogSiteResource
 		if err := rows.Scan(
 			&i.ID,
 			&i.SiteID,
@@ -1697,38 +1909,62 @@ func (q *Queries) ListPublicSitemapsBySiteIDs(ctx context.Context, siteIds []pgt
 }
 
 const listRandomVisibleSites = `-- name: ListRandomVisibleSites :many
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
-  FROM directory.sites
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
  ORDER BY random()
 LIMIT $1
 `
 
-func (q *Queries) ListRandomVisibleSites(ctx context.Context, limit int32) ([]DirectorySite, error) {
+type ListRandomVisibleSitesRow struct {
+	ID                   pgtype.UUID
+	ShortID              string
+	CustomID             *string
+	Scheme               string
+	NormalizedHost       string
+	BasePath             string
+	AccessScope          *string
+	Visibility           string
+	VisibilityReason     *string
+	Revision             int64
+	JoinedAt             pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	BlogStatus           string
+	Status               *string
+	MonitoringGeneration int64
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	RemovalCycle         pgtype.UUID
+	Name                 string
+	Summary              string
+	TagCascadeID         pgtype.UUID
+	IsAiOperated         bool
+}
+
+func (q *Queries) ListRandomVisibleSites(ctx context.Context, limit int32) ([]ListRandomVisibleSitesRow, error) {
 	rows, err := q.db.Query(ctx, listRandomVisibleSites, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySite{}
+	items := []ListRandomVisibleSitesRow{}
 	for rows.Next() {
-		var i DirectorySite
+		var i ListRandomVisibleSitesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ShortID,
 			&i.CustomID,
-			&i.Name,
 			&i.Scheme,
 			&i.NormalizedHost,
 			&i.BasePath,
-			&i.Summary,
 			&i.AccessScope,
 			&i.Visibility,
 			&i.VisibilityReason,
 			&i.Revision,
 			&i.JoinedAt,
 			&i.UpdatedAt,
-			&i.TagCascadeID,
 			&i.BlogStatus,
 			&i.Status,
 			&i.MonitoringGeneration,
@@ -1736,8 +1972,11 @@ func (q *Queries) ListRandomVisibleSites(ctx context.Context, limit int32) ([]Di
 			&i.BasicAnnotated,
 			&i.FriendsAnnotated,
 			&i.NonBlogReference,
-			&i.IsAiOperated,
 			&i.RemovalCycle,
+			&i.Name,
+			&i.Summary,
+			&i.TagCascadeID,
+			&i.IsAiOperated,
 		); err != nil {
 			return nil, err
 		}
@@ -1753,15 +1992,15 @@ const listSiteFeeds = `-- name: ListSiteFeeds :many
 SELECT id, site_id, name, location_type, url_ref, external_url, url_key, format, is_enabled, is_default, created_at, updated_at FROM blog.site_feeds WHERE site_id = $1 ORDER BY is_default DESC, created_at, id
 `
 
-func (q *Queries) ListSiteFeeds(ctx context.Context, siteID pgtype.UUID) ([]DirectorySiteFeed, error) {
+func (q *Queries) ListSiteFeeds(ctx context.Context, siteID pgtype.UUID) ([]BlogSiteFeed, error) {
 	rows, err := q.db.Query(ctx, listSiteFeeds, siteID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySiteFeed{}
+	items := []BlogSiteFeed{}
 	for rows.Next() {
-		var i DirectorySiteFeed
+		var i BlogSiteFeed
 		if err := rows.Scan(
 			&i.ID,
 			&i.SiteID,
@@ -1838,15 +2077,15 @@ const listSiteResources = `-- name: ListSiteResources :many
 SELECT id, site_id, kind, location_type, url_ref, external_url, url_key, created_at, updated_at FROM blog.site_resources WHERE site_id = $1 ORDER BY kind
 `
 
-func (q *Queries) ListSiteResources(ctx context.Context, siteID pgtype.UUID) ([]DirectorySiteResource, error) {
+func (q *Queries) ListSiteResources(ctx context.Context, siteID pgtype.UUID) ([]BlogSiteResource, error) {
 	rows, err := q.db.Query(ctx, listSiteResources, siteID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySiteResource{}
+	items := []BlogSiteResource{}
 	for rows.Next() {
-		var i DirectorySiteResource
+		var i BlogSiteResource
 		if err := rows.Scan(
 			&i.ID,
 			&i.SiteID,
@@ -2035,10 +2274,10 @@ func (q *Queries) ListSoftwareComponentDependencies(ctx context.Context, compone
 }
 
 const listVisibleSites = `-- name: ListVisibleSites :many
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
-  FROM directory.sites
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
- ORDER BY joined_at DESC, id DESC
+ ORDER BY joined_at DESC, site.id DESC
  LIMIT $1 OFFSET $2
 `
 
@@ -2047,31 +2286,55 @@ type ListVisibleSitesParams struct {
 	Offset int32
 }
 
-func (q *Queries) ListVisibleSites(ctx context.Context, arg ListVisibleSitesParams) ([]DirectorySite, error) {
+type ListVisibleSitesRow struct {
+	ID                   pgtype.UUID
+	ShortID              string
+	CustomID             *string
+	Scheme               string
+	NormalizedHost       string
+	BasePath             string
+	AccessScope          *string
+	Visibility           string
+	VisibilityReason     *string
+	Revision             int64
+	JoinedAt             pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	BlogStatus           string
+	Status               *string
+	MonitoringGeneration int64
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	RemovalCycle         pgtype.UUID
+	Name                 string
+	Summary              string
+	TagCascadeID         pgtype.UUID
+	IsAiOperated         bool
+}
+
+func (q *Queries) ListVisibleSites(ctx context.Context, arg ListVisibleSitesParams) ([]ListVisibleSitesRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleSites, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DirectorySite{}
+	items := []ListVisibleSitesRow{}
 	for rows.Next() {
-		var i DirectorySite
+		var i ListVisibleSitesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ShortID,
 			&i.CustomID,
-			&i.Name,
 			&i.Scheme,
 			&i.NormalizedHost,
 			&i.BasePath,
-			&i.Summary,
 			&i.AccessScope,
 			&i.Visibility,
 			&i.VisibilityReason,
 			&i.Revision,
 			&i.JoinedAt,
 			&i.UpdatedAt,
-			&i.TagCascadeID,
 			&i.BlogStatus,
 			&i.Status,
 			&i.MonitoringGeneration,
@@ -2079,8 +2342,11 @@ func (q *Queries) ListVisibleSites(ctx context.Context, arg ListVisibleSitesPara
 			&i.BasicAnnotated,
 			&i.FriendsAnnotated,
 			&i.NonBlogReference,
-			&i.IsAiOperated,
 			&i.RemovalCycle,
+			&i.Name,
+			&i.Summary,
+			&i.TagCascadeID,
+			&i.IsAiOperated,
 		); err != nil {
 			return nil, err
 		}
@@ -2093,28 +2359,25 @@ func (q *Queries) ListVisibleSites(ctx context.Context, arg ListVisibleSitesPara
 }
 
 const lockSiteByID = `-- name: LockSiteByID :one
-SELECT id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle FROM directory.sites WHERE id = $1 FOR UPDATE
+SELECT id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle FROM site_registry.sites WHERE id = $1 FOR UPDATE
 `
 
-func (q *Queries) LockSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySite, error) {
+func (q *Queries) LockSiteByID(ctx context.Context, id pgtype.UUID) (SiteRegistrySite, error) {
 	row := q.db.QueryRow(ctx, lockSiteByID, id)
-	var i DirectorySite
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -2122,26 +2385,25 @@ func (q *Queries) LockSiteByID(ctx context.Context, id pgtype.UUID) (DirectorySi
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
 	)
 	return i, err
 }
 
 const pickRandomVisibleSite = `-- name: PickRandomVisibleSite :one
-SELECT site.id, site.short_id, site.custom_id, site.name, site.scheme, site.normalized_host, site.base_path, site.summary, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.tag_cascade_id, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.is_ai_operated, site.removal_cycle
-  FROM directory.sites AS site
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+  FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE site.blog_status = 'BLOG' AND site.visibility = 'VISIBLE'
    AND ($1::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
-       WHERE cascade.id = site.tag_cascade_id AND cascade.scope = 'SITE'
+       WHERE cascade.id = b.tag_cascade_id AND cascade.scope = 'SITE'
          AND tag.normalized_name=lower(btrim($1::text))
    ))
    AND ($2::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level2_tag_id
-       WHERE cascade.id = site.tag_cascade_id AND cascade.scope = 'SITE'
+       WHERE cascade.id = b.tag_cascade_id AND cascade.scope = 'SITE'
          AND tag.normalized_name=lower(btrim($2::text))
    ))
  ORDER BY random()
@@ -2153,25 +2415,49 @@ type PickRandomVisibleSiteParams struct {
 	Level2TagName string
 }
 
-func (q *Queries) PickRandomVisibleSite(ctx context.Context, arg PickRandomVisibleSiteParams) (DirectorySite, error) {
+type PickRandomVisibleSiteRow struct {
+	ID                   pgtype.UUID
+	ShortID              string
+	CustomID             *string
+	Scheme               string
+	NormalizedHost       string
+	BasePath             string
+	AccessScope          *string
+	Visibility           string
+	VisibilityReason     *string
+	Revision             int64
+	JoinedAt             pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	BlogStatus           string
+	Status               *string
+	MonitoringGeneration int64
+	LastCheckedAt        pgtype.Timestamptz
+	BasicAnnotated       bool
+	FriendsAnnotated     bool
+	NonBlogReference     []byte
+	RemovalCycle         pgtype.UUID
+	Name                 string
+	Summary              string
+	TagCascadeID         pgtype.UUID
+	IsAiOperated         bool
+}
+
+func (q *Queries) PickRandomVisibleSite(ctx context.Context, arg PickRandomVisibleSiteParams) (PickRandomVisibleSiteRow, error) {
 	row := q.db.QueryRow(ctx, pickRandomVisibleSite, arg.Level1TagName, arg.Level2TagName)
-	var i DirectorySite
+	var i PickRandomVisibleSiteRow
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -2179,8 +2465,11 @@ func (q *Queries) PickRandomVisibleSite(ctx context.Context, arg PickRandomVisib
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
+		&i.Name,
+		&i.Summary,
+		&i.TagCascadeID,
+		&i.IsAiOperated,
 	)
 	return i, err
 }
@@ -2201,22 +2490,74 @@ func (q *Queries) RemoveSoftwareComponentDependency(ctx context.Context, arg Rem
 	return err
 }
 
+const saveSiteProfile = `-- name: SaveSiteProfile :exec
+WITH profile AS (
+    SELECT s.id, s.blog_status, $1::text AS name, $2::text AS summary,
+           COALESCE($3::uuid, (
+               SELECT id FROM taxonomy.tag_cascades WHERE scope = 'SITE' AND taxonomy_key = 'other/topic-other-other'
+           )) AS tag_cascade_id,
+           $4::boolean AS is_ai_operated
+      FROM site_registry.sites s WHERE s.id = $5
+), saved AS (
+    UPDATE blog.blogs b
+       SET name = p.name, summary = p.summary, tag_cascade_id = p.tag_cascade_id, is_ai_operated = p.is_ai_operated
+      FROM profile p WHERE p.blog_status = 'BLOG' AND b.id = p.id
+    RETURNING b.id
+), created AS (
+    INSERT INTO blog.blogs (id, name, summary, tag_cascade_id, is_ai_operated)
+    SELECT id, name, summary, tag_cascade_id, is_ai_operated FROM profile p
+     WHERE p.blog_status = 'BLOG' AND NOT EXISTS (SELECT 1 FROM saved s WHERE s.id = p.id)
+)
+INSERT INTO site_review.profile_snapshots (site_id, profile)
+SELECT s.id, to_jsonb(s) || to_jsonb(p)
+  FROM profile p JOIN site_registry.sites s ON s.id = p.id
+ WHERE p.blog_status <> 'BLOG'
+   AND NOT COALESCE(site_review.last_profile(s.id) @> (to_jsonb(p) - 'id' - 'blog_status'), false)
+`
+
+type SaveSiteProfileParams struct {
+	Name         string
+	Summary      string
+	TagCascadeID pgtype.UUID
+	IsAiOperated bool
+	SiteID       pgtype.UUID
+}
+
+// The caller has just inserted or revision-checked the parent in the same transaction.
+func (q *Queries) SaveSiteProfile(ctx context.Context, arg SaveSiteProfileParams) error {
+	_, err := q.db.Exec(ctx, saveSiteProfile,
+		arg.Name,
+		arg.Summary,
+		arg.TagCascadeID,
+		arg.IsAiOperated,
+		arg.SiteID,
+	)
+	return err
+}
+
 const searchSitesForSubmission = `-- name: SearchSitesForSubmission :many
-SELECT s.id, s.short_id, s.custom_id, s.name, s.scheme, s.normalized_host, s.base_path, s.summary, s.access_scope, s.visibility, s.visibility_reason, s.revision, s.joined_at, s.updated_at, s.tag_cascade_id, s.blog_status, s.status, s.monitoring_generation, s.last_checked_at, s.basic_annotated, s.friends_annotated, s.non_blog_reference, s.is_ai_operated, s.removal_cycle, EXISTS(SELECT FROM site_relations.site_ownerships WHERE site_id=s.id)::boolean AS owned,
+SELECT s.scheme, s.normalized_host, s.base_path, s.blog_status, s.short_id, s.visibility, b.name,
+       EXISTS(SELECT FROM site_relations.site_ownerships WHERE site_id=s.id)::boolean AS owned,
        (s.visibility='REMOVED' AND directory.former_site_owner(s.id) IS NOT NULL)::boolean AS former
-  FROM directory.sites AS s
+  FROM site_registry.sites AS s JOIN blog.blogs AS b ON b.id = s.id
  WHERE blog_status = 'BLOG'
    AND (name ILIKE '%' || $1::text || '%'
      OR normalized_host ILIKE '%' || $1::text || '%'
      OR short_id = $1::text)
- ORDER BY visibility, name, id
+ ORDER BY visibility, b.name, s.id
  LIMIT 12
 `
 
 type SearchSitesForSubmissionRow struct {
-	DirectorySite DirectorySite
-	Owned         bool
-	Former        bool
+	Scheme         string
+	NormalizedHost string
+	BasePath       string
+	BlogStatus     string
+	ShortID        string
+	Visibility     string
+	Name           string
+	Owned          bool
+	Former         bool
 }
 
 func (q *Queries) SearchSitesForSubmission(ctx context.Context, query string) ([]SearchSitesForSubmissionRow, error) {
@@ -2229,30 +2570,13 @@ func (q *Queries) SearchSitesForSubmission(ctx context.Context, query string) ([
 	for rows.Next() {
 		var i SearchSitesForSubmissionRow
 		if err := rows.Scan(
-			&i.DirectorySite.ID,
-			&i.DirectorySite.ShortID,
-			&i.DirectorySite.CustomID,
-			&i.DirectorySite.Name,
-			&i.DirectorySite.Scheme,
-			&i.DirectorySite.NormalizedHost,
-			&i.DirectorySite.BasePath,
-			&i.DirectorySite.Summary,
-			&i.DirectorySite.AccessScope,
-			&i.DirectorySite.Visibility,
-			&i.DirectorySite.VisibilityReason,
-			&i.DirectorySite.Revision,
-			&i.DirectorySite.JoinedAt,
-			&i.DirectorySite.UpdatedAt,
-			&i.DirectorySite.TagCascadeID,
-			&i.DirectorySite.BlogStatus,
-			&i.DirectorySite.Status,
-			&i.DirectorySite.MonitoringGeneration,
-			&i.DirectorySite.LastCheckedAt,
-			&i.DirectorySite.BasicAnnotated,
-			&i.DirectorySite.FriendsAnnotated,
-			&i.DirectorySite.NonBlogReference,
-			&i.DirectorySite.IsAiOperated,
-			&i.DirectorySite.RemovalCycle,
+			&i.Scheme,
+			&i.NormalizedHost,
+			&i.BasePath,
+			&i.BlogStatus,
+			&i.ShortID,
+			&i.Visibility,
+			&i.Name,
 			&i.Owned,
 			&i.Former,
 		); err != nil {
@@ -2267,11 +2591,11 @@ func (q *Queries) SearchSitesForSubmission(ctx context.Context, query string) ([
 }
 
 const setSiteVisibility = `-- name: SetSiteVisibility :one
-UPDATE directory.sites
+UPDATE site_registry.sites
    SET visibility = $2,
        visibility_reason = $3
  WHERE id = $1 AND revision = $4
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
+RETURNING id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle
 `
 
 type SetSiteVisibilityParams struct {
@@ -2281,30 +2605,27 @@ type SetSiteVisibilityParams struct {
 	Revision         int64
 }
 
-func (q *Queries) SetSiteVisibility(ctx context.Context, arg SetSiteVisibilityParams) (DirectorySite, error) {
+func (q *Queries) SetSiteVisibility(ctx context.Context, arg SetSiteVisibilityParams) (SiteRegistrySite, error) {
 	row := q.db.QueryRow(ctx, setSiteVisibility,
 		arg.ID,
 		arg.Visibility,
 		arg.VisibilityReason,
 		arg.Revision,
 	)
-	var i DirectorySite
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -2312,7 +2633,6 @@ func (q *Queries) SetSiteVisibility(ctx context.Context, arg SetSiteVisibilityPa
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
 	)
 	return i, err
@@ -2376,12 +2696,12 @@ func (q *Queries) UnassignSiteTertiaryTags(ctx context.Context, siteID pgtype.UU
 }
 
 const updateSiteAddress = `-- name: UpdateSiteAddress :one
-UPDATE directory.sites
+UPDATE site_registry.sites
    SET scheme = $2,
        normalized_host = $3,
        base_path = $4
  WHERE id = $1 AND revision = $5
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
+RETURNING id, short_id, custom_id, scheme, normalized_host, base_path, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, removal_cycle
 `
 
 type UpdateSiteAddressParams struct {
@@ -2392,7 +2712,7 @@ type UpdateSiteAddressParams struct {
 	Revision       int64
 }
 
-func (q *Queries) UpdateSiteAddress(ctx context.Context, arg UpdateSiteAddressParams) (DirectorySite, error) {
+func (q *Queries) UpdateSiteAddress(ctx context.Context, arg UpdateSiteAddressParams) (SiteRegistrySite, error) {
 	row := q.db.QueryRow(ctx, updateSiteAddress,
 		arg.ID,
 		arg.Scheme,
@@ -2400,23 +2720,20 @@ func (q *Queries) UpdateSiteAddress(ctx context.Context, arg UpdateSiteAddressPa
 		arg.BasePath,
 		arg.Revision,
 	)
-	var i DirectorySite
+	var i SiteRegistrySite
 	err := row.Scan(
 		&i.ID,
 		&i.ShortID,
 		&i.CustomID,
-		&i.Name,
 		&i.Scheme,
 		&i.NormalizedHost,
 		&i.BasePath,
-		&i.Summary,
 		&i.AccessScope,
 		&i.Visibility,
 		&i.VisibilityReason,
 		&i.Revision,
 		&i.JoinedAt,
 		&i.UpdatedAt,
-		&i.TagCascadeID,
 		&i.BlogStatus,
 		&i.Status,
 		&i.MonitoringGeneration,
@@ -2424,62 +2741,6 @@ func (q *Queries) UpdateSiteAddress(ctx context.Context, arg UpdateSiteAddressPa
 		&i.BasicAnnotated,
 		&i.FriendsAnnotated,
 		&i.NonBlogReference,
-		&i.IsAiOperated,
-		&i.RemovalCycle,
-	)
-	return i, err
-}
-
-const updateSiteDirectoryProfile = `-- name: UpdateSiteDirectoryProfile :one
-UPDATE directory.sites
-   SET custom_id = $2,
-       name = $3,
-       summary = $4
- WHERE id = $1 AND revision = $5
-RETURNING id, short_id, custom_id, name, scheme, normalized_host, base_path, summary, access_scope, visibility, visibility_reason, revision, joined_at, updated_at, tag_cascade_id, blog_status, status, monitoring_generation, last_checked_at, basic_annotated, friends_annotated, non_blog_reference, is_ai_operated, removal_cycle
-`
-
-type UpdateSiteDirectoryProfileParams struct {
-	ID       pgtype.UUID
-	CustomID *string
-	Name     string
-	Summary  string
-	Revision int64
-}
-
-func (q *Queries) UpdateSiteDirectoryProfile(ctx context.Context, arg UpdateSiteDirectoryProfileParams) (DirectorySite, error) {
-	row := q.db.QueryRow(ctx, updateSiteDirectoryProfile,
-		arg.ID,
-		arg.CustomID,
-		arg.Name,
-		arg.Summary,
-		arg.Revision,
-	)
-	var i DirectorySite
-	err := row.Scan(
-		&i.ID,
-		&i.ShortID,
-		&i.CustomID,
-		&i.Name,
-		&i.Scheme,
-		&i.NormalizedHost,
-		&i.BasePath,
-		&i.Summary,
-		&i.AccessScope,
-		&i.Visibility,
-		&i.VisibilityReason,
-		&i.Revision,
-		&i.JoinedAt,
-		&i.UpdatedAt,
-		&i.TagCascadeID,
-		&i.BlogStatus,
-		&i.Status,
-		&i.MonitoringGeneration,
-		&i.LastCheckedAt,
-		&i.BasicAnnotated,
-		&i.FriendsAnnotated,
-		&i.NonBlogReference,
-		&i.IsAiOperated,
 		&i.RemovalCycle,
 	)
 	return i, err
@@ -2520,7 +2781,7 @@ type UpsertSiteFeedParams struct {
 	IsDefault    bool
 }
 
-func (q *Queries) UpsertSiteFeed(ctx context.Context, arg UpsertSiteFeedParams) (DirectorySiteFeed, error) {
+func (q *Queries) UpsertSiteFeed(ctx context.Context, arg UpsertSiteFeedParams) (BlogSiteFeed, error) {
 	row := q.db.QueryRow(ctx, upsertSiteFeed,
 		arg.SiteID,
 		arg.Name,
@@ -2532,7 +2793,7 @@ func (q *Queries) UpsertSiteFeed(ctx context.Context, arg UpsertSiteFeedParams) 
 		arg.IsEnabled,
 		arg.IsDefault,
 	)
-	var i DirectorySiteFeed
+	var i BlogSiteFeed
 	err := row.Scan(
 		&i.ID,
 		&i.SiteID,
@@ -2583,7 +2844,7 @@ type UpsertSiteIconParams struct {
 	FetchedAt          pgtype.Timestamptz
 }
 
-func (q *Queries) UpsertSiteIcon(ctx context.Context, arg UpsertSiteIconParams) (DirectorySiteIcon, error) {
+func (q *Queries) UpsertSiteIcon(ctx context.Context, arg UpsertSiteIconParams) (BlogSiteIcon, error) {
 	row := q.db.QueryRow(ctx, upsertSiteIcon,
 		arg.SiteID,
 		arg.Content,
@@ -2594,7 +2855,7 @@ func (q *Queries) UpsertSiteIcon(ctx context.Context, arg UpsertSiteIconParams) 
 		arg.SourceExternalUrl,
 		arg.FetchedAt,
 	)
-	var i DirectorySiteIcon
+	var i BlogSiteIcon
 	err := row.Scan(
 		&i.SiteID,
 		&i.Content,
@@ -2636,7 +2897,7 @@ type UpsertSiteResourceParams struct {
 	UrlKey       string
 }
 
-func (q *Queries) UpsertSiteResource(ctx context.Context, arg UpsertSiteResourceParams) (DirectorySiteResource, error) {
+func (q *Queries) UpsertSiteResource(ctx context.Context, arg UpsertSiteResourceParams) (BlogSiteResource, error) {
 	row := q.db.QueryRow(ctx, upsertSiteResource,
 		arg.SiteID,
 		arg.Kind,
@@ -2645,7 +2906,7 @@ func (q *Queries) UpsertSiteResource(ctx context.Context, arg UpsertSiteResource
 		arg.ExternalUrl,
 		arg.UrlKey,
 	)
-	var i DirectorySiteResource
+	var i BlogSiteResource
 	err := row.Scan(
 		&i.ID,
 		&i.SiteID,
@@ -2677,14 +2938,14 @@ type UpsertSiteSourceParams struct {
 	IsEnabled bool
 }
 
-func (q *Queries) UpsertSiteSource(ctx context.Context, arg UpsertSiteSourceParams) (DirectorySiteSource, error) {
+func (q *Queries) UpsertSiteSource(ctx context.Context, arg UpsertSiteSourceParams) (SiteRegistrySiteSource, error) {
 	row := q.db.QueryRow(ctx, upsertSiteSource,
 		arg.SourceKey,
 		arg.Name,
 		arg.BaseUrl,
 		arg.IsEnabled,
 	)
-	var i DirectorySiteSource
+	var i SiteRegistrySiteSource
 	err := row.Scan(
 		&i.ID,
 		&i.SourceKey,

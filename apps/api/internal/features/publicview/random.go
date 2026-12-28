@@ -33,7 +33,7 @@ func (service *Service) RandomSite(ctx context.Context, query RandomSiteQuery) (
 	if err != nil {
 		return RandomSiteView{}, internalError(err, "pick random visible site")
 	}
-	cards, err := loadSiteCards(ctx, service.random, []dbgen.DirectorySite{row}, service.metrics)
+	cards, err := loadSiteCards(ctx, service.random, []dbgen.PickRandomVisibleSiteRow{row}, service.metrics)
 	if err != nil {
 		return RandomSiteView{}, err
 	}
