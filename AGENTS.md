@@ -63,7 +63,10 @@
   verification and hooks. Update its targets and Dependabot directories when adding modules.
 - Container publication requires a successful verified main SHA and builds all Web content
   from that commit. Update `latest` only for the current main head.
-  Keep manual builds unpublished by default. Do not add publication queues, standalone workflow
+  Release compares each target with its last successful publication. Keep the verified SHA
+  in reusable job names and update the history reader with any publication step renames.
+  Require the Edge test and build in CI. Only deploy to an existing Makers project in Actions.
+  Keep manual runs unpublished by default. Do not add publication queues, standalone workflow
   validators or actionlint suppressions.
 
 ## Verification

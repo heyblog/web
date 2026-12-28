@@ -176,6 +176,7 @@ description = "Run all configured tests"
 run = [
   { task = "version:test" },
   { task = "hooks:test" },
+  "node --test scripts/release/*.test.mjs",
   { task = "//apps/api:test" },
   { task = "//apps/worker:test" },
   { task = "//packages/go/edgerequest:test" },
@@ -248,6 +249,7 @@ run = [
   { task = "check" },
   { task = "version:test" },
   { task = "hooks:test" },
+  "node --test scripts/release/*.test.mjs",
   { task = "test:race" },
   { task = "test:integration" },
   { task = "//apps/web:test" },

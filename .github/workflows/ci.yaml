@@ -32,6 +32,7 @@ jobs:
         run: |
           mise run version:test
           mise run hooks:test
+          node --test scripts/release/*.test.mjs
   api-race:
     name: API race test
     runs-on: ubuntu-latest
@@ -76,6 +77,22 @@ jobs:
           go: 'false'
       - name: Test Web
         run: mise run //apps/web:test
+  edge-test:
+    name: Edge test and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up repository
+        uses: ./.github/actions/setup
+        with:
+          go: 'false'
+      - name: Test and build Edge executors
+        run: |
+          mise run //apps/edge:test
+          mise run //apps/edge:build
   dependency-security:
     name: Dependency security
     runs-on: ubuntu-latest
@@ -112,14 +129,14 @@ jobs:
   ci-gate:
     name: CI gate
     if: ${{ always() }}
-    needs: [check, api-race, api-integration, web-test, dependency-security]
+    needs: [check, api-race, api-integration, web-test, edge-test, dependency-security]
     runs-on: ubuntu-latest
     steps:
       - name: Verify required jobs
         env:
           JOB_RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          if [ "${JOB_RESULTS}" != 'success success success success success' ]; then
-            printf '::error title=CI gate::All five required jobs must succeed. Results: %s\n' "${JOB_RESULTS}"
+          if [ "${JOB_RESULTS}" != 'success success success success success success' ]; then
+            printf '::error title=CI gate::All six required jobs must succeed. Results: %s\n' "${JOB_RESULTS}"
             exit 1
           fi

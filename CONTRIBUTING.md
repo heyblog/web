@@ -255,3 +255,11 @@ docs: explain local demo data
 > 严禁将仅用于说明本次 PR 的文档、截图、录屏等辅助材料提交到代码仓库。请将相关附件直接上传到 PR 的描述框中。
 
 提交后查看 `CI gate`、CodeQL 和 `dependency-review`。如果检查失败，先查看对应任务的日志，修复后重跑受影响的检查。
+
+## 按影响范围发布
+
+`main` 推送通过 CI 后，[Release](./.github/workflows/release.yaml) 分别比较容器、Cloudflare Workers 和 EdgeOne Makers 上次成功发布的源码与本次 CI 的提交。运行摘要列出每个目标的基线、发布或跳过原因和结果。仅验证、跳过发布或线上检查失败都不会更新对应基线。容器使用源码 SHA 标签，只有当前 `main` 可以更新 `latest` 或部署 Edge。
+
+手动验证或重试时，在 Actions 中选择 **Release** 和 `main`，填写成功的 `main` CI Run ID。`auto` 按变更选择目标，`all` 选择全部，`container` 构建三个镜像，`edge` 选择两个执行器，`cf` 或 `eo` 只选择一个平台。默认仅验证。确认需要发布时再勾选发布选项。
+
+Cloudflare 使用 Secrets `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN` 和变量 `CLOUDFLARE_WORKER_NAME`。Makers 使用 Secret `MAKERS_API_TOKEN` 和变量 `MAKERS_PROJECT_ID`、`MAKERS_PROJECT_NAME`，自动部署只更新已有项目。两个平台共用变量 `EDGE_JWKS_URL`。可用 `CLOUDFLARE_SMOKE_URL` 和 `MAKERS_SMOKE_URL` 覆盖[工作流](./.github/workflows/edge.yaml)中的默认检查地址，填写以 `/v1/execute` 结尾的完整 HTTPS URL。发布后最多检查四次，重试检查不会重复上传。

@@ -1,0 +1,105 @@
+name: Edge
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        default: false
+    secrets:
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      MAKERS_API_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Release ${{ inputs.platform }} ${{ inputs.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      PUBLISH: ${{ inputs.publish }}
+      SOURCE_SHA: ${{ inputs.sha }}
+    steps:
+      - name: Checkout verified main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Set up repository
+        uses: ./.github/actions/setup
+        with:
+          go: 'false'
+      - name: Build Edge executors
+        id: build
+        run: mise run //apps/edge:build
+      - name: Check current main
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PLATFORM" == cf || "$PLATFORM" == eo ]] || exit 1
+          if [[ "$PUBLISH" == true ]]; then
+            remote_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+            if [[ "$remote_sha" != "$SOURCE_SHA" ]]; then
+              echo 'Skipped deployment because main has moved.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Check or deploy Cloudflare Worker
+        id: cf
+        if: inputs.platform == 'cf' && steps.current.outputs.ready == 'true'
+        env:
+          EDGE_JWKS_URL: ${{ vars.EDGE_JWKS_URL }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/release/edge.mjs
+      - name: Check or deploy EdgeOne Makers
+        id: eo
+        if: inputs.platform == 'eo' && steps.current.outputs.ready == 'true'
+        env:
+          EDGE_JWKS_URL: ${{ vars.EDGE_JWKS_URL }}
+          MAKERS_PROJECT_NAME: ${{ vars.MAKERS_PROJECT_NAME }}
+          MAKERS_PROJECT_ID: ${{ vars.MAKERS_PROJECT_ID }}
+          MAKERS_API_TOKEN: ${{ secrets.MAKERS_API_TOKEN }}
+        run: node scripts/release/edge.mjs
+      - name: Smoke test deployed executor
+        id: smoke
+        if: inputs.publish && (steps.cf.outcome == 'success' || steps.eo.outcome == 'success')
+        env:
+          CF_URL: ${{ vars.CLOUDFLARE_SMOKE_URL || 'https://cf-edge.heyblog.org/v1/execute' }}
+          EO_URL: ${{ vars.MAKERS_SMOKE_URL || 'https://eo-edge.heyblog.net/v1/execute' }}
+        run: |
+          endpoint="$CF_URL"
+          if [[ "$PLATFORM" == eo ]]; then endpoint="$EO_URL"; fi
+          for delay in 0 10 20 40; do
+            sleep "$delay"
+            if mise run //apps/edge:deploy:smoke -- "${PLATFORM^^}" "$endpoint"; then exit 0; fi
+          done
+          echo '::error::Smoke checks failed after four attempts. Check routing and the live JWKS.'
+          exit 1
+      - name: Report executor results
+        if: always()
+        env:
+          BUILD: ${{ steps.build.outcome }}
+          PROVIDER: ${{ inputs.platform == 'cf' && steps.cf.outcome || steps.eo.outcome }}
+          SMOKE: ${{ steps.smoke.outcome }}
+        run: |
+          action=Preflight
+          if [[ "$PUBLISH" == true ]]; then action='Preflight and deployment'; fi
+          printf '### %s · %s\n\nBuild %s · %s %s · Smoke %s\n' \
+            "$PLATFORM" "$SOURCE_SHA" "$BUILD" "$action" "$PROVIDER" "$SMOKE" >> "$GITHUB_STEP_SUMMARY"

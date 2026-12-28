@@ -1,106 +1,38 @@
 name: Container
 
 on:
-  workflow_run:
-    workflows: [CI]
-    branches: [main]
-    types: [completed]
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      ci_run_id:
-        description: Successful main CI run whose commit will be built
-        required: true
+      sha:
         type: string
+        required: true
       publish:
-        description: Publish scanned images to the registry
-        default: false
         type: boolean
+        default: false
+      pull-request:
+        type: string
+    secrets:
+      TENCENT_CCR_USERNAME:
+        required: true
+      TENCENT_CCR_PASSWORD:
+        required: true
 
 permissions:
   contents: read
-  actions: read
-  pull-requests: read
 
 env:
   REGISTRY: sgccr.ccs.tencentyun.com
   NAMESPACE: heyblog
 
 jobs:
-  source:
-    name: Select verified source
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
-    runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.source.outputs.build }}
-      sha: ${{ steps.source.outputs.sha }}
-      publish: ${{ steps.source.outputs.publish }}
-      pull-request: ${{ steps.source.outputs.pull-request }}
-    steps:
-      - name: Validate CI source and gate
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CI_RUN_ID: ${{ github.event.workflow_run.id || inputs.ci_run_id }}
-          REQUEST_PUBLISH: ${{ inputs.publish }}
-        run: |
-          case "${CI_RUN_ID}" in
-            ''|*[!0-9]*) printf '::error::ci_run_id must be a numeric CI run ID\n'; exit 1 ;;
-          esac
-          source_run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}")"
-          printf '%s' "${source_run}" | jq -e --arg repository "${GITHUB_REPOSITORY}" '
-            .path == ".github/workflows/ci.yaml" and
-            .repository.full_name == $repository and .head_repository.full_name == $repository and
-            .head_branch == "main" and .status == "completed" and .conclusion == "success" and
-            (.event == "push" or .event == "workflow_dispatch") and
-            (.head_sha | test("^[0-9a-f]{40}$"))
-          ' >/dev/null
-          source_sha="$(printf '%s' "${source_run}" | jq -r .head_sha)"
-          source_event="$(printf '%s' "${source_run}" | jq -r .event)"
-          source_attempt="$(printf '%s' "${source_run}" | jq -r .run_attempt)"
-          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}/attempts/${source_attempt}/jobs?per_page=100" |
-            jq -e '[.[] | .jobs[] | select(.name == "CI gate")] |
-              length == 1 and all(.status == "completed" and .conclusion == "success")' >/dev/null
-          pull_request="$(
-            gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${source_sha}/pulls?per_page=100" |
-              jq -r --arg repository "${GITHUB_REPOSITORY}" '
-                [.[][] | select(
-                  .merged_at != null and
-                  .base.ref == "main" and
-                  .base.repo.full_name == $repository
-                )] | sort_by(.merged_at) | last | .number // empty
-              '
-          )"
-          case "${pull_request}" in
-            ''|*[!0-9]*)
-              if [ -n "${pull_request}" ]; then
-                printf '::error::Associated pull request number must be numeric\n'
-                exit 1
-              fi
-              ;;
-          esac
-          publish=false
-          if { [ "${GITHUB_EVENT_NAME}" = workflow_run ] && [ "${source_event}" = push ]; } ||
-            { [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ] && [ "${REQUEST_PUBLISH}" = true ]; }; then
-            publish=true
-          fi
-          printf 'build=true\nsha=%s\npublish=%s\npull-request=%s\n' \
-            "${source_sha}" "${publish}" "${pull_request}" >>"${GITHUB_OUTPUT}"
   container:
-    name: Build and scan images
-    needs: source
-    if: needs.source.outputs.build == 'true'
+    name: Release container ${{ inputs.sha }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout verified main commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.source.outputs.sha }}
+          ref: ${{ inputs.sha }}
           persist-credentials: false
       - name: Check that the verified commit includes Web content
         run: |
@@ -118,35 +50,51 @@ jobs:
           api-go-dependencies: 'false'
       - name: Build container images
         env:
-          WEB_BUILD_PULL_REQUEST: ${{ needs.source.outputs.pull-request }}
+          WEB_BUILD_PULL_REQUEST: ${{ inputs.pull-request }}
         run: mise run container:build
       - name: Smoke test container images
         run: mise run container:smoke
       - name: Scan container images
         run: mise run container:scan
       - name: Log in to Tencent CCR
-        if: needs.source.outputs.publish == 'true'
+        if: inputs.publish
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ secrets.TENCENT_CCR_USERNAME }}
           password: ${{ secrets.TENCENT_CCR_PASSWORD }}
       - name: Publish immutable images
-        if: needs.source.outputs.publish == 'true'
+        id: immutable
+        if: inputs.publish
         env:
-          IMAGE_TAGS: ${{ needs.source.outputs.sha }}
+          IMAGE_TAGS: ${{ inputs.sha }}
         run: mise run container:publish
-      - name: Publish latest images when main is current
-        if: needs.source.outputs.publish == 'true'
+      - name: Check current main
+        id: current
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ needs.source.outputs.sha }}
-          IMAGE_TAGS: latest
+          SOURCE_SHA: ${{ inputs.sha }}
         run: |
           remote_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
-          if [ "${remote_sha}" = "${SOURCE_SHA}" ]; then
-            mise run container:publish
-            printf '已更新 API 和 Web 的 latest 标签：源码 SHA %s。\n' "${SOURCE_SHA}" | tee -a "${GITHUB_STEP_SUMMARY}"
+          if [[ "$remote_sha" == "$SOURCE_SHA" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
           else
-            printf '跳过 latest 更新：源码 SHA %s 与当前 main SHA %s 不一致；SHA 标签已发布。\n' "${SOURCE_SHA}" "${remote_sha}" | tee -a "${GITHUB_STEP_SUMMARY}"
+            echo 'Skipped latest because main has moved. Immutable tags are retained.' >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Publish latest images
+        id: latest
+        if: steps.current.outputs.publish == 'true'
+        env:
+          IMAGE_TAGS: latest
+        run: mise run container:publish
+      - name: Report image results
+        if: always()
+        env:
+          SOURCE_SHA: ${{ inputs.sha }}
+          RESULT: ${{ job.status }}
+          IMMUTABLE: ${{ steps.immutable.outcome }}
+          LATEST: ${{ steps.latest.outcome }}
+        run: |
+          printf '### API, Web and Worker · %s\n\nJob %s · SHA tags %s · latest %s\n' \
+            "$SOURCE_SHA" "$RESULT" "$IMMUTABLE" "$LATEST" >> "$GITHUB_STEP_SUMMARY"

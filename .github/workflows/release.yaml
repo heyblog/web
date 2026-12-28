@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful main CI run ID
+        required: true
+        type: string
+      target:
+        description: Targets to verify or publish
+        type: choice
+        options: [auto, all, container, edge, cf, eo]
+        default: auto
+      publish:
+        description: Publish the selected targets after verification
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  source:
+    name: Verify CI and select targets
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      publish: ${{ steps.source.outputs.publish }}
+      pull-request: ${{ steps.source.outputs.pull-request }}
+      container: ${{ steps.source.outputs.container }}
+      cf: ${{ steps.source.outputs.cf }}
+      eo: ${{ steps.source.outputs.eo }}
+    steps:
+      - name: Checkout release logic and full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up release tools
+        uses: ./.github/actions/setup
+        with:
+          node-dependencies: 'false'
+          api-go-dependencies: 'false'
+      - name: Verify CI attempt and compare deployments
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id || inputs.ci_run_id }}
+          CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          CI_SHA: ${{ github.event.workflow_run.head_sha }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+          TARGET: ${{ inputs.target }}
+        run: node scripts/release/decide.mjs
+  container:
+    needs: source
+    if: needs.source.outputs.container == 'true'
+    uses: ./.github/workflows/container.yaml
+    with:
+      sha: ${{ needs.source.outputs.sha }}
+      publish: ${{ needs.source.outputs.publish == 'true' }}
+      pull-request: ${{ needs.source.outputs.pull-request }}
+    secrets:
+      TENCENT_CCR_USERNAME: ${{ secrets.TENCENT_CCR_USERNAME }}
+      TENCENT_CCR_PASSWORD: ${{ secrets.TENCENT_CCR_PASSWORD }}
+  cf:
+    needs: source
+    if: needs.source.outputs.cf == 'true'
+    uses: ./.github/workflows/edge.yaml
+    with:
+      sha: ${{ needs.source.outputs.sha }}
+      publish: ${{ needs.source.outputs.publish == 'true' }}
+      platform: cf
+    secrets:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  eo:
+    needs: source
+    if: needs.source.outputs.eo == 'true'
+    uses: ./.github/workflows/edge.yaml
+    with:
+      sha: ${{ needs.source.outputs.sha }}
+      publish: ${{ needs.source.outputs.publish == 'true' }}
+      platform: eo
+    secrets:
+      MAKERS_API_TOKEN: ${{ secrets.MAKERS_API_TOKEN }}
