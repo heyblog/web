@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { edgeAuth } from '../src/auth.ts';
+import { edgeKeys } from '../src/edge-keys.ts';
 import { createKeyProvider } from '../src/jwks.ts';
 import { verifyJWT } from '../src/jwt.ts';
 
@@ -94,7 +95,7 @@ for (const delay of [0, 2999]) {
 test('stale keys are bounded, never accepted for pairing, and removed by an empty JWKS', async (t) => {
   const { key } = await setup();
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  const lookup = createKeyProvider(edgeURL, 'edge');
+  const lookup = createKeyProvider(edgeURL, 'edge', edgeKeys);
   let status = 503;
   let keys = [key];
   t.mock.method(globalThis, 'fetch', async () => Response.json({ keys }, { status }));
@@ -131,10 +132,10 @@ test('reject untrusted sources and malformed or oversized sets', async (t) => {
   ]) {
     assert.equal(instance(value), undefined);
   }
-  assert.throws(() => createKeyProvider(edgeURL, 'proof'));
+  assert.throws(() => createKeyProvider(edgeURL, 'proof', edgeKeys));
   let keys: unknown[] = [];
   t.mock.method(globalThis, 'fetch', async () => Response.json({ keys }));
-  const lookup = createKeyProvider(edgeURL, 'edge');
+  const lookup = createKeyProvider(edgeURL, 'edge', edgeKeys);
   for (keys of [
     [key, key],
     [{ ...key, d: 'private' }],
@@ -143,6 +144,31 @@ test('reject untrusted sources and malformed or oversized sets', async (t) => {
     [' '.repeat(65536)],
   ]) {
     assert.deepEqual(await lookup(key.kid, true), { error: 'unavailable' });
+  }
+});
+
+test('JWKS failures report only the failing stage and never publish a partial set', async (t) => {
+  const { key } = await setup();
+  const next = (await setup()).key;
+  const logs: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => logs.push(line));
+  const zero = 'A'.repeat(43);
+  const cases = [
+    [{ ...next, alg: 'RS256' }, 'invalid_response'],
+    [{ ...next, x: next.x.slice(1) }, 'invalid_key'],
+    [{ ...next, y: '*'.repeat(43) }, 'invalid_key'],
+    [{ ...next, x: zero, y: zero }, 'key_import_failed'],
+  ] as const;
+  for (const [invalid, reason] of cases) {
+    const lookup = createKeyProvider(edgeURL, 'edge', {
+      ...edgeKeys,
+      send: async () => Response.json({ keys: [key, invalid] }),
+    });
+    assert.deepEqual(await lookup(key.kid, true), { error: 'unavailable' });
+    assert.deepEqual(await lookup(key.kid, false), { error: 'unavailable' });
+    assert.deepEqual(logs.splice(0), [
+      JSON.stringify({ event: 'edge_auth_failure', operation: 'jwks', reason }),
+    ]);
   }
 });
 
@@ -155,7 +181,7 @@ test('six keys fit, a seventh is rejected and a forced lookup bypasses miss supp
     requests++;
     return Response.json({ keys });
   });
-  const lookup = createKeyProvider(edgeURL, 'edge');
+  const lookup = createKeyProvider(edgeURL, 'edge', edgeKeys);
   assert.ok('key' in (await lookup(key.kid, false)));
   for (let i = 0; i < 20; i++)
     assert.deepEqual(await lookup(crypto.randomUUID(), false), { error: 'unknown_kid' });
@@ -170,7 +196,7 @@ test('six keys fit, a seventh is rejected and a forced lookup bypasses miss supp
 
 test('cold failures are coalesced and a cancelled waiter cannot abort another request', async (t) => {
   const { key } = await setup();
-  const lookup = createKeyProvider(edgeURL, 'edge');
+  const lookup = createKeyProvider(edgeURL, 'edge', edgeKeys);
   const cancel = new AbortController();
   let requests = 0;
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {

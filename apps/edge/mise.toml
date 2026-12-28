@@ -28,7 +28,7 @@ depends = [":build"]
 run = "pnpm run deploy:check:cf"
 
 [tasks."deploy:check:eo"]
-description = "Check the EdgeOne bundle, deployment settings and live Edge JWKS without deploying"
+description = "Check the Makers Edge Function, deployment settings and live Edge JWKS without deploying"
 depends = [":build"]
 run = "pnpm run deploy:check:eo"
 
@@ -38,6 +38,10 @@ depends = [":verify"]
 run = "pnpm run deploy:cf"
 
 [tasks."deploy:eo"]
-description = "Update an existing EdgeOne function using explicit deployment credentials"
+description = "Create or update the mainland EdgeOne Makers Production project"
 depends = [":verify"]
 run = "pnpm run deploy:eo"
+
+[tasks."deploy:smoke"]
+description = "Check CF or EO routes, challenge, ES256 verification and live JWKS"
+run = "node scripts/smoke.mjs"

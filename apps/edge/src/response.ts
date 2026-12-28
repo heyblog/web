@@ -1,5 +1,11 @@
-export async function readJSON(response: Response, maxBytes: number): Promise<unknown> {
-  const reader = response.body?.getReader();
+import type { Deadline } from './deadline.ts';
+
+export async function readJSON(
+  response: Response,
+  maxBytes: number,
+  deadline: Deadline,
+): Promise<unknown> {
+  const reader = deadline.getReader(response);
   if (!reader) throw new Error('Missing JSON body');
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let raw = '';

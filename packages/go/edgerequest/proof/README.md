@@ -29,7 +29,10 @@ pnpm install --frozen-lockfile
 node --experimental-strip-types apps/edge/examples/server.ts https://api.example.com/.well-known/heyblog-proof-jwks.json example.test
 ```
 
-在独立项目中按 [Edge 清单](../../../../apps/edge/package.json)安装 `zod`，保留 `apps/edge/src/` 下的 `proof.ts`、`jwt.ts`、`jwks.ts`、`response.ts`、`protocol.ts` 和同级的 `examples/site.ts`。使用支持 Web Crypto 和 Fetch 的服务端环境。
+独立项目需要支持 Web Crypto 和 Fetch 的服务端环境。按 [Edge 清单](../../../../apps/edge/package.json)安装 `zod`，从 `apps/edge/` 复制以下文件并保留相对路径。
+
+- `src/` 下的 `proof.ts`、`jwt.ts`、`jwks.ts`、`base64url.ts`、`api-request.ts`、`deadline.ts`、`response.ts` 和 `protocol.ts`
+- `examples/site.ts`
 
 在另一个终端运行 `curl -H 'Host: example.test' http://127.0.0.1:8080/`，Node 示例改用端口 `8081`。未签名时应返回 `ordinary`。只有通过验签和首次核销的匹配请求才返回 `monitor`。两种实现共用[测试用例](./testdata/site.json)，可在仓库根目录运行 `go test ./packages/go/edgerequest/proof/...` 和 `mise run //apps/edge:test` 验证。
 

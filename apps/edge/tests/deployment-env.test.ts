@@ -18,12 +18,11 @@ const cases = [
   {
     script: 'deploy-eo.mjs',
     provider: 'EdgeOne',
-    actions: ['ModifyFunction', 'HandleFunctionRuntimeEnvironment'],
+    actions: ['get', 'variables', 'update', 'publish'],
     env: {
-      TENCENT_SECRET_ID: 'test-secret-id',
-      TENCENT_SECRET_KEY: 'test-secret-key',
-      EDGEONE_ZONE_ID: 'test-zone',
-      EDGEONE_FUNCTION_ID: 'test-function',
+      MAKERS_API_TOKEN: 'test-token',
+      MAKERS_PROJECT_NAME: 'test-project',
+      MAKERS_PROJECT_ID: 'test-id',
       EDGE_JWKS_URL: 'https://api.example.test/.well-known/heyblog-edge-jwks.json',
     },
   },
@@ -31,10 +30,14 @@ const cases = [
 // Exercise the command boundary even before dist/ exists. All network I/O is intercepted.
 function simulateDeployment(config: (typeof cases)[number], scenario: string, checkOnly = false) {
   const simulate = `
+    import assert from 'node:assert/strict';
+    import { Deployments, DeploymentTimeoutError, Projects, ConflictError } from '@edgeone/makers-sdk';
     import fs from 'node:fs/promises';
     import { syncBuiltinESMExports } from 'node:module';
     import { buildExecutor } from './scripts/build.mjs';
     const scenario = process.env.SCENARIO;
+    const { key } = await (await import('./tests/fixtures.ts')).setup();
+    crypto.subtle.importKey = () => { throw new Error('Native ECDSA unavailable'); };
     const platform = process.argv[1] === 'deploy-cf.mjs' ? 'cloudflare' : 'edgeone';
     const { outputFiles: [file] } = await buildExecutor(platform, false);
     const readFile = fs.readFile;
@@ -42,15 +45,58 @@ function simulateDeployment(config: (typeof cases)[number], scenario: string, ch
       ? Buffer.from(scenario === 'stale' ? 'old bundle' : file.contents)
       : readFile(path, options);
     syncBuiltinESMExports();
+    const variable = { key: 'EDGE_JWKS_URL', value: process.env.EDGE_JWKS_URL, env: ['Production'] };
+    const create = ['new', 'duplicate', 'upload-failure'].includes(scenario);
+    if (create) process.env.MAKERS_PROJECT_ID = '';
+    const projectId = create ? 'new-id' : process.env.MAKERS_PROJECT_ID;
+    const name = process.env.MAKERS_PROJECT_NAME;
+    Projects.prototype.create = async input => {
+      console.log('create');
+      assert.deepEqual(input, { name, area: 'mainland', provider: 'Upload', initialEnvVars: [variable] });
+      if (scenario === 'duplicate') throw new ConflictError('private/value');
+      return { projectId };
+    };
+    Projects.prototype.get = async input => {
+      console.log('get');
+      assert.deepEqual(input, { projectId });
+      return { projectId, name, area: scenario === 'wrong' ? 'global' : 'mainland', provider: 'Upload' };
+    };
+    Projects.prototype.DescribeProjectEnvs = async () => {
+      console.log('variables');
+      const env = scenario === 'shared' ? ['Production', 'Preview'] : ['Production'];
+      return [{ key: 'OTHER', id: 1 }, { ...variable, id: 2, env, value: 'private/value' },
+        { ...variable, id: 3, env: ['Preview'] }];
+    };
+    Projects.prototype.ModifyProjectEnvs = async input => {
+      console.log('update');
+      assert.deepEqual(input, { projectId, envVars: [{...variable, id: 2}] });
+      if (scenario === 'env-error') throw new Error('private/value');
+    };
+    Deployments.prototype.deploy = async input => {
+      console.log('publish');
+      assert.equal(input.projectId, projectId);
+      assert.equal(input.wait, true);
+      assert.equal(input.env, 'Production');
+      const route = 'edge-functions/v1/[[default]].js';
+      assert.deepEqual(Object.keys(input.artifact.files).sort(), [route, 'index.html']);
+      assert.match(input.artifact.files['index.html'], /^<!doctype html>/u);
+      assert.ok(input.artifact.files[route].equals(file.contents));
+      if (scenario === 'upload-failure') throw new Error('private/value');
+      if (scenario === 'timeout') throw new DeploymentTimeoutError('private/value');
+      return { projectId, env: 'Production', deploymentId: 'deploy-id',
+        status: scenario === 'failed' ? 'Failed' : 'Success', previewUrl: 'private/value' };
+    };
     globalThis.fetch = async (url, options) => {
       if (url === process.env.EDGE_JWKS_URL && (options.method ?? 'GET') === 'GET'
-          && options.redirect === 'error' && options.credentials === 'omit'
+          && options.redirect === 'manual' && options.credentials === 'omit'
           && !new Headers(options.headers).has('Authorization')) {
         console.log('GET');
         if (scenario === 'unavailable') throw new Error('private/value');
-        return Response.json({ keys: scenario === 'invalid' ? [{ d: 'private/value' }] : [] });
+        if (scenario === 'invalid') return Response.json({keys: [{d:'private/value'}]});
+        if (scenario === 'off-curve') return Response.json({keys:[{...key,x:'A'.repeat(43),y:'A'.repeat(43)}]});
+        return Response.json({ keys: scenario === 'empty' ? [] : [key] });
       }
-      console.log(options.headers['X-TC-Action'] ?? options.method);
+      console.log(options.method);
       if (scenario === 'rejected') return new Response('private/value', { status: 403 });
       if (scenario === 'uncertain') throw new Error('private/value');
       if (scenario === 'error') return Response.json({ success: false, Response: { Error: { Code: 'private/value' } } });
@@ -84,7 +130,7 @@ test('deployments preflight once before provider calls and report the provider s
 
 test('read-only preflights accept an empty initial JWKS without contacting providers', () => {
   for (const config of cases) {
-    const result = simulateDeployment(config, 'success', true);
+    const result = simulateDeployment(config, 'empty', true);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^GET\n[^\n]*0 keys[^\n]*\n$/u);
   }
@@ -92,7 +138,7 @@ test('read-only preflights accept an empty initial JWKS without contacting provi
 
 test('stale bundles and unavailable or malformed JWKS prevent deployment', () => {
   for (const config of cases) {
-    for (const scenario of ['stale', 'unavailable', 'invalid']) {
+    for (const scenario of ['stale', 'unavailable', 'invalid', 'off-curve']) {
       const result = simulateDeployment(config, scenario);
       assert.equal(result.status, 1);
       assert.equal(result.stdout, scenario === 'stale' ? '' : 'GET\n');
@@ -101,8 +147,37 @@ test('stale bundles and unavailable or malformed JWKS prevent deployment', () =>
   }
 });
 
-test('provider errors stop deployment without logging payloads or exceptions', () => {
-  for (const config of cases) {
+test('Makers creates a mainland project without an ID and preserves it on upload failure', () => {
+  const eo = cases.find(({ provider }) => provider === 'EdgeOne');
+  assert.ok(eo);
+  for (const scenario of ['new', 'upload-failure']) {
+    const result = simulateDeployment(eo, scenario);
+    assert.equal(result.status, scenario === 'new' ? 0 : 1, result.stderr);
+    assert.match(result.stdout, /^GET\ncreate\n.*MAKERS_PROJECT_ID=new-id.*\npublish\n/u);
+    if (scenario === 'upload-failure') assert.match(result.stderr, /before retrying/u);
+  }
+});
+
+test('Makers blocks conflicting updates and reports failed or uncertain deployments', () => {
+  const eo = cases.find(({ provider }) => provider === 'EdgeOne');
+  assert.ok(eo);
+  for (const [scenario, expected, last] of [
+    ['duplicate', /duplicate name/u, 'create'],
+    ['wrong', /mainland/u, 'get'],
+    ['shared', /Production record/u, 'variables'],
+    ['env-error', /environment check/u, 'update'],
+    ['timeout', /timeout/u, 'publish'],
+    ['failed', /deployment failed/u, 'publish'],
+  ] as const) {
+    const result = simulateDeployment(eo, scenario);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, expected);
+    assert.equal(result.stdout.trim().split('\n').at(-1), last);
+  }
+});
+
+test('Cloudflare errors stop deployment without logging payloads or exceptions', () => {
+  for (const config of cases.filter(({ provider }) => provider === 'Cloudflare')) {
     for (const [scenario, expected] of Object.entries({
       rejected: /HTTP 403/u,
       uncertain: /result unknown/u,
@@ -134,10 +209,10 @@ test('deployment commands report all invalid inputs before reading bundles or co
     {
       script: 'deploy-eo.mjs',
       env: {
-        TENCENT_SECRET_KEY: 'private/value',
+        MAKERS_PROJECT_ID: 'private/value',
         EDGE_JWKS_URL: 'https://example.org/.well-known/heyblog-proof-jwks.json',
       },
-      fields: ['TENCENT_SECRET_ID', 'EDGEONE_ZONE_ID', 'EDGEONE_FUNCTION_ID', 'EDGE_JWKS_URL'],
+      fields: ['MAKERS_API_TOKEN', 'MAKERS_PROJECT_NAME', 'MAKERS_PROJECT_ID', 'EDGE_JWKS_URL'],
     },
   ];
   for (const { script, env, fields } of cases) {

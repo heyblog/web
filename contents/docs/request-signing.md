@@ -87,7 +87,10 @@ node --experimental-strip-types apps/edge/examples/server.ts \
 
 ### 在服务端复用验证器
 
-独立项目需要支持 Fetch 和 Web Crypto。按 `apps/edge/package.json` 的版本范围安装 `zod`，例如 `pnpm add 'zod@^4.6.7'`。保留 `apps/edge` 下的 `src/proof.ts`、`src/jwt.ts`、`src/jwks.ts`、`src/response.ts`、`src/protocol.ts` 和 `examples/site.ts` 的相对位置。
+独立项目需要支持 Fetch 和 Web Crypto。按 `apps/edge/package.json` 的版本范围安装 `zod`，例如 `pnpm add 'zod@^4.6.7'`。从 `apps/edge/` 复制以下文件并保留相对路径。
+
+- `src/` 下的 `proof.ts`、`jwt.ts`、`jwks.ts`、`base64url.ts`、`api-request.ts`、`deadline.ts`、`response.ts` 和 `protocol.ts`
+- `examples/site.ts`
 
 以下代码放在 `examples/` 下。启动时调用一次 `siteHandler`。传入的 `request.url` 应是站点对外的完整地址。
 

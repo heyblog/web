@@ -132,3 +132,57 @@ test('monitor GET keeps the status and redirect without buffering a large body',
   assert.equal(result.body, '');
   assert.equal(cancelled, true);
 });
+
+test('Makers native connection and stream timeouts are target timeouts', async () => {
+  for (const code of ['net_exception_connect_timeout', 'net_exception_timeout']) {
+    const result = await execute(
+      { ...request, platform: 'EO' },
+      {
+        node: {},
+        platform: 'EO',
+        fetch: async () => {
+          if (code === 'net_exception_connect_timeout') throw new Error(code);
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(new Error(code));
+              },
+            }),
+          );
+        },
+      },
+    );
+    assert.equal(result.error, 'target_timeout');
+  }
+});
+
+test('the overall deadline cancels stalled readers even if fetch ignores its signal', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let cancelled = false;
+  let started!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const result = execute(
+    { ...request, platform: 'EO' },
+    {
+      node: {},
+      platform: 'EO',
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            pull() {
+              started();
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        ),
+    },
+  );
+  await ready;
+  t.mock.timers.tick(request.timeoutMs);
+  assert.equal((await result).error, 'target_timeout');
+  assert.ok(cancelled);
+});

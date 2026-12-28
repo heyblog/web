@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 
 import { createApp } from '../src/app.ts';
 import { edgeAuth } from '../src/auth.ts';
+import { edgeKeys } from '../src/edge-keys.ts';
 import type { TrustedPublicKey } from '../src/jwks.ts';
 import { requestBinding } from '../src/jwt.ts';
 import type { Adapter, EdgeRequest } from '../src/protocol.ts';
@@ -36,7 +37,7 @@ function mockAPI(t: TestContext, key: TrustedPublicKey) {
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url === edgeURL) return Response.json({ keys: [key] }, { headers: { ETag: '"v1"' } });
     assert.equal(init.method, 'POST');
-    assert.equal(init.redirect, 'error');
+    assert.equal(init.redirect, 'manual');
     assert.equal(init.credentials, 'omit');
     assert.equal(init.cache, 'no-store');
     assert.equal(new Headers(init.headers).get('Authorization'), null);
@@ -87,6 +88,33 @@ test('pair challenge is public and verify returns the signing key id', async (t)
     headers: { Authorization: 'Bearer ' + signed },
   });
   assert.equal(replay.status, 401);
+});
+
+test('pairing distinguishes key and signature failures without disclosing details or consuming', async (t) => {
+  const { key, token } = await setup();
+  const other = await setup();
+  const posts = mockAPI(t, key);
+  const logs: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => logs.push(line));
+  const claims = { purpose: 'pair', binding: nonce };
+  async function rejected(jwt: string, reason: string) {
+    const response = await createApp(adapter()).request(new URL('pair/verify', endpoint), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${jwt}` },
+    });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: 'unauthorized' });
+    assert.deepEqual(logs.splice(0), [
+      JSON.stringify({ event: 'edge_auth_failure', operation: 'pair', reason }),
+    ]);
+    assert.deepEqual(posts, []);
+  }
+  await rejected(await other.token(claims), 'unknown_kid');
+  await rejected(await other.token(claims, { kid: key.kid }), 'invalid_signature');
+  t.mock.method(edgeKeys, 'importPoint', () => () => {
+    throw new TypeError('private runtime details');
+  });
+  await rejected(await token(claims), 'verify_failed');
 });
 
 test('execute verifies authorization before parsing and binds the target request', async (t) => {
@@ -256,4 +284,32 @@ test('unavailable keys and exhausted authorization budgets never dispatch', asyn
     t.mock.timers.tick(1000);
   }
   assert.equal(sent, 0);
+});
+
+test('redirects cannot supply keys, issue challenges or consume tokens', async (t) => {
+  const { key } = await setup();
+  const reports: string[] = [];
+  t.mock.method(console, 'warn', (message: string) => reports.push(message));
+  const auth = edgeAuth()(edgeURL);
+  assert.ok(auth);
+  let status = 0;
+  const modes: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
+    modes.push(options.redirect);
+    return Response.json(
+      { challenge: nonce, keys: [key] },
+      { status, headers: { Location: 'https://other.example.test/private' } },
+    );
+  });
+  for (status of [301, 302, 303, 307, 308]) {
+    assert.equal(await auth.challenge('CF', endpoint), null);
+    assert.deepEqual(await auth.lookup(key.kid, true), { error: 'unavailable' });
+    assert.equal(await auth.consume('private-token'), 503);
+  }
+  assert.deepEqual(modes, Array(15).fill('manual'));
+  assert.equal(reports.length, 15);
+  for (const report of reports) {
+    assert.match(report, /"reason":"redirect"/u);
+    assert.doesNotMatch(report, /private|example|token/u);
+  }
 });

@@ -1,11 +1,13 @@
 import { z } from 'zod';
 
+import { type ApiFetch, apiRequest, KeyReadError } from './api-request.ts';
+import { base64url, decodeBase64url } from './base64url.ts';
+import { Deadline } from './deadline.ts';
 import { readJSON } from './response.ts';
 
 const ttl = 300_000;
 const staleGrace = 60_000;
 const maxBytes = 64 * 1024;
-const coordinate = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 export const keyID = z.uuid();
 const publicKey = z.strictObject({
   kty: z.literal('EC'),
@@ -13,8 +15,8 @@ const publicKey = z.strictObject({
   alg: z.literal('ES256'),
   use: z.literal('sig'),
   kid: keyID,
-  x: coordinate,
-  y: coordinate,
+  x: z.string(),
+  y: z.string(),
 });
 export type TrustedPublicKey = z.infer<typeof publicKey>;
 type Audience = 'edge' | 'proof';
@@ -36,8 +38,18 @@ export const edgeJWKSURL = z.string().refine((value) => validURL(value, 'edge'),
     'must be an HTTPS URL ending in /.well-known/heyblog-edge-jwks.json without credentials, query or fragment',
 });
 
+export type ES256Verifier = (
+  signature: Uint8Array<ArrayBuffer>,
+  message: Uint8Array<ArrayBuffer>,
+) => boolean | Promise<boolean>;
+
+export type KeyOptions = {
+  readonly send?: ApiFetch | undefined;
+  readonly importPoint: (point: Uint8Array<ArrayBuffer>) => ES256Verifier | Promise<ES256Verifier>;
+};
+
 type Snapshot = {
-  readonly keys: Map<string, CryptoKey>;
+  readonly keys: Map<string, ES256Verifier>;
   readonly etag: string;
   readonly refreshed: number;
   readonly cache: 'refreshed' | 'revalidated';
@@ -46,7 +58,7 @@ type Snapshot = {
 type Lookup =
   | { error: 'unknown_kid' | 'unavailable' }
   | {
-      key: CryptoKey;
+      key: ES256Verifier;
       jwks: {
         etag: string;
         refreshed_at: string;
@@ -55,19 +67,39 @@ type Lookup =
     };
 export type KeyProvider = (kid: string, force: boolean, signal?: AbortSignal) => Promise<Lookup>;
 
-async function readKeys(response: Response, audience: Audience) {
+function coordinate(value: string) {
+  const bytes = value.length === 43 ? decodeBase64url(value) : null;
+  if (bytes?.length !== 32 || base64url(bytes) !== value) throw new KeyReadError('invalid_key');
+  return bytes;
+}
+
+export async function importPublicKey(
+  jwk: Pick<TrustedPublicKey, 'x' | 'y'>,
+  { importPoint }: KeyOptions,
+) {
+  // SEC 1 uncompressed P-256 point for runtimes that require a binary key.
+  const point = new Uint8Array(65);
+  point[0] = 0x04;
+  point.set(coordinate(jwk.x), 1);
+  point.set(coordinate(jwk.y), 33);
+  try {
+    return await importPoint(point);
+  } catch {
+    throw new KeyReadError('key_import_failed');
+  }
+}
+
+async function readKeys(
+  response: Response,
+  audience: Audience,
+  deadline: Deadline,
+  options: KeyOptions,
+) {
   const schema = z.strictObject({ keys: z.array(publicKey).max(audience === 'edge' ? 6 : 256) });
-  const keys = new Map<string, CryptoKey>();
-  for (const jwk of schema.parse(await readJSON(response, maxBytes)).keys) {
+  const keys = new Map<string, ES256Verifier>();
+  for (const jwk of schema.parse(await readJSON(response, maxBytes, deadline)).keys) {
     if (keys.has(jwk.kid)) throw new Error('Duplicate JWKS key ID');
-    const key = await crypto.subtle.importKey(
-      'jwk',
-      jwk,
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false,
-      ['verify'],
-    );
-    keys.set(jwk.kid, key);
+    keys.set(jwk.kid, await importPublicKey(jwk, options));
   }
   return keys;
 }
@@ -76,54 +108,61 @@ async function refresh(
   url: string,
   audience: Audience,
   current: Snapshot | undefined,
-  controller: AbortController,
+  deadline: Deadline,
+  options: KeyOptions,
 ): Promise<Snapshot> {
   const headers = new Headers({ Accept: 'application/jwk-set+json', 'Cache-Control': 'no-cache' });
   if (current?.etag) headers.set('If-None-Match', current.etag);
-  const timer = setTimeout(() => controller.abort(), 3000);
-  let response: Response | undefined;
-  try {
-    response = await fetch(url, {
-      headers,
-      redirect: 'error',
-      credentials: 'omit',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    const etag = response.headers.get('ETag') ?? '';
-    if (response.status === 304 && current?.etag && (!etag || etag === current.etag))
-      return { ...current, refreshed: Date.now(), cache: 'revalidated' };
-    if (response.status !== 200 || etag.length > 256) throw new Error('Invalid JWKS response');
-    const keys = await readKeys(response, audience);
-    return { keys, etag, refreshed: Date.now(), cache: 'refreshed' };
-  } finally {
-    clearTimeout(timer);
-    await response?.body?.cancel().catch(() => {});
-  }
+  return apiRequest<Snapshot>(
+    'jwks',
+    url,
+    { headers },
+    deadline,
+    undefined,
+    async (response) => {
+      const etag = response.headers.get('ETag') ?? '';
+      if (response.status === 304 && current?.etag && (!etag || etag === current.etag))
+        return { ...current, refreshed: Date.now(), cache: 'revalidated' };
+      if (response.status !== 200 || etag.length > 256) throw new Error('Invalid JWKS response');
+      const keys = await readKeys(response, audience, deadline, options);
+      return { keys, etag, refreshed: Date.now(), cache: 'refreshed' };
+    },
+    options.send,
+  );
 }
 
 // A new installation can publish an empty set until the first pairing key is issued.
-export async function checkEdgeJWKS(url: string): Promise<number> {
-  const snapshot = await refresh(edgeJWKSURL.parse(url), 'edge', undefined, new AbortController());
+export async function checkEdgeJWKS(url: string, options: KeyOptions): Promise<number> {
+  const snapshot = await refresh(
+    edgeJWKSURL.parse(url),
+    'edge',
+    undefined,
+    new Deadline(),
+    options,
+  );
   return snapshot.keys.size;
 }
 
-export function createKeyProvider(url: string, audience: Audience): KeyProvider {
+export function createKeyProvider(
+  url: string,
+  audience: Audience,
+  options: KeyOptions,
+): KeyProvider {
   if (!validURL(url, audience)) throw new Error('Invalid JWKS URL');
   let current: Snapshot | undefined;
-  type Flight = { controller: AbortController; result: Promise<Snapshot>; waiters: number };
+  type Flight = { deadline: Deadline; result: Promise<Snapshot>; waiters: number };
   let pending: Flight | undefined;
   let failedUntil = 0;
   let missingUntil = 0;
   let reportAt = Date.now() + 60_000;
   const counts = { hits: 0, refreshes: 0, revalidated: 0, failures: 0 };
   function start(): Flight {
-    const controller = new AbortController();
+    const deadline = new Deadline();
     counts.refreshes++;
-    const result = refresh(url, audience, current, controller)
+    const result = refresh(url, audience, current, deadline, options)
       .then(
         (snapshot) => {
-          if (controller.signal.aborted) throw new Error('Refresh cancelled');
+          if (deadline.aborted) throw new Error('Refresh cancelled');
           if (snapshot.cache === 'revalidated') counts.revalidated++;
           current = snapshot;
           failedUntil = missingUntil = 0;
@@ -131,14 +170,14 @@ export function createKeyProvider(url: string, audience: Audience): KeyProvider 
         },
         (error: unknown) => {
           counts.failures++;
-          if (pending?.controller === controller) failedUntil = Date.now() + 1000;
+          if (pending?.deadline === deadline) failedUntil = Date.now() + 1000;
           throw error;
         },
       )
       .finally(() => {
-        if (pending?.controller === controller) pending = undefined;
+        if (pending?.deadline === deadline) pending = undefined;
       });
-    return { controller, result, waiters: 0 };
+    return { deadline, result, waiters: 0 };
   }
   async function join(signal?: AbortSignal) {
     const flight = (pending ??= start());
@@ -147,7 +186,7 @@ export function createKeyProvider(url: string, audience: Audience): KeyProvider 
       signal?.removeEventListener('abort', release);
       if (--flight.waiters === 0 && pending === flight) {
         pending = undefined;
-        flight.controller.abort();
+        flight.deadline.abort();
       }
     };
     signal?.addEventListener('abort', release, { once: true });

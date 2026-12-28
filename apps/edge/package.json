@@ -15,10 +15,12 @@
     "deploy:eo": "node --env-file-if-exists=../../.env.edge scripts/deploy-eo.mjs"
   },
   "dependencies": {
+    "@noble/curves": "^2.5.1",
     "hono": "^4.13.27",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@edgeone/makers-sdk": "0.5.5",
     "esbuild": "0.28.2"
   }
 }

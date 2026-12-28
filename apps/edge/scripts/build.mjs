@@ -1,14 +1,16 @@
 import { build } from 'esbuild';
 
+export const makersRoute = 'edge-functions/v1/[[default]].js';
+
 export async function buildExecutor(platform, write) {
   const cloudflare = platform === 'cloudflare';
   return build({
     entryPoints: [`src/${platform}.ts`],
     bundle: true,
-    format: cloudflare ? 'esm' : 'iife',
+    format: 'esm',
     platform: 'browser',
     target: 'es2022',
-    outfile: cloudflare ? 'dist/cloudflare.mjs' : 'dist/edgeone.js',
+    outfile: cloudflare ? 'dist/cloudflare.mjs' : `dist/edgeone/${makersRoute}`,
     write,
   });
 }

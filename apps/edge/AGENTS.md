@@ -42,11 +42,17 @@ Paths are relative to `apps/edge` except repository `packages/`.
   rate limits and unavailable services. Include authorization in the execution deadline.
 - Cloudflare uses a module worker, `global_fetch_strictly_public` and no-store Fetch.
   Disallow private bindings. Only `cf.colo` identifies the serving node, without DNS pinning.
-- EdgeOne uses a fetch event and IIFE bundle. Preserve `resolveOverride`, native timeout
+- EdgeOne Makers uses an ESM `onRequest` handler in `edge-functions/v1/[[default]].js`
+  and reads `context.env`. Preserve `resolveOverride`, native timeout
   and the shared abort deadline. Reject normalized ingress hosts before fetch. Keep the
   original URL and Host for TLS and HTTP identity. Leave node metadata empty. Client
   geography and signed platform claims do not prove placement.
-- Use native runtime bindings and encrypted environment values. Keep Node APIs out of bundles,
+- Use `src/edge-keys.ts` for P-256 checks in both executors, local development, preflight
+  and diagnostics. Keep site Proof verification on Web Crypto. Preserve Go's
+  compact ES256 signatures and fail closed without retrying a second verifier.
+- Use a Cloudflare secret and a Makers Production variable for the public Edge JWKS URL.
+  Fetch authentication endpoints with manual redirects and reject redirects without following.
+  Keep deployment credentials local. Keep Node APIs out of bundles,
   private keys in the API and secrets out of artifacts and responses. Validate all deployment
   inputs before provider calls. Log invalid bindings safely and keep public auth failures generic.
 - `:test` exercises the Hono boundary and adapters. `:verify` checks, tests and builds both
@@ -57,6 +63,12 @@ Paths are relative to `apps/edge` except repository `packages/`.
 - Keep deployment inputs in the root `.env.edge` or the deployment process. `:deploy:check:cf`
   and `:deploy:check:eo` must run the same preflight as deployment, with only an anonymous
   Edge JWKS GET over the network. Keep `:verify` offline and test provider requests with stubs.
+- Use the Makers SDK with a China API token for mainland Upload projects. Create only
+  when no project ID is supplied. Verify existing projects by ID, name, provider and area.
+  Upload only the built function and a static index. Preserve unrelated variables and require Production success.
+  Keep `:deploy:smoke` separate from preflight and never print a challenge or signed URL.
+  Run diagnostics on both platforms only on explicit smoke challenges. Keep test vectors and fresh JWKS
+  checks isolated from authorization and its cache. Report only known statuses and counts.
 - Deployment needs explicit authorization. Follow `README.md` for platform acceptance and
   report unchecked behavior. Local tests cannot prove provider isolation, placement or native
   timeouts. Do not enable schedules during deployment.

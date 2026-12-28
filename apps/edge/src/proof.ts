@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { createKeyProvider } from './jwks.ts';
+import { createKeyProvider, type ES256Verifier } from './jwks.ts';
 import { parseJWT } from './jwt.ts';
 
 const proofClaims = z.strictObject({
@@ -45,12 +45,29 @@ function normalize(raw: string) {
   }
 }
 
+async function webCryptoPoint(point: Uint8Array<ArrayBuffer>): Promise<ES256Verifier> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    point,
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['verify'],
+  );
+  return (signature, data) =>
+    crypto.subtle.verify(
+      { name: 'ECDSA', hash: { name: 'SHA-256' } },
+      key,
+      signature.buffer,
+      data.buffer,
+    );
+}
+
 /** Create once per site. The optional callback must atomically consume the ID and challenge until expiry. */
 export function createProofVerifier(
   url: string,
   consume?: (jti: string, exp: number, nonce?: string) => Promise<boolean>,
 ) {
-  const lookup = createKeyProvider(url, 'proof');
+  const lookup = createKeyProvider(url, 'proof', { importPoint: webCryptoPoint });
   return async (token: string, expected: ProofRequest): Promise<ProofResult> => {
     if (!token) return { ok: false, error: 'missing' };
     const parsed = parseJWT(token, 'JWT');

@@ -1,64 +1,109 @@
-import { createHash, createHmac } from 'node:crypto';
-
+import { ConflictError, DeploymentTimeoutError, Makers } from '@edgeone/makers-sdk';
 import { z } from 'zod';
 
-import {
-  checkedBundle,
-  deploymentEnvironment,
-  providerRequest,
-  requiredSetting,
-} from './deployment-env.mjs';
+import { makersRoute } from './build.mjs';
+import { checkedBundle, deploymentEnvironment, fail, requiredSetting } from './deployment-env.mjs';
 
+const projectIdSchema = z.string().regex(/^[A-Za-z0-9_-]+$/u, 'must be a Makers project ID');
 const env = deploymentEnvironment({
-  TENCENT_SECRET_ID: requiredSetting,
-  TENCENT_SECRET_KEY: requiredSetting,
-  EDGEONE_ZONE_ID: requiredSetting,
-  EDGEONE_FUNCTION_ID: requiredSetting,
+  MAKERS_API_TOKEN: requiredSetting,
+  MAKERS_PROJECT_NAME: requiredSetting.pipe(
+    z.string().regex(/^[a-z0-9-]+$/u, 'must contain only lowercase letters, digits and hyphens'),
+  ),
+  MAKERS_PROJECT_ID: projectIdSchema.or(z.literal('')).optional(),
 });
 const bundle = await checkedBundle('edgeone', env.EDGE_JWKS_URL);
-const functionBody = JSON.stringify({
-  ZoneId: env.EDGEONE_ZONE_ID,
-  FunctionId: env.EDGEONE_FUNCTION_ID,
-  Content: bundle.toString('utf8'),
-});
-const digest = (value) => createHash('sha256').update(value).digest('hex');
-const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
-const success = z.object({ Response: z.object({ Error: z.never().optional() }) });
-async function call(action, body) {
-  const timestamp = Math.floor(Date.now() / 1000);
-  const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
-  const canonical = `POST\n/\n\ncontent-type:application/json; charset=utf-8\nhost:teo.tencentcloudapi.com\n\ncontent-type;host\n${digest(body)}`;
-  const scope = `${date}/teo/tc3_request`;
-  const stringToSign = `TC3-HMAC-SHA256\n${timestamp}\n${scope}\n${digest(canonical)}`;
-  const key = hmac(hmac(hmac(`TC3${env.TENCENT_SECRET_KEY}`, date), 'teo'), 'tc3_request');
-  const signature = createHmac('sha256', key).update(stringToSign).digest('hex');
-  await providerRequest(
-    `EdgeOne ${action}`,
-    'https://teo.tencentcloudapi.com/',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `TC3-HMAC-SHA256 Credential=${env.TENCENT_SECRET_ID}/${scope}, SignedHeaders=content-type;host, Signature=${signature}`,
-        'Content-Type': 'application/json; charset=utf-8',
-        'X-TC-Action': action,
-        'X-TC-Version': '2022-09-01',
-        'X-TC-Timestamp': String(timestamp),
+const production = 'Production';
+const variable = { key: 'EDGE_JWKS_URL', value: env.EDGE_JWKS_URL, env: [production] };
+
+async function updateProject(projects, projectId) {
+  const project = await projects.get({ projectId });
+  if (
+    project.projectId !== projectId ||
+    project.name !== env.MAKERS_PROJECT_NAME ||
+    project.area !== 'mainland' ||
+    project.provider !== 'Upload'
+  ) {
+    fail('Check the Makers project ID, name, mainland area and Upload provider before updating.');
+  }
+  // A shared record cannot be narrowed without changing a different environment.
+  const records = await projects.DescribeProjectEnvs({ projectId });
+  const matches = records.filter(
+    ({ key, env }) => key === variable.key && (!env?.length || env.includes(production)),
+  );
+  const [current] = matches;
+  if (
+    matches.length > 1 ||
+    (current && (current.env?.length !== 1 || !Number.isSafeInteger(current.id)))
+  ) {
+    fail('Separate EDGE_JWKS_URL into a single Production record in Makers before deploying.');
+  }
+  if (current?.value !== variable.value) {
+    await projects.ModifyProjectEnvs({
+      projectId,
+      envVars: [current ? { ...variable, id: current.id } : variable],
+    });
+  }
+}
+
+let stage = 'configuration';
+try {
+  const makers = new Makers({ region: 'china', token: env.MAKERS_API_TOKEN });
+  let projectId = env.MAKERS_PROJECT_ID;
+  if (projectId) {
+    stage = 'project and environment check';
+    await updateProject(makers.projects, projectId);
+  } else {
+    stage = 'project creation';
+    const created = await makers.projects.create({
+      name: env.MAKERS_PROJECT_NAME,
+      area: 'mainland',
+      provider: 'Upload',
+      initialEnvVars: [variable],
+    });
+    projectId = projectIdSchema.parse(created.projectId);
+    console.log(
+      `Created a Makers project. Set MAKERS_PROJECT_ID=${projectId} before your next deployment.`,
+    );
+  }
+  stage = 'production deployment';
+  const result = await makers.deployments.deploy({
+    projectId,
+    env: production,
+    // Include a static entry for Upload projects. Never archive the working directory.
+    artifact: {
+      files: {
+        'index.html':
+          '<!doctype html><meta name="robots" content="noindex"><title>HeyBlog Edge</title>',
+        [makersRoute]: bundle,
       },
-      body,
     },
-    (result) => success.safeParse(result).success,
+    wait: true,
+  });
+  if (result.projectId !== projectId || result.env !== production || !result.deploymentId) {
+    fail('Makers returned an unexpected deployment. Check the Production history before retrying.');
+  }
+  if (result.status !== 'Success') {
+    fail('Makers deployment failed. Check the Production build log and environment settings.');
+  }
+  console.log(
+    'EdgeOne Makers published to Production. Check the HTTPS domain with deploy:smoke before pairing.',
+  );
+} catch (error) {
+  if (
+    stage === 'project creation' &&
+    (error instanceof ConflictError || error?.code === 'ResourceUnavailable')
+  ) {
+    fail(
+      'Makers could not create the project. Check for a duplicate name and set MAKERS_PROJECT_ID to update a verified project.',
+    );
+  }
+  if (error instanceof DeploymentTimeoutError) {
+    fail(
+      'Makers deployment is still unconfirmed after the wait timeout. Check Production before retrying.',
+    );
+  }
+  fail(
+    `Makers ${stage} could not be confirmed. Check the project, token permissions and deployment history before retrying.`,
   );
 }
-await call('ModifyFunction', functionBody);
-await call(
-  'HandleFunctionRuntimeEnvironment',
-  JSON.stringify({
-    ZoneId: env.EDGEONE_ZONE_ID,
-    FunctionId: env.EDGEONE_FUNCTION_ID,
-    Operation: 'setEnvironmentVariable',
-    EnvironmentVariables: [{ Key: 'EDGE_JWKS_URL', Value: env.EDGE_JWKS_URL, Type: 'secret' }],
-  }),
-);
-console.log(
-  'Updated EdgeOne function and JWKS URL. Verify the HTTPS trigger and execution location before enabling tasks.',
-);

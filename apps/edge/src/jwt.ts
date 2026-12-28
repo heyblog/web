@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-import { keyID, type KeyProvider } from './jwks.ts';
+import { authFailure } from './api-request.ts';
+import { base64url, base64urlPattern, decodeBase64url } from './base64url.ts';
+import { type ES256Verifier, keyID, type KeyProvider } from './jwks.ts';
 import type { Platform } from './protocol.ts';
 
-const base64urlPattern = /^[A-Za-z0-9_-]+$/u;
 const edgeClaims = z.strictObject({
   aud: z.string(),
   platform: z.enum(['CF', 'EO']),
@@ -14,22 +15,8 @@ const edgeClaims = z.strictObject({
   binding: z.string().length(43).regex(base64urlPattern),
 });
 
-function decode(value: string): Uint8Array<ArrayBuffer> | null {
-  if (!value || !base64urlPattern.test(value)) return null;
-  const normalized = value
-    .replaceAll('-', '+')
-    .replaceAll('_', '/')
-    .padEnd(Math.ceil(value.length / 4) * 4, '=');
-  try {
-    const binary = atob(normalized);
-    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  } catch {
-    return null;
-  }
-}
-
 function decodeJSON(value: string): unknown {
-  const bytes = decode(value);
+  const bytes = decodeBase64url(value);
   if (!bytes) return null;
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
@@ -38,18 +25,19 @@ function decodeJSON(value: string): unknown {
   }
 }
 
-export function base64url(value: Uint8Array): string {
-  return btoa(String.fromCharCode(...value))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '');
-}
-
 export function canonicalAudience(requestURL: string): string | null {
   try {
     const url = new URL(requestURL);
     if (url.protocol !== 'https:' || url.search || url.hash) return null;
     return `https://${url.host}/v1/execute`;
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyES256(verify: ES256Verifier, ...input: Parameters<ES256Verifier>) {
+  try {
+    return await verify(...input);
   } catch {
     return null;
   }
@@ -63,19 +51,13 @@ export function parseJWT(token: string, type: 'edge+jwt' | 'JWT') {
   const parsed = z
     .strictObject({ typ: z.literal(type), alg: z.literal('ES256'), kid: keyID })
     .safeParse(decodeJSON(header));
-  const signature = decode(raw);
+  const signature = decodeBase64url(raw);
   if (!parsed.success || signature?.length !== 64) return null;
   const data = new TextEncoder().encode(header + '.' + payload);
   return {
     kid: parsed.data.kid,
     payload: decodeJSON(payload),
-    async valid(key: CryptoKey) {
-      try {
-        return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, data);
-      } catch {
-        return false;
-      }
-    },
+    valid: (key: ES256Verifier) => verifyES256(key, signature, data),
   };
 }
 
@@ -88,7 +70,7 @@ export async function verifyJWT(
     readonly aud: string;
     readonly platform: Platform;
     readonly purpose: 'execute' | 'pair';
-    readonly signal: AbortSignal;
+    readonly signal: AbortSignal | undefined;
   },
 ) {
   const parsed = parseJWT(token, 'edge+jwt');
@@ -108,9 +90,21 @@ export async function verifyJWT(
   )
     return null;
   const result = await lookup(parsed.kid, expected.purpose === 'pair', expected.signal);
-  if ('error' in result && result.error === 'unavailable') throw new KeysUnavailable();
-  if ('error' in result || !(await parsed.valid(result.key)) || payload.exp <= Date.now() / 1000)
+  if ('error' in result) {
+    if (result.error === 'unavailable') throw new KeysUnavailable();
+    if (expected.purpose === 'pair') authFailure('pair', result.error);
     return null;
+  }
+  const valid = await parsed.valid(result.key);
+  if (!valid) {
+    if (expected.purpose === 'pair')
+      authFailure('pair', valid === null ? 'verify_failed' : 'invalid_signature');
+    return null;
+  }
+  if (payload.exp <= Date.now() / 1000) {
+    if (expected.purpose === 'pair') authFailure('pair', 'expired');
+    return null;
+  }
   return { ...payload, kid: parsed.kid, jwks: result.jwks };
 }
 
@@ -129,7 +123,7 @@ export async function requestBinding(request: {
   }
   const digest = await crypto.subtle.digest(
     'SHA-256',
-    new TextEncoder().encode(`${request.method}\n${request.url}\n${proof}`),
+    new TextEncoder().encode(`${request.method}\n${request.url}\n${proof}`).buffer,
   );
   return base64url(new Uint8Array(digest));
 }

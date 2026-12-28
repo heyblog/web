@@ -12,7 +12,8 @@ test('the development launcher only passes API credentials to their consumers', 
     TASK_WORKER_API_URL: 'http://127.0.0.1:10201',
     API_DATABASE_URL: 'db',
     API_PUBLIC_ORIGIN: 'https://api.example.com',
-    EDGEONE_ZONE_ID: 'zone',
+    MAKERS_API_TOKEN: 'test-token',
+    MAKERS_PROJECT_ID: 'test-project',
   };
   const local = { mode: 'mock', cert: 'public', ports: { api: 10206, CF: 10401, EO: 10406 } };
   const api = applicationEnvironment('api', env, local);

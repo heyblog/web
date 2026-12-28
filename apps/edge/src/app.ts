@@ -34,9 +34,11 @@ async function authorization(request: Request, adapter: Adapter, purpose: 'execu
   return { ...claims, started, consume };
 }
 function rejection(status: 401 | 429 | 503) {
-  return Response.json(
-    { error: status === 401 ? 'unauthorized' : status === 429 ? 'rate_limited' : 'unavailable' },
-    { status, headers: { 'Cache-Control': 'no-store' } },
+  return new Response(
+    JSON.stringify({
+      error: status === 401 ? 'unauthorized' : status === 429 ? 'rate_limited' : 'unavailable',
+    }),
+    { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } },
   );
 }
 type Auth = { Variables: { claims: NonNullable<Awaited<ReturnType<typeof authorization>>> } };
@@ -51,6 +53,10 @@ export function createApp(adapter: Adapter) {
     const challenge =
       aud && (await adapter.auth?.challenge(adapter.platform, aud, c.req.raw.signal));
     if (!challenge) return c.json({ error: 'unavailable' }, 503);
+    if (adapter.auth && c.req.header('X-HeyBlog-Smoke') === '1') {
+      const diagnostics = await adapter.auth.diagnose();
+      return c.json({ platform: adapter.platform, challenge, diagnostics });
+    }
     return c.json({ platform: adapter.platform, challenge });
   });
   app.post('/v1/pair/verify', async (c) => {
@@ -100,7 +106,7 @@ export function createApp(adapter: Adapter) {
       const status = await claims.consume();
       if (status !== 204) return rejection(status);
       parsed.data.timeoutMs -= Math.max(0, Date.now() - claims.started);
-      if (parsed.data.timeoutMs <= 0 || c.req.raw.signal.aborted) return rejection(503);
+      if (parsed.data.timeoutMs <= 0 || c.req.raw.signal?.aborted) return rejection(503);
       return c.json(await execute(parsed.data, adapter, c.req.raw.signal));
     },
   );

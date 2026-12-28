@@ -1,14 +1,20 @@
+import { type ApiFetch, apiTimeoutMs } from './api-request.ts';
 import type { Adapter } from './protocol.ts';
+
+function timeoutSetting(ms: number) {
+  return { connectTimeout: ms, readTimeout: ms, writeTimeout: ms };
+}
 
 type EdgeFetchInit = RequestInit & {
   readonly eo: {
-    readonly resolveOverride: string;
-    readonly timeoutSetting: {
-      readonly connectTimeout: number;
-      readonly readTimeout: number;
-      readonly writeTimeout: number;
-    };
+    readonly resolveOverride?: string;
+    readonly timeoutSetting: ReturnType<typeof timeoutSetting>;
   };
+};
+
+export const edgeOneApiFetch: ApiFetch = (url, init) => {
+  const options: EdgeFetchInit = { ...init, eo: { timeoutSetting: timeoutSetting(apiTimeoutMs) } };
+  return fetch(url, options);
 };
 
 // RequestInit.eo is the documented EdgeOne extension point:
@@ -26,11 +32,7 @@ export function edgeOneFetch(
       ...init,
       eo: {
         resolveOverride: target.resolvedIP,
-        timeoutSetting: {
-          connectTimeout: target.timeoutMs,
-          readTimeout: target.timeoutMs,
-          writeTimeout: target.timeoutMs,
-        },
+        timeoutSetting: timeoutSetting(target.timeoutMs),
       },
     });
   };
