@@ -431,6 +431,7 @@ func timestamp(value time.Time) pgtype.Timestamptz {
 }
 
 type queryStub struct {
+	checks                   []dbgen.ListPublicSiteChecksRow
 	sitemapSites             func(context.Context, pgtype.UUID) ([]dbgen.ListSitemapSitesRow, error)
 	sitemapAnnouncements     func(context.Context, pgtype.UUID) ([]dbgen.ListSitemapAnnouncementsRow, error)
 	count                    int64

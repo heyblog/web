@@ -121,6 +121,51 @@ func (q *Queries) ListMonitoringScopeWindow(ctx context.Context, arg ListMonitor
 	return items, nil
 }
 
+const listPublicSiteChecks = `-- name: ListPublicSiteChecks :many
+SELECT round_at, cn_outcome, gl_outcome, single_platform
+FROM monitoring.site_monitoring_rounds
+WHERE site_id = $1 AND generation = $2
+ORDER BY round_at DESC, round_id DESC
+LIMIT 10
+`
+
+type ListPublicSiteChecksParams struct {
+	SiteID     pgtype.UUID
+	Generation int64
+}
+
+type ListPublicSiteChecksRow struct {
+	RoundAt        pgtype.Timestamptz
+	CnOutcome      string
+	GlOutcome      string
+	SinglePlatform string
+}
+
+func (q *Queries) ListPublicSiteChecks(ctx context.Context, arg ListPublicSiteChecksParams) ([]ListPublicSiteChecksRow, error) {
+	rows, err := q.db.Query(ctx, listPublicSiteChecks, arg.SiteID, arg.Generation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicSiteChecksRow{}
+	for rows.Next() {
+		var i ListPublicSiteChecksRow
+		if err := rows.Scan(
+			&i.RoundAt,
+			&i.CnOutcome,
+			&i.GlOutcome,
+			&i.SinglePlatform,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateMonitoringSummary = `-- name: UpdateMonitoringSummary :exec
 UPDATE site_registry.sites SET status=COALESCE($1::text,status),
 access_scope=COALESCE($2::text,access_scope),

@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"heyblog-api/internal/features/publicview"
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -278,6 +280,32 @@ func verifyDirectoryConstraints(ctx context.Context, t *testing.T, connection *p
 
 }
 
+func verifyPublicSiteChecks(ctx context.Context, t *testing.T, connection *pgxpool.Pool, id, other pgtype.UUID) {
+	t.Helper()
+	start := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	_, err := connection.Exec(ctx, `
+		INSERT INTO monitoring.site_monitoring_rounds (site_id, generation, round_id, round_at, cn_outcome, gl_outcome)
+		SELECT $1::uuid, 1, n::text, $3::timestamptz + n * interval '1 minute', 'UNKNOWN', 'UNKNOWN'
+		FROM generate_series(1, 11) n
+		UNION ALL SELECT $1, 1, 'tie', $3 + interval '11 minutes', 'OK', 'FAIL'
+		UNION ALL SELECT $1, 2, 'other-generation', $3 + interval '12 minutes', 'OK', 'OK'
+		UNION ALL SELECT $2::uuid, 1, 'other-site', $3 + interval '13 minutes', 'OK', 'OK'
+	`, id, other, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := publicview.New(dbgen.New(connection), nil)
+	view, err := service.SiteChecksByIdentifier(ctx, publicview.SiteIdentifier{Kind: publicview.IdentifierShortID, Value: "6Pv7Qw8Er"})
+	if err != nil || len(view.Rounds) != 10 || view.Rounds[0].EdgeOne != "OK" || view.Rounds[1].EdgeOne != "UNKNOWN" {
+		t.Fatalf("site checks = %+v, error = %v", view, err)
+	}
+	for i, minute := range []int{11, 11, 10, 9, 8, 7, 6, 5, 4, 3} {
+		if !view.Rounds[i].RoundAt.Equal(start.Add(time.Duration(minute) * time.Minute)) {
+			t.Fatalf("unexpected round %d: %+v", i, view.Rounds[i])
+		}
+	}
+}
+
 func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxpool.Pool) {
 	t.Helper()
 	queries := dbgen.New(connection)
@@ -288,6 +316,7 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 	}
 	visibleSiteID := insertBlogSite(ctx, t, connection, "6Pv7Qw8Er", "Public Query", "public-query.example.com")
 	hiddenSiteID := insertBlogSite(ctx, t, connection, "7Pv8Qw9Er", "Hidden Query", "hidden-query.example.com")
+	verifyPublicSiteChecks(ctx, t, connection, visibleSiteID, hiddenSiteID)
 	if _, err := connection.Exec(ctx, `
 		UPDATE site_registry.sites
 		   SET visibility = 'HIDDEN', visibility_reason = 'integration fixture'

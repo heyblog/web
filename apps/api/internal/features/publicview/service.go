@@ -20,11 +20,16 @@ type Service struct {
 	lookup          LookupQueries
 	profile         ProfileQueries
 	icons           IconQueries
+	checks          CheckQueries
 	announcements   AnnouncementReadQueries
 	sitemap         SitemapQueries
 	metrics         MetricsRecorder
 }
 
 func New(queries Queries, metrics MetricsRecorder) *Service {
-	return &Service{graph: queries, home: queries, directory: queries, options: queries, random: queries, lookup: queries, profile: queries, icons: queries, announcements: queries, sitemap: queries, metrics: metrics}
+	return &Service{
+		graph: queries, home: queries, directory: queries, options: queries, random: queries,
+		lookup: queries, profile: queries, icons: queries, checks: queries,
+		announcements: queries, sitemap: queries, metrics: metrics,
+	}
 }

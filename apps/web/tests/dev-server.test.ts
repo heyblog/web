@@ -20,6 +20,10 @@ test('development keeps page scripts and QR images working after graph workers l
   const directory = await mkdtemp(join(tmpdir(), 'heyblog-dev-'));
   let emptyLists = false;
   let homeRequests = 0;
+  let checkRequests = 0;
+  const checks = {
+    rounds: [{ roundAt: '2026-10-01T12:00:00Z', edgeOne: 'OK', cloudflare: 'SKIPPED' }],
+  };
   let sessionStatus = 401;
   const oauthCallbacks: string[] = [];
   const passwordRequests: unknown[] = [];
@@ -94,6 +98,9 @@ test('development keeps page scripts and QR images working after graph workers l
       request.url === `/api/web/public/sites/id/${profile.shortId}/metadata`
     ) {
       response.end(JSON.stringify(profile));
+    } else if (request.url === `/api/web/public/sites/id/${profile.shortId}/checks`) {
+      checkRequests++;
+      response.end(JSON.stringify(checks));
     } else if (request.url === '/api/web/public/sites/options') {
       response.end(
         JSON.stringify({ classifications: [], tertiaryTags: [], warnings: [], technologies: [] }),
@@ -392,6 +399,22 @@ test('development keeps page scripts and QR images working after graph workers l
     const graph: unknown = JSON.parse(json);
     assert.ok(JSON.stringify(graph).includes(profile.homepageUrl));
     assert.ok(!detailHtml.includes('article:published_time'));
+    assert.equal(checkRequests, 0);
+    const checksPath = origin + '/api/web/public/site-checks/';
+    const headers = {
+      Accept: 'application/json',
+      'Sec-Fetch-Site': 'same-origin',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Dest': 'empty',
+    };
+    assert.equal((await fetch(checksPath + 'bad', { headers })).status, 400);
+    assert.equal((await fetch(checksPath + profile.shortId)).status, 403);
+    const history = await fetch(checksPath + profile.shortId, { headers });
+    assert.equal(history.status, 200);
+    assert.equal(history.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await history.json(), checks);
+    assert.equal(checkRequests, 1);
+
     const sitemap = await get('/sitemap.xml');
     assert.equal(sitemap.status, 200);
     assert.match(sitemap.headers.get('content-type') ?? '', /application\/xml/);

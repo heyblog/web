@@ -32,6 +32,7 @@ type Reader interface {
 	SiteByIdentifier(context.Context, SiteIdentifier) (SiteProfile, error)
 	SiteMetadataByIdentifier(context.Context, SiteIdentifier) (SiteProfile, error)
 	SiteIconByIdentifier(context.Context, SiteIdentifier) (SiteIcon, error)
+	SiteChecksByIdentifier(context.Context, SiteIdentifier) (SiteChecks, error)
 	SiteByCustomID(context.Context, string) (SiteProfile, error)
 }
 
@@ -116,7 +117,12 @@ type IconQueries interface {
 	GetSiteIcon(context.Context, pgtype.UUID) (dbgen.BlogSiteIcon, error)
 }
 
+type CheckQueries interface {
+	ListPublicSiteChecks(context.Context, dbgen.ListPublicSiteChecksParams) ([]dbgen.ListPublicSiteChecksRow, error)
+}
+
 type Queries interface {
+	CheckQueries
 	SitemapQueries
 	AnnouncementReadQueries
 	GraphQueries

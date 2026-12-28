@@ -156,6 +156,22 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 	})
 
 	httpapi.Register(api, register(huma.Operation{
+		OperationID: "get-site-checks", Method: http.MethodGet,
+		Path: "/api/web/public/sites/id/{identifier}/checks", Summary: "Get the ten latest monitoring samples for a site",
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusInternalServerError},
+	}), func(ctx context.Context, input *siteIdentifierInput) (*publicViewOutput[SiteChecks], error) {
+		identifier, err := parseSiteIdentifier(input.Identifier)
+		if err != nil {
+			return nil, err
+		}
+		view, err := reader.SiteChecksByIdentifier(ctx, identifier)
+		if err != nil {
+			return nil, err
+		}
+		return &publicViewOutput[SiteChecks]{CacheControl: "no-store", Body: view}, nil
+	})
+
+	httpapi.Register(api, register(huma.Operation{
 		OperationID: "get-site-metadata", Method: http.MethodGet,
 		Path: "/api/web/public/sites/id/{identifier}/metadata", Summary: "Get site metadata for image generation",
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusServiceUnavailable},

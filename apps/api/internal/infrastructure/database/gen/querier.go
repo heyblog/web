@@ -211,6 +211,7 @@ type Querier interface {
 	ListOwnerFriendRequests(ctx context.Context, arg ListOwnerFriendRequestsParams) ([]ListOwnerFriendRequestsRow, error)
 	ListProtectedTagIDs(ctx context.Context) ([]pgtype.UUID, error)
 	ListPublicAnnouncementArchive(ctx context.Context, arg ListPublicAnnouncementArchiveParams) ([]ContentAnnouncement, error)
+	ListPublicSiteChecks(ctx context.Context, arg ListPublicSiteChecksParams) ([]ListPublicSiteChecksRow, error)
 	ListPublicSiteFeeds(ctx context.Context, siteID pgtype.UUID) ([]BlogSiteFeed, error)
 	ListPublicSiteSoftwareComponents(ctx context.Context, siteID pgtype.UUID) ([]ListPublicSiteSoftwareComponentsRow, error)
 	ListPublicSiteTagCascades(ctx context.Context) ([]ListPublicSiteTagCascadesRow, error)

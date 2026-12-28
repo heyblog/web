@@ -1,14 +1,11 @@
 <script lang="ts">
-  import {
-    IconActivityHeartbeat,
-    IconArticle,
-    IconTimeline,
-    IconTopologyStar3,
-  } from '@tabler/icons-svelte';
+  import { IconArticle, IconTimeline, IconTopologyStar3 } from '@tabler/icons-svelte';
   import { onMount, type Snippet } from 'svelte';
 
   import type GraphExplorer from '@/components/site-graph/GraphExplorer.svelte';
   import { nextTabIndex } from '@/shared/tab-navigation';
+
+  import SiteChecks from './SiteChecks.svelte';
 
   interface Props {
     readonly children: Snippet;
@@ -43,7 +40,7 @@
     { id: 'articles', label: '文章信息', empty: '暂无文章信息', icon: IconArticle },
     { id: 'links', label: '友链图谱', empty: '暂无友链图谱', icon: IconTopologyStar3 },
     { id: 'logs', label: '信息日志', empty: '暂无信息日志', icon: IconTimeline },
-    { id: 'checks', label: '检测记录', empty: '暂无检测记录', icon: IconActivityHeartbeat },
+    { id: 'checks', label: '检测记录' },
   ] as const;
   const indicatorClasses = [
     'translate-x-0',
@@ -116,10 +113,18 @@
       aria-labelledby={`site-tab-${tab.id}`}
       hidden={selected !== index}
       tabindex="0"
-      class={['min-w-0 rounded-sm', tab.id === 'basic' ? 'py-8' : 'py-12 sm:py-16']}
+      class={[
+        'min-w-0 rounded-sm',
+        tab.id === 'checks' && 'overflow-x-auto',
+        tab.id === 'basic' || tab.id === 'checks' ? 'py-8' : 'py-12 sm:py-16',
+      ]}
     >
       {#if tab.id === 'basic'}
         {@render children()}
+      {:else if tab.id === 'checks'}
+        {#key identifier}
+          <SiteChecks shortId={identifier} active={selected === index} />
+        {/key}
       {:else if tab.id === 'links'}
         {#if Graph}<Graph {identifier} active={selected === 2} />
         {:else if graphFailed}<button
