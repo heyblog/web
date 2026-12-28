@@ -98,7 +98,6 @@ const acknowledgmentIconMap: Record<
 > = {
   开往: { src: '/icons/about/travellings.png' },
   博友圈: { src: '/icons/about/boyouquan.png' },
-  博客汇: { icon: IconNotebook },
   BlogsClub: { src: '/icons/about/blogsclub.png' },
   BlogFinder: { src: '/icons/about/blogfinder.ico' },
   中文独立博客列表: { icon: IconBrandGithub },
@@ -275,7 +274,7 @@ const secondaryButtonClass =
               <p class="mb-3 font-mono text-xs font-medium text-fg-muted md:text-center">
                 集博栈（zhblogs）
               </p>
-              <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-[7px] before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+              <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-1.75 before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
                 {zhblogsTimelineEvents.map(({ date, title, detail }) => (
                   <li class="group relative">
                     <span
@@ -312,7 +311,7 @@ const secondaryButtonClass =
               <p class="mb-3 font-mono text-xs font-medium text-fg-muted md:text-center">
                 原 HeyBlog
               </p>
-              <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-[7px] before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+              <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-1.75 before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
                 {legacyHeyblogTimelineEvents.map(({ date, title, detail }) => (
                   <li class="group relative">
                     <span
@@ -365,7 +364,7 @@ const secondaryButtonClass =
             <span class="py-2 font-mono text-xs text-fg-muted md:hidden">↓ 合并</span>
           </div>
 
-          <ol class="relative space-y-3 pl-7 before:absolute before:inset-y-0 before:left-[7px] before:w-px before:bg-line md:mx-auto md:max-w-xl md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+          <ol class="relative space-y-3 pl-7 before:absolute before:inset-y-0 before:left-1.75 before:w-px before:bg-line md:mx-auto md:max-w-xl md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
             {mergedTimelineEvents.map(({ date, title, detail, highlight }) => (
               <li class="group relative">
                 <span
@@ -410,7 +409,7 @@ const secondaryButtonClass =
 
           <div class="relative pt-8 pl-7 md:mx-auto md:flex md:max-w-xl md:flex-col md:items-center md:pl-0">
             <span
-              class="absolute top-0 left-[7px] h-8 w-px border-l border-dashed border-line-strong md:left-1/2 md:-translate-x-1/2"
+              class="absolute top-0 left-1.75 h-8 w-px border-l border-dashed border-line-strong md:left-1/2 md:-translate-x-1/2"
               aria-hidden="true"
             />
             <span class="inline-flex items-center gap-2 font-mono text-xs text-fg-muted">
