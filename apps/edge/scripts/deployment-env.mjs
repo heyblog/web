@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { z } from 'zod';
 
+import { TransientJWKSFailure } from '../src/api-request.ts';
 import { edgeKeys } from '../src/edge-keys.ts';
 import { checkEdgeJWKS, edgeJWKSURL } from '../src/jwks.ts';
 import { publicIP } from '../src/target.ts';
@@ -38,6 +40,28 @@ export function deploymentEnvironment(fields) {
   fail(['Invalid deployment environment:', ...problems].join('\n'));
 }
 
+async function preflightJWKS(url) {
+  const delays = [1000, 2000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await checkEdgeJWKS(url, edgeKeys, 10_000);
+    } catch (error) {
+      if (!(error instanceof TransientJWKSFailure))
+        fail(
+          'Cannot validate the Edge JWKS. Check EDGE_JWKS_URL, the HTTP response and the public key set.',
+        );
+      if (attempt === delays.length)
+        fail(
+          `Edge JWKS unavailable after ${attempt + 1} attempts (${error.message}). Check HTTPS access from the deployment runner.`,
+        );
+      console.warn(
+        `Edge JWKS request failed (${error.message}). Retrying in ${delays[attempt] / 1000}s.`,
+      );
+      await sleep(delays[attempt]);
+    }
+  }
+}
+
 export async function checkedBundle(platform, jwksURL) {
   // Compare the exact bytes to be uploaded, even when called outside the mise build task.
   const {
@@ -48,11 +72,7 @@ export async function checkedBundle(platform, jwksURL) {
     fail(`Missing or stale ${platform} bundle. Run mise run //apps/edge:build and retry.`);
   if (platform === 'edgeone' && bundle.byteLength > 5 * 1024 * 1024)
     fail('The Makers Edge Function exceeds 5 MiB. Reduce the bundle size before deploying.');
-  const count = await checkEdgeJWKS(jwksURL, edgeKeys).catch(() =>
-    fail(
-      'Cannot fetch or validate the Edge JWKS. Check EDGE_JWKS_URL, HTTPS access and the public key set.',
-    ),
-  );
+  const count = await preflightJWKS(jwksURL);
   if (process.argv[2] === '--check') {
     console.log(
       `${platform} bundle and settings checked. Edge JWKS contains ${count} keys. No deployment was attempted.`,

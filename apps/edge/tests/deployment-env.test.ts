@@ -34,6 +34,7 @@ function simulateDeployment(config: (typeof cases)[number], scenario: string, ch
     import { Deployments, DeploymentTimeoutError, Projects, ConflictError } from '@edgeone/makers-sdk';
     import fs from 'node:fs/promises';
     import { syncBuiltinESMExports } from 'node:module';
+    import timers from 'node:timers/promises';
     import { buildExecutor } from './scripts/build.mjs';
     const scenario = process.env.SCENARIO;
     const { key } = await (await import('./tests/fixtures.ts')).setup();
@@ -44,6 +45,8 @@ function simulateDeployment(config: (typeof cases)[number], scenario: string, ch
     fs.readFile = async (path, options) => path === file.path
       ? Buffer.from(scenario === 'stale' ? 'old bundle' : file.contents)
       : readFile(path, options);
+    let attempts = 0;
+    timers.setTimeout = async delay => assert.equal(delay, attempts * 1000);
     syncBuiltinESMExports();
     const variable = { key: 'EDGE_JWKS_URL', value: process.env.EDGE_JWKS_URL, env: ['Production'] };
     const create = ['new', 'duplicate', 'upload-failure'].includes(scenario);
@@ -91,7 +94,13 @@ function simulateDeployment(config: (typeof cases)[number], scenario: string, ch
           && options.redirect === 'manual' && options.credentials === 'omit'
           && !new Headers(options.headers).has('Authorization')) {
         console.log('GET');
+        attempts++;
+        if (scenario === 'recover' && attempts === 1) throw new DOMException('private/value', 'TimeoutError');
+        if (scenario === 'recover' && attempts === 2) return new Response(null, {status: 503});
         if (scenario === 'unavailable') throw new Error('private/value');
+        if (scenario === 'redirect') return Response.redirect('https://example.test/private/value');
+        if (scenario === 'denied') return new Response('private/value', {status: 403});
+        if (scenario === 'malformed') return new Response('private/value');
         if (scenario === 'invalid') return Response.json({keys: [{d:'private/value'}]});
         if (scenario === 'off-curve') return Response.json({keys:[{...key,x:'A'.repeat(43),y:'A'.repeat(43)}]});
         return Response.json({ keys: scenario === 'empty' ? [] : [key] });
@@ -136,9 +145,30 @@ test('read-only preflights accept an empty initial JWKS without contacting provi
   }
 });
 
-test('stale bundles and unavailable or malformed JWKS prevent deployment', () => {
+test('preflight retries temporary JWKS failures before any provider calls', () => {
   for (const config of cases) {
-    for (const scenario of ['stale', 'unavailable', 'invalid', 'off-curve']) {
+    for (const checkOnly of [true, false]) {
+      const result = simulateDeployment(config, 'recover', checkOnly);
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(result.stdout.trim().split('\n').slice(0, -1), [
+        'GET',
+        'GET',
+        'GET',
+        ...(checkOnly ? [] : config.actions),
+      ]);
+      assert.match(result.stderr, /timeout.*Retrying in 1s/u);
+      assert.match(result.stderr, /HTTP 503.*Retrying in 2s/u);
+    }
+    const failed = simulateDeployment(config, 'unavailable');
+    assert.equal(failed.status, 1);
+    assert.equal(failed.stdout, 'GET\nGET\nGET\n');
+    assert.match(failed.stderr, /Edge JWKS unavailable after 3 attempts/u);
+  }
+});
+
+test('stale bundles, redirects, access denials and invalid JWKS stop deployment immediately', () => {
+  for (const config of cases) {
+    for (const scenario of ['stale', 'redirect', 'denied', 'malformed', 'invalid', 'off-curve']) {
       const result = simulateDeployment(config, scenario);
       assert.equal(result.status, 1);
       assert.equal(result.stdout, scenario === 'stale' ? '' : 'GET\n');

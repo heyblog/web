@@ -4,6 +4,9 @@ export const apiTimeoutMs = 3000;
 export type ApiFetch = (url: string, init: RequestInit) => Promise<Response>;
 type Operation = 'challenge' | 'consume' | 'jwks' | 'advance';
 
+// Only read-only JWKS preflights may retry these failures.
+export class TransientJWKSFailure extends Error {}
+
 export class KeyReadError extends Error {
   readonly reason: 'invalid_key' | 'key_import_failed';
 
@@ -25,10 +28,11 @@ export async function apiRequest<T>(
   signal: AbortSignal | undefined,
   read: (response: Response) => Promise<T> | T,
   send: ApiFetch = fetch,
+  timeoutMs = operation === 'advance' ? 8500 : apiTimeoutMs,
 ): Promise<T> {
   let response: Response | undefined;
   try {
-    return await deadline.run(operation === 'advance' ? 8500 : apiTimeoutMs, signal, async () => {
+    return await deadline.run(timeoutMs, signal, async () => {
       response = await send(url, {
         ...init,
         redirect: 'manual',
@@ -44,7 +48,14 @@ export async function apiRequest<T>(
       }
     });
   } catch (error) {
-    if (!signal?.aborted) authFailure(operation, failureReason(response, deadline, error));
+    if (signal?.aborted) throw error;
+    const reason = failureReason(response, deadline, error);
+    authFailure(operation, reason);
+    if (operation === 'jwks') {
+      if (reason === 'timeout' || reason === 'network') throw new TransientJWKSFailure(reason);
+      if (response && [408, 500, 502, 503, 504].includes(response.status))
+        throw new TransientJWKSFailure('HTTP ' + response.status);
+    }
     throw error;
   }
 }

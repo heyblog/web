@@ -63,7 +63,9 @@ Paths are relative to `apps/edge` except repository `packages/`.
   Go checks and root verification.
 - Keep deployment inputs in the root `.env.edge` or the deployment process. `:deploy:check:cf`
   and `:deploy:check:eo` must run the same preflight as deployment, with only an anonymous
-  Edge JWKS GET over the network. Keep `:verify` offline and test provider requests with stubs.
+  Edge JWKS GET over the network. Limit retries to transient failures of that GET.
+  Never retry provider writes or token consumption. Keep `:verify` offline and test
+  provider requests with stubs.
 - Use the Makers SDK with a China API token for mainland Upload projects. Create only
   when no project ID is supplied. Verify existing projects by ID, name, provider and area.
   Upload only the built function and a static index. Preserve unrelated variables and require Production success.

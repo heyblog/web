@@ -3,10 +3,27 @@ import { test } from 'node:test';
 
 import { edgeAuth } from '../src/auth.ts';
 import { edgeKeys } from '../src/edge-keys.ts';
-import { createKeyProvider } from '../src/jwks.ts';
+import { checkEdgeJWKS, createKeyProvider } from '../src/jwks.ts';
 import { verifyJWT } from '../src/jwt.ts';
 
 import { edgeURL, endpoint, proofURL, setup } from './fixtures.ts';
+
+test('a longer JWKS preflight deadline leaves runtime checks at three seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const options = {
+    ...edgeKeys,
+    send: async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 4000));
+      return Response.json({ keys: [] });
+    },
+  };
+  const runtime = checkEdgeJWKS(edgeURL, options);
+  const preflight = checkEdgeJWKS(edgeURL, options, 10_000);
+  t.mock.timers.tick(3000);
+  await assert.rejects(runtime, /timeout/u);
+  t.mock.timers.tick(1000);
+  assert.equal(await preflight, 0);
+});
 
 test('each instance caches keys, conditionally revalidates, and refreshes once for a missing kid', async (t) => {
   const { key } = await setup();

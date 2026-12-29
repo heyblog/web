@@ -110,6 +110,7 @@ async function refresh(
   current: Snapshot | undefined,
   deadline: Deadline,
   options: KeyOptions,
+  timeoutMs?: number,
 ): Promise<Snapshot> {
   const headers = new Headers({ Accept: 'application/jwk-set+json', 'Cache-Control': 'no-cache' });
   if (current?.etag) headers.set('If-None-Match', current.etag);
@@ -128,17 +129,23 @@ async function refresh(
       return { keys, etag, refreshed: Date.now(), cache: 'refreshed' };
     },
     options.send,
+    timeoutMs,
   );
 }
 
 // A new installation can publish an empty set until the first pairing key is issued.
-export async function checkEdgeJWKS(url: string, options: KeyOptions): Promise<number> {
+export async function checkEdgeJWKS(
+  url: string,
+  options: KeyOptions,
+  timeoutMs?: number,
+): Promise<number> {
   const snapshot = await refresh(
     edgeJWKSURL.parse(url),
     'edge',
     undefined,
     new Deadline(),
     options,
+    timeoutMs,
   );
   return snapshot.keys.size;
 }
