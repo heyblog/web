@@ -82,6 +82,9 @@ func (service *Service) submit(ctx context.Context, action Action, targetShortID
 		}
 	}
 	if action != ActionCreate {
+		if base.Blocker == "redirected" {
+			return SubmissionResult{}, checkDirect(base.Blocker)
+		}
 		if base.Owned && provenance.Channel != "OWNER_UPDATE" && provenance.Channel != "OWNER_DELETE" {
 			return SubmissionResult{}, checkDirect("owned")
 		}

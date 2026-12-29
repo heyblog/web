@@ -187,7 +187,7 @@ INSERT INTO site_relations.site_ownerships(site_id,user_id,address,verified_clai
 SELECT c.site_id,c.owner_id,c.before_state->'ownership'->>'address',(c.before_state->'ownership'->>'claim')::uuid
  FROM site_review.site_changes c JOIN site_registry.sites s ON s.id=c.site_id JOIN identity.users u ON u.id=c.owner_id
  WHERE c.id=$1 AND c.kind='REVOKE' AND u.access_status='ACTIVE' AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL
- AND s.visibility<>'REMOVED' AND s.blog_status='BLOG' AND s.scheme||'://'||s.normalized_host||s.base_path=c.before_state->'ownership'->>'address'
+ AND NOT directory.is_redirected(s.id) AND s.visibility<>'REMOVED' AND s.blog_status='BLOG' AND s.scheme||'://'||s.normalized_host||s.base_path=c.before_state->'ownership'->>'address'
  AND NOT EXISTS(SELECT FROM site_relations.site_ownership_events e WHERE e.site_id=c.site_id AND e.created_at>c.created_at)
  AND NOT EXISTS(SELECT FROM site_review.site_changes m WHERE m.site_id=c.site_id AND m.id>c.id AND m.after_state->'profile'->>'visibility'='REMOVED')
  ON CONFLICT DO NOTHING

@@ -227,7 +227,7 @@ const isBlogClaimAttachment = `-- name: IsBlogClaimAttachment :one
 SELECT EXISTS (
  SELECT 1 FROM site_relations.site_claim_attachments a
  JOIN site_registry.sites s ON s.id=a.site_id AND s.blog_status='BLOG'
- WHERE a.id=$1::uuid
+ WHERE a.id=$1::uuid AND NOT directory.is_redirected(s.id)
 )
 `
 

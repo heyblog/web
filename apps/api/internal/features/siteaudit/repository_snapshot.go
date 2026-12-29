@@ -37,7 +37,7 @@ func loadSnapshotFromRows(ctx context.Context, queries snapshotQueries, row dbge
 	var cascade dbgen.GetReadableSiteTagCascadeRow
 	if cascadeQueries, ok := queries.(interface {
 		GetReadableSiteTagCascade(context.Context, pgtype.UUID) (dbgen.GetReadableSiteTagCascadeRow, error)
-	}); ok {
+	}); ok && row.TagCascadeID.Valid {
 		cascade, err = cascadeQueries.GetReadableSiteTagCascade(ctx, row.TagCascadeID)
 		if err != nil {
 			return Snapshot{}, fmt.Errorf("get site classification for snapshot: %w", err)

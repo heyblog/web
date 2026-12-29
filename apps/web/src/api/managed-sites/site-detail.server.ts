@@ -6,7 +6,7 @@ import { bool, int, list, oneOf, record, text, timestamp } from '../sites/site-p
 export interface ManagedDetail {
   site: EditableSite;
   monitorable: boolean;
-  blocker: '' | 'owned' | 'pending';
+  blocker: '' | 'owned' | 'redirected' | 'pending';
   owned: boolean;
   pending_id?: string;
 }
@@ -62,7 +62,7 @@ function uuid(value: unknown): string {
 
 export function parseManagedDetail(value: unknown, shortId: string): ManagedDetail {
   const data = record(value);
-  const blocker = oneOf(data.blocker, ['', 'owned', 'pending'] as const);
+  const blocker = oneOf(data.blocker, ['', 'owned', 'redirected', 'pending'] as const);
   const owned = bool(data.owned);
   if (
     (blocker !== 'pending' && owned !== (blocker === 'owned')) ||

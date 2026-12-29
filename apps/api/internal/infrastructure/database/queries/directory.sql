@@ -44,7 +44,7 @@ SELECT * FROM site_registry.sites WHERE short_id = $1;
 SELECT site.*, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
        COALESCE(p.data->>'summary', '')::text AS summary,
        (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
-       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site
  CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
  WHERE site.id = $1;
@@ -53,7 +53,7 @@ SELECT site.*, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
 SELECT site.*, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
        COALESCE(p.data->>'summary', '')::text AS summary,
        (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
-       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site
  CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
  WHERE site.short_id = $1;
@@ -62,34 +62,34 @@ SELECT site.*, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
 SELECT site.*, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
        COALESCE(p.data->>'summary', '')::text AS summary,
        (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
-       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site
  CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
  WHERE site.normalized_host = $1;
 
 -- name: GetSiteByCustomID :one
-SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE site.custom_id = $1;
 
 -- name: ListVisibleSites :many
-SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
+ WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND visibility = 'VISIBLE'
  ORDER BY joined_at DESC, site.id DESC
  LIMIT $1 OFFSET $2;
 
 -- name: ListRandomVisibleSites :many
-SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
+ WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND visibility = 'VISIBLE'
  ORDER BY random()
 LIMIT $1;
 
 -- name: PickRandomVisibleSite :one
-SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE site.blog_status = 'BLOG' AND site.visibility = 'VISIBLE'
+ WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility = 'VISIBLE'
    AND (sqlc.arg(level1_tag_name)::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
@@ -138,13 +138,13 @@ SELECT cascade.id, cascade.taxonomy_key, cascade.sort_order,
 -- name: CountVisibleSites :one
 SELECT count(*)::bigint
   FROM site_registry.sites
- WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE';
+ WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(id) AND visibility = 'VISIBLE';
 
 -- name: CountDirectorySitesByStatus :one
 SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_count,
        count(*) FILTER (WHERE site.visibility = 'HIDDEN')::bigint AS abnormal_count
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
+ WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN')
    AND (
        sqlc.arg(query_text)::text = ''
        OR strpos(
@@ -228,9 +228,9 @@ SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_cou
    );
 
 -- name: ListDirectorySites :many
-SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.*, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE site.blog_status = 'BLOG' AND site.visibility = sqlc.arg(site_visibility)::text
+ WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility = sqlc.arg(site_visibility)::text
    AND (
        sqlc.arg(query_text)::text = ''
        OR strpos(
@@ -337,18 +337,18 @@ WITH assignments AS (
     SELECT cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, site.visibility
       FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
       JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id
-     WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
+     WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT cascade.level2_tag_id, 'SECONDARY'::text, site.visibility
       FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
       JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id
-     WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
+     WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT assignment.tag_id, assignment.role, site.visibility
       FROM blog.site_tags AS assignment
       JOIN site_registry.sites AS site ON site.id = assignment.site_id
      WHERE assignment.role IN ('TERTIARY', 'WARNING')
-       AND site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
+       AND site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN')
 ), counts AS (
     -- Each branch contains at most one assignment per (site, tag, role).
     SELECT tag_id, role,
@@ -374,7 +374,7 @@ SELECT component.name, component.normalized_name,
   FROM blog.site_software_components AS assignment
   JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
   JOIN site_registry.sites AS site ON site.id = assignment.site_id
- WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN') AND component.is_enabled
+ WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN') AND component.is_enabled
  GROUP BY component.id, component.name, component.normalized_name
  ORDER BY normal_count DESC, abnormal_count DESC, component.name, component.normalized_name;
 
@@ -722,7 +722,7 @@ SELECT s.scheme, s.normalized_host, s.base_path, s.blog_status, s.short_id, s.vi
        EXISTS(SELECT FROM site_relations.site_ownerships WHERE site_id=s.id)::boolean AS owned,
        (s.visibility='REMOVED' AND directory.former_site_owner(s.id) IS NOT NULL)::boolean AS former
   FROM site_registry.sites AS s JOIN blog.blogs AS b ON b.id = s.id
- WHERE blog_status = 'BLOG'
+ WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(s.id)
    AND (name ILIKE '%' || sqlc.arg(query)::text || '%'
      OR normalized_host ILIKE '%' || sqlc.arg(query)::text || '%'
      OR short_id = sqlc.arg(query)::text)

@@ -12,6 +12,13 @@ import (
 	"heyblog-api/internal/platform/httpapi"
 )
 
+type principalKey struct{}
+
+func CurrentPrincipal(ctx context.Context) Principal {
+	p, _ := ctx.Value(principalKey{}).(Principal)
+	return p
+}
+
 type Authenticator interface {
 	Authenticate(context.Context, string, AccessPolicy) (Principal, error)
 }
@@ -25,7 +32,8 @@ func HumaAuthorization(service Authenticator, policy AccessPolicy) func(huma.Con
 			httpapi.RejectHumaRequest(ctx, invalidKeyError())
 			return
 		}
-		if _, err := service.Authenticate(ctx.Context(), token, policy); err != nil {
+		principal, err := service.Authenticate(ctx.Context(), token, policy)
+		if err != nil {
 			if errors.Is(err, ErrInsufficientScope) {
 				httpapi.RejectHumaRequest(ctx, apperror.New(apperror.KindForbidden, "insufficient_scope", "the API key does not grant access to this operation"))
 				return
@@ -34,7 +42,7 @@ func HumaAuthorization(service Authenticator, policy AccessPolicy) func(huma.Con
 			httpapi.RejectHumaRequest(ctx, invalidKeyError())
 			return
 		}
-		next(ctx)
+		next(huma.WithValue(ctx, principalKey{}, principal))
 	}
 }
 

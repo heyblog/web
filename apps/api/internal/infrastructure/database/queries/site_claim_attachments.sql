@@ -9,7 +9,7 @@ SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, 
 SELECT EXISTS (
  SELECT 1 FROM site_relations.site_claim_attachments a
  JOIN site_registry.sites s ON s.id=a.site_id AND s.blog_status='BLOG'
- WHERE a.id=$1::uuid
+ WHERE a.id=$1::uuid AND NOT directory.is_redirected(s.id)
 );
 -- name: LockSiteClaimAttachment :one
 SELECT id::text, coalesce(claim_id::text, '')::text AS claim_id, site_id::text, coalesce(user_id::text, '')::text AS user_id, address, filename, content_type, size, sha256, status, storage_key, storage_identity, created_at FROM site_relations.site_claim_attachments WHERE id=$1::uuid FOR UPDATE;

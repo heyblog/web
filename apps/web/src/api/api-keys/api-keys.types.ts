@@ -1,13 +1,18 @@
 export const apiClientAudiences = ['INTERNAL', 'EXTERNAL'] as const;
 export type ApiClientAudience = (typeof apiClientAudiences)[number];
 
-export const apiClientScopes = ['example.call', 'data_import.write'] as const;
+export const apiClientScopes = [
+  'example.call',
+  'data_import.write',
+  'site_check.read',
+  'site_check.write',
+] as const;
 export type ApiClientScope = (typeof apiClientScopes)[number];
 
 export const apiClientScopesByAudience: Readonly<
   Record<ApiClientAudience, readonly ApiClientScope[]>
 > = {
-  INTERNAL: ['example.call', 'data_import.write'],
+  INTERNAL: apiClientScopes,
   EXTERNAL: ['example.call'],
 };
 
@@ -118,7 +123,7 @@ export function parseApiClientUpdatePayload(value: unknown): ApiClientUpdatePayl
 }
 
 export function isApiClientScope(value: unknown): value is ApiClientScope {
-  return value === 'data_import.write' || value === 'example.call';
+  return apiClientScopes.some((scope) => scope === value);
 }
 
 export function isApiClientAudience(value: unknown): value is ApiClientAudience {

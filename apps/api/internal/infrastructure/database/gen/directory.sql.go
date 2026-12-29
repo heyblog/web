@@ -252,7 +252,7 @@ const countDirectorySitesByStatus = `-- name: CountDirectorySitesByStatus :one
 SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_count,
        count(*) FILTER (WHERE site.visibility = 'HIDDEN')::bigint AS abnormal_count
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
+ WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN')
    AND (
        $1::text = ''
        OR strpos(
@@ -371,7 +371,7 @@ func (q *Queries) CountDirectorySitesByStatus(ctx context.Context, arg CountDire
 const countVisibleSites = `-- name: CountVisibleSites :one
 SELECT count(*)::bigint
   FROM site_registry.sites
- WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
+ WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(id) AND visibility = 'VISIBLE'
 `
 
 func (q *Queries) CountVisibleSites(ctx context.Context) (int64, error) {
@@ -694,7 +694,7 @@ func (q *Queries) GetRegistrySiteByShortID(ctx context.Context, shortID string) 
 }
 
 const getSiteByCustomID = `-- name: GetSiteByCustomID :one
-SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
  WHERE site.custom_id = $1
 `
@@ -724,6 +724,7 @@ type GetSiteByCustomIDRow struct {
 	Summary              string
 	TagCascadeID         pgtype.UUID
 	IsAiOperated         bool
+	Redirected           bool
 }
 
 func (q *Queries) GetSiteByCustomID(ctx context.Context, customID *string) (GetSiteByCustomIDRow, error) {
@@ -754,6 +755,7 @@ func (q *Queries) GetSiteByCustomID(ctx context.Context, customID *string) (GetS
 		&i.Summary,
 		&i.TagCascadeID,
 		&i.IsAiOperated,
+		&i.Redirected,
 	)
 	return i, err
 }
@@ -762,7 +764,7 @@ const getSiteByHost = `-- name: GetSiteByHost :one
 SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
        COALESCE(p.data->>'summary', '')::text AS summary,
        (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
-       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site
  CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
  WHERE site.normalized_host = $1
@@ -793,6 +795,7 @@ type GetSiteByHostRow struct {
 	Summary              string
 	TagCascadeID         pgtype.UUID
 	IsAiOperated         bool
+	Redirected           bool
 }
 
 func (q *Queries) GetSiteByHost(ctx context.Context, normalizedHost string) (GetSiteByHostRow, error) {
@@ -823,6 +826,7 @@ func (q *Queries) GetSiteByHost(ctx context.Context, normalizedHost string) (Get
 		&i.Summary,
 		&i.TagCascadeID,
 		&i.IsAiOperated,
+		&i.Redirected,
 	)
 	return i, err
 }
@@ -831,7 +835,7 @@ const getSiteByID = `-- name: GetSiteByID :one
 SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
        COALESCE(p.data->>'summary', '')::text AS summary,
        (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
-       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site
  CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
  WHERE site.id = $1
@@ -862,6 +866,7 @@ type GetSiteByIDRow struct {
 	Summary              string
 	TagCascadeID         pgtype.UUID
 	IsAiOperated         bool
+	Redirected           bool
 }
 
 func (q *Queries) GetSiteByID(ctx context.Context, id pgtype.UUID) (GetSiteByIDRow, error) {
@@ -892,6 +897,7 @@ func (q *Queries) GetSiteByID(ctx context.Context, id pgtype.UUID) (GetSiteByIDR
 		&i.Summary,
 		&i.TagCascadeID,
 		&i.IsAiOperated,
+		&i.Redirected,
 	)
 	return i, err
 }
@@ -900,7 +906,7 @@ const getSiteByShortID = `-- name: GetSiteByShortID :one
 SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, COALESCE(p.data->>'name', site.normalized_host)::text AS name,
        COALESCE(p.data->>'summary', '')::text AS summary,
        (p.data->>'tag_cascade_id')::uuid AS tag_cascade_id,
-       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated
+       COALESCE((p.data->>'is_ai_operated')::boolean, false)::boolean AS is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site
  CROSS JOIN LATERAL site_review.last_profile(site.id) AS p(data)
  WHERE site.short_id = $1
@@ -931,6 +937,7 @@ type GetSiteByShortIDRow struct {
 	Summary              string
 	TagCascadeID         pgtype.UUID
 	IsAiOperated         bool
+	Redirected           bool
 }
 
 func (q *Queries) GetSiteByShortID(ctx context.Context, shortID string) (GetSiteByShortIDRow, error) {
@@ -961,6 +968,7 @@ func (q *Queries) GetSiteByShortID(ctx context.Context, shortID string) (GetSite
 		&i.Summary,
 		&i.TagCascadeID,
 		&i.IsAiOperated,
+		&i.Redirected,
 	)
 	return i, err
 }
@@ -1123,9 +1131,9 @@ func (q *Queries) ListDefaultPublicSiteFeedsBySiteIDs(ctx context.Context, siteI
 }
 
 const listDirectorySites = `-- name: ListDirectorySites :many
-SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE site.blog_status = 'BLOG' AND site.visibility = $1::text
+ WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility = $1::text
    AND (
        $2::text = ''
        OR strpos(
@@ -1270,6 +1278,7 @@ type ListDirectorySitesRow struct {
 	Summary              string
 	TagCascadeID         pgtype.UUID
 	IsAiOperated         bool
+	Redirected           bool
 }
 
 func (q *Queries) ListDirectorySites(ctx context.Context, arg ListDirectorySitesParams) ([]ListDirectorySitesRow, error) {
@@ -1321,6 +1330,7 @@ func (q *Queries) ListDirectorySites(ctx context.Context, arg ListDirectorySites
 			&i.Summary,
 			&i.TagCascadeID,
 			&i.IsAiOperated,
+			&i.Redirected,
 		); err != nil {
 			return nil, err
 		}
@@ -1337,18 +1347,18 @@ WITH assignments AS (
     SELECT cascade.level1_tag_id AS tag_id, 'PRIMARY'::text AS role, site.visibility
       FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
       JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id
-     WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
+     WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT cascade.level2_tag_id, 'SECONDARY'::text, site.visibility
       FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
       JOIN taxonomy.tag_cascades AS cascade ON cascade.id = b.tag_cascade_id
-     WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
+     WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN')
     UNION ALL
     SELECT assignment.tag_id, assignment.role, site.visibility
       FROM blog.site_tags AS assignment
       JOIN site_registry.sites AS site ON site.id = assignment.site_id
      WHERE assignment.role IN ('TERTIARY', 'WARNING')
-       AND site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN')
+       AND site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN')
 ), counts AS (
     -- Each branch contains at most one assignment per (site, tag, role).
     SELECT tag_id, role,
@@ -1408,7 +1418,7 @@ SELECT component.name, component.normalized_name,
   FROM blog.site_software_components AS assignment
   JOIN taxonomy.software_components AS component ON component.id = assignment.component_id
   JOIN site_registry.sites AS site ON site.id = assignment.site_id
- WHERE site.blog_status = 'BLOG' AND site.visibility IN ('VISIBLE', 'HIDDEN') AND component.is_enabled
+ WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility IN ('VISIBLE', 'HIDDEN') AND component.is_enabled
  GROUP BY component.id, component.name, component.normalized_name
  ORDER BY normal_count DESC, abnormal_count DESC, component.name, component.normalized_name
 `
@@ -1909,9 +1919,9 @@ func (q *Queries) ListPublicSitemapsBySiteIDs(ctx context.Context, siteIds []pgt
 }
 
 const listRandomVisibleSites = `-- name: ListRandomVisibleSites :many
-SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
+ WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND visibility = 'VISIBLE'
  ORDER BY random()
 LIMIT $1
 `
@@ -1941,6 +1951,7 @@ type ListRandomVisibleSitesRow struct {
 	Summary              string
 	TagCascadeID         pgtype.UUID
 	IsAiOperated         bool
+	Redirected           bool
 }
 
 func (q *Queries) ListRandomVisibleSites(ctx context.Context, limit int32) ([]ListRandomVisibleSitesRow, error) {
@@ -1977,6 +1988,7 @@ func (q *Queries) ListRandomVisibleSites(ctx context.Context, limit int32) ([]Li
 			&i.Summary,
 			&i.TagCascadeID,
 			&i.IsAiOperated,
+			&i.Redirected,
 		); err != nil {
 			return nil, err
 		}
@@ -2274,9 +2286,9 @@ func (q *Queries) ListSoftwareComponentDependencies(ctx context.Context, compone
 }
 
 const listVisibleSites = `-- name: ListVisibleSites :many
-SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE blog_status = 'BLOG' AND visibility = 'VISIBLE'
+ WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND visibility = 'VISIBLE'
  ORDER BY joined_at DESC, site.id DESC
  LIMIT $1 OFFSET $2
 `
@@ -2311,6 +2323,7 @@ type ListVisibleSitesRow struct {
 	Summary              string
 	TagCascadeID         pgtype.UUID
 	IsAiOperated         bool
+	Redirected           bool
 }
 
 func (q *Queries) ListVisibleSites(ctx context.Context, arg ListVisibleSitesParams) ([]ListVisibleSitesRow, error) {
@@ -2347,6 +2360,7 @@ func (q *Queries) ListVisibleSites(ctx context.Context, arg ListVisibleSitesPara
 			&i.Summary,
 			&i.TagCascadeID,
 			&i.IsAiOperated,
+			&i.Redirected,
 		); err != nil {
 			return nil, err
 		}
@@ -2391,9 +2405,9 @@ func (q *Queries) LockSiteByID(ctx context.Context, id pgtype.UUID) (SiteRegistr
 }
 
 const pickRandomVisibleSite = `-- name: PickRandomVisibleSite :one
-SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated
+SELECT site.id, site.short_id, site.custom_id, site.scheme, site.normalized_host, site.base_path, site.access_scope, site.visibility, site.visibility_reason, site.revision, site.joined_at, site.updated_at, site.blog_status, site.status, site.monitoring_generation, site.last_checked_at, site.basic_annotated, site.friends_annotated, site.non_blog_reference, site.removal_cycle, b.name, b.summary, b.tag_cascade_id, b.is_ai_operated, directory.is_redirected(site.id)::boolean AS redirected
   FROM site_registry.sites AS site JOIN blog.blogs AS b ON b.id = site.id
- WHERE site.blog_status = 'BLOG' AND site.visibility = 'VISIBLE'
+ WHERE site.blog_status = 'BLOG' AND NOT directory.is_redirected(site.id) AND site.visibility = 'VISIBLE'
    AND ($1::text = '' OR EXISTS (
        SELECT 1 FROM taxonomy.tag_cascades AS cascade
        JOIN taxonomy.tags AS tag ON tag.id = cascade.level1_tag_id
@@ -2440,6 +2454,7 @@ type PickRandomVisibleSiteRow struct {
 	Summary              string
 	TagCascadeID         pgtype.UUID
 	IsAiOperated         bool
+	Redirected           bool
 }
 
 func (q *Queries) PickRandomVisibleSite(ctx context.Context, arg PickRandomVisibleSiteParams) (PickRandomVisibleSiteRow, error) {
@@ -2470,6 +2485,7 @@ func (q *Queries) PickRandomVisibleSite(ctx context.Context, arg PickRandomVisib
 		&i.Summary,
 		&i.TagCascadeID,
 		&i.IsAiOperated,
+		&i.Redirected,
 	)
 	return i, err
 }
@@ -2540,7 +2556,7 @@ SELECT s.scheme, s.normalized_host, s.base_path, s.blog_status, s.short_id, s.vi
        EXISTS(SELECT FROM site_relations.site_ownerships WHERE site_id=s.id)::boolean AS owned,
        (s.visibility='REMOVED' AND directory.former_site_owner(s.id) IS NOT NULL)::boolean AS former
   FROM site_registry.sites AS s JOIN blog.blogs AS b ON b.id = s.id
- WHERE blog_status = 'BLOG'
+ WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(s.id)
    AND (name ILIKE '%' || $1::text || '%'
      OR normalized_host ILIKE '%' || $1::text || '%'
      OR short_id = $1::text)

@@ -42,7 +42,7 @@ func (r *Repository) CreateAttachmentMetadata(ctx context.Context, userID string
 		if _, err := q.LockSiteClaimUser(ctx, accountID); err != nil {
 			return repositoryError(err)
 		}
-		current, err := q.LockClaimSite(ctx, target.ShortID)
+		current, err := lockCurrentClaimSite(ctx, q, target.ShortID)
 		if err != nil {
 			return repositoryError(err)
 		}
@@ -89,6 +89,12 @@ func (r *Repository) CompleteAttachmentMetadata(ctx context.Context, userID, raw
 		if _, err := q.LockClaimSiteByID(ctx, attachmentUUID(attachment.SiteID)); err != nil {
 			return repositoryError(err)
 		}
+		if ok, err := q.IsBlogClaimAttachment(ctx, attachmentUUID(attachment.ID)); err != nil {
+			return err
+		} else if !ok {
+			return ErrNotFound
+		}
+
 		row, err := q.LockSiteClaimAttachment(ctx, attachmentID)
 		if err != nil {
 			return repositoryError(err)

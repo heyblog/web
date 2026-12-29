@@ -169,7 +169,7 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 		}
 	}
 	var valid bool
-	if err := tx.QueryRow(ctx, `SELECT generation=monitoring_generation AND blog_status='BLOG' AND
+	if err := tx.QueryRow(ctx, `SELECT generation=monitoring_generation AND blog_status='BLOG' AND NOT directory.is_redirected(s.id) AND
 			(visibility='VISIBLE' OR visibility='HIDDEN' AND (t.kind='verification' OR $2))
 			FROM site_registry.sites s JOIN operations.targets t ON t.site_id=s.id WHERE t.id=$1 FOR UPDATE OF s`, id, l.Configuration.IncludeHidden).Scan(&valid); err != nil {
 		return l, err

@@ -167,6 +167,10 @@
         error = '站点已认证，仅站长可在个人区提交变更。';
         return;
       }
+      if (snapshot.blocker === 'redirected') {
+        error = '原站已重定向，请选择目标站点提交变更。';
+        return;
+      }
       if (snapshot.blocker === 'pending') {
         error = '该站点已有申请待审，请在处理完成后再提交。';
         return;

@@ -63,6 +63,8 @@ func checkDirect(reason string) error {
 		return nil
 	case "pending":
 		return newServiceError("submission_pending", 409, "review the pending submission first")
+	case "redirected":
+		return newServiceError("site_redirected", 409, "this site has been redirected")
 	case "owned":
 		return newServiceError("site_owned", 409, "this site has a verified owner")
 	default:
@@ -101,7 +103,7 @@ func managedDetail(ctx context.Context, q *dbgen.Queries, user auth.User, row db
 	if err != nil {
 		return result, err
 	}
-	result.Monitorable = row.BlogStatus == "BLOG" && row.Visibility != "REMOVED"
+	result.Monitorable = control.Blocker != "redirected" && row.BlogStatus == "BLOG" && row.Visibility != "REMOVED"
 	result.Blocker, result.Owned = control.Blocker, control.Owned
 	if canReview(user) && control.Blocker == "pending" {
 		result.PendingID, err = q.AnnotationPendingAudit(ctx, dbgen.AnnotationPendingAuditParams{SiteID: row.ID, Host: row.NormalizedHost})

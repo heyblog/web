@@ -69,8 +69,8 @@ func (r *Repository) addressCheck(ctx context.Context, tx pgx.Tx) error {
 	err = tx.QueryRow(ctx, `WITH next AS (SELECT audit_id,candidate FROM runtime_cache.address_checks ORDER BY created_at,audit_id LIMIT 1 FOR UPDATE),
  taken AS (DELETE FROM runtime_cache.address_checks q USING next n WHERE q.audit_id=n.audit_id AND q.candidate=n.candidate RETURNING q.*)
  SELECT a.id::text,q.candidate,COALESCE(a.site_id::text,''),COALESCE(`+candidateAddress+`,''),
- CASE WHEN q.candidate THEN a.status='PENDING' AND (a.action='CREATE' OR s.blog_status='BLOG' AND s.visibility<>'REMOVED')
- ELSE a.status='APPROVED' AND s.monitoring_generation=q.generation AND s.blog_status='BLOG' AND s.visibility<>'REMOVED' END
+ CASE WHEN q.candidate THEN a.status='PENDING' AND (a.action='CREATE' OR s.blog_status='BLOG' AND s.visibility<>'REMOVED' AND NOT directory.is_redirected(s.id))
+ ELSE a.status='APPROVED' AND s.monitoring_generation=q.generation AND s.blog_status='BLOG' AND s.visibility<>'REMOVED' AND NOT directory.is_redirected(s.id) END
  FROM taken q JOIN site_review.site_audits a ON a.id=q.audit_id LEFT JOIN site_registry.sites s ON s.id=a.site_id`).Scan(&audit, &candidate, &site, &address, &valid)
 	if noRows(err) {
 		return nil
@@ -89,7 +89,7 @@ func (r *Repository) addressCheck(ctx context.Context, tx pgx.Tx) error {
 	} else {
 		// Serialize the generation check and official target creation with address edits.
 		if err := tx.QueryRow(ctx, `SELECT s.id::text FROM site_registry.sites s JOIN site_review.site_audits a ON a.site_id=s.id
- WHERE a.id=$1 AND (s.scheme,s.normalized_host,s.base_path)=(a.final_snapshot->>'scheme',a.final_snapshot->>'normalized_host',a.final_snapshot->>'base_path') FOR SHARE OF s`, audit).Scan(&site); noRows(err) {
+ WHERE a.id=$1 AND NOT directory.is_redirected(s.id) AND (s.scheme,s.normalized_host,s.base_path)=(a.final_snapshot->>'scheme',a.final_snapshot->>'normalized_host',a.final_snapshot->>'base_path') FOR SHARE OF s`, audit).Scan(&site); noRows(err) {
 			return nil
 		} else if err != nil {
 			return err

@@ -561,7 +561,9 @@
             ? detail.blog_status === 'URL_INVALID'
               ? '站长已认证，请联系审核员核查认证记录。'
               : '站长已认证，请由站长提交变更。'
-            : '站点已下架。'} 当前仅可查看。
+            : detail.blocker === 'redirected'
+              ? '站点已重定向。'
+              : '站点已下架。'} 当前仅可查看。
       </p>
       {#if canReview && detail.blocker === 'owned'}
         <a class={linkClass} href={'/management/sites/' + detail.short_id + '#ownership-title'}>

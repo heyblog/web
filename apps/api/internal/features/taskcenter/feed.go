@@ -184,7 +184,7 @@ func (e *Execution) storeFeed(ctx context.Context, l Lease, response edgeclient.
 				return err
 			}
 			var siteID string
-			err := tx.QueryRow(ctx, `SELECT s.id::text FROM operations.targets t JOIN site_registry.sites s ON s.id=t.site_id WHERE t.id=$1 AND t.lease_token=$2 AND t.state='running' AND t.lease_until>$3 AND s.monitoring_generation=t.generation FOR UPDATE OF t,s`, l.Target.ID, l.Target.LeaseToken, e.repository.now()).Scan(&siteID)
+			err := tx.QueryRow(ctx, `SELECT s.id::text FROM operations.targets t JOIN site_registry.sites s ON s.id=t.site_id WHERE t.id=$1 AND t.lease_token=$2 AND t.state='running' AND t.lease_until>$3 AND s.monitoring_generation=t.generation AND NOT directory.is_redirected(s.id) FOR UPDATE OF t,s`, l.Target.ID, l.Target.LeaseToken, e.repository.now()).Scan(&siteID)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return conflict()
 			}
@@ -213,7 +213,7 @@ func (e *Execution) storeFeed(ctx context.Context, l Lease, response edgeclient.
 			return err
 		}
 		var siteID string
-		err := tx.QueryRow(ctx, `SELECT s.id::text FROM operations.targets t JOIN site_registry.sites s ON s.id=t.site_id WHERE t.id=$1 AND t.lease_token=$2 AND t.state='running' AND t.lease_until>$3 AND s.monitoring_generation=t.generation FOR UPDATE OF t,s`, l.Target.ID, l.Target.LeaseToken, e.repository.now()).Scan(&siteID)
+		err := tx.QueryRow(ctx, `SELECT s.id::text FROM operations.targets t JOIN site_registry.sites s ON s.id=t.site_id WHERE t.id=$1 AND t.lease_token=$2 AND t.state='running' AND t.lease_until>$3 AND s.monitoring_generation=t.generation AND NOT directory.is_redirected(s.id) FOR UPDATE OF t,s`, l.Target.ID, l.Target.LeaseToken, e.repository.now()).Scan(&siteID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return conflict()
 		}

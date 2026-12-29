@@ -58,6 +58,9 @@ const names: Record<string, string> = {
   ANNOTATION: '标注',
   REVOKE: '撤销认证',
   AUTO_REVOKE: '下架自动撤权',
+  SITE_REDIRECT: '跨站重定向',
+  SITE_ADDRESS: '巡检更新网址',
+  SITE_INVALID: '巡检确认失效',
   TAXONOMY: '标签治理',
 };
 const linkClass = 'text-sm text-tint-fg underline underline-offset-4';
@@ -101,7 +104,11 @@ const linkClass = 'text-sm text-tint-fg underline underline-offset-4';
         {detail.status === 404 ? '此站点不在收录管理范围内。' : '站点资料加载失败，请刷新重试。'}
       </p>
     )}
-    {data?.blocker === 'pending' ? (
+    {data?.blocker === 'redirected' ? (
+      <p class="rounded-md bg-warning-bg p-4 text-sm text-warning-fg">
+        站点已重定向，原站资料仅供查阅。
+      </p>
+    ) : data?.blocker === 'pending' ? (
       <p class="rounded-md bg-warning-bg p-4 text-sm text-warning-fg">
         此站点有申请待审核，处理完成前不能修改资料、上下架或撤销认证。{' '}
         {review && data.pending_id && (

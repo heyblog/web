@@ -241,6 +241,7 @@ func newApplicationHandler(options httpapi.Options, dependencies runtimeDependen
 		}
 	}
 	taskRepository := registerTaskCenter(router.API, dependencies.DatabasePool(), dependencies.RedisClient(), authService, configuration, options.Logger)
+	siteaudit.RegisterSiteChecks(router.API, siteaudit.NewRepository(dependencies.DatabasePool()), keyService, dependencies.RedisClient(), taskcenter.NewSigning(taskRepository, configuration.Edge.MasterKey))
 	deploymentstatus.RegisterRoutes(
 		router.API,
 		deploymentstatus.New(dependencies.DatabasePool(), dependencies.RedisClient(), taskRepository, configuration.Build, time.Now()),

@@ -74,7 +74,7 @@ func (r *Repository) EnqueueClaim(ctx context.Context, claim sitemanagement.Clai
 		}
 		snapshot := snapshotClaim(current)
 		err = requireUpdated(tx.Exec(ctx, `INSERT INTO operations.targets(run_id,site_id,kind,address,generation,access_scope,claim_id,challenge_digest,claim_snapshot)
-			SELECT $1,id,'verification',$2,monitoring_generation,access_scope,$3,$4,$5 FROM site_registry.sites WHERE id=$6 AND blog_status='BLOG' AND visibility IN ('VISIBLE','HIDDEN')`,
+			SELECT $1,id,'verification',$2,monitoring_generation,access_scope,$3,$4,$5 FROM site_registry.sites WHERE id=$6 AND blog_status='BLOG' AND NOT directory.is_redirected(id) AND visibility IN ('VISIBLE','HIDDEN')`,
 			result.ID, address, current.ID, digest, snapshot, current.SiteID))
 		if err != nil {
 			return err

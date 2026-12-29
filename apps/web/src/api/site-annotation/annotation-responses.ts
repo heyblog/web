@@ -74,7 +74,7 @@ function annotationItem(value: unknown): AnnotationItem {
     revision: int(item.revision),
     updated_at: timestamp(item.updated_at),
     ...(item.blocker
-      ? { blocker: oneOf(item.blocker, ['owned', 'pending', 'removed'] as const) }
+      ? { blocker: oneOf(item.blocker, ['owned', 'redirected', 'pending', 'removed'] as const) }
       : {}),
     ...(item.pending_audit_id ? { pending_audit_id: id(item.pending_audit_id) } : {}),
   };

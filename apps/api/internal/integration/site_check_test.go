@@ -1,0 +1,371 @@
+//go:build integration
+
+package integration_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"heyblog-api/internal/features/apikey"
+	"heyblog-api/internal/features/databasebackup"
+	"heyblog-api/internal/features/siteaudit"
+	"heyblog-api/internal/features/taskcenter"
+	dbgen "heyblog-api/internal/infrastructure/database/gen"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+func TestSiteChecks(t *testing.T) {
+	f := newCredentialFixture(t)
+	ctx := t.Context()
+	master := make([]byte, 32)
+	tasks := taskcenter.NewRepository(f.pool, time.Now).WithRuntime(master, false)
+	signer := taskcenter.NewSigning(tasks, master)
+	if err := signer.Maintain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pairTaskEdges(t, tasks, f.pool, f.actor)
+	siteaudit.RegisterSiteChecks(f.router.API, siteaudit.NewRepository(f.pool), f.service, f.redis, signer)
+	key := f.create(t, apikey.AudienceInternal)
+	grant := func(scopes ...apikey.Scope) {
+		t.Helper()
+		_, err := f.service.UpdateClient(ctx, apikey.UpdateClientRecord{ID: key.Client.ID, Name: key.Client.Name, Enabled: true, Scopes: scopes})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	type object = map[string]any
+	call := func(path string, in object, want int) object {
+		t.Helper()
+		method := "GET"
+		if in != nil {
+			method = "POST"
+		}
+		b, _ := json.Marshal(in)
+		req := httptest.NewRequest(method, "/api/internal/v1/site-checks/"+path, bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+key.Token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		f.router.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s got %d, expected %d: %s", path, w.Code, want, w.Body)
+		}
+		var result object
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	call("sites", nil, 403)
+	grant(apikey.ScopeSiteCheckRead)
+	src := insertBlogSite(ctx, t, f.pool, "Check0001", "First", "first.example.test")
+	if _, err := f.pool.Exec(ctx, `INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) VALUES ($1,'RSS','RELATIVE','/feed.xml','/feed.xml',true)`, src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "INSERT INTO site_relations.site_claims(site_id,user_id,address,method) VALUES ($1,$2,'https://first.example.test/','BLOGSCLUB')", src, f.actor); err != nil {
+		t.Fatal(err)
+	}
+	const original = "https://first.example.test/"
+	const dest = "https://second.example.test/"
+
+	permit := object{"id": src.String(), "version": "1", "platform": "CF", "method": "GET", "url": original}
+	permit["url"] = dest
+	call("authorize", permit, 422)
+	permit["url"] = original
+	first := call("authorize", permit, 200)
+	if first["token"] == "" || first["endpoint"] != "https://edge.example.test/v1/execute" || len(first["headers"].(object)) == 0 {
+		t.Fatal("incomplete permit")
+	}
+	permit["parent"] = first["attempt"]
+	permit["url"] = dest
+
+	call("authorize", permit, 200)
+	call("authorize", permit, 409)
+	in := object{"id": src.String(), "version": "1", "action": "redirect", "targetUrl": dest}
+	preview := call("preview", in, 200)
+	in["revision"] = preview["revision"]
+	in["mode"] = "auto"
+	in["key"] = uuid.NewString()
+	call("apply", in, 403)
+	grant(apikey.ScopeSiteCheckRead, apikey.ScopeSiteCheckWrite)
+	result := call("apply", in, 200)
+	call("apply", in, 200)
+	q := dbgen.New(f.pool)
+	if _, err := q.ClaimSite(ctx, "Check0001"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("redirected claim %v", err)
+	}
+	if _, err := q.LockClaimSite(ctx, "Check0001"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("locked claim %v", err)
+	}
+	if _, err := q.GetSiteOutboundTarget(ctx, "Check0001"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("outbound %v", err)
+	}
+	if site, err := q.GetSiteByID(ctx, src); err != nil || !site.Redirected {
+		t.Fatalf("missing redirect marker %v", err)
+	}
+	if page, err := tasks.Blogs(ctx, taskcenter.BlogQuery{Page: 1, PageSize: 10, IncludeHidden: true}); err != nil || page.Total != 0 {
+		t.Fatalf("monitor includes old site %v", err)
+	}
+	var cancelled bool
+	if err := f.pool.QueryRow(ctx, "SELECT status='CANCELLED' FROM site_relations.site_claims WHERE site_id=$1", src).Scan(&cancelled); err != nil || !cancelled {
+		t.Fatalf("pending claim %v", err)
+	}
+	counts, err := q.CountDirectorySitesByStatus(ctx, dbgen.CountDirectorySitesByStatusParams{TechnologyNames: []string{}, AccessScopes: []string{}, FeedMode: "any"})
+	if err != nil || counts.AbnormalCount != 0 {
+		t.Fatalf("directory counts %+v %v", counts, err)
+	}
+	call("history", nil, 422)
+	history := call("history?key="+result["key"].(string), nil, 200)
+	if len(history["items"].([]any)) != 1 || result["preview"] != nil || result["decision"] != nil || result["client"] != nil || result["digest"] != nil {
+		t.Fatal("unexpected receipt")
+	}
+	initial := key
+	expiry := time.Now().Add(time.Hour)
+	other, err := f.service.CreateClient(ctx, apikey.CreateClientRequest{Name: "Independent maintenance", Audience: apikey.AudienceInternal, Scopes: []apikey.Scope{apikey.ScopeSiteCheckRead}, ExpiresAt: &expiry, CreatedBy: f.actor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key = other
+	if len(call("history?key="+result["key"].(string), nil, 200)["items"].([]any)) != 0 {
+		t.Fatal("another client's receipt was visible")
+	}
+	key = initial
+	var clean bool
+	if err := f.pool.QueryRow(ctx, "SELECT NOT ((after_state->'check') ?| ARRAY['preview','decision','cf','eo']) FROM site_review.site_changes WHERE batch_id=$1", result["key"]).Scan(&clean); err != nil || !clean {
+		t.Fatal("inspection saved", err)
+	}
+
+	if len(call("sites", nil, 200)["sites"].([]any)) != 1 {
+		t.Fatal("redirected source still listed")
+	}
+	var status, name string
+	var count int
+	if err := f.pool.QueryRow(ctx, `SELECT blog_status,site_review.last_profile(id)->>'name' FROM site_registry.sites WHERE normalized_host='second.example.test'`).Scan(&status, &name); err != nil || status != "UNREVIEWED" || name != "First" {
+		t.Fatalf("prefill %s %s %v", status, name, err)
+	}
+
+	const next = "https://fourth.example.test/"
+	third := insertBlogSite(ctx, t, f.pool, "Check0003", "Blog", "third.example.test")
+	fourth := insertBlogSite(ctx, t, f.pool, "Check0004", "Blog", "fourth.example.test")
+	fifth := insertBlogSite(ctx, t, f.pool, "Check0005", "Peer", "peer.example.test")
+	link := func(id, host, status string) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, `SELECT site_relations.record_import_friend_link($1,$2,$3,$4)`, id, "https://"+host+"/", host, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO blog.site_resources(site_id,kind,location_type,url_ref,url_key) VALUES($1,'SITEMAP','RELATIVE','/rss','/rss')`, third); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) VALUES($1,'Feed','RELATIVE','/rss','/rss',true)`, fourth); err != nil {
+		t.Fatal(err)
+	}
+	link(third.String(), "peer.example.test", "ACTIVE")
+	link(fifth.String(), "third.example.test", "INACTIVE")
+
+	in = object{"id": third.String(), "version": "1", "action": "redirect", "targetUrl": next}
+	preview = call("preview", in, 200)
+	in["revision"] = preview["revision"]
+	in["mode"] = "auto"
+	in["key"] = uuid.NewString()
+	link(fourth.String(), "peer.example.test", "INACTIVE")
+	call("apply", in, 409)
+	delete(in, "mode")
+	delete(in, "key")
+	delete(in, "revision")
+	in["choices"] = object{"out:peer.example.test": "source", "resources": "source"}
+	preview = call("preview", in, 200)
+	if len(preview["issues"].([]any)) != 1 {
+		t.Fatal("missing feed and resource collision")
+	}
+	in["revision"] = preview["revision"]
+	in["mode"] = "manual"
+	in["key"] = uuid.NewString()
+	call("apply", in, 422)
+	if err := f.pool.QueryRow(ctx, `SELECT revision FROM site_registry.sites WHERE id=$1`, fourth).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("destination revision after rollback %d %v", count, err)
+	}
+	in["choices"] = object{"out:peer.example.test": "source", "resources": "target"}
+	delete(in, "key")
+	delete(in, "mode")
+	delete(in, "revision")
+	in["revision"] = call("preview", in, 200)["revision"]
+	in["key"] = uuid.NewString()
+	in["mode"] = "manual"
+	call("apply", in, 200)
+	verify := func() {
+		t.Helper()
+		var out, incoming string
+		if err := f.pool.QueryRow(ctx, `SELECT directory.site_change_state($1)#>>'{outgoing,0,link_status}',directory.site_change_state($1)#>>'{incoming,0,link_status}'`, fourth).Scan(&out, &incoming); err != nil || out != "ACTIVE" || incoming != "INACTIVE" {
+			t.Fatalf("migrated edges %s %s %v", out, incoming, err)
+		}
+	}
+	verify()
+
+	in = object{"id": fourth.String(), "version": "2", "action": "invalid"}
+	preview = call("preview", in, 200)
+	in["revision"] = preview["revision"]
+	in["mode"] = "auto"
+	in["key"] = uuid.NewString()
+	call("apply", in, 422)
+	in["mode"] = "manual"
+	call("apply", in, 200)
+	verify()
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM blog.site_feeds WHERE site_id=$1 AND url_ref='/feed.xml'`, result["targetId"]).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("prefill feeds %d %v", count, err)
+	}
+	var feedID string
+	if err := f.pool.QueryRow(ctx, "INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) VALUES($1,'Peer','RELATIVE','/rss','/rss',true) RETURNING id::text", fifth).Scan(&feedID); err != nil {
+		t.Fatal(err)
+	}
+	const moved = "https://peer.example.test/blog/"
+
+	in = object{"id": fifth.String(), "version": "1", "action": "redirect", "targetUrl": moved}
+	preview = call("preview", in, 200)
+	if len(preview["unresolved"].([]any)) != 1 {
+		t.Fatal("unreviewed root feed")
+	}
+	in["choices"] = object{"feeds": "source"}
+	in["revision"] = call("preview", in, 200)["revision"]
+	in["mode"] = "manual"
+	in["key"] = uuid.NewString()
+	if call("apply", in, 200)["targetId"] != fifth.String() {
+		t.Fatal("same host changed ID")
+	}
+	var ref string
+	if err := f.pool.QueryRow(ctx, "SELECT url_ref FROM blog.site_feeds WHERE id=$1 AND site_id=$2", feedID, fifth).Scan(&ref); err != nil || ref != "/blog/rss" {
+		t.Fatalf("feed history lost %q %v", ref, err)
+	}
+	verify()
+	if _, err := f.pool.Exec(ctx, `INSERT INTO site_review.site_audits(lookup_secret_hash,action,site_id,base_revision,base_snapshot,proposed_snapshot,request_reason)
+ VALUES(decode(repeat('fa',32),'hex'),'DELETE',$1,2,'{}','{}','pending')`, fifth); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO site_registry.sites(short_id,normalized_host) SELECT 'Pages'||lpad(i::text,4,'0'),'page'||i||'.example.test' FROM generate_series(1,102) i`); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for path := "sites"; path != ""; {
+		page := call(path, nil, 200)
+		for _, value := range page["sites"].([]any) {
+			id := value.(object)["id"].(string)
+			if seen[id] || id == fifth.String() || id == src.String() || id == third.String() {
+				t.Fatal("duplicate or excluded site")
+			}
+			seen[id] = true
+		}
+		path = ""
+		if page["cursor"] != "" {
+			path = "sites?cursor=" + page["cursor"].(string)
+		}
+	}
+	if len(seen) != 104 {
+		t.Fatalf("got %d sites", len(seen))
+	}
+	// Choosing the new URL turns two identical feeds into competing defaults.
+	from := insertBlogSite(ctx, t, f.pool, "Check0006", "Shared", "left.example.test")
+	to := insertBlogSite(ctx, t, f.pool, "Check0007", "Shared", "right.example.test")
+	for _, id := range []pgtype.UUID{from, to} {
+		if _, err := f.pool.Exec(ctx, "INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) VALUES($1,'Feed','RELATIVE','/feed.xml','/feed.xml',true)", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in = object{"id": from.String(), "version": "1", "action": "redirect", "targetUrl": "https://right.example.test/new/"}
+	preview = call("preview", in, 200)
+	if fields := preview["conflicts"].([]any); len(fields) != 1 || fields[0] != "url" {
+		t.Fatalf("initial conflicts %v", fields)
+	}
+	in["choices"] = object{"url": "source"}
+	preview = call("preview", in, 200)
+	if fields := preview["unresolved"].([]any); len(fields) != 1 || fields[0] != "feeds" {
+		t.Fatalf("dynamic conflicts %v", fields)
+	}
+	in["choices"] = object{"url": "source", "feeds": "target"}
+	in["revision"] = call("preview", in, 200)["revision"]
+	in["mode"] = "manual"
+	in["key"] = uuid.NewString()
+	call("apply", in, 200)
+	// A nested move temporarily occupies the second feed's original key.
+	if _, err := f.pool.Exec(ctx, "INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,is_default) VALUES($1,'Nested','RELATIVE','/new/sub/feed.xml','/new/sub/feed.xml',false)", to); err != nil {
+		t.Fatal(err)
+	}
+	in = object{"id": to.String(), "version": "2", "action": "redirect", "targetUrl": "https://right.example.test/blog/"}
+	in["revision"] = call("preview", in, 200)["revision"]
+	in["mode"] = "auto"
+	in["key"] = uuid.NewString()
+	call("apply", in, 200)
+	if _, err := f.pool.Exec(ctx, "UPDATE blog.site_feeds SET url_ref='/blog/feed.xml',url_key='/blog/feed.xml' WHERE site_id=$1 AND is_default", to); err != nil {
+		t.Fatal(err)
+	}
+	in = object{"id": to.String(), "version": "3", "action": "redirect", "targetUrl": "https://right.example.test/blog/sub/"}
+	in["revision"] = call("preview", in, 200)["revision"]
+	in["mode"] = "auto"
+	in["key"] = uuid.NewString()
+	call("apply", in, 200)
+	service := databasebackup.New(f.pool)
+	file, err := service.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close(); _ = os.Remove(file.Name()) })
+	info, err := service.Inspect(ctx, file, f.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.Restore(ctx, file, f.actor, info.SHA256, f.actor); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM site_review.site_changes WHERE kind='SITE_REDIRECT' AND after_state->'check'->>'key'=$1`, result["key"]).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("restored receipts %d %v", count, err)
+	}
+	verify()
+}
+
+func TestRedirectLifecycleUpgrade(t *testing.T) {
+	ctx := t.Context()
+	f := newAuditMigrationFixture(t)
+	if _, err := f.provider.UpTo(ctx, 41); err != nil {
+		t.Fatal(err)
+	}
+	old := insertBlogSite(ctx, t, f.pool, "Retire001", "Old", "retire.example.test")
+	other := insertBlogSite(ctx, t, f.pool, "Retain001", "Hidden", "retain.example.test")
+	var userID string
+	if err := f.pool.QueryRow(ctx, "INSERT INTO identity.users(email,username,display_name) VALUES('old@example.test','old_user','Owner') RETURNING id::text").Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []pgtype.UUID{old, other} {
+		if _, err := f.pool.Exec(ctx, "UPDATE site_registry.sites SET visibility='HIDDEN',visibility_reason='Maintenance' WHERE id=$1", id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, "INSERT INTO site_relations.site_claims(site_id,user_id,address,method,status,evidence,verified_at) VALUES($1,$2,'https://example.test/','MANUAL','VERIFIED','Public proof',now())", id, userID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.pool.Exec(ctx, "INSERT INTO site_review.site_changes(site_id,kind,reason,site_revision,after_state) VALUES($1,'SITE_REDIRECT','manual',2,'{}'),($2,'SITE_ADDRESS','manual',2,'{}')", old, other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.provider.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[pgtype.UUID]string{old: "CANCELLED", other: "VERIFIED"} {
+		var got string
+		if err := f.pool.QueryRow(ctx, "SELECT status FROM site_relations.site_claims WHERE site_id=$1", id).Scan(&got); err != nil || got != want {
+			t.Fatalf("legacy claim %s want %s %v", got, want, err)
+		}
+	}
+	q := dbgen.New(f.pool)
+	counts, err := q.CountDirectorySitesByStatus(ctx, dbgen.CountDirectorySitesByStatusParams{TechnologyNames: []string{}, AccessScopes: []string{}, FeedMode: "any"})
+	if err != nil || counts.AbnormalCount != 1 {
+		t.Fatalf("hidden sites %+v %v", counts, err)
+	}
+	if _, err := q.ClaimSite(ctx, "Retain001"); err != nil {
+		t.Fatalf("ordinary hidden site lost: %v", err)
+	}
+}

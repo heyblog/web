@@ -176,7 +176,7 @@ func (r *Repository) Create(ctx context.Context, input StoredClaim) (Claim, erro
 				return err
 			}
 		}
-		target, err := q.LockClaimSite(ctx, input.Claim.ShortID)
+		target, err := lockCurrentClaimSite(ctx, q, input.Claim.ShortID)
 		if err != nil {
 			return repositoryError(err)
 		}
@@ -306,4 +306,14 @@ func bindClaimAttachments(ctx context.Context, q *dbgen.Queries, claimID string,
 		}
 	}
 	return nil
+}
+
+// A concurrent redirect can commit while FOR UPDATE waits. Recheck the
+// ledger in a fresh statement after acquiring the site lock.
+func lockCurrentClaimSite(ctx context.Context, q *dbgen.Queries, short string) (dbgen.LockClaimSiteRow, error) {
+	row, err := q.LockClaimSite(ctx, short)
+	if err == nil {
+		_, err = q.ClaimSite(ctx, short)
+	}
+	return row, err
 }

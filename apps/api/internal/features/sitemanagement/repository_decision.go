@@ -54,7 +54,7 @@ func (r *Repository) Decide(ctx context.Context, input Decision) (Claim, error) 
 		if err := lockDecisionActors(ctx, q, input); err != nil {
 			return err
 		}
-		target, err := q.LockClaimSite(ctx, input.Claim.ShortID)
+		target, err := lockCurrentClaimSite(ctx, q, input.Claim.ShortID)
 		if err != nil {
 			return repositoryError(err)
 		}

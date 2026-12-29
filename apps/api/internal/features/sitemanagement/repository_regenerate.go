@@ -25,7 +25,7 @@ func (r *Repository) Regenerate(ctx context.Context, input Claim, applicant auth
 		if err := checkClaimEmailChange(ctx, q, input, userID); err != nil {
 			return err
 		}
-		target, err := q.LockClaimSite(ctx, input.ShortID)
+		target, err := lockCurrentClaimSite(ctx, q, input.ShortID)
 		if err != nil {
 			return repositoryError(err)
 		}

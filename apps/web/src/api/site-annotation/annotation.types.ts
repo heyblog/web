@@ -40,7 +40,7 @@ export interface AnnotationItem {
   readonly basic_annotated: boolean;
   readonly revision: number;
   readonly updated_at: string;
-  readonly blocker?: 'owned' | 'pending' | 'removed';
+  readonly blocker?: 'owned' | 'redirected' | 'pending' | 'removed';
   readonly pending_audit_id?: string;
 }
 

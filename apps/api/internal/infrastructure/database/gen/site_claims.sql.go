@@ -12,7 +12,7 @@ import (
 )
 
 const claimSite = `-- name: ClaimSite :one
-SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM site_registry.sites JOIN blog.blogs USING (id) WHERE short_id=$1 AND blog_status = 'BLOG'
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility, (directory.site_blocker(id,normalized_host)='pending')::boolean AS pending FROM site_registry.sites JOIN blog.blogs USING (id) WHERE short_id=$1 AND blog_status = 'BLOG' AND NOT directory.is_redirected(id)
 `
 
 type ClaimSiteRow struct {
@@ -156,7 +156,7 @@ func (q *Queries) FinishSiteClaim(ctx context.Context, arg FinishSiteClaimParams
 }
 
 const getSiteClaim = `-- name: GetSiteClaim :one
-SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,b.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN site_registry.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' JOIN blog.blogs b ON b.id = s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid
+SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,b.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN site_registry.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' JOIN blog.blogs b ON b.id = s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid AND NOT directory.is_redirected(s.id)
 `
 
 type GetSiteClaimRow struct {
@@ -399,7 +399,7 @@ func (q *Queries) ListSiteOwnershipEvents(ctx context.Context, dollar_1 pgtype.U
 }
 
 const lockClaimSite = `-- name: LockClaimSite :one
-SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM site_registry.sites JOIN blog.blogs USING (id) WHERE short_id=$1 AND blog_status = 'BLOG' FOR UPDATE
+SELECT id::text, short_id,name,(scheme || '://' || normalized_host || base_path)::text AS address,visibility FROM site_registry.sites JOIN blog.blogs USING (id) WHERE short_id=$1 AND blog_status = 'BLOG' AND NOT directory.is_redirected(id) FOR UPDATE
 `
 
 type LockClaimSiteRow struct {
@@ -424,7 +424,7 @@ func (q *Queries) LockClaimSite(ctx context.Context, shortID string) (LockClaimS
 }
 
 const lockClaimSiteByID = `-- name: LockClaimSiteByID :one
-SELECT id FROM site_registry.sites WHERE id=$1::uuid AND blog_status = 'BLOG' AND visibility <> 'REMOVED' FOR SHARE
+SELECT id FROM site_registry.sites WHERE id=$1::uuid AND blog_status = 'BLOG' AND NOT directory.is_redirected(id) AND visibility <> 'REMOVED' FOR SHARE
 `
 
 func (q *Queries) LockClaimSiteByID(ctx context.Context, dollar_1 pgtype.UUID) (pgtype.UUID, error) {
@@ -460,7 +460,7 @@ func (q *Queries) LockOwnershipReviewSite(ctx context.Context, shortID string) (
 }
 
 const lockSiteClaim = `-- name: LockSiteClaim :one
-SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,b.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN site_registry.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' JOIN blog.blogs b ON b.id = s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid FOR UPDATE OF c
+SELECT c.id::text,c.site_id::text,coalesce(c.user_id::text,'')::text AS user_id,s.short_id,b.name AS site_name,(s.scheme || '://' || s.normalized_host || s.base_path)::text AS current_address,s.visibility,c.address,c.method,c.status,c.token_hash,c.expires_at,c.evidence,c.evidence_url,c.review_reason,c.created_at,c.verified_at,c.consumed_at,coalesce(c.email_change_id::text,'')::text AS email_change_id,coalesce(c.email_change_ownership_id::text,'')::text AS email_change_ownership_id,coalesce(o.user_id::text,'')::text AS owner_user_id,coalesce(o.address,'')::text AS owner_address,coalesce(u.username,'')::text AS applicant_username,coalesce(u.display_name,'')::text AS applicant_display_name FROM site_relations.site_claims c JOIN site_registry.sites s ON s.id=c.site_id AND s.blog_status = 'BLOG' JOIN blog.blogs b ON b.id = s.id LEFT JOIN site_relations.site_ownerships o ON o.site_id=c.site_id LEFT JOIN identity.users u ON u.id=c.user_id WHERE c.id=$1::uuid AND NOT directory.is_redirected(s.id) FOR UPDATE OF c
 `
 
 type LockSiteClaimRow struct {

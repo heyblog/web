@@ -83,7 +83,7 @@ func (service *Service) displayProfile(ctx context.Context, lookup profileLookup
 }
 
 func publicBlog(row dbgen.GetSiteByIDRow, err error) (dbgen.GetSiteByIDRow, error) {
-	if err == nil && site.BlogStatus(row.BlogStatus) != site.BlogConfirmed {
+	if err == nil && (row.Redirected || site.BlogStatus(row.BlogStatus) != site.BlogConfirmed) {
 		return dbgen.GetSiteByIDRow{}, pgx.ErrNoRows
 	}
 	return row, err

@@ -58,7 +58,7 @@ export function parseEditableSite(value: unknown, shortId: string): EditableSite
     visibility: oneOf(row.visibility, siteVisibilities),
     owned: row.owned === undefined ? false : bool(row.owned),
     former: row.former === undefined ? false : bool(row.former),
-    blocker: oneOf(row.blocker ?? '', ['', 'owned', 'pending', 'address'] as const),
+    blocker: oneOf(row.blocker ?? '', ['', 'owned', 'redirected', 'pending', 'address'] as const),
     tags: list(row.tags, tag),
     components: list(row.components, component),
     program_dependencies: list(row.program_dependencies, component),

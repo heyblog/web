@@ -136,7 +136,9 @@ if (!data) Astro.response.status = responseStatus;
                       ? '申请待审'
                       : site.blocker === 'owned'
                         ? '站长已认证'
-                        : '已下架'}{' '}
+                        : site.blocker === 'redirected'
+                          ? '已重定向'
+                          : '已下架'}{' '}
                     · 只读
                   </span>
                 )}

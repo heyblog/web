@@ -11,7 +11,7 @@ import (
 const currentChallenge = `EXISTS (
 		SELECT FROM site_relations.site_claims c
 		JOIN identity.users u ON u.id=c.user_id
-		JOIN site_registry.sites site ON site.id=c.site_id
+		JOIN site_registry.sites site ON site.id=c.site_id AND NOT directory.is_redirected(site.id)
 		LEFT JOIN site_relations.site_ownerships owner ON owner.site_id=c.site_id
 		WHERE c.id=t.claim_id AND c.site_id=t.site_id AND c.expires_at>$1
 		AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND u.access_status='ACTIVE'
@@ -54,7 +54,7 @@ func (r *Repository) sweep(ctx context.Context, tx pgx.Tx) error {
 		lease_token=NULL,lease_until=NULL,worker_id=NULL
 		FROM site_registry.sites s,operations.runs r LEFT JOIN runtime_cache.run_configurations c ON c.run_id=r.id
 		WHERE r.id=t.run_id AND s.id=t.site_id AND t.state IN ('pending','running','retry_wait') AND
-		(s.monitoring_generation<>t.generation OR s.blog_status<>'BLOG' OR
+		(s.monitoring_generation<>t.generation OR s.blog_status<>'BLOG' OR directory.is_redirected(s.id) OR
 		NOT (s.visibility='VISIBLE' OR s.visibility='HIDDEN' AND (t.kind='verification' OR COALESCE((COALESCE(c.configuration,r.snapshot)->>'include_hidden')::boolean,false))) OR
 		 t.kind='rss' AND NOT EXISTS(SELECT 1 FROM blog.site_feeds f WHERE f.id=t.feed_id AND f.is_enabled
 		   AND f.site_id=t.site_id AND t.address=CASE WHEN f.location_type='EXTERNAL' THEN f.external_url

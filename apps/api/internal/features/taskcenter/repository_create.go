@@ -79,7 +79,7 @@ func insertTargets(ctx context.Context, tx pgx.Tx, id string, input newRun) (pgc
 			     ELSE s.scheme||'://'||s.normalized_host||f.url_ref END,s.monitoring_generation,s.access_scope
 			FROM operations.targets t JOIN site_registry.sites s ON s.id=t.site_id
 			LEFT JOIN blog.site_feeds f ON f.id=t.feed_id AND f.site_id=s.id AND f.is_enabled
-			WHERE t.run_id=$2 AND s.blog_status='BLOG' AND (s.visibility='VISIBLE' OR $4 AND s.visibility='HIDDEN')
+			WHERE t.run_id=$2 AND s.blog_status='BLOG' AND NOT directory.is_redirected(s.id) AND (s.visibility='VISIBLE' OR $4 AND s.visibility='HIDDEN')
 			AND (t.kind<>'rss' OR f.id IS NOT NULL)
 			AND ($3='all' OR $3='failed' AND t.state IN ('failed','partial_failed','timed_out')
 			 OR $3='unfinished' AND t.state IN ('pending','retry_wait','running','cancelled','timed_out','failed','partial_failed'))`,
@@ -89,12 +89,12 @@ func insertTargets(ctx context.Context, tx pgx.Tx, id string, input newRun) (pgc
 	if input.Kind == "monitor" {
 		return tx.Exec(ctx, `INSERT INTO operations.targets(run_id,site_id,kind,address,generation,access_scope)
 			SELECT $1,id,'monitor',scheme||'://'||normalized_host||base_path,monitoring_generation,access_scope
-			FROM site_registry.sites WHERE blog_status='BLOG' AND (visibility='VISIBLE' OR $3 AND visibility='HIDDEN') AND ($4='all' OR id=ANY($2::uuid[]))`, id, c.SiteIDs, c.IncludeHidden, c.Scope)
+			FROM site_registry.sites WHERE blog_status='BLOG' AND NOT directory.is_redirected(id) AND (visibility='VISIBLE' OR $3 AND visibility='HIDDEN') AND ($4='all' OR id=ANY($2::uuid[]))`, id, c.SiteIDs, c.IncludeHidden, c.Scope)
 	}
 	return tx.Exec(ctx, `INSERT INTO operations.targets(run_id,site_id,feed_id,kind,address,generation,access_scope)
 		SELECT $1,s.id,f.id,'rss',CASE WHEN f.location_type='EXTERNAL' THEN f.external_url
 		ELSE s.scheme||'://'||s.normalized_host||f.url_ref END,s.monitoring_generation,s.access_scope
-		FROM site_registry.sites s JOIN blog.site_feeds f ON f.site_id=s.id WHERE s.blog_status='BLOG' AND (s.visibility='VISIBLE' OR $4 AND s.visibility='HIDDEN')
+		FROM site_registry.sites s JOIN blog.site_feeds f ON f.site_id=s.id WHERE s.blog_status='BLOG' AND NOT directory.is_redirected(s.id) AND (s.visibility='VISIBLE' OR $4 AND s.visibility='HIDDEN')
 		AND f.is_enabled AND ($5='all' OR s.id=ANY($2::uuid[])) AND ($3='all' OR f.is_default)`,
 		id, c.SiteIDs, c.FeedMode, c.IncludeHidden, c.Scope)
 }

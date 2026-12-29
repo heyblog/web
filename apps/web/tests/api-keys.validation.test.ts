@@ -91,3 +91,16 @@ test('allows internal example grants and rejects the retired scope', () => {
   assert.deepEqual(parseApiClientCreatePayload(payload)?.scopes, ['example.call']);
   assert.equal(parseApiClientCreatePayload({ ...baseCreatePayload, scopes: ['sites.read'] }), null);
 });
+
+test('site checks require an internal client and explicit scopes', () => {
+  const scopes = ['site_check.read', 'site_check.write'];
+  assert.equal(parseApiClientCreatePayload({ ...baseCreatePayload, scopes }), null);
+  const internal = {
+    ...baseCreatePayload,
+    audience: 'INTERNAL',
+    never_expires: false,
+    expires_at: new Date(Date.now() + 86400000).toISOString(),
+    scopes,
+  };
+  assert.deepEqual(parseApiClientCreatePayload(internal)?.scopes, scopes);
+});
