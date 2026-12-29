@@ -1,14 +1,11 @@
 package edgerequest
 
 import (
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -65,16 +62,4 @@ func (l *Local) Allows(raw string) bool {
 	}
 	host := strings.ToLower(u.Hostname())
 	return slices.Contains(demoHosts, host) || l.Mode == "live" && !strings.HasSuffix(strings.TrimSuffix(host, "."), ".test")
-}
-
-func (l *Local) LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error) {
-	if slices.Contains(demoHosts, host) {
-		// A synthetic answer for the normal public-address gate. Both local
-		// adapters serve these names in memory and never dial this address.
-		return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
-	}
-	if l.Mode != "live" || strings.HasSuffix(strings.TrimSuffix(host, "."), ".test") {
-		return nil, errors.New("target outside development fixtures")
-	}
-	return net.DefaultResolver.LookupNetIP(ctx, network, host)
 }

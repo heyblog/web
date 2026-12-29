@@ -91,7 +91,7 @@ func startScale(t *testing.T, size, workers int, dual bool) *scaleFixture {
 	h.repo = taskcenter.NewRepository(h.fixture.pool, time.Now).WithRuntime(make([]byte, 32), true)
 	h.signing = taskcenter.NewSigning(h.repo, make([]byte, 32))
 	h.execution = taskcenter.NewExecution(h.repo)
-	// The workers use in-memory DNS answers for these simulated sites without external
+	// The Edge adapters use in-memory DNS answers for these simulated sites without external
 	// queries. The local adapter verifies the Proof and synthesizes the reply.
 	_, err = h.fixture.pool.Exec(t.Context(), `WITH parent AS (INSERT INTO site_registry.sites(short_id,normalized_host,blog_status,access_scope)
         SELECT 'Blog'||lpad(n::text,5,'0'),

@@ -24,6 +24,7 @@ function adapter(): Adapter {
   return {
     platform: 'CF',
     auth: edgeAuth()(edgeURL),
+    resolve: async () => ({ ip: '1.1.1.1' }),
     node: {},
     fetch: async () => new Response('ok'),
   };

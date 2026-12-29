@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
-import { execute } from './execute.ts';
+import { executeChain } from './chain.ts';
 import { canonicalAudience, KeysUnavailable, requestBinding, verifyJWT } from './jwt.ts';
 import { type Adapter, requestSchema } from './protocol.ts';
 
@@ -26,9 +26,9 @@ async function authorization(request: Request, adapter: Adapter, purpose: 'execu
     signal: request.signal,
   });
   if (!claims) return null;
-  const consume = async () => {
+  const consume = async (setContinuation?: (key: string) => void) => {
     if (claims.exp <= Date.now() / 1000) return 401;
-    const status = await auth.consume(token, request.signal);
+    const status = await auth.consume(token, request.signal, setContinuation);
     return status === 204 && claims.exp <= Date.now() / 1000 ? 401 : status;
   };
   return { ...claims, started, consume };
@@ -103,11 +103,16 @@ export function createApp(adapter: Adapter) {
         claims.binding !== (await requestBinding(parsed.data))
       )
         return c.json({ error: 'unauthorized' }, 401);
-      const status = await claims.consume();
+      let continuation = '';
+      const status = await claims.consume((key) => {
+        continuation = key;
+      });
       if (status !== 204) return rejection(status);
       parsed.data.timeoutMs -= Math.max(0, Date.now() - claims.started);
       if (parsed.data.timeoutMs <= 0 || c.req.raw.signal?.aborted) return rejection(503);
-      return c.json(await execute(parsed.data, adapter, c.req.raw.signal));
+      return c.json(
+        await executeChain(parsed.data, adapter, claims.aud, continuation, c.req.raw.signal),
+      );
     },
   );
   app.onError((error) =>

@@ -32,6 +32,7 @@ func TestSiteChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	pairTaskEdges(t, tasks, f.pool, f.actor)
+	taskcenter.RegisterRoutes(f.router.API, taskcenter.Routes{Repository: tasks, Signing: signer, Redis: f.redis, WebToken: credentialWebToken})
 	siteaudit.RegisterSiteChecks(f.router.API, siteaudit.NewRepository(f.pool), f.service, f.redis, signer)
 	key := f.create(t, apikey.AudienceInternal)
 	grant := func(scopes ...apikey.Scope) {
@@ -86,16 +87,53 @@ func TestSiteChecks(t *testing.T) {
 	permit["parent"] = first["attempt"]
 	permit["url"] = dest
 
-	call("authorize", permit, 200)
-	call("authorize", permit, 409)
+	call("authorize", permit, 422)
+	edgeCall := func(path string, in object, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		b, _ := json.Marshal(in)
+		req := httptest.NewRequest("POST", "/api/edge/"+path, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		f.router.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("edge %s got %d, expected %d", path, w.Code, want)
+		}
+		return w
+	}
+	consume := func(token any) string {
+		t.Helper()
+		return edgeCall("consume", object{"token": token}, 204).Header().Get("X-HeyBlog-Continuation")
+	}
+	advance := object{"url": original, "continuation": consume(first["token"]), "status": 301, "location": dest, "durationMs": 1}
+	var second object
+	if err := json.Unmarshal(edgeCall("advance", advance, 200).Body.Bytes(), &second); err != nil || second["url"] != dest || second["token"] == first["token"] || second["attempt"] == first["attempt"] {
+		t.Fatal("expected a new bound permit")
+	}
+	edgeCall("advance", advance, 401)
+	advance["url"], advance["location"], advance["continuation"] = dest, original, consume(second["token"])
+	edgeCall("advance", advance, 401)
+	delete(permit, "parent")
+	permit["url"] = original
+	advance["url"], advance["location"], advance["continuation"] = original, dest, consume(call("authorize", permit, 200)["token"])
+	if len(call("sites?scope=blog", nil, 200)["sites"].([]any)) != 1 {
+		t.Fatal("expected one confirmed blog")
+	}
+	call("sites?scope=wrong", nil, 422)
 	in := object{"id": src.String(), "version": "1", "action": "redirect", "targetUrl": dest}
 	preview := call("preview", in, 200)
+	if preview["targetExists"] != false {
+		t.Fatal("new site reported as existing")
+	}
 	in["revision"] = preview["revision"]
 	in["mode"] = "auto"
 	in["key"] = uuid.NewString()
 	call("apply", in, 403)
 	grant(apikey.ScopeSiteCheckRead, apikey.ScopeSiteCheckWrite)
 	result := call("apply", in, 200)
+	edgeCall("advance", advance, 409)
+	if len(call("sites?scope=blog", nil, 200)["sites"].([]any)) != 0 {
+		t.Fatal("unreviewed target in blog scope")
+	}
 	call("apply", in, 200)
 	q := dbgen.New(f.pool)
 	if _, err := q.ClaimSite(ctx, "Check0001"); !errors.Is(err, pgx.ErrNoRows) {
@@ -295,7 +333,7 @@ func TestSiteChecks(t *testing.T) {
 		httpPermit := call("authorize", fallback, 200)
 		call("authorize", fallback, 409)
 		fallback["parent"] = httpPermit["attempt"]
-		call("authorize", fallback, 422)
+		call("authorize", fallback, 409)
 		change := object{"id": id.String(), "version": "1", "action": "redirect", "targetUrl": httpURL}
 		change["revision"] = call("preview", change, 200)["revision"]
 		change["mode"], change["key"] = "auto", uuid.NewString()

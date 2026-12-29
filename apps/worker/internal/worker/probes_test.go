@@ -22,7 +22,7 @@ func TestProbeDispatchBoundary(t *testing.T) {
 		sends             int32
 		reason            string
 	}{
-		{"re-authorize each hop", "https://8.8.8.8/", "", 2, ""},
+		{"Edge re-authorizes each hop", "https://8.8.8.8/", "", 1, ""},
 		{"block private target before signing", "http://127.0.0.1/", "", 0, "security"},
 		{"stop on missing signature", "https://8.8.8.8/", "signature", 0, ""},
 	} {
@@ -39,11 +39,7 @@ func TestProbeDispatchBoundary(t *testing.T) {
 					r.Header.Get("Authorization") != "Bearer edge" || wire.Headers["Authorization"] != "" || authorized.Load() != index {
 					t.Error("invalid dispatch or service credential boundary")
 				}
-				if index == 1 {
-					_, _ = io.WriteString(w, `{"status":302,"headers":{"Location":"/next"}}`)
-					return
-				}
-				_, _ = io.WriteString(w, `{"status":204,"headers":{"X-Secret":"hidden"},"node":{"colo":"LHR","other":"hidden"},"body":"YWJj"}`)
+				_, _ = io.WriteString(w, `{"status":204,"attempt":"second","finalUrl":"https://8.8.8.8/next","hops":[{"status":302,"url":"https://8.8.8.8/","location":"/next"},{"status":204,"url":"https://8.8.8.8/next"}],"headers":{"X-Secret":"hidden"},"node":{"colo":"LHR","other":"hidden"},"body":"YWJj"}`)
 			}))
 			defer edge.Close()
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +55,7 @@ func TestProbeDispatchBoundary(t *testing.T) {
 					if json.NewDecoder(r.Body).Decode(&in) != nil || in.Token != "fence" || in.Method != "HEAD" {
 						t.Error("invalid authorization request")
 					}
-					if authorized.Add(1) == 2 && in.URL != "https://8.8.8.8/next" {
+					if authorized.Add(1) != 1 || in.URL != test.url {
 						t.Error("bad redirect")
 					}
 					result = taskprotocol.Permit{ID: "attempt", EdgeURL: edge.URL, EdgeToken: "edge", Headers: map[string][]byte{"X-HeyBlog-Proof": []byte("proof")}, ExpiresAt: time.Now().Add(time.Minute), Reason: test.denial}
@@ -70,7 +66,7 @@ func TestProbeDispatchBoundary(t *testing.T) {
 					if err != nil || json.Unmarshal(raw, &report) != nil || report.Reason != test.reason || strings.Contains(string(raw), "hidden") || strings.Contains(string(raw), "YWJj") || strings.Contains(string(raw), "proof") {
 						t.Error("unexpected diagnostic data")
 					}
-					if report.Status == 204 && (report.Colo != "LHR" || report.PlatformStatus != 200) {
+					if report.Status == 204 && (report.AttemptID != "second" || report.Colo != "LHR" || report.PlatformStatus != 200) {
 						t.Error("missing platform metadata")
 					}
 				default:

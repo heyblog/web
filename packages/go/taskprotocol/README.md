@@ -51,7 +51,7 @@ func main() {
 | 逐跳执行 | `Authorization`、`Permit`、`Report` | 申请单次许可并上报结果 |
 | 结束执行 | `Finish`、`ExecutionResult` | 提交完成原因，返回执行结果 |
 
-API 和 Worker 必须同时使用协议版本 4。Worker 在注册和心跳中报告可用平台。双路检测中，如果某一路在收到响应前中断，Worker 会在 `Finish.failures` 中按平台分别上报原因。API 为每一跳生成带签名的 `User-Agent`，请求配置不再接受自定义 UA 或签名参数。
+API 和 Worker 必须同时使用协议版本 5。Edge 在跳转时直接向 API 换签，Worker 使用返回的末跳标识上报结果。Worker 在注册和心跳中报告可用平台。双路检测中，如果某一路在收到响应前中断，Worker 会在 `Finish.failures` 中按平台分别上报原因。API 为每一跳生成带签名的 `User-Agent`，请求配置不再接受自定义 UA 或签名参数。
 
 Worker 根据 HTTP 409 响应中的 `code` 区分两种情况。收到 `worker_registration_lost` 后，Worker 暂停领取任务，在心跳确认注册失效后用同一实例 ID 重新注册。重试间隔从 1 秒起逐次翻倍，最长 30 秒。重新注册保留本地管理员设置的暂停状态，恢复前的租约仍然无效。收到 `worker_protocol_mismatch` 时，需要检查两端的协议版本。
 

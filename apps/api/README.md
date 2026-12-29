@@ -77,6 +77,9 @@ Web 使用 `API_WEB_TOKEN`，Worker 使用 `API_TASK_WORKER_TOKEN`。需要用�
 | `GET /.well-known/heyblog-edge-jwks.json` | [Edge 执行器](../edge/README.md#连接配置)获取当前、待配对和过渡公钥 |
 | `POST /api/edge/challenge` | 为平台和执行器地址签发一次性配对挑战 |
 | `POST /api/edge/consume` | 复核服务令牌并原子核销令牌 ID 和配对挑战，成功返回 204 |
+| `POST /api/edge/advance` | 使用核销返回的一次性凭证为下一跳换签，并为后台任务记录中间跳 |
+
+站点维护工具通过 `GET /api/internal/v1/site-checks/sites?scope=blog` 分页读取已确认博客。`scope=all` 或省略范围时返回全部可维护站点，排除待删除、已移除和已重定向站点。`authorize` 仅签发首跳和同地址 HTTP 回退许可。检测明细留在本地，`preview` 获取合并预览，`apply` 校验版本后写入已确认的变更。部署时先更新两个 Edge 和网关，再应用迁移 45 并同步升级 API、Worker 和维护工具。
 
 两个 JWKS 地址均可匿名读取，支持 ETag 和 5 分钟公开缓存。首次部署时，将完整 Edge JWKS 地址填入两个执行器的 `EDGE_JWKS_URL`。Web 通过 `GET /api/web/public/request-signing/config` 获取站点 Proof 公钥和验证参数。站长只需复制公开验签页的 Proof JWKS 地址。
 

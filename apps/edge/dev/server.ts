@@ -4,8 +4,10 @@ import { createServer } from 'node:https';
 
 import { createApp } from '../src/app.ts';
 import { edgeAuth } from '../src/auth.ts';
+import { resolveTarget } from '../src/dns.ts';
 import type { Platform } from '../src/protocol.ts';
 
+import { demoSite } from './sites.ts';
 import { localFetch } from './transport.ts';
 
 const host = '127.0.0.1';
@@ -14,6 +16,7 @@ const routes = new Map([
   ['/.well-known/heyblog-proof-jwks.json', 'GET'],
   ['/api/edge/challenge', 'POST'],
   ['/api/edge/consume', 'POST'],
+  ['/api/edge/advance', 'POST'],
 ]);
 
 export async function gateway(request: Request, api: string) {
@@ -28,11 +31,20 @@ export async function gateway(request: Request, api: string) {
     method: request.method,
     headers,
     body: request.method === 'POST' ? await request.arrayBuffer() : null,
-    signal: AbortSignal.any([request.signal, AbortSignal.timeout(4000)]),
+    signal: AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(pathname === '/api/edge/advance' ? 9000 : 4000),
+    ]),
     redirect: 'error',
   });
   const outgoing = new Headers();
-  for (const name of ['content-type', 'etag', 'cache-control', 'retry-after']) {
+  for (const name of [
+    'content-type',
+    'etag',
+    'cache-control',
+    'retry-after',
+    'x-heyblog-continuation',
+  ]) {
     const value = upstream.headers.get(name);
     if (value) outgoing.set(name, value);
   }
@@ -50,9 +62,17 @@ export function executor(
   if (!auth) throw new Error('Invalid local JWKS origin');
   return (request) => {
     const node: Record<string, string> = {};
-    return createApp({ platform, auth, node, fetch: localFetch(mode, directory, node) }).fetch(
-      request,
-    );
+    return createApp({
+      platform,
+      auth,
+      node,
+      resolve: async (host, p, signal) => {
+        if (demoSite(host)) return { ip: '93.184.216.34' };
+        if (mode === 'mock' || host.endsWith('.test')) return { error: 'dns_nonpublic' };
+        return resolveTarget(host, p, signal);
+      },
+      fetch: localFetch(mode, directory, node),
+    }).fetch(request);
   };
 }
 

@@ -52,7 +52,7 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 		return response, &Error{Kind: Platform, Cause: errors.New("edge service rejected request")}
 	}
 	// JSON base64 overhead plus bounded response metadata.
-	limit := wire.MaxBytes*2 + 65536
+	limit := wire.MaxBytes*2 + 512<<10
 	encoded, err := io.ReadAll(io.LimitReader(upstream.Body, limit+1))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -76,10 +76,12 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 	if response.Error != "" {
 		kind := Platform
 		switch response.Error {
-		case "target_network", "target_timeout":
+		case "target_network", "target_timeout", "incomplete_redirect":
 			kind = Target
-		case "unsafe_target":
+		case "unsafe_target", "redirect":
 			kind = Security
+		case "dns_nonpublic", "dns_not_found", "dns_timeout", "resolver":
+			kind = DNS
 		}
 		return response, &Error{Kind: kind, Cause: errors.New("edge execution failed: " + response.Error)}
 	}
@@ -91,7 +93,7 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 
 func observationReason(response wireResponse, failure *Error) string {
 	switch response.Error {
-	case "target_network", "target_timeout", "response_limit", "platform":
+	case "target_network", "target_timeout", "incomplete_redirect", "response_limit", "platform":
 		return response.Error
 	case "unsafe_target":
 		return "security"

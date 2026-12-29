@@ -7,19 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 )
-
-type resolver struct{}
-
-func (resolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
-	return []netip.Addr{netip.MustParseAddr("1.1.1.1")}, nil
-}
 
 type authorizer struct {
 	calls  atomic.Int64
@@ -39,55 +32,56 @@ func wireClient(t *testing.T, handler http.HandlerFunc) (*Client, *authorizer) {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	authorizer := &authorizer{}
-	return New(Config{Endpoints: map[Provider]Endpoint{Cloudflare: {URL: server.URL, Token: "service-secret"}}, Resolver: resolver{}, Authorizer: authorizer}), authorizer
+	return New(Config{Endpoints: map[Provider]Endpoint{Cloudflare: {URL: server.URL, Token: "service-secret"}}, Authorizer: authorizer}), authorizer
 }
 func probe() Request {
 	return Request{URL: "https://example.com/start", Method: http.MethodGet, Platform: Cloudflare, Headers: http.Header{"User-Agent": []string{"Custom-UA"}}, MaxBytes: 512, Timeout: time.Second, MaxRedirects: 3, SameOrigin: true}
 }
-func TestExecute_when_RedirectNeedsFreshAuthorization(t *testing.T) {
-	// Given an edge endpoint returning a redirect then an empty conditional success.
-	var targets []wireRequest
+func TestExecuteReceivesAuthorizedChain(t *testing.T) {
 	client, auth := wireClient(t, func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "Bearer service-secret", r.Header.Get("Authorization"))
-		var target wireRequest
+		var target map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&target))
-		targets = append(targets, target)
-		require.Empty(t, target.Headers["Authorization"])
-		require.Equal(t, "Custom-UA", target.Headers["User-Agent"])
-		if len(targets) == 1 {
-			require.NoError(t, json.NewEncoder(w).Encode(wireResponse{Status: 302, Headers: map[string]string{"location": "/finish"}}))
-			return
-		}
-		require.NoError(t, json.NewEncoder(w).Encode(wireResponse{Status: 304, Node: map[string]string{"colo": "SIN"}}))
+		require.NotContains(t, target, "resolvedIP")
+		require.Equal(t, true, target["sameOrigin"])
+		require.EqualValues(t, 3, target["maxRedirects"])
+		require.Equal(t, "Custom-UA", target["headers"].(map[string]any)["User-Agent"])
+		require.NotContains(t, target["headers"], "Authorization")
+		require.NoError(t, json.NewEncoder(w).Encode(chainResponse("/finish", "https://example.com/finish", 304)))
 	})
-	// When the request follows the redirect in Go.
+	var records []Observation
+	client.config.Record = func(_ context.Context, o Observation) error { records = append(records, o); return nil }
 	result, err := client.Execute(t.Context(), probe())
-	// Then every hop is separately authorized and 304 does not require a body.
 	require.NoError(t, err)
 	require.Equal(t, 304, result.Status)
 	require.Equal(t, 2, result.Requests)
-	require.Equal(t, int64(2), auth.calls.Load())
+	require.EqualValues(t, 1, auth.calls.Load())
+	require.Len(t, records, 2)
+	require.True(t, records[0].Intermediate)
+	require.Equal(t, "/finish", records[0].Result.Headers.Get("Location"))
+	require.Equal(t, "next", records[1].Attempt)
 	require.Equal(t, "https://example.com/finish", result.FinalURL)
-	require.NotEqual(t, targets[0].Headers["X-Heyblog-Proof"], targets[1].Headers["X-Heyblog-Proof"])
 }
-func TestExecute_when_KeyIsRevokedBetweenHops(t *testing.T) {
-	// Given a key policy that changes after one request.
-	client, auth := wireClient(t, func(w http.ResponseWriter, _ *http.Request) {
-		require.NoError(t, json.NewEncoder(w).Encode(wireResponse{Status: 302, Headers: map[string]string{"location": "/finish"}}))
-	})
-	auth.revoke = true
-	// When a second hop is about to leave the backend.
-	result, err := client.Execute(t.Context(), probe())
-	// Then the queued snapshot cannot authorize a revoked key.
-	var failure *Error
-	require.ErrorAs(t, err, &failure)
-	require.Equal(t, Signature, failure.Kind)
-	require.Equal(t, 1, result.Requests)
+func chainResponse(location, final string, status int) wireResponse {
+	return wireResponse{Status: status, FinalURL: final, Attempt: "next", Hops: []wireHop{{URL: probe().URL, Status: 302, Location: location}, {URL: final, Status: status}}}
+}
+func TestMalformedChainNeverReachesRecorder(t *testing.T) {
+	for _, w := range []wireResponse{
+		chainResponse("/other", "https://example.com/finish", 200),
+		chainResponse("/start", probe().URL, 200),
+		{Status: 302, Headers: map[string]string{"location": "/other"}},
+	} {
+		c, a := wireClient(t, func(res http.ResponseWriter, _ *http.Request) { require.NoError(t, json.NewEncoder(res).Encode(w)) })
+		c.config.Record = func(_ context.Context, o Observation) error { require.NotEmpty(t, o.Error); return nil }
+		_, err := c.Execute(t.Context(), probe())
+		require.Error(t, err)
+		require.EqualValues(t, 1, a.calls.Load())
+	}
 }
 func TestExecute_when_RedirectTargetsPrivateAddress(t *testing.T) {
 	// Given a redirect from a public URL into loopback.
 	client, _ := wireClient(t, func(w http.ResponseWriter, _ *http.Request) {
-		require.NoError(t, json.NewEncoder(w).Encode(wireResponse{Status: 302, Headers: map[string]string{"location": "http://127.0.0.1/"}}))
+		require.NoError(t, json.NewEncoder(w).Encode(chainResponse("http://127.0.0.1/", "http://127.0.0.1/", 200)))
 	})
 	request := probe()
 	request.SameOrigin = false
@@ -102,7 +96,7 @@ func TestExecute_when_RedirectTargetsPrivateAddress(t *testing.T) {
 func TestExecute_when_ProofRedirectChangesOrigin(t *testing.T) {
 	// Given a proof response redirecting to another public origin.
 	client, auth := wireClient(t, func(w http.ResponseWriter, _ *http.Request) {
-		require.NoError(t, json.NewEncoder(w).Encode(wireResponse{Status: 302, Headers: map[string]string{"location": "https://other.example.com/"}}))
+		require.NoError(t, json.NewEncoder(w).Encode(chainResponse("https://other.example.com/", "https://other.example.com/", 200)))
 	})
 	// When following an origin-bound proof request.
 	result, err := client.Execute(t.Context(), probe())
@@ -160,4 +154,23 @@ func TestPlatformRejectionIsNotATargetStatus(t *testing.T) {
 			require.Equal(t, map[int]string{401: "platform_auth", 429: "platform_rate_limited", 503: "unknown_delivery"}[code], observed.Reason)
 		}
 	}
+}
+
+func TestRedirectLimitPreservesLastResponse(t *testing.T) {
+	c, _ := wireClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		require.NoError(t, json.NewEncoder(w).Encode(wireResponse{
+			FinalURL: probe().URL, Error: "incomplete_redirect",
+			Hops: []wireHop{{URL: probe().URL, Status: 301, Location: "/next", Error: "incomplete_redirect"}},
+		}))
+	})
+	var obs Observation
+	c.config.Record = func(_ context.Context, o Observation) error { obs = o; return nil }
+	request := probe()
+	request.MaxRedirects = 0
+	_, err := c.Execute(t.Context(), request)
+	require.Error(t, err)
+	require.Equal(t, Target, obs.Error)
+	require.Equal(t, "incomplete_redirect", obs.Reason)
+	require.Equal(t, 301, obs.Result.Status)
+	require.Equal(t, "/next", obs.Result.Headers.Get("Location"))
 }

@@ -33,16 +33,17 @@ type checkLink struct {
 }
 
 type checkPreview struct {
-	Unresolved []string     `json:"unresolved"`
-	Issues     []string     `json:"issues"`
-	Source     checkProfile `json:"source"`
-	Target     checkProfile `json:"target"`
-	Merged     checkProfile `json:"merged"`
-	Conflicts  []string     `json:"conflicts"`
-	Blocked    string       `json:"blocked"`
-	Revision   string       `json:"revision"`
-	Links      []checkLink  `json:"links"`
-	Skip       bool         `json:"skip"`
+	TargetExists bool         `json:"targetExists"`
+	Unresolved   []string     `json:"unresolved"`
+	Issues       []string     `json:"issues"`
+	Source       checkProfile `json:"source"`
+	Target       checkProfile `json:"target"`
+	Merged       checkProfile `json:"merged"`
+	Conflicts    []string     `json:"conflicts"`
+	Blocked      string       `json:"blocked"`
+	Revision     string       `json:"revision"`
+	Links        []checkLink  `json:"links"`
+	Skip         bool         `json:"skip"`
 }
 
 func profileForCheck(d AnnotationDetail) checkProfile {

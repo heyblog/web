@@ -44,7 +44,12 @@ func registerWorkerRoutes(api huma.API, r Routes) {
 		return response(r.Repository.Heartbeat(ctx, in.ID, in.Body))
 	})
 	httpapi.Register(api, operation("authorize-task-request", "targets/{id}/authorize"), func(ctx context.Context, in *workerTarget[taskprotocol.Authorization]) (*output[taskprotocol.Permit], error) {
-		return response(r.Signing.Permit(ctx, in.ID, in.Body))
+		a := in.Body
+		permit, err := r.Signing.Permit(ctx, in.ID, a)
+		if err == nil && permit.EdgeToken != "" {
+			err = rememberChain(ctx, r.Redis, permit.EdgeToken, edgeChain{Kind: "work", ID: in.ID, Attempt: permit.ID, Platform: a.Platform, Method: a.Method, Address: a.URL, Fence: a.Fence, Retry: a.Retry, Hop: a.Hop})
+		}
+		return response(permit, err)
 	})
 	httpapi.Register(api, operation("send-task-request", "targets/{id}/sent"), func(ctx context.Context, in *workerTarget[Send]) (*output[accepted], error) {
 		return response(accepted{in.Body.AttemptID}, r.Repository.Sent(ctx, in.ID, in.Body))

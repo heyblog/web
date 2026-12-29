@@ -33,13 +33,18 @@ var consumeOnce = redis.NewScript(`
 if ARGV[1] ~= '' and redis.call('GET',KEYS[2]) ~= ARGV[1] then return 0 end
 if not redis.call('SET',KEYS[1],ARGV[2],'EX',65,'NX') then return 0 end
 if ARGV[1] ~= '' then redis.call('DEL',KEYS[2]) end
+if redis.call('EXISTS',KEYS[3])==1 then
+ redis.call('RENAME',KEYS[3],KEYS[4])
+ redis.call('EXPIRE',KEYS[4],65)
+ return 2
+end
 return 1`)
 
 func edgeDenied() error {
 	return apperror.New(apperror.KindUnauthorized, apperror.CodeUnauthorized, "edge authorization failed")
 }
 
-func (r *Repository) consumeEdge(ctx context.Context, cache *redis.Client, token string, sample *consumeSample) error {
+func (r *Repository) consumeEdge(ctx context.Context, cache *redis.Client, token string, sample *consumeSample, continuation *string) error {
 	var claims edgeClaims
 	var header proof.Header
 	parts := strings.Split(token, ".")
@@ -107,12 +112,15 @@ func (r *Repository) consumeEdge(ctx context.Context, cache *redis.Client, token
 		expected = claims.Platform + "\n" + claims.Aud
 	}
 	started = time.Now()
-	used, err := consumeOnce.Run(ctx, cache, []string{replayPrefix + "jti:" + claims.JTI, replayPrefix + "nonce:" + claims.Binding}, expected, claims.Binding).Int()
+	key := uuid.NewString()
+	used, err := consumeOnce.Run(ctx, cache, []string{replayPrefix + "jti:" + claims.JTI, replayPrefix + "nonce:" + claims.Binding, chainKey(token), activeChain + key}, expected, claims.Binding).Int()
 	sample.redis = time.Since(started)
 	if err != nil {
 		return consumeUnavailable("redis")
 	}
-	if used != 1 {
+	if used == 2 {
+		*continuation = key
+	} else if used != 1 {
 		sample.replay = true
 		return edgeDenied()
 	}
@@ -139,6 +147,7 @@ type consumeInput struct {
 	}
 }
 type consumed struct {
+	Continuation string `header:"X-HeyBlog-Continuation"`
 	CacheControl string `header:"Cache-Control"`
 }
 
@@ -186,10 +195,11 @@ func registerReplay(api huma.API, r Routes) {
 		if err := r.limit(ctx, "edge-consume-ip", httpapi.NativeContext(ctx).ClientIP(), 12000); err != nil {
 			return nil, err
 		}
-		if err := r.Repository.consumeEdge(ctx, r.Redis, in.Body.Token, &sample); err != nil {
+		var key string
+		if err := r.Repository.consumeEdge(ctx, r.Redis, in.Body.Token, &sample, &key); err != nil {
 			return nil, err
 		}
-		return &consumed{CacheControl: "no-store"}, nil
+		return &consumed{CacheControl: "no-store", Continuation: key}, nil
 	})
 }
 

@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { createApp } from '../src/app.ts';
+import { edgeAuth } from '../src/auth.ts';
+import { requestBinding } from '../src/jwt.ts';
+import type { ChainRequest, Platform } from '../src/protocol.ts';
+
+import { edgeURL, endpoint, setup } from './fixtures.ts';
+
+const source = 'https://first.example.test/';
+const dest = 'https://second.example.test/article';
+async function exercise(platform: Platform, mode = 'ok') {
+  const { key, token } = await setup();
+  const attempt = crypto.randomUUID();
+  const continuation = crypto.randomUUID();
+  const input: ChainRequest = {
+    platform,
+    method: 'GET',
+    url: source,
+    maxBytes: 2,
+    timeoutMs: 2000,
+    maxRedirects: mode === 'limit' ? 0 : 3,
+    sameOrigin: mode === 'same-origin',
+    headers: { 'X-HeyBlog-Proof': 'first-proof', 'User-Agent': 'first-agent' },
+  };
+  const signed = await token({
+    platform,
+    purpose: 'execute',
+    binding: await requestBinding(input),
+  });
+  const events: string[] = [];
+  const auth = edgeAuth(async (url, init) => {
+    if (url === edgeURL) return Response.json({ keys: [key] });
+    if (url.endsWith('/consume')) {
+      events.push('consume');
+      return new Response(null, {
+        status: mode === 'revoked' && events.length > 1 ? 401 : 204,
+        headers: { 'X-HeyBlog-Continuation': continuation },
+      });
+    }
+    assert.equal(url, 'https://api.example.test/api/edge/advance');
+    const data = JSON.parse(String(init.body)) as Record<string, unknown>;
+    assert.equal(data['continuation'], continuation);
+    assert.equal(data['url'], source);
+    assert.equal(data['location'], dest);
+    assert.equal(data['status'], 301);
+    events.push('advance');
+    const headers = { 'X-HeyBlog-Proof': 'next-proof', 'User-Agent': 'next-agent' };
+    const binding = await requestBinding({ method: 'GET', url: dest, headers });
+    const grant = await token({ platform, purpose: 'execute', binding });
+    return Response.json({
+      attempt,
+      url: dest,
+      headers,
+      token: mode === 'mismatch' ? signed : grant,
+    });
+  })(edgeURL);
+  const app = createApp({
+    auth,
+    platform,
+    node: {},
+    async resolve(host) {
+      events.push(host);
+      if (host.startsWith('second') && mode === 'private') return { error: 'dns_nonpublic' };
+      return { ip: host.startsWith('first') ? '1.1.1.1' : '8.8.8.8' };
+    },
+    async fetch(request, init) {
+      const first = request.url === source;
+      events.push(request.url);
+      assert.equal(init.redirect, 'manual');
+      assert.equal(request.resolvedIP, first ? '1.1.1.1' : '8.8.8.8');
+      const headers = new Headers(init.headers);
+      assert.equal(headers.get('Authorization'), null);
+      assert.equal(headers.get('X-HeyBlog-Proof'), first ? 'first-proof' : 'next-proof');
+      assert.equal(headers.get('User-Agent'), first ? 'first-agent' : 'next-agent');
+      return first
+        ? new Response('discard redirect body', { status: 301, headers: { Location: dest } })
+        : new Response('OK');
+    },
+  });
+  const res = await app.request(endpoint, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + signed },
+    body: JSON.stringify(input),
+  });
+  assert.equal(res.status, 200);
+  const raw = await res.text();
+  for (const secret of [continuation, signed, 'next-proof', 'first-proof'])
+    assert.ok(!raw.includes(secret));
+  const result = JSON.parse(raw) as {
+    attempt: string;
+    status: number;
+    finalUrl: string;
+    hops: { status: number }[];
+    error?: string;
+  };
+  return { result, attempt, events };
+}
+for (const platform of ['CF', 'EO'] as const) {
+  test(platform + ' resolves each hop after consumption and sends fresh credentials', async () => {
+    const { result, attempt, events } = await exercise(platform);
+    assert.deepEqual(events, [
+      'consume',
+      'first.example.test',
+      source,
+      'advance',
+      'consume',
+      'second.example.test',
+      dest,
+    ]);
+    assert.equal(result.attempt, attempt);
+    assert.equal(result.finalUrl, dest);
+    assert.deepEqual(
+      result.hops.map((h) => h.status),
+      [301, 200],
+    );
+    assert.equal(result.status, 200);
+  });
+}
+test('blocked, unsigned and private redirects never reach the next target', async () => {
+  for (const [mode, error] of Object.entries({
+    limit: 'incomplete_redirect',
+    'same-origin': 'redirect',
+    mismatch: 'platform',
+    revoked: 'platform',
+    private: 'dns_nonpublic',
+  })) {
+    const { result, events } = await exercise('CF', mode);
+    assert.equal(result.error, error);
+    assert.equal(events.includes(dest), false);
+    assert.equal(events.includes('advance'), !error.endsWith('redirect'));
+    assert.equal(events.includes('second.example.test'), mode === 'private');
+  }
+});

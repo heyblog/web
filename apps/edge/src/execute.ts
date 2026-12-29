@@ -35,7 +35,13 @@ export async function execute(
       let length = 0;
       if (reader) {
         try {
-          while (!request.statusOnly) {
+          while (
+            !request.statusOnly &&
+            !(
+              request.maxRedirects !== undefined &&
+              [301, 302, 303, 307, 308].includes(response.status)
+            )
+          ) {
             const chunk = await reader.read();
             if (chunk.done) break;
             length += chunk.value.byteLength;

@@ -45,19 +45,14 @@ func TestExecute_when_RedirectUsesEquivalentOriginSpelling(t *testing.T) {
 		var request wireRequest
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
 		sent = append(sent, request)
-		response := wireResponse{Status: 200}
-		if len(sent) == 1 {
-			response = wireResponse{Status: 302, Headers: map[string]string{"location": "https://EXAMPLE.com:443"}}
-		}
+		response := chainResponse("https://EXAMPLE.com:443", "https://example.com/", 200)
 		require.NoError(t, json.NewEncoder(w).Encode(response))
 	})
 	// When the same-origin request follows that redirect.
 	result, err := client.Execute(t.Context(), probe())
 	// Then its newly authorized hop remains same-origin and Fetch-compatible.
 	require.NoError(t, err)
-	require.Len(t, sent, 2)
-	require.Equal(t, "https://example.com/", sent[1].URL)
-	require.Equal(t, "fresh-2-https://example.com/", sent[1].Headers["X-Heyblog-Proof"])
+	require.Len(t, sent, 1)
 	require.Equal(t, []string{"https://example.com/"}, result.Redirects)
 }
 

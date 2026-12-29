@@ -28,6 +28,8 @@ const apps = new Map(
     createApp({
       platform,
       node: {},
+      resolve: async (host) =>
+        /^blog-\d+\.example\.test$/u.test(host) ? { ip: '93.184.216.34' } : { error: 'dns_nonpublic' },
       auth: edgeAuth()(api + '/.well-known/heyblog-edge-jwks.json'),
       async fetch({ method, url }, { headers, signal }) {
         const token = headers.get('X-Heyblog-Proof');

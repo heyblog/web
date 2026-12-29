@@ -13,7 +13,10 @@ type EdgeFetchInit = RequestInit & {
 };
 
 export const edgeOneApiFetch: ApiFetch = (url, init) => {
-  const options: EdgeFetchInit = { ...init, eo: { timeoutSetting: timeoutSetting(apiTimeoutMs) } };
+  const options: EdgeFetchInit = {
+    ...init,
+    eo: { timeoutSetting: timeoutSetting(url.endsWith('/api/edge/advance') ? 8500 : apiTimeoutMs) },
+  };
   return fetch(url, options);
 };
 

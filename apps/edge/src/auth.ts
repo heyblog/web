@@ -8,7 +8,23 @@ import { createKeyProvider, edgeJWKSURL, type KeyProvider } from './jwks.ts';
 import type { Platform } from './protocol.ts';
 import { readJSON } from './response.ts';
 
+const next = z.strictObject({
+  url: z.string().url().max(8192),
+  attempt: z.uuid(),
+  token: z.string().max(8192),
+  headers: z.record(z.string().max(128), z.string().max(8192)),
+});
 export type EdgeAuth = {
+  readonly advance: (
+    input: {
+      url: string;
+      continuation: string;
+      location: string;
+      durationMs: number;
+      status: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<z.infer<typeof next>>;
   readonly url: string;
   readonly lookup: KeyProvider;
   readonly diagnose: () => Promise<Diagnostics>;
@@ -17,7 +33,11 @@ export type EdgeAuth = {
     aud: string,
     signal?: AbortSignal,
   ) => Promise<string | null>;
-  readonly consume: (token: string, signal?: AbortSignal) => Promise<204 | 401 | 429 | 503>;
+  readonly consume: (
+    token: string,
+    signal?: AbortSignal,
+    setContinuation?: (key: string) => void,
+  ) => Promise<204 | 401 | 429 | 503>;
 };
 const challenge = z.object({ challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/u) });
 
@@ -53,14 +73,30 @@ export function edgeAuth(send?: ApiFetch) {
           send,
         ).catch(() => null);
       },
-      consume: (token, signal) =>
+      advance: (input, signal) => {
+        const deadline = new Deadline();
+        return apiRequest(
+          'advance',
+          origin + '/api/edge/advance',
+          jsonPost(input),
+          deadline,
+          signal,
+          async (response) => {
+            if (response.status !== 200) throw new Error('Next hop denied');
+            return next.parse(await readJSON(response, 256 * 1024, deadline));
+          },
+          send,
+        );
+      },
+      consume: (token, signal, setContinuation) =>
         apiRequest<204 | 401 | 429>(
           'consume',
           origin + '/api/edge/consume',
           jsonPost({ token }),
           new Deadline(),
           signal,
-          ({ status }) => {
+          ({ status, headers }) => {
+            if (status === 204) setContinuation?.(headers.get('X-HeyBlog-Continuation') ?? '');
             if (status === 204 || status === 401 || status === 429) return status;
             if (status === 409) return 401;
             throw new Error('Consumption failed');
@@ -72,7 +108,7 @@ export function edgeAuth(send?: ApiFetch) {
   };
 }
 
-function jsonPost(body: Record<string, string>): RequestInit {
+function jsonPost(body: Record<string, string | number>): RequestInit {
   return {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

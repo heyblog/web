@@ -1,7 +1,7 @@
 # Worker
 
 - Register a fresh instance UUID per process. Own polling, fenced execution, heartbeats,
-  per-hop API authorization, result delivery and bounded graceful shutdown.
+  first-hop API authorization, final result delivery and bounded graceful shutdown.
 - Stop sending on protocol mismatch, failed authorization or unconfirmed leases. Never
   replay an uncertain send automatically. Keep signing, business decisions, feed parsing
   and database access in the API. Do not import `apps/api/internal`.

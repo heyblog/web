@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -23,7 +22,7 @@ import (
 )
 
 type CheckSigner interface {
-	SignSiteCheck(context.Context, string, string, string) (edgerequest.Endpoint, http.Header, error)
+	SignSiteCheck(context.Context, *redis.Client, string, string, string, string, string) (edgerequest.Endpoint, http.Header, error)
 }
 
 type checkRoutes struct {
@@ -66,6 +65,7 @@ type checkDecision struct {
 }
 
 type checkQuery struct {
+	Scope  string `query:"scope" enum:"all,blog" default:"all"`
 	ID     string `query:"id" format:"uuid"`
 	Cursor string `query:"cursor" format:"uuid"`
 }
@@ -150,12 +150,6 @@ func checkDigest(values ...any) string {
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
-// A short-lived grant can advance once. Retain only binding and URL hashes.
-type checkGrant struct {
-	Binding string
-	Seen    []string
-}
-
 func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermitInput]) (checkPermit, error) {
 	in := input.Body
 	var out checkPermit
@@ -172,47 +166,32 @@ func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermi
 	}
 	const prefix = "site-check:attempt:"
 	binding := checkDigest(apikey.CurrentPrincipal(ctx).ClientID, in.ID, in.Version, in.Platform)
-	grant := checkGrant{Binding: binding}
-	if in.Parent == "" {
-		original, err := edgerequest.NormalizeURL(page.Sites[0].URL)
-		if err != nil || original != current || in.HTTPFallback {
-			return out, checkInvalid()
-		}
-	} else {
-		if uuid.Validate(in.Parent) != nil {
-			return out, checkInvalid()
-		}
-		prior, e := r.cache.GetDel(ctx, prefix+in.Parent).Bytes()
-		if e != nil || json.Unmarshal(prior, &grant) != nil || grant.Binding != binding || len(grant.Seen) == 0 {
-			return out, checkConflict()
-		}
-		if in.HTTPFallback {
-			// Only a first-hop HTTPS attempt may start a fresh HTTP chain.
-			// The consumed parent binds the client, site version and platform.
-			original, err := edgerequest.NormalizeURL(page.Sites[0].URL)
-			if err != nil || !strings.HasPrefix(original, "https://") || len(grant.Seen) != 1 ||
-				grant.Seen[0] != checkDigest(original) || current != "http://"+strings.TrimPrefix(original, "https://") {
-				return out, checkInvalid()
-			}
-			grant.Seen = nil
-		}
-	}
-	digest := checkDigest(current)
-	if len(grant.Seen) >= 4 || slices.Contains(grant.Seen, digest) {
+	original, err := edgerequest.NormalizeURL(page.Sites[0].URL)
+	if err != nil {
 		return out, checkInvalid()
 	}
-	grant.Seen = append(grant.Seen, digest)
-	encoded, err := json.Marshal(grant)
-	if err != nil {
-		return out, err
+	if in.HTTPFallback {
+		// Only the original HTTPS address can grant a single HTTP retry.
+		if uuid.Validate(in.Parent) != nil || !strings.HasPrefix(original, "https://") ||
+			current != "http://"+strings.TrimPrefix(original, "https://") {
+			return out, checkInvalid()
+		}
+		prior, err := r.cache.GetDel(ctx, prefix+in.Parent).Result()
+		if err != nil || prior != binding {
+			return out, checkConflict()
+		}
+	} else if in.Parent != "" || current != original {
+		return out, checkInvalid()
 	}
 	out.Attempt = uuid.NewString()
-	endpoint, headers, err := r.signer.SignSiteCheck(ctx, out.Attempt, in.Platform, current)
+	endpoint, headers, err := r.signer.SignSiteCheck(ctx, r.cache, in.ID, in.Version, out.Attempt, in.Platform, current)
 	if err != nil {
 		return out, err
 	}
-	if err = r.cache.Set(ctx, prefix+out.Attempt, encoded, time.Minute).Err(); err != nil {
-		return out, err
+	if strings.HasPrefix(current, "https://") {
+		if err = r.cache.Set(ctx, prefix+out.Attempt, binding, time.Minute).Err(); err != nil {
+			return out, err
+		}
 	}
 	out.Endpoint, out.Token, out.Headers = endpoint.URL, endpoint.Token, map[string]string{}
 	for key := range headers {

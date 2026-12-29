@@ -2,8 +2,8 @@ package taskprotocol
 
 import "time"
 
-// ProbeWork is a single diagnostic route. Headers are issued only after DNS
-// validation and never travel with the claim or the diagnostic result.
+// ProbeWork is a single diagnostic route. Headers are issued for each authorized hop
+// by the API and never travel with the claim or the diagnostic result.
 type ProbeWork struct {
 	ID             string    `json:"id"`
 	Token          string    `json:"token"`
@@ -35,5 +35,5 @@ type ProbeReport struct {
 	Location       string `json:"location,omitempty" maxLength:"4096"`
 	Transport      string `json:"transport,omitempty" enum:"mock,live"`
 	Colo           string `json:"colo,omitempty" pattern:"^[A-Z0-9]{3,6}$"`
-	Reason         string `json:"reason" enum:",target,target_network,target_timeout,response_limit,platform,platform_auth,platform_rate_limited,platform_timeout,platform_exhausted,unknown_delivery,security,resolver,cancelled,interrupted"`
+	Reason         string `json:"reason" enum:",target,target_network,target_timeout,incomplete_redirect,response_limit,platform,platform_auth,platform_rate_limited,platform_timeout,platform_exhausted,unknown_delivery,security,resolver,cancelled,interrupted"`
 }

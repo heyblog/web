@@ -113,6 +113,7 @@ func RegisterRoutes(api huma.API, r Routes) {
 	registerKeySets(api, r)
 	registerKeyCheck(api, r)
 	registerReplay(api, r)
+	registerAdvance(api, r)
 }
 
 func mutationResponse[T any](ctx context.Context, r Routes, key, operation string, payload any, fn func(*Repository, Actor) (T, error)) (*output[T], error) {

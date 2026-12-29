@@ -1,6 +1,6 @@
 # edgerequest
 
-`heyblog.local/edgerequest` 是 [Worker](../../../apps/worker/README.md) 调用 [Edge](../../../apps/edge/README.md) 的 Go 客户端。它校验目标地址，向调用方申请每一跳的授权，并在统一的超时限制内处理重定向。
+`heyblog.local/edgerequest` 是 [Worker](../../../apps/worker/README.md) 调用 [Edge](../../../apps/edge/README.md) 的 Go 客户端。它校验目标地址，申请首跳授权，向执行器发送一次请求，再核验返回的完整路径。
 
 ## 接入
 
@@ -42,23 +42,25 @@ func checkSite(ctx context.Context, cfg edgerequest.Config, address string) (edg
 
 ```mermaid
 flowchart TD
-    Target["校验 URL 和 DNS 结果"] --> Auth["校验请求头、申请授权"]
-    Auth --> Send["通过 Edge 发送一跳"]
-    Send --> Check{"收到重定向？"}
-    Check -->|允许继续| Target
-    Check -->|否| Result["返回结果"]
+    Target["校验 URL 和请求头"] --> Auth["向 API 申请首跳授权"]
+    Auth --> Send["直接请求 Edge"]
+    Send --> Visit["Edge 验签、核销、解析并访问"]
+    Visit --> Check{"允许跟随跳转？"}
+    Check -->|是| Sign["Edge 向 API 换签"]
+    Sign --> Visit
+    Check -->|否| Result["Go 核验路径并返回结果"]
 ```
 
-[客户端](./client.go)只支持 GET 和 HEAD。每次跳转都会重新[校验地址](./target.go)，解析结果中存在非公网地址时拒绝请求。可用 `BeforeDispatch` 在发送前确认许可，用 `Record` 记录单次请求的结果。
+[客户端](./client.go)只支持 GET 和 HEAD。[Edge](../../../apps/edge/src/chain.ts) 在每一跳重新解析域名，拒绝非公网地址。可用 `BeforeDispatch` 在发送前确认许可，用 `Record` 按顺序读取每一跳。中间跳已由 API 记账，Worker 只上报末跳结果。
 
 | 参数 | 约束 |
 | --- | --- |
 | `MaxBytes` | 设置响应正文的大小上限，可填 1 字节到 4 MiB |
 | `Timeout` | 1 毫秒到 60 秒，累计计算 DNS 查询和传输耗时 |
-| `MaxRedirects` | 0 到 10，超过上限返回错误 |
+| `MaxRedirects` | 0 到 3，超过上限返回错误 |
 | `SameOrigin` | 启用后，重定向须与初始 URL 同源 |
 
-等待授权不消耗网络时间。完整操作仍受调用方上下文和客户端 90 秒总时限约束。
+首跳授权等待不消耗网络时间，后续换签计入同一网络时限。完整操作仍受调用方上下文和客户端 90 秒总时限约束。
 
 ## 处理结果
 

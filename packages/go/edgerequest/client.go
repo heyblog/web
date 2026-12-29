@@ -3,16 +3,13 @@ package edgerequest
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"time"
 )
 
 func New(config Config) *Client {
-	if config.Resolver == nil {
-		config.Resolver = net.DefaultResolver
-	}
 	if config.HTTPClient == nil {
 		config.HTTPClient = &http.Client{}
 	}
@@ -31,7 +28,7 @@ func (c *Client) Execute(ctx context.Context, request Request) (result Result, e
 	if (!configured || endpoint.URL == "" || endpoint.Token == "") && c.config.EndpointResolver == nil {
 		return result, &Error{Kind: Platform, Cause: errors.New("edge platform is not configured")}
 	}
-	if request.Method != "GET" && request.Method != "HEAD" || request.MaxBytes < 1 || request.MaxBytes > 4<<20 || request.Timeout < time.Millisecond || request.Timeout > 60*time.Second || request.MaxRedirects < 0 || request.MaxRedirects > 10 || (request.Platform != Cloudflare && request.Platform != EdgeOne) {
+	if request.Method != "GET" && request.Method != "HEAD" || request.MaxBytes < 1 || request.MaxBytes > 4<<20 || request.Timeout < time.Millisecond || request.Timeout > 60*time.Second || request.MaxRedirects < 0 || request.MaxRedirects > 3 || (request.Platform != Cloudflare && request.Platform != EdgeOne) {
 		return result, &Error{Kind: Security, Cause: errors.New("invalid request limits")}
 	}
 	started := time.Now()
@@ -40,124 +37,178 @@ func (c *Client) Execute(ctx context.Context, request Request) (result Result, e
 	// operation deadline, but outside the cumulative DNS/transport budget.
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	budget := networkBudget{remaining: request.Timeout}
-	var original *url.URL
-	current := request.URL
-	for {
+	if ctx.Err() != nil {
+		return result, &Error{Kind: Cancelled, Cause: ctx.Err()}
+	}
+	target, err := canonicalTarget(request.URL)
+	if err != nil {
+		return result, err
+	}
+	if ip, e := netip.ParseAddr(target.Hostname()); e == nil && !PublicIP(ip) {
+		return result, &Error{Kind: Security}
+	}
+	current := target.String()
+	headers, err := SafeHeaders(request.Headers)
+	if err != nil {
+		return result, err
+	}
+	if c.config.Authorizer == nil {
+		return result, &Error{Kind: Signature, Cause: errors.New("request authorizer is unavailable")}
+	}
+	headers, err = c.config.Authorizer.Authorize(ctx, request.Platform, request.Method, current, headers)
+	if err != nil {
 		if ctx.Err() != nil {
 			return result, &Error{Kind: Cancelled, Cause: ctx.Err()}
 		}
-		dnsStart := time.Now()
-		network, finish := budget.start(ctx)
-		target, ip, err := c.target(network, current)
-		dnsTime := time.Since(dnsStart)
-		finish()
-		if err != nil {
+		var failure *Error
+		if errors.As(err, &failure) {
 			return result, err
 		}
-		current = target.String()
-		if len(result.Redirects) > 0 {
-			result.Redirects[len(result.Redirects)-1] = current
-		}
-		if original == nil {
-			original = target
-		}
-		if request.SameOrigin && (target.Scheme != original.Scheme || target.Host != original.Host) {
-			return result, &Error{Kind: Security, Cause: errors.New("redirect changed origin")}
-		}
-		headers, err := SafeHeaders(request.Headers)
-		if err != nil {
-			return result, err
-		}
-		if c.config.Authorizer == nil {
-			return result, &Error{Kind: Signature, Cause: errors.New("request authorizer is unavailable")}
-		}
-		headers, err = c.config.Authorizer.Authorize(ctx, request.Platform, request.Method, current, headers)
-		if err != nil {
-			if ctx.Err() != nil {
-				return result, &Error{Kind: Cancelled, Cause: ctx.Err()}
-			}
+		return result, &Error{Kind: Signature, Cause: err}
+	}
+	headers, err = SafeHeaders(headers)
+	if err != nil {
+		return result, err
+	}
+	if c.config.BeforeDispatch != nil {
+		if err := c.config.BeforeDispatch(ctx, request.Platform); err != nil {
 			var failure *Error
 			if errors.As(err, &failure) {
 				return result, err
 			}
-			return result, &Error{Kind: Signature, Cause: err}
-		}
-		headers, err = SafeHeaders(headers)
-		if err != nil {
-			return result, err
-		}
-		if c.config.BeforeDispatch != nil {
-			if err := c.config.BeforeDispatch(ctx, request.Platform); err != nil {
-				var failure *Error
-				if errors.As(err, &failure) {
-					return result, err
-				}
-				return result, &Error{Kind: Backoff, Cause: err}
-			}
-		}
-		network, finish = budget.start(ctx)
-		if err := network.Err(); err != nil {
-			finish()
-			return result, &Error{Kind: Cancelled, Cause: err}
-		}
-		deadline, _ := network.Deadline()
-		remaining := time.Until(deadline)
-		// The Edge timer starts after service transport and request parsing. Leave
-		// bounded return time for its explicit target_timeout result; transport
-		// expiry itself remains indeterminate and never establishes target failure.
-		returnAllowance := min(250*time.Millisecond, remaining/4)
-		targetTimeoutMS := max(int64(1), (remaining - returnAllowance).Milliseconds())
-		wire := wireRequest{StatusOnly: request.StatusOnly, URL: current, Method: request.Method, Platform: request.Platform, Headers: map[string]string{}, MaxBytes: request.MaxBytes, TimeoutMS: targetTimeoutMS, ResolvedIP: ip}
-		for name, values := range headers {
-			wire.Headers[name] = values[0]
-		}
-		result.Requests++
-		sent := time.Now()
-		response, err := c.dispatch(network, wire)
-		result.PlatformStatus = response.PlatformStatus
-		finish()
-		if c.config.Record != nil {
-			observation := Observation{URL: current, Method: request.Method, Platform: request.Platform,
-				Result: Result{PlatformStatus: response.PlatformStatus, Status: response.Status, Headers: make(http.Header), Body: response.Body,
-					Platform: request.Platform, Node: response.Node, Duration: dnsTime + time.Since(sent), FinalURL: current}}
-			for name, value := range response.Headers {
-				observation.Result.Headers.Set(name, value)
-			}
-			var failure *Error
-			if errors.As(err, &failure) {
-				observation.Error = failure.Kind
-				observation.Reason = observationReason(response, failure)
-			}
-			if recordErr := c.config.Record(ctx, observation); recordErr != nil {
-				return result, &Error{Kind: Platform, Cause: recordErr}
-			}
-		}
-		if err != nil {
-			return result, err
-		}
-		result.Status = response.Status
-		result.Body = response.Body
-		result.Node = response.Node
-		result.FinalURL = current
-		result.Headers = make(http.Header)
-		for key, value := range response.Headers {
-			result.Headers.Set(key, value)
-		}
-		switch response.Status {
-		case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
-			if len(result.Redirects) >= request.MaxRedirects {
-				return result, &Error{Kind: Target, Cause: errors.New("redirect limit exceeded")}
-			}
-			location, err := target.Parse(result.Headers.Get("Location"))
-			if err != nil || result.Headers.Get("Location") == "" {
-				return result, &Error{Kind: Target, Cause: errors.New("invalid target redirect")}
-			}
-			location.Fragment = ""
-			current = location.String()
-			result.Redirects = append(result.Redirects, current)
-		default:
-			return result, nil
+			return result, &Error{Kind: Backoff, Cause: err}
 		}
 	}
+	network, finish := context.WithTimeout(ctx, request.Timeout)
+	if err := network.Err(); err != nil {
+		finish()
+		return result, &Error{Kind: Cancelled, Cause: err}
+	}
+	deadline, _ := network.Deadline()
+	remaining := time.Until(deadline)
+	// The Edge timer starts after service transport and request parsing. Leave
+	// bounded return time for its explicit target_timeout result; transport
+	// expiry itself remains indeterminate and never establishes target failure.
+	returnAllowance := min(250*time.Millisecond, remaining/4)
+	targetTimeoutMS := max(int64(1), (remaining - returnAllowance).Milliseconds())
+	wire := wireRequest{StatusOnly: request.StatusOnly, URL: current, Method: request.Method, Platform: request.Platform, Headers: map[string]string{}, MaxBytes: request.MaxBytes, TimeoutMS: targetTimeoutMS, MaxRedirects: request.MaxRedirects, SameOrigin: request.SameOrigin}
+	for name, values := range headers {
+		wire.Headers[name] = values[0]
+	}
+	result.Requests++
+	sent := time.Now()
+	response, err := c.dispatch(network, wire)
+	result.PlatformStatus = response.PlatformStatus
+	finish()
+	return c.receive(ctx, request, target, response, result, err, time.Since(sent))
+}
+
+// Validate the evidence before exposing any of it. Edge already authorized,
+// executed and (for background jobs) reported every intermediate hop.
+func (c *Client) receive(ctx context.Context, req Request, origin *url.URL, w wireResponse, result Result, dispatchErr error, elapsed time.Duration) (Result, error) {
+	hops := w.Hops
+	if len(hops) == 0 {
+		hops = []wireHop{{URL: origin.String(), Status: w.Status, DurationMS: elapsed.Milliseconds()}}
+	}
+	if len(hops) > req.MaxRedirects+1 {
+		return result, &Error{Kind: Security}
+	}
+	expected := origin.String()
+	seen := map[string]bool{}
+	observations := make([]Observation, 0, len(hops))
+	for i, h := range hops {
+		last := i == len(hops)-1
+		if h.URL != expected || seen[h.URL] || h.DurationMS < 0 || h.DurationMS > 90000 {
+			return result, &Error{Kind: Security}
+		}
+		seen[h.URL] = true
+		o := Observation{URL: h.URL, Platform: req.Platform, Method: req.Method, Intermediate: !last,
+			Result: Result{Platform: req.Platform, FinalURL: h.URL, Status: h.Status, Headers: make(http.Header), Node: w.Node, PlatformStatus: w.PlatformStatus, Duration: time.Duration(h.DurationMS) * time.Millisecond}}
+		if !last {
+			if h.Error != "" || h.Challenge || h.Location == "" || !isRedirect(h.Status) {
+				return result, &Error{Kind: Security}
+			}
+			location, e := decodeHeaderBytes(h.Location)
+			if e != nil {
+				return result, e
+			}
+			o.Result.Headers.Set("Location", location)
+			if h.RetryAfter != "" {
+				o.Result.Headers.Set("Retry-After", h.RetryAfter)
+			}
+			base, e := url.Parse(h.URL)
+			if e != nil {
+				return result, &Error{Kind: Security}
+			}
+			next, e := base.Parse(location)
+			if e != nil {
+				return result, &Error{Kind: Security}
+			}
+			next.Fragment = ""
+			canonical, e := canonicalTarget(next.String())
+			if e != nil || req.SameOrigin && (canonical.Scheme != origin.Scheme || canonical.Host != origin.Host) {
+				return result, &Error{Kind: Security}
+			}
+			if ip, e := netip.ParseAddr(canonical.Hostname()); e == nil && !PublicIP(ip) {
+				return result, &Error{Kind: Security}
+			}
+			expected = canonical.String()
+			result.Redirects = append(result.Redirects, expected)
+		} else {
+			if len(w.Hops) > 0 && (w.FinalURL != h.URL || h.Error != w.Error || w.Error == "" && w.Status != h.Status) {
+				return result, &Error{Kind: Platform}
+			}
+			o.Attempt = w.Attempt
+			o.Result.Body = w.Body
+			for name, value := range w.Headers {
+				o.Result.Headers.Set(name, value)
+			}
+			if dispatchErr == nil && isRedirect(w.Status) {
+				// An incomplete or legacy redirect must never be followed by the caller.
+				dispatchErr = &Error{Kind: Security}
+			}
+			var failure *Error
+			if errors.As(dispatchErr, &failure) {
+				o.Error = failure.Kind
+				o.Reason = observationReason(w, failure)
+				if failure.Kind == DNS {
+					o.Reason = string(DNS)
+				}
+				if w.Error == "redirect" {
+					o.Reason = "security"
+				}
+				if len(w.Hops) > 0 && (w.Error == "redirect" || w.Error == "incomplete_redirect" || w.Error == "platform") {
+					o.Result.Status = h.Status
+					if h.Location != "" {
+						o.Result.Headers.Set("Location", h.Location)
+					}
+				}
+			}
+			result.Status, result.Body, result.Node, result.FinalURL, result.Headers = w.Status, w.Body, w.Node, h.URL, o.Result.Headers
+		}
+		observations = append(observations, o)
+	}
+	result.Requests = len(hops)
+	if c.config.Record != nil {
+		for _, o := range observations {
+			if !o.Intermediate && (o.Error == DNS || w.Error == "redirect") {
+				o.Result.Diagnostic = w.Error
+			}
+			if !o.Intermediate && w.Error == "incomplete_redirect" {
+				o.Result.Diagnostic = "redirect"
+			}
+			if err := c.config.Record(ctx, o); err != nil {
+				return result, &Error{Kind: Platform, Cause: err}
+			}
+		}
+	}
+	return result, dispatchErr
+}
+
+func isRedirect(status int) bool {
+	switch status {
+	case 301, 302, 303, 307, 308:
+		return true
+	}
+	return false
 }

@@ -33,7 +33,7 @@ func (p *Probes) report(ctx context.Context, id string, in taskprotocol.ProbeRep
 			path.Node = map[string]string{"colo": in.Colo}
 		}
 		switch {
-		case in.Reason == "target" || in.Reason == "target_network" || in.Reason == "target_timeout":
+		case in.Reason == "incomplete_redirect" || in.Reason == "target" || in.Reason == "target_network" || in.Reason == "target_timeout":
 			path.Outcome, path.ErrorKind = "FAIL", in.Reason
 		case in.Reason != "":
 			path.Outcome, path.ErrorKind = "UNKNOWN", in.Reason

@@ -37,8 +37,7 @@ func probeAddress(raw string) (string, error) {
 	} else if !strings.Contains(host, ".") || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
 		return "", bad
 	}
-	// The Worker resolves every name and rejects non-public answers before
-	// requesting a signature. Edge repeats the check before dispatch.
+	// Edge resolves each name and rejects non-public answers before dispatch.
 	return address, nil
 }
 

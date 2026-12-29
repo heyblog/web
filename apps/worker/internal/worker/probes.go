@@ -41,7 +41,7 @@ func (w *Worker) pollProbe(ctx context.Context) {
 		MaxBytes: 1 << 20, StatusOnly: true, Timeout: time.Duration(work.TimeoutSeconds) * time.Second,
 		MaxRedirects: work.MaxRedirects, SameOrigin: work.SameOrigin})
 	if err != nil && !session.recorded {
-		// DNS and security checks can reject a hop before a permit is issued.
+		// URL and security checks can reject a hop before a permit is issued.
 		session.report.Reason = "interrupted"
 		var failure *edgerequest.Error
 		if errors.As(err, &failure) {
@@ -79,7 +79,13 @@ func (s *probeSession) Authorize(ctx context.Context, platform edgerequest.Provi
 var probeColo = regexp.MustCompile("^[A-Z0-9]{3,6}$")
 
 func (s *probeSession) record(ctx context.Context, o edgerequest.Observation) error {
+	if o.Intermediate {
+		return nil
+	}
 	report := s.report
+	if o.Attempt != "" {
+		report.AttemptID = o.Attempt
+	}
 	report.Status, report.PlatformStatus = o.Result.Status, o.Result.PlatformStatus
 	report.Reason, report.DurationMS = o.Reason, o.Result.Duration.Milliseconds()
 	if o.Error != "" && report.Reason == "" {

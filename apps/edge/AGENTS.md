@@ -18,8 +18,9 @@ Paths are relative to `apps/edge` except repository `packages/`.
 - In `src/target.ts` validate protocol, public destinations and ports. Preserve serialized URL
   equality with the signed request through Fetch normalization. Coordinate any normalization
   with Go before signing. DNS checks alone cannot guarantee provider egress isolation.
-- `src/execute.ts` performs one uncached fetch with manual redirects. Go revalidates and signs
-  each hop and owns retries and fallback. Enforce deadlines through body consumption and bound
+- `src/execute.ts` performs one uncached fetch with manual redirects. Edge resolves and checks public
+  addresses, follows redirects manually and requests fresh API authorization per hop.
+  Callers own retries and fallback. Enforce deadlines through body consumption and bound
   decompressed streams. Release readers and timers on every exit. Preserve empty HEAD/304,
   permitted validators, Location and distinct typed errors. Never leak upstream bodies,
   raw exceptions or credentials in failures. Leave parsing and health decisions to callers.
@@ -27,7 +28,7 @@ Paths are relative to `apps/edge` except repository `packages/`.
 ## Local development
 
 - Keep the loopback HTTPS gateway, independent executor caches and demo fixtures in
-  `dev/` outside cloud bundles. Limit gateway routes to JWKS, challenge and consumption.
+  `dev/` outside cloud bundles. Limit gateway routes to JWKS, challenge, consumption and redirect authorization.
   Mock mode must not dial targets. Live mode pins each authorized public IP and retains
   the original Host and TLS identity. Test outbound behavior with isolated listeners.
 

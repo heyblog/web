@@ -1,8 +1,6 @@
 package edgerequest
 
 import (
-	"context"
-	"net/http"
 	"net/netip"
 	"testing"
 
@@ -15,23 +13,4 @@ func TestPublicIPRejectsReservedRanges(t *testing.T) {
 	}
 	require.True(t, PublicIP(netip.MustParseAddr("1.1.1.1")))
 	require.True(t, PublicIP(netip.MustParseAddr("2606:4700:4700::1111")))
-}
-
-type mixedResolver struct{}
-
-func (mixedResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
-	return []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("127.0.0.1")}, nil
-}
-
-func TestExecuteRejectsMixedPublicAndPrivateDNS(t *testing.T) {
-	// Given a hostname with both public and private addresses.
-	client, auth := wireClient(t, func(http.ResponseWriter, *http.Request) { t.Error("private DNS dispatched") })
-	client.config.Resolver = mixedResolver{}
-	// When validating the target before any authorization.
-	_, err := client.Execute(t.Context(), probe())
-	// Then all addresses must be public.
-	var failure *Error
-	require.ErrorAs(t, err, &failure)
-	require.Equal(t, Security, failure.Kind)
-	require.Zero(t, auth.calls.Load())
 }

@@ -33,7 +33,7 @@ func TestEdgeProbeRoutes(t *testing.T) {
 	repo := taskcenter.NewRepository(f.pool, func() time.Time { return now }).WithRuntime(make([]byte, 32), true)
 	pairTaskEdges(t, repo, f.pool, f.actor)
 	signing := taskcenter.NewSigning(repo, make([]byte, 32))
-	taskcenter.RegisterRoutes(f.router.API, taskcenter.Routes{Repository: repo, Signing: signing, Probes: taskcenter.NewProbes(repo, signing, f.redis), Auth: actor, WebToken: credentialWebToken, WorkerToken: "probe-worker"})
+	taskcenter.RegisterRoutes(f.router.API, taskcenter.Routes{Repository: repo, Signing: signing, Redis: f.redis, Probes: taskcenter.NewProbes(repo, signing, f.redis), Auth: actor, WebToken: credentialWebToken, WorkerToken: "probe-worker"})
 	const web = "/api/web/management/tasks/probes"
 	const internal = "/api/internal/v1/tasks/probes/"
 	request := func(path, key string, body any, status int) string {
@@ -56,6 +56,9 @@ func TestEdgeProbeRoutes(t *testing.T) {
 		res := httptest.NewRecorder()
 		f.router.ServeHTTP(res, req)
 		require.Equal(t, status, res.Code, res.Body.String())
+		if path == "/api/edge/consume" {
+			return res.Header().Get("X-HeyBlog-Continuation")
+		}
 		return res.Body.String()
 	}
 	var configID string
@@ -112,13 +115,19 @@ func TestEdgeProbeRoutes(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(request(authorize, "worker", authz, 200)), &permit))
 	require.NotEmpty(t, permit.Headers[http.CanonicalHeaderKey("X-HeyBlog-Proof")])
 	request(authorize, "worker", authz, 409)
-	report := taskprotocol.ProbeReport{Fence: authz.Fence, Platform: "CF", AttemptID: permit.ID, Status: 302, PlatformStatus: 200, Location: "/sensitive?private=value"}
-	request(internal+work.ID+"/report", "worker", report, 200)
-	authz.URL = work.URL + "sensitive?private=value"
-	var second taskprotocol.Permit
-	require.NoError(t, json.Unmarshal([]byte(request(authorize, "worker", authz, 200)), &second))
-	require.NotEqual(t, permit.ID, second.ID)
-	report.AttemptID, report.Status, report.Location = second.ID, 204, ""
+	continuation := request("/api/edge/consume", "", map[string]string{"token": permit.EdgeToken}, 204)
+	next := map[string]any{"continuation": continuation, "url": work.URL, "status": 302, "location": "/sensitive?private=value", "durationMs": 1}
+	var second struct {
+		Attempt string
+		URL     string
+		Token   string
+	}
+	require.NoError(t, json.Unmarshal([]byte(request("/api/edge/advance", "", next, 200)), &second))
+	require.NotEmpty(t, second.Attempt)
+	require.NotEqual(t, permit.ID, second.Attempt)
+	require.Equal(t, work.URL+"sensitive?private=value", second.URL)
+	request("/api/edge/consume", "", map[string]string{"token": second.Token}, 204)
+	report := taskprotocol.ProbeReport{Fence: authz.Fence, Platform: "CF", AttemptID: second.Attempt, Status: 204, PlatformStatus: 200}
 	request(internal+work.ID+"/report", "worker", report, 200)
 	result := request(web+"/"+receipt.ID, "", nil, 200)
 	for _, secret := range []string{"private", "sensitive", work.Token, string(permit.Headers[http.CanonicalHeaderKey("X-HeyBlog-Proof")])} {

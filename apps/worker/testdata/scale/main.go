@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"io"
 	"log/slog"
@@ -15,8 +14,6 @@ import (
 
 	"heyblog-worker/internal/config"
 	"heyblog-worker/internal/worker"
-
-	"golang.org/x/net/dns/dnsmessage"
 )
 
 type localEdge struct {
@@ -42,33 +39,8 @@ func (e *localEdge) RoundTrip(req *http.Request) (*http.Response, error) {
 	return response, err
 }
 
-// net.Pipe uses DNS stream framing. Provide a public test answer in memory
-// so the worker can apply its usual destination checks without external DNS.
 func testDNS(context.Context, string, string) (net.Conn, error) {
-	client, server := net.Pipe()
-	go func() {
-		defer func() { _ = server.Close() }()
-		var n uint16
-		if binary.Read(server, binary.BigEndian, &n) != nil {
-			return
-		}
-		buf := make([]byte, n)
-		var msg dnsmessage.Message
-		if _, err := io.ReadFull(server, buf); err != nil || msg.Unpack(buf) != nil || len(msg.Questions) != 1 {
-			return
-		}
-		msg.Response = true
-		msg.RecursionAvailable = true
-		q := msg.Questions[0]
-		if q.Type == dnsmessage.TypeA {
-			msg.Answers = []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: q.Name, Class: q.Class, Type: q.Type}, Body: &dnsmessage.AResource{A: [4]byte{93, 184, 216, 34}}}}
-		}
-		b, err := msg.Pack()
-		if err == nil {
-			_, _ = server.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(b))), b...))
-		}
-	}()
-	return client, nil
+	return nil, errors.New("unexpected worker DNS lookup")
 }
 
 func main() {

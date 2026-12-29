@@ -133,7 +133,7 @@ type Report struct {
 	Fence
 	AttemptID      string            `json:"attempt_id" format:"uuid"`
 	PlatformStatus int               `json:"platform_status,omitempty" minimum:"0" maximum:"599"`
-	Reason         string            `json:"reason,omitempty" enum:"target_network,target_timeout,response_limit,platform,platform_auth,platform_rate_limited,platform_timeout,security,unknown_delivery"`
+	Reason         string            `json:"reason,omitempty" enum:"target_network,target_timeout,incomplete_redirect,response_limit,platform,platform_auth,platform_rate_limited,platform_timeout,security,unknown_delivery"`
 	Status         int               `json:"status" minimum:"0" maximum:"599"`
 	Headers        map[string][]byte `json:"headers"`
 	Body           []byte            `json:"body"`

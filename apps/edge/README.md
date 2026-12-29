@@ -1,6 +1,6 @@
 # HeyBlog Edge
 
-Edge 为 [Worker](../worker/README.md) 提供 Cloudflare Workers 和 EdgeOne Makers 两种请求执行器。每次调用最多向目标博客发送一次 GET 或 HEAD 请求。收到重定向时，执行器返回状态码和地址，由 [Go 请求库](../../packages/go/edgerequest/README.md)校验下一跳并申请新的授权。
+[Worker](../worker/README.md) 和本地站点维护工具通过 Cloudflare Workers 或 EdgeOne Makers 访问博客。调用方从 API 获取首跳许可，每条线路只提交一次请求。Edge 验签、核销、解析目标域名并访问站点。遇到允许的重定向时，Edge 向 API 换取下一跳签名，最后返回整条路径。
 
 ## 本地开发
 
@@ -19,7 +19,7 @@ mise run //apps/edge:build
 2. 为 CF 填写 `https://127.0.0.1:10401/v1/execute`，为 EO 填写 `https://127.0.0.1:10406/v1/execute`。每个平台都要点击「验证连接并刷新 JWKS」，等待 5 秒，再启用新密钥。
 3. 检查 [Worker 就绪状态](http://127.0.0.1:10301/health/ready)是否返回 204。在任务工作区确认两个平台已配对并有双路 Worker，然后在[试请求](http://127.0.0.1:10101/tasks/probes)中选择演示站点。
 
-网关只转发 `https://127.0.0.1:10206/.well-known/heyblog-edge-jwks.json`、`https://127.0.0.1:10206/.well-known/heyblog-proof-jwks.json` 和两个 POST 接口 `/api/edge/challenge`、`/api/edge/consume`。两个执行器独立缓存公钥，照常校验 JWT 并通过 Redis 核销。证书仅供本次开发进程使用，有效期 7 天，私钥只保存在内存中。浏览器可能提示证书不受信任，请用管理页检查 JWKS。无需修改系统信任设置。遇到证书过期或连接失败时，核对端口并重启整组应用。
+网关只转发 `https://127.0.0.1:10206/.well-known/heyblog-edge-jwks.json`、`https://127.0.0.1:10206/.well-known/heyblog-proof-jwks.json` 和三个 POST 接口 `/api/edge/challenge`、`/api/edge/consume`、`/api/edge/advance`。两个执行器独立缓存公钥，照常校验 JWT 并通过 Redis 核销。证书仅供本次开发进程使用，有效期 7 天，私钥只保存在内存中。浏览器可能提示证书不受信任，请用管理页检查 JWKS。无需修改系统信任设置。遇到证书过期或连接失败时，核对端口并重启整组应用。
 
 ### 演示站点与公网模式
 
@@ -40,7 +40,7 @@ mise run //apps/edge:build
 
 ### 首次部署前
 
-1. 按 [API 部署说明](../api/README.md)配置签名主密钥、公开 HTTPS 源和共享 Redis。对照 [Nginx 配置](../../infra/nginx/heyblog.conf)放行两套 JWKS 的 GET 请求，以及下文的挑战和核销接口。保留 API 返回的 ETag。
+1. 按 [API 部署说明](../api/README.md)配置签名主密钥、公开 HTTPS 源和共享 Redis。对照 [Nginx 配置](../../infra/nginx/heyblog.conf)放行两套 JWKS 的 GET 请求，以及下文的挑战、核销和换签接口。保留 API 返回的 ETag。
 2. 将仓库根目录的 [`.env.edge.example`](../../.env.edge.example) 复制为 `.env.edge`，仅允许部署用户读写。也可以从部署环境注入同名变量，已设置的进程变量优先。填写共用的 `EDGE_JWKS_URL` 和本次部署的平台配置。不要把 API 签名主密钥或 Worker 令牌填入此文件。
 3. 将 `EDGE_JWKS_URL` 中的 `api.example.com` 换成 API 的公开 HTTPS 域名。保留完整路径 `/.well-known/heyblog-edge-jwks.json`，去掉凭据、查询参数和片段。站点验签使用另一套 Proof JWKS。
 
@@ -143,7 +143,7 @@ Worker 在每次授权时从 API 获取地址和短期令牌。更换部署版�
 
 ### 跨节点防重放
 
-部署前先在 API 网关放行两个 POST 接口。执行器仅访问 `EDGE_JWKS_URL` 所在的 HTTPS 源，拒绝重定向。配对挑战由 `/api/edge/challenge` 根据平台和执行器地址签发。配对验证和任务执行均先校验签名及请求绑定，再将服务令牌提交给 `/api/edge/consume`。API 使用所有节点共享的存储核销 `jti`，配对时同时核销挑战。
+部署前先在 API 网关放行三个 POST 接口。执行器仅向 `EDGE_JWKS_URL` 所在的 HTTPS 源提交鉴权请求，拒绝鉴权接口的重定向。配对挑战由 `/api/edge/challenge` 根据平台和执行器地址签发。配对验证和任务执行均先校验签名及请求绑定，再将服务令牌提交给 `/api/edge/consume`。API 使用所有节点共享的存储核销 `jti`，配对时同时核销挑战。
 
 只有收到 204 才能继续。重复提交、超时或共享存储不可用时，执行器拒绝请求，不会自动重试或访问目标站点。即使 JWKS 缓存有效，执行器仍需连通核销接口。
 
@@ -189,7 +189,11 @@ apps/edge/
 
 [执行接口](./src/app.ts)接收 `POST /v1/execute`。调用方使用 API 签发的短时 ES256 JWT 认证。目标站点只接收校验过的请求头，不会收到 JWT 或其他调用凭据。
 
-以下示例取自[本地测试](./tests/app.test.ts)，使用模拟请求展示 JSON 结构。实际请求中的 `resolvedIP` 应来自对目标域名的解析和校验。
+以下为请求结构示例。调用方使用 API 返回的请求头和临时令牌。每次执行最多跟随 3 次跳转。启用 `sameOrigin` 后，协议、主机或端口变化都会终止执行。
+
+Edge 使用 DNS over HTTPS 并发查询 A 和 AAAA。CF 使用 `cloudflare-dns.com`，EO 使用 `doh.pub`。任一答复含非公网地址时拒绝访问。`dns_not_found` 表示未找到地址，`dns_nonpublic` 表示地址受限，`dns_timeout` 和 `resolver` 表示解析超时或异常。调用方无需解析博客域名。旧版单跳请求可带 `resolvedIP`，该值不参与连接。
+
+核销成功后，API 在 `X-HeyBlog-Continuation` 中返回一次性换签凭证。遇到 301、302、303、307 或 308 时，Edge 向 `POST /api/edge/advance` 提交凭证、当前地址、状态码、Location 和耗时，验证新许可后再次核销。换签凭证有效期为 65 秒。响应中的 `hops`、`finalUrl` 和 `attempt` 分别用于还原路径、确定最终地址和关联末跳记录。`attempt` 为空时沿用首跳记录。禁止记录或转发换签凭证。
 
 ```json
 {
@@ -197,7 +201,8 @@ apps/edge/
   "method": "GET",
   "platform": "CF",
   "headers": { "User-Agent": "Configured-UA" },
-  "resolvedIP": "1.1.1.1",
+  "maxRedirects": 3,
+  "sameOrigin": false,
   "maxBytes": 512,
   "timeoutMs": 1000
 }
@@ -231,9 +236,9 @@ apps/edge/
 
 ### 平台差异与验收
 
-Cloudflare 无法保证实际连接地址与 Go 侧解析结果完全相同。EdgeOne 调用方的地理位置也不能代表执行节点位置。对接已配置的平台时，分别使用受控测试源检查以下行为。
+Cloudflare 无法保证实际连接地址与 Edge 的 DNS 预检结果完全相同。EdgeOne 调用方的地理位置也不能代表执行节点位置。对接已配置的平台时，分别使用受控测试源检查以下行为。
 
-1. 检查重定向只返回一跳，下一跳经过新的校验和授权。确认非公网目标在发出请求前被拒绝，EdgeOne 同主机请求返回 `unsafe_target`。
+1. 检查一次调用返回整条路径，且每一跳都经过独立校验和授权。确认非公网目标在发出请求前被拒绝，EdgeOne 同主机请求返回 `unsafe_target`。
 2. 比对上限内的二进制内容，确认超出限制时返回 `response_limit`。使用慢响应验证超时也覆盖正文读取阶段。
 3. 重复读取可变内容，对照源站记录检查缓存和请求次数。核对节点信息、实际耗时和资源用量。在 Cloudflare 上检查验签和完整任务的 CPU 耗时及资源超限错误。在 Makers 上重点检查 4 MiB 响应的 Base64 编码是否超出单次 CPU 限制。
 4. 分别试运行普通检测、RSS 抓取和 HTTP 认证。迁移时保留原服务，确认新地址配对、双路检测和上述试请求均正常后，再决定是否下线旧服务。

@@ -62,7 +62,12 @@ func registerProbeRoutes(api huma.API, r Routes) {
 		return response(r.Probes.claim(ctx, in.Body))
 	})
 	httpapi.Register(api, operation("authorize-edge-probe", "{id}/authorize"), func(ctx context.Context, in *workerTarget[taskprotocol.ProbeAuthorization]) (*output[taskprotocol.Permit], error) {
-		return response(r.Probes.authorize(ctx, in.ID, in.Body))
+		a := in.Body
+		permit, err := r.Probes.authorize(ctx, in.ID, a)
+		if err == nil && permit.EdgeToken != "" {
+			err = rememberChain(ctx, r.Redis, permit.EdgeToken, edgeChain{Kind: "probe", ID: in.ID, Attempt: permit.ID, Platform: a.Platform, Method: a.Method, Address: a.URL, Fence: a.Fence})
+		}
+		return response(permit, err)
 	})
 	httpapi.Register(api, operation("report-edge-probe", "{id}/report"), func(ctx context.Context, in *workerTarget[taskprotocol.ProbeReport]) (*output[accepted], error) {
 		return response(accepted{in.ID}, r.Probes.report(ctx, in.ID, in.Body))

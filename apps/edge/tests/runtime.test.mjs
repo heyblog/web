@@ -30,11 +30,11 @@ for (const platform of ['CF', 'EO']) {
     const env = { EDGE_JWKS_URL: edgeURL };
     const headers = { 'User-Agent': 'test' };
     const target = {
-      url: 'https://blog.example.test/',
+      url: 'https://1.1.1.1/',
       headers,
       method: 'GET',
       platform,
-      resolvedIP: '1.1.1.1',
+      resolvedIP: '8.8.8.8',
       timeoutMs: 5000,
       maxBytes: 512,
     };
@@ -116,7 +116,7 @@ for (const platform of ['CF', 'EO']) {
         writeTimeout: ms,
       });
       if (url === target.url) {
-        assert.equal(init.eo.resolveOverride, target.resolvedIP);
+        assert.equal(init.eo.resolveOverride, '1.1.1.1');
         assert.ok(ms > 0 && ms <= 5000);
       } else {
         assert.equal(ms, 3000);

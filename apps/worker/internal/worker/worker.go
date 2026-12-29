@@ -40,7 +40,6 @@ func New(c config.Config, logger *slog.Logger) *Worker {
 
 func (w *Worker) edgeClient(c edgerequest.Config) *edgerequest.Client {
 	if local := w.config.Local; local != nil {
-		c.Resolver = local
 		c.HTTPClient = &http.Client{Transport: local.Transport}
 		resolve := c.EndpointResolver
 		c.EndpointResolver = func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {

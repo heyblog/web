@@ -4,7 +4,6 @@ package edgerequest
 import (
 	"context"
 	"net/http"
-	"net/netip"
 	"time"
 )
 
@@ -39,28 +38,26 @@ type Endpoint struct {
 	URL   string
 	Token string
 }
-type Resolver interface {
-	LookupNetIP(context.Context, string, string) ([]netip.Addr, error)
-}
 type Authorizer interface {
 	Authorize(context.Context, Provider, string, string, http.Header) (http.Header, error)
 }
 type Config struct {
 	Endpoints        map[Provider]Endpoint
 	EndpointResolver func(Provider) (Endpoint, bool)
-	Resolver         Resolver
 	Authorizer       Authorizer
 	BeforeDispatch   func(context.Context, Provider) error
 	Record           func(context.Context, Observation) error
 	HTTPClient       *http.Client
 }
 type Observation struct {
-	URL      string
-	Method   string
-	Platform Provider
-	Result   Result
-	Error    Kind
-	Reason   string
+	Attempt      string
+	Intermediate bool
+	URL          string
+	Method       string
+	Platform     Provider
+	Result       Result
+	Error        Kind
+	Reason       string
 }
 type Client struct{ config Config }
 type Request struct {
@@ -75,6 +72,7 @@ type Request struct {
 	SameOrigin   bool
 }
 type Result struct {
+	Diagnostic     string
 	PlatformStatus int
 	Status         int
 	Headers        http.Header
@@ -95,9 +93,22 @@ type wireRequest struct {
 	HeaderEncoding string            `json:"headerEncoding"`
 	MaxBytes       int64             `json:"maxBytes"`
 	TimeoutMS      int64             `json:"timeoutMs"`
-	ResolvedIP     string            `json:"resolvedIP"`
+	MaxRedirects   int               `json:"maxRedirects"`
+	SameOrigin     bool              `json:"sameOrigin"`
+}
+type wireHop struct {
+	URL        string `json:"url"`
+	Status     int    `json:"status"`
+	Location   string `json:"location,omitempty"`
+	Error      string `json:"error,omitempty"`
+	DurationMS int64  `json:"durationMs"`
+	Challenge  bool   `json:"challenge,omitempty"`
+	RetryAfter string `json:"retryAfter,omitempty"`
 }
 type wireResponse struct {
+	Hops           []wireHop         `json:"hops,omitempty"`
+	Attempt        string            `json:"attempt,omitempty"`
+	FinalURL       string            `json:"finalUrl,omitempty"`
 	PlatformStatus int               `json:"-"`
 	Status         int               `json:"status"`
 	Headers        map[string]string `json:"headers"`

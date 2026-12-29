@@ -88,6 +88,12 @@ func (s *requestSession) beforeSend(ctx context.Context, _ edgerequest.Provider)
 }
 
 func (s *requestSession) record(ctx context.Context, observation edgerequest.Observation) error {
+	if observation.Intermediate {
+		return nil
+	}
+	if observation.Attempt != "" {
+		s.permit.ID = observation.Attempt
+	}
 	headers := map[string][]byte{}
 	for name := range observation.Result.Headers {
 		switch http.CanonicalHeaderKey(name) {
@@ -100,6 +106,9 @@ func (s *requestSession) record(ctx context.Context, observation edgerequest.Obs
 	}
 	if observation.Result.Node == nil {
 		observation.Result.Node = map[string]string{}
+	}
+	if observation.Error == edgerequest.DNS {
+		observation.Reason = ""
 	}
 	evaluation, err := call[taskprotocol.Evaluation](ctx, s.worker, "targets/"+s.work.ID+"/report", taskprotocol.Report{
 		Fence: s.fence, AttemptID: s.permit.ID, PlatformStatus: observation.Result.PlatformStatus, Reason: observation.Reason, Status: observation.Result.Status, Headers: headers, Body: observation.Result.Body,

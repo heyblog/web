@@ -5,11 +5,12 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/redis/go-redis/v9"
 	"heyblog.local/edgerequest"
 )
 
 // SignSiteCheck uses the live signing policy and paired executor without a worker lease.
-func (s *Signing) SignSiteCheck(ctx context.Context, attempt, platform, address string) (edgerequest.Endpoint, http.Header, error) {
+func (s *Signing) SignSiteCheck(ctx context.Context, cache *redis.Client, id, version, attempt, platform, address string) (edgerequest.Endpoint, http.Header, error) {
 	var endpoint edgerequest.Endpoint
 	var headers http.Header
 	canonical, err := probeAddress(address)
@@ -18,6 +19,16 @@ func (s *Signing) SignSiteCheck(ctx context.Context, attempt, platform, address 
 	}
 	r := s.repository
 	err = r.transaction(ctx, func(tx pgx.Tx) error {
+		var eligible bool
+		if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM site_registry.sites s
+ WHERE id=$1 AND revision::text=$2 AND visibility<>'REMOVED'
+ AND NOT directory.is_redirected(s.id)
+ AND NOT EXISTS(SELECT FROM site_review.site_audits WHERE site_id=s.id AND status='PENDING' AND action='DELETE'))`, id, version).Scan(&eligible); e != nil {
+			return e
+		}
+		if !eligible {
+			return conflict()
+		}
 		now := r.now()
 		var blocked bool
 		if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM operations.platform_backoff WHERE platform=$1 AND (retry_at>$2 OR probe_until>$2))`, platform, now).Scan(&blocked); e != nil {
@@ -34,5 +45,8 @@ func (s *Signing) SignSiteCheck(ctx context.Context, attempt, platform, address 
 		endpoint.URL, endpoint.Token, e = r.edgePermit(ctx, tx, platform, "GET", address, headers.Get("X-HeyBlog-Proof"), now)
 		return e
 	})
+	if err == nil && cache != nil {
+		err = rememberChain(ctx, cache, endpoint.Token, edgeChain{Kind: "site", ID: id, Version: version, Attempt: attempt, Platform: platform, Method: "GET", Address: address})
+	}
 	return endpoint, headers, err
 }

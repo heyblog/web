@@ -37,10 +37,10 @@ func (r *Repository) checkSites(ctx context.Context, in *checkQuery) (checkPage,
 	rows, err := r.pool.Query(ctx, `SELECT id::text,scheme||'://'||normalized_host||base_path,blog_status,basic_annotated,friends_annotated,
  revision::text,directory.site_blocker(id,normalized_host)
  FROM site_registry.sites s WHERE s.id>coalesce(nullif($1,'')::uuid,'00000000-0000-0000-0000-000000000000')
- AND ($2='' OR s.id=nullif($2,'')::uuid) AND visibility<>'REMOVED'
+ AND ($3 <> 'blog' OR blog_status='BLOG') AND ($2='' OR s.id=nullif($2,'')::uuid) AND visibility<>'REMOVED'
  AND NOT directory.is_redirected(s.id)
  AND NOT EXISTS(SELECT FROM site_review.site_audits WHERE site_id=s.id AND status='PENDING' AND action='DELETE')
- ORDER BY s.id LIMIT 101`, in.Cursor, in.ID)
+ ORDER BY s.id LIMIT 101`, in.Cursor, in.ID, in.Scope)
 	if err != nil {
 		return out, err
 	}
@@ -161,6 +161,7 @@ func prepareCheck(ctx context.Context, tx pgx.Tx, in CheckRequest, write bool) (
 		plan.kind = "SITE_ADDRESS"
 		p.Merged.URL = plan.address.CanonicalURL()
 		p.Skip = p.Source.URL == p.Merged.URL
+		p.TargetExists = true
 		p.Target = p.Source
 		p.moveLocations(plan.address, choices)
 	default:
@@ -183,6 +184,7 @@ func prepareCheck(ctx context.Context, tx pgx.Tx, in CheckRequest, write bool) (
 			if p.Blocked == "" {
 				p.Blocked = plan.target.detail.Blocker
 			}
+			p.TargetExists = true
 			p.Target = profileForCheck(plan.target.detail)
 			if !plan.target.row.TagCascadeID.Valid {
 				p.Target.AI = nil

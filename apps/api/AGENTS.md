@@ -169,8 +169,8 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
   private keys do not require recovery. Never overwrite the local key. Require explicit
   production configuration. Exclude mock-only skips before sampling and schedule retries.
 - Keep ES256 signing and encrypted keys in the API. Persist attempt identity and reauthorize
-  every hop. `packages/go/edgerequest` owns public-target checks, redirects and byte-preserving
-  headers with `apps/edge`. Never forward service tokens. Queue HTTP FILE/META checks with
+  every hop. `apps/edge` owns target DNS and follows redirects with fresh API permits.
+  `packages/go/edgerequest` verifies the returned path and preserves header bytes. Never forward service tokens. Queue HTTP FILE/META checks with
   applicant-only progress. DNS TXT remains synchronous.
 
 ## Verification

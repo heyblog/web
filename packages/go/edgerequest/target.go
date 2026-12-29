@@ -1,11 +1,9 @@
 package edgerequest
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"strings"
 
 	"golang.org/x/net/http/httpguts"
@@ -27,36 +25,6 @@ func PublicIP(ip netip.Addr) bool {
 		}
 	}
 	return true
-}
-func (c *Client) target(ctx context.Context, raw string) (*url.URL, string, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, "", &Error{Kind: Cancelled, Cause: err}
-	}
-	parsed, err := canonicalTarget(raw)
-	if err != nil {
-		return nil, "", err
-	}
-	var ips []netip.Addr
-	if ip, parseErr := netip.ParseAddr(parsed.Hostname()); parseErr == nil {
-		ips = []netip.Addr{ip}
-	} else {
-		ips, err = c.config.Resolver.LookupNetIP(ctx, "ip", parsed.Hostname())
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, "", &Error{Kind: Cancelled, Cause: ctx.Err()}
-			}
-			return nil, "", &Error{Kind: DNS, Cause: err}
-		}
-	}
-	if len(ips) == 0 {
-		return nil, "", &Error{Kind: DNS, Cause: errors.New("target has no addresses")}
-	}
-	for _, ip := range ips {
-		if !PublicIP(ip) {
-			return nil, "", &Error{Kind: Security, Cause: errors.New("target address is not public")}
-		}
-	}
-	return parsed, ips[0].String(), nil
 }
 
 // SafeHeaders restricts task-controlled headers. Service authentication never enters this map.

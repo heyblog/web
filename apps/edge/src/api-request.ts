@@ -2,7 +2,7 @@ import { type Deadline, nativeTimeout } from './deadline.ts';
 
 export const apiTimeoutMs = 3000;
 export type ApiFetch = (url: string, init: RequestInit) => Promise<Response>;
-type Operation = 'challenge' | 'consume' | 'jwks';
+type Operation = 'challenge' | 'consume' | 'jwks' | 'advance';
 
 export class KeyReadError extends Error {
   readonly reason: 'invalid_key' | 'key_import_failed';
@@ -28,7 +28,7 @@ export async function apiRequest<T>(
 ): Promise<T> {
   let response: Response | undefined;
   try {
-    return await deadline.run(apiTimeoutMs, signal, async () => {
+    return await deadline.run(operation === 'advance' ? 8500 : apiTimeoutMs, signal, async () => {
       response = await send(url, {
         ...init,
         redirect: 'manual',

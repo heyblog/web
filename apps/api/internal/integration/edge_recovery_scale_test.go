@@ -100,7 +100,7 @@ func (*redisInterruption) ProcessPipelineHook(next redis.ProcessPipelineHook) re
 }
 func (f *redisInterruption) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
-		if cmd.Name() == "evalsha" && len(cmd.Args()) > 3 && cmd.Args()[2] == 2 && !f.failed.Swap(true) {
+		if cmd.Name() == "evalsha" && len(cmd.Args()) > 3 && cmd.Args()[2] == 4 && !f.failed.Swap(true) {
 			return io.ErrUnexpectedEOF
 		}
 		return next(ctx, cmd)

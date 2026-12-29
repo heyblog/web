@@ -1,4 +1,4 @@
-import type { EdgeRequest } from './protocol.ts';
+import type { ChainRequest, EdgeRequest } from './protocol.ts';
 
 export function publicIP(raw: string): boolean {
   const ip = raw.replace(/^\[|\]$/g, '').toLowerCase();
@@ -8,7 +8,7 @@ export function publicIP(raw: string): boolean {
     const [first, second = '0'] = ip.split(':');
     if (
       first === '2002' ||
-      (first === '2001' && (Number.parseInt(second, 16) < 0x200 || second === 'db8'))
+      (first === '2001' && (Number.parseInt(second || '0', 16) < 0x200 || second === 'db8'))
     )
       return false;
     return true;
@@ -30,7 +30,7 @@ export function publicIP(raw: string): boolean {
     (a === 203 && b === 0 && c === 113)
   );
 }
-export function safeTarget(request: EdgeRequest): boolean {
+export function safeTarget(request: ChainRequest): boolean {
   const url = new URL(request.url);
   // Go signs the exact supplied URL. Fetch's WHATWG normalization must not
   // attach that proof to another path, host spelling, or effective URL.
@@ -41,7 +41,7 @@ export function safeTarget(request: EdgeRequest): boolean {
     url.password ||
     url.hash ||
     (url.port && !['80', '443'].includes(url.port)) ||
-    !publicIP(request.resolvedIP)
+    (request.resolvedIP !== undefined && !publicIP(request.resolvedIP))
   )
     return false;
   const host = url.hostname;
