@@ -26,10 +26,18 @@ import (
 const activeChain = replayPrefix + "next:"
 
 type edgeChain struct {
+	UpgradeKey                                            string
 	Kind, ID, Version, Attempt, Platform, Method, Address string
 	Fence                                                 taskprotocol.Fence
 	Retry, Hop                                            int
 	Seen                                                  []string
+}
+
+func (c edgeChain) limit() int {
+	if c.Kind == "site" {
+		return edgerequest.MaxRedirects
+	}
+	return 3
 }
 
 func chainKey(token string) string {
@@ -89,7 +97,7 @@ func (r Routes) advance(ctx context.Context, in *advanceInput) (nextPermit, erro
 	var c edgeChain
 	b := in.Body
 	raw, err := r.Redis.GetDel(ctx, activeChain+b.Continuation).Bytes()
-	if err != nil || json.Unmarshal(raw, &c) != nil || addressDigest(b.URL) != c.Address || c.Hop >= 3 || !isRedirect(b.Status) || b.Location == "" || strings.ContainsAny(b.Location, "\r\n") {
+	if err != nil || json.Unmarshal(raw, &c) != nil || addressDigest(b.URL) != c.Address || c.Hop >= c.limit() || !isRedirect(b.Status) || b.Location == "" || strings.ContainsAny(b.Location, "\r\n") {
 		return out, edgeDenied()
 	}
 	base, err := url.Parse(b.URL)
@@ -111,7 +119,7 @@ func (r Routes) advance(ctx context.Context, in *advanceInput) (nextPermit, erro
 	switch c.Kind {
 	case "site":
 		p.ID = uuid.NewString()
-		endpoint, headers, e := r.Signing.SignSiteCheck(ctx, nil, c.ID, c.Version, p.ID, c.Platform, next)
+		endpoint, headers, e := r.Signing.SignSiteCheck(ctx, nil, c.ID, c.Version, p.ID, c.Platform, next, "")
 		if e != nil {
 			return out, e
 		}
@@ -146,6 +154,12 @@ func (r Routes) advance(ctx context.Context, in *advanceInput) (nextPermit, erro
 	c.Attempt, c.Address = p.ID, next
 	if err = rememberChain(ctx, r.Redis, p.EdgeToken, c); err != nil {
 		return out, err
+	}
+	// Advance only an unspent HTTP upgrade grant, retaining its original expiry.
+	if c.UpgradeKey != "" {
+		if err = r.Redis.SetXX(ctx, c.UpgradeKey, addressDigest(next), redis.KeepTTL).Err(); err != nil {
+			return out, consumeUnavailable("redis")
+		}
 	}
 	out = nextPermit{URL: next, Token: p.EdgeToken, Attempt: p.ID, Headers: map[string]string{}}
 	for k, v := range p.Headers {

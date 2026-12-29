@@ -193,7 +193,7 @@ apps/edge/
 
 [执行接口](./src/app.ts)接收 `POST /v1/execute`。调用方使用 API 签发的短时 ES256 JWT 认证。目标站点只接收校验过的请求头，不会收到 JWT 或其他调用凭据。
 
-以下为请求结构示例。调用方使用 API 返回的请求头和临时令牌。每次执行最多跟随 3 次跳转。启用 `sameOrigin` 后，协议、主机或端口变化都会终止执行。
+以下为请求结构示例。调用方使用 API 返回的请求头和临时令牌。站点检测最多跟随 10 次跳转，后台任务和试请求最多跟随 3 次。启用 `sameOrigin` 后，协议、主机或端口变化都会终止执行。
 
 Edge 使用 DNS over HTTPS 并发查询 A 和 AAAA。CF 使用 `cloudflare-dns.com`，EO 使用 `doh.pub`。任一答复含非公网地址时拒绝访问。`dns_not_found` 表示未找到地址，`dns_nonpublic` 表示地址受限，`dns_timeout` 和 `resolver` 表示解析超时或异常。`resolver` 可附带 `dnsStage` 标明失败阶段。调用方无需解析博客域名。旧版单跳请求可带 `resolvedIP`，该值不参与连接。
 

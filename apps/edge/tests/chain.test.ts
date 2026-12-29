@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createApp } from '../src/app.ts';
 import { edgeAuth } from '../src/auth.ts';
 import { requestBinding } from '../src/jwt.ts';
-import type { ChainRequest, Platform } from '../src/protocol.ts';
+import { type ChainRequest, type Platform, requestSchema } from '../src/protocol.ts';
 
 import { edgeURL, endpoint, setup } from './fixtures.ts';
 
@@ -20,10 +20,11 @@ async function exercise(platform: Platform, mode = 'ok') {
     url: source,
     maxBytes: 2,
     timeoutMs: 2000,
-    maxRedirects: mode === 'limit' ? 0 : 3,
+    maxRedirects: mode === 'limit' ? 0 : 10,
     sameOrigin: mode === 'same-origin',
     headers: { 'X-HeyBlog-Proof': 'first-proof', 'User-Agent': 'first-agent' },
   };
+  assert.equal(requestSchema.safeParse({ ...input, maxRedirects: 11 }).success, false);
   const signed = await token({
     platform,
     purpose: 'execute',

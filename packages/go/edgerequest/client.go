@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// MaxRedirects bounds a single Edge request chain.
+const MaxRedirects = 10
+
 func New(config Config) *Client {
 	if config.HTTPClient == nil {
 		config.HTTPClient = &http.Client{}
@@ -28,7 +31,7 @@ func (c *Client) Execute(ctx context.Context, request Request) (result Result, e
 	if (!configured || endpoint.URL == "" || endpoint.Token == "") && c.config.EndpointResolver == nil {
 		return result, &Error{Kind: Platform, Cause: errors.New("edge platform is not configured")}
 	}
-	if request.Method != "GET" && request.Method != "HEAD" || request.MaxBytes < 1 || request.MaxBytes > 4<<20 || request.Timeout < time.Millisecond || request.Timeout > 60*time.Second || request.MaxRedirects < 0 || request.MaxRedirects > 3 || (request.Platform != Cloudflare && request.Platform != EdgeOne) {
+	if request.Method != "GET" && request.Method != "HEAD" || request.MaxBytes < 1 || request.MaxBytes > 4<<20 || request.Timeout < time.Millisecond || request.Timeout > 60*time.Second || request.MaxRedirects < 0 || request.MaxRedirects > MaxRedirects || (request.Platform != Cloudflare && request.Platform != EdgeOne) {
 		return result, &Error{Kind: Security, Cause: errors.New("invalid request limits")}
 	}
 	started := time.Now()

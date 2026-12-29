@@ -22,7 +22,7 @@ import (
 )
 
 type CheckSigner interface {
-	SignSiteCheck(context.Context, *redis.Client, string, string, string, string, string) (edgerequest.Endpoint, http.Header, error)
+	SignSiteCheck(context.Context, *redis.Client, string, string, string, string, string, string) (edgerequest.Endpoint, http.Header, error)
 }
 
 type checkRoutes struct {
@@ -39,6 +39,7 @@ type checkPermitInput struct {
 	Method       string `json:"method" enum:"GET"`
 	URL          string `json:"url" maxLength:"8192"`
 	Parent       string `json:"parent,omitempty"`
+	HTTPSUpgrade bool   `json:"httpsUpgrade,omitempty"`
 	HTTPFallback bool   `json:"httpFallback,omitempty"`
 }
 
@@ -170,7 +171,17 @@ func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermi
 	if err != nil {
 		return out, checkInvalid()
 	}
-	if in.HTTPFallback {
+	upgradePrefix := "site-check:upgrade:" + binding + ":"
+	if in.HTTPSUpgrade {
+		if in.HTTPFallback || uuid.Validate(in.Parent) != nil || !strings.HasPrefix(original, "http://") || !strings.HasPrefix(current, "https://") {
+			return out, checkInvalid()
+		}
+		prior, err := r.cache.GetDel(ctx, upgradePrefix+in.Parent).Result()
+		expected := "http://" + strings.TrimPrefix(current, "https://")
+		if err != nil || prior != fmt.Sprintf("%x", sha256.Sum256([]byte(expected))) {
+			return out, checkConflict()
+		}
+	} else if in.HTTPFallback {
 		// Only the original HTTPS address can grant a single HTTP retry.
 		if uuid.Validate(in.Parent) != nil || !strings.HasPrefix(original, "https://") ||
 			current != "http://"+strings.TrimPrefix(original, "https://") {
@@ -184,11 +195,15 @@ func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermi
 		return out, checkInvalid()
 	}
 	out.Attempt = uuid.NewString()
-	endpoint, headers, err := r.signer.SignSiteCheck(ctx, r.cache, in.ID, in.Version, out.Attempt, in.Platform, current)
+	upgradeKey := ""
+	if in.Parent == "" && strings.HasPrefix(original, "http://") {
+		upgradeKey = upgradePrefix + out.Attempt
+	}
+	endpoint, headers, err := r.signer.SignSiteCheck(ctx, r.cache, in.ID, in.Version, out.Attempt, in.Platform, current, upgradeKey)
 	if err != nil {
 		return out, err
 	}
-	if strings.HasPrefix(current, "https://") {
+	if in.Parent == "" && strings.HasPrefix(current, "https://") {
 		if err = r.cache.Set(ctx, prefix+out.Attempt, binding, time.Minute).Err(); err != nil {
 			return out, err
 		}

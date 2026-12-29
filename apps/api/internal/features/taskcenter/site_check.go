@@ -3,6 +3,7 @@ package taskcenter
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
@@ -10,7 +11,7 @@ import (
 )
 
 // SignSiteCheck uses the live signing policy and paired executor without a worker lease.
-func (s *Signing) SignSiteCheck(ctx context.Context, cache *redis.Client, id, version, attempt, platform, address string) (edgerequest.Endpoint, http.Header, error) {
+func (s *Signing) SignSiteCheck(ctx context.Context, cache *redis.Client, id, version, attempt, platform, address, upgradeKey string) (edgerequest.Endpoint, http.Header, error) {
 	var endpoint edgerequest.Endpoint
 	var headers http.Header
 	canonical, err := probeAddress(address)
@@ -46,7 +47,12 @@ func (s *Signing) SignSiteCheck(ctx context.Context, cache *redis.Client, id, ve
 		return e
 	})
 	if err == nil && cache != nil {
-		err = rememberChain(ctx, cache, endpoint.Token, edgeChain{Kind: "site", ID: id, Version: version, Attempt: attempt, Platform: platform, Method: "GET", Address: address})
+		if upgradeKey != "" {
+			if err = cache.Set(ctx, upgradeKey, addressDigest(address), 2*time.Minute).Err(); err != nil {
+				return endpoint, nil, err
+			}
+		}
+		err = rememberChain(ctx, cache, endpoint.Token, edgeChain{UpgradeKey: upgradeKey, Kind: "site", ID: id, Version: version, Attempt: attempt, Platform: platform, Method: "GET", Address: address})
 	}
 	return endpoint, headers, err
 }

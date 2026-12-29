@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"testing"
@@ -345,6 +346,36 @@ func TestSiteChecks(t *testing.T) {
 		 JOIN site_review.site_changes c ON s.id=c.site_id WHERE s.id=$1 AND c.kind='SITE_ADDRESS'`, id).Scan(&scheme, &oldURL)
 		if err != nil || scheme != "http" || oldURL != httpsURL {
 			t.Fatalf("HTTP downgrade or address history missing: %v", err)
+		}
+		origin := object{"id": id.String(), "version": "2", "platform": "CF", "method": "GET", "url": httpURL}
+		grant := call("authorize", origin, 200)
+		upgrade := object{"id": id.String(), "version": "2", "platform": "CF", "method": "GET", "url": httpsURL, "parent": grant["attempt"], "httpsUpgrade": true}
+		current := httpURL
+		for i := 1; i <= 11; i++ {
+			next := fmt.Sprintf("http://new.example.test/%d", i)
+			input := object{"url": current, "continuation": consume(grant["token"]), "status": 307, "location": next, "durationMs": 1}
+			if i == 11 {
+				edgeCall("advance", input, 401)
+				break
+			}
+			if err := json.Unmarshal(edgeCall("advance", input, 200).Body.Bytes(), &grant); err != nil {
+				t.Fatal(err)
+			}
+			current = next
+		}
+		upgrade["url"] = "https://new.example.test/10"
+		upgrade["platform"] = "EO"
+		call("authorize", upgrade, 409)
+		upgrade["platform"] = "CF"
+		call("authorize", upgrade, 200)
+		call("authorize", upgrade, 409)
+		upgrade["parent"] = call("authorize", origin, 200)["attempt"]
+		call("authorize", upgrade, 409)
+		for i, target := range []string{httpURL + "new/", httpsURL + "new/"} {
+			update := object{"id": id.String(), "version": fmt.Sprint(i + 2), "action": "redirect", "targetUrl": target}
+			update["revision"] = call("preview", update, 200)["revision"]
+			update["mode"], update["key"] = "auto", uuid.NewString()
+			call("apply", update, 200)
 		}
 	})
 	// Choosing the new URL turns two identical feeds into competing defaults.

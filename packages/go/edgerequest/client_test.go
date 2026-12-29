@@ -174,3 +174,26 @@ func TestRedirectLimitPreservesLastResponse(t *testing.T) {
 	require.Equal(t, 301, obs.Result.Status)
 	require.Equal(t, "/next", obs.Result.Headers.Get("Location"))
 }
+
+func TestSiteRedirectLimit(t *testing.T) {
+	req := probe()
+	req.MaxRedirects = 10
+	current := req.URL
+	var hops []wireHop
+	for i := range 10 {
+		next := fmt.Sprintf("https://example.com/%d", i)
+		hops = append(hops, wireHop{URL: current, Status: 303, Location: next})
+		current = next
+	}
+	hops = append(hops, wireHop{URL: current, Status: 200})
+	client, auth := wireClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		require.NoError(t, json.NewEncoder(w).Encode(wireResponse{Status: 200, FinalURL: current, Hops: hops}))
+	})
+	result, err := client.Execute(t.Context(), req)
+	require.NoError(t, err)
+	require.Len(t, result.Redirects, 10)
+	req.MaxRedirects = 11
+	_, err = client.Execute(t.Context(), req)
+	require.Error(t, err)
+	require.EqualValues(t, 1, auth.calls.Load())
+}

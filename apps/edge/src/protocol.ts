@@ -18,7 +18,7 @@ export const requestSchema = z
     timeoutMs: z.number().int().min(1).max(60000),
     // Accepted only for compatibility with single-hop callers. Never used for dialing.
     resolvedIP: z.string().max(64).optional(),
-    maxRedirects: z.int().min(0).max(3).optional(),
+    maxRedirects: z.int().min(0).max(10).optional(),
     sameOrigin: z.boolean().optional(),
   })
   .refine((r) => r.maxRedirects === undefined || r.resolvedIP === undefined);
