@@ -212,7 +212,9 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	}
 	res = fixture.request(http.MethodGet, detailPath, "")
 	detail = siteaudit.AnnotationDetail{}
-	if json.Unmarshal(res.Body.Bytes(), &detail) != nil || detail.BlogStatus != confirmed || len(detail.Incoming) != 1 || len(detail.Outgoing) != 1 {
+	if json.Unmarshal(res.Body.Bytes(), &detail) != nil || detail.BlogStatus != confirmed ||
+		detail.FriendsAnnotated || len(detail.Incoming) != 0 || len(detail.Outgoing) != 0 ||
+		detail.NonBlogReference == nil || len(detail.NonBlogReference.Incoming) != 1 || len(detail.NonBlogReference.Outgoing) != 1 {
 		t.Fatalf("annotation rollback = %d %s", res.Code, res.Body)
 	}
 	response = save(siteaudit.AnnotationPatch{ExpectedRevision: detail.Revision, FriendVersion: detail.FriendVersion, BlogStatus: &excluded})

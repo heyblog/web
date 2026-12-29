@@ -578,9 +578,9 @@ type SiteReviewSiteAudit struct {
 	UpdatedAt pgtype.Timestamptz
 	// Authenticated submitting account; null for anonymous submissions or deleted accounts.
 	SubmitterUserID pgtype.UUID
-	// Server assigned origin including owner removal and former owner restoration.
+	// Server-assigned origin including direct publication from friend annotation.
 	SourceChannel string
-	// Authenticated owner source site for updates and friend recommendations.
+	// Source site of an owner operation or an administrative friend annotation.
 	SourceSiteID pgtype.UUID
 	// Immutable ownership generation captured when the owner submitted the request.
 	OwnershipID pgtype.UUID

@@ -4,6 +4,7 @@ import type {
   AnnotationFields,
   AnnotationOptions,
   AnnotationPatch,
+  FriendReason,
   OutgoingLink,
 } from '../../api/site-annotation/annotation.types.ts';
 import { annotationCompletionStages } from '../../api/site-annotation/annotation.types.ts';
@@ -80,6 +81,7 @@ export function annotationDraft(detail: AnnotationDetail, options?: AnnotationOp
 }
 
 export type AnnotationOutgoingDraftRow = AnnotationFields['outgoing'][number] & {
+  issue?: FriendReason;
   readonly target_site?: OutgoingLink['target_site'];
 };
 

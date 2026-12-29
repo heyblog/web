@@ -7,6 +7,7 @@
     summary: string;
     addressInput?: HTMLInputElement;
     addressInvalid?: boolean;
+    addressReadonly?: boolean;
     addressDescription?: string;
     onAddressInput?: () => void;
     afterAddress?: Snippet;
@@ -18,6 +19,7 @@
     summary = $bindable(),
     addressInput = $bindable(),
     addressInvalid,
+    addressReadonly = false,
     addressDescription,
     onAddressInput,
     afterAddress,
@@ -43,6 +45,7 @@
     class="min-h-11 min-w-0 rounded-sm border border-line-strong bg-surface px-3"
     bind:this={addressInput}
     bind:value={url}
+    readonly={addressReadonly}
     name="url"
     inputmode="url"
     autocomplete="url"

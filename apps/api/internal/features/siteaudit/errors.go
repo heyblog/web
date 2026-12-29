@@ -2,12 +2,15 @@ package siteaudit
 
 import (
 	"net/http"
+
+	"heyblog-api/internal/platform/apperror"
 )
 
 type ServiceError struct {
-	Code       string
-	StatusCode int
-	Detail     string
+	InvalidParams []apperror.InvalidParam
+	Code          string
+	StatusCode    int
+	Detail        string
 }
 
 func (err *ServiceError) Error() string { return err.Code }

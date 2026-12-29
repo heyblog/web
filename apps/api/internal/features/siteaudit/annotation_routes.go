@@ -77,6 +77,10 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 		func(ctx context.Context, input *annotationNextInput, _ auth.User) (AnnotationNext, error) {
 			return repository.nextAnnotation(ctx, defaultAnnotationMode(input.Mode), strings.TrimSpace(input.Exclude))
 		})
+	registerAnnotationOperation(api, operation("admit-annotation-friend", http.MethodPost, "/{shortId}/friend-targets", "Publish a new blog from friend annotation"), authentication,
+		func(ctx context.Context, input *shortIDBodyInput[SiteInput], actor auth.User) (AnnotationFriendSite, error) {
+			return repository.admitAnnotationFriend(ctx, actor, input.ShortID, input.Body)
+		})
 	registerAnnotationOperation(api, operation("get-site-annotation", http.MethodGet, "/{shortId}", "Get site annotation detail"), authentication,
 		func(ctx context.Context, input *shortIDInput, actor auth.User) (AnnotationDetail, error) {
 			detail, err := repository.annotationDetail(ctx, input.ShortID)
@@ -88,6 +92,10 @@ func RegisterAnnotationRoutes(api huma.API, repository *Repository, authenticati
 	registerAnnotationOperation(api, operation("update-site-annotation", http.MethodPatch, "/{shortId}", "Save site annotation"), authentication,
 		func(ctx context.Context, input *shortIDBodyInput[AnnotationPatch], actor auth.User) (AnnotationDetail, error) {
 			return repository.saveAnnotation(ctx, annotationChange{ShortID: input.ShortID, ActorID: actor.ID, Patch: input.Body})
+		})
+	registerAnnotationOperation(api, operation("search-annotation-friend-targets", http.MethodGet, "/{shortId}/friend-targets", "Find friend targets and check eligibility"), authentication,
+		func(ctx context.Context, input *annotationTargetQuery, _ auth.User) (annotationTargetResults, error) {
+			return repository.annotationTargets(ctx, *input)
 		})
 	registerAnnotationOperation(api, operation("list-site-annotation-history", http.MethodGet, "/{shortId}/history", "List site annotation history"), authentication,
 		func(ctx context.Context, input *annotationHistoryInput, actor auth.User) (annotationPage[AnnotationHistory], error) {

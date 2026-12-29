@@ -69,7 +69,11 @@ const canManageTaxonomy =
         </div>
         <div class="bg-surface p-4">
           <p class="text-xs text-fg-muted">提交者</p>
-          <p class="mt-1 text-sm">{detail.submitter_name || '匿名'}</p>
+          <p class="mt-1 text-sm">
+            {detail.source_channel === 'FRIEND_ANNOTATION'
+              ? '标注管理员'
+              : detail.submitter_name || '匿名'}
+          </p>
         </div>
         <div class="min-w-0 bg-surface p-4">
           <p class="text-xs text-fg-muted">审核编号</p>
@@ -82,22 +86,28 @@ const canManageTaxonomy =
         <div>
           <dt class="text-xs text-fg-muted">提交渠道</dt>
           <dd class="mt-1 text-sm">
-            {detail.source_channel === 'OWNER_FRIEND_LINK'
-              ? '站长友链推荐'
-              : detail.source_channel === 'OWNER_DELETE'
-                ? '站长申请下架'
-                : detail.source_channel === 'FORMER_OWNER_RESTORE'
-                  ? '原站长申请恢复'
-                  : detail.source_channel === 'OWNER_UPDATE'
-                    ? '站长资料变更'
-                    : detail.source_channel === 'ACCOUNT_SUBMISSION'
-                      ? '用户提交'
-                      : '公开提交'}
+            {detail.source_channel === 'FRIEND_ANNOTATION'
+              ? '友链标注收录'
+              : detail.source_channel === 'OWNER_FRIEND_LINK'
+                ? '站长友链推荐'
+                : detail.source_channel === 'OWNER_DELETE'
+                  ? '站长申请下架'
+                  : detail.source_channel === 'FORMER_OWNER_RESTORE'
+                    ? '原站长申请恢复'
+                    : detail.source_channel === 'OWNER_UPDATE'
+                      ? '站长资料变更'
+                      : detail.source_channel === 'ACCOUNT_SUBMISSION'
+                        ? '用户提交'
+                        : '公开提交'}
           </dd>
         </div>
         <div>
           <dt class="text-xs text-fg-muted">提交用户</dt>
-          <dd class="mt-1 font-mono text-sm break-all">{detail.submitter_user_id || '匿名'}</dd>
+          <dd class="mt-1 font-mono text-sm break-all">
+            {detail.source_channel === 'FRIEND_ANNOTATION'
+              ? '无申请人'
+              : detail.submitter_user_id || '匿名'}
+          </dd>
         </div>
         <div>
           <dt class="text-xs text-fg-muted">来源站点</dt>

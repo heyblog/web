@@ -45,7 +45,13 @@ func (repo *Repository) saveAnnotation(ctx context.Context, change annotationCha
 	if err != nil {
 		return AnnotationDetail{}, err
 	}
-	if _, err = q.LockSiteByID(ctx, parent.ID); err != nil {
+	hosts := make([]string, 0, len(change.Patch.Outgoing))
+	for _, link := range change.Patch.Outgoing {
+		if address, e := site.NormalizeAddress(link.TargetURL); e == nil {
+			hosts = append(hosts, address.NormalizedHost)
+		}
+	}
+	if _, err = q.LockAnnotationEndpoints(ctx, dbgen.LockAnnotationEndpointsParams{SourceID: parent.ID, Hosts: hosts}); err != nil {
 		return AnnotationDetail{}, err
 	}
 	row, err := q.GetSiteByID(ctx, parent.ID)
@@ -139,8 +145,7 @@ func annotationDiff(before, after AnnotationDetail) (map[string]json.RawMessage,
 			delete(afterValues, field)
 		}
 	}
-	if after.BlogStatus != site.BlogConfirmed && after.BlogStatus != site.BlogURLInvalid &&
-		(before.BlogStatus == site.BlogConfirmed || before.BlogStatus == site.BlogURLInvalid) {
+	if before.BlogStatus == site.BlogConfirmed && after.BlogStatus != site.BlogConfirmed {
 		// Retain the original relationships in the single recovery reference.
 		delete(beforeValues, "outgoing")
 		delete(afterValues, "outgoing")

@@ -11,6 +11,66 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const annotationFriendTargets = `-- name: AnnotationFriendTargets :many
+SELECT s.short_id, s.normalized_host, s.blog_status, s.visibility,
+       (s.scheme||'://'||s.normalized_host||s.base_path)::text AS url,
+       COALESCE(p.data->>'name',s.normalized_host)::text AS name,
+       COALESCE(p.data->>'summary','')::text AS summary,
+       directory.is_redirected(s.id)::boolean AS redirected,
+       EXISTS(SELECT FROM site_review.site_audits a
+               WHERE a.site_id=s.id AND a.action='DELETE' AND a.status='PENDING') AS pending_delete
+  FROM site_registry.sites s
+ CROSS JOIN LATERAL site_review.last_profile(s.id) AS p(data)
+ WHERE s.normalized_host=ANY($1::text[]) OR s.short_id=ANY($2::text[])
+`
+
+type AnnotationFriendTargetsParams struct {
+	Hosts    []string
+	ShortIds []string
+}
+
+type AnnotationFriendTargetsRow struct {
+	ShortID        string
+	NormalizedHost string
+	BlogStatus     string
+	Visibility     string
+	Url            string
+	Name           string
+	Summary        string
+	Redirected     bool
+	PendingDelete  bool
+}
+
+func (q *Queries) AnnotationFriendTargets(ctx context.Context, arg AnnotationFriendTargetsParams) ([]AnnotationFriendTargetsRow, error) {
+	rows, err := q.db.Query(ctx, annotationFriendTargets, arg.Hosts, arg.ShortIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AnnotationFriendTargetsRow{}
+	for rows.Next() {
+		var i AnnotationFriendTargetsRow
+		if err := rows.Scan(
+			&i.ShortID,
+			&i.NormalizedHost,
+			&i.BlogStatus,
+			&i.Visibility,
+			&i.Url,
+			&i.Name,
+			&i.Summary,
+			&i.Redirected,
+			&i.PendingDelete,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const annotationPendingAudit = `-- name: AnnotationPendingAudit :one
 SELECT COALESCE((
     SELECT audit.id::text
@@ -449,6 +509,37 @@ func (q *Queries) ListSiteAnnotationHistory(ctx context.Context, arg ListSiteAnn
 	return items, nil
 }
 
+const lockAnnotationEndpoints = `-- name: LockAnnotationEndpoints :many
+SELECT id FROM site_registry.sites
+ WHERE id=$1 OR normalized_host=ANY($2::text[])
+ ORDER BY id FOR UPDATE
+`
+
+type LockAnnotationEndpointsParams struct {
+	SourceID pgtype.UUID
+	Hosts    []string
+}
+
+func (q *Queries) LockAnnotationEndpoints(ctx context.Context, arg LockAnnotationEndpointsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockAnnotationEndpoints, arg.SourceID, arg.Hosts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockFriendGraphWrite = `-- name: LockFriendGraphWrite :exec
 SELECT directory.lock_friend_graph_write()
 `
@@ -480,6 +571,42 @@ func (q *Queries) PickNextAnnotationSite(ctx context.Context, arg PickNextAnnota
 	var short_id string
 	err := row.Scan(&short_id)
 	return short_id, err
+}
+
+const searchAnnotationFriendHosts = `-- name: SearchAnnotationFriendHosts :many
+SELECT s.normalized_host FROM site_registry.sites s
+ LEFT JOIN blog.blogs b ON b.id=s.id
+ WHERE s.normalized_host=$1::text OR s.short_id=$2::text
+    OR strpos(s.normalized_host, lower($2))>0
+    OR strpos(lower(coalesce(b.name,site_review.last_profile(s.id)->>'name')),lower($2))>0
+ ORDER BY (s.normalized_host=$1) DESC, (s.short_id=$2) DESC,
+          (s.blog_status='BLOG') DESC, s.normalized_host
+ LIMIT 12
+`
+
+type SearchAnnotationFriendHostsParams struct {
+	Host string
+	Term string
+}
+
+func (q *Queries) SearchAnnotationFriendHosts(ctx context.Context, arg SearchAnnotationFriendHostsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, searchAnnotationFriendHosts, arg.Host, arg.Term)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var normalized_host string
+		if err := rows.Scan(&normalized_host); err != nil {
+			return nil, err
+		}
+		items = append(items, normalized_host)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateSiteAnnotation = `-- name: UpdateSiteAnnotation :one

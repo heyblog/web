@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { SessionUser } from '../src/api/auth/auth.types.ts';
+import { requestAnnotation } from '../src/api/site-annotation/annotation.browser.ts';
 import { forwardAnnotation } from '../src/api/site-annotation/annotation.server.ts';
-import { parseAnnotationPatch } from '../src/api/site-annotation/annotation-patch.ts';
+import { annotationTarget } from '../src/api/site-annotation/annotation-contract.ts';
+import {
+  parseAnnotationPatch,
+  parseFriendAdmission,
+} from '../src/api/site-annotation/annotation-patch.ts';
 import {
   parseAnnotationDetail,
   parseAnnotationOptions,
@@ -14,6 +19,12 @@ import {
   annotationChanges,
   annotationDraft,
 } from '../src/application/site-annotation/annotation-draft.ts';
+import {
+  attachFriendIssues,
+  friendChoices,
+  friendMessages,
+  stageFriend,
+} from '../src/application/site-annotation/annotation-friends.ts';
 import { validateBasicAnnotation } from '../src/application/site-annotation/annotation-validation.ts';
 import { annotationValues } from '../src/application/site-annotation/annotation-values.ts';
 import {
@@ -22,6 +33,10 @@ import {
   eligiblePending,
   restorableArchivedLink,
 } from '../src/application/site-annotation/annotation-view.ts';
+import {
+  buildSubmissionPayload,
+  emptySubmission,
+} from '../src/application/site-submission/site-submission.browser.ts';
 
 test('an administrator can have annotation access without management workspace access', () => {
   const user: Pick<SessionUser, 'role' | 'permissions'> = {
@@ -603,4 +618,99 @@ test('only blog records can edit profile and active friend details', () => {
   }
   assert.equal(canAnnotateMode('basic', 'BLOG'), true);
   assert.equal(canAnnotateMode('friends', 'BLOG'), true);
+});
+
+test('unknown hosts offer both paths, pending submissions may only be recorded externally', () => {
+  const draft = annotationDraft(detail, null);
+  const results = { items: [], external_url: 'https://new.test/', pending_create: false };
+  const choices = friendChoices(results, draft, null, true);
+  assert.deepEqual(
+    choices.map((item) => item.kind),
+    ['admit', 'external'],
+  );
+  assert.ok(choices.every((item) => !item.disabled));
+  const pending = friendChoices({ ...results, pending_create: true }, draft, null, true);
+  assert.ok(pending[0]?.disabled);
+  assert.equal(pending[1]?.disabled, undefined);
+  stageFriend(draft, 25, results.external_url);
+  assert.ok(
+    friendChoices({ ...results, external_url: 'http://NEW.test/abc' }, draft, null, true).every(
+      (item) => item.disabled,
+    ),
+  );
+  assert.ok(friendChoices(results, draft, 25, true).every((item) => !item.disabled));
+  const blocked = friendChoices(
+    {
+      items: [
+        {
+          short_id: 'site789',
+          url: 'https://delete.test',
+          name: '待删除',
+          summary: '',
+          blog_status: 'BLOG',
+          blocker: 'pending_delete',
+        },
+      ],
+      pending_create: false,
+    },
+    draft,
+    null,
+    true,
+  );
+  assert.equal(blocked.length, 1);
+  assert.equal(blocked[0]?.disabled, friendMessages.pending_delete);
+});
+
+test('save failures identify every affected row and replacing one target preserves other errors', async (t) => {
+  const draft = annotationDraft(detail, null);
+  stageFriend(draft, 25, 'https://new.test');
+  const patch = annotationChanges(draft, detail, '', null).patch;
+  assert.ok(patch);
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json(
+      {
+        code: 'friend_endpoint_excluded',
+        invalid_params: [
+          { name: 'outgoing[1].target_url', reason: 'hybrid' },
+          { name: 'outgoing[0].target_url', reason: 'pending_delete' },
+          { name: 'outgoing[0].target_url', reason: 'unsafe detail' },
+          { name: 'other', reason: 'removed' },
+        ],
+      },
+      { status: 422 },
+    ),
+  );
+  const result = await requestAnnotation(detail.short_id, patch);
+  assert.equal(result.kind, 'error');
+  assert.equal(result.issues?.length, 2);
+  assert.equal(attachFriendIssues(draft, result.issues ?? []), 25);
+  assert.equal(draft.outgoing[0]?.issue, 'pending_delete');
+  stageFriend(draft, 25, 'https://replacement.test');
+  assert.equal(draft.outgoing[0]?.issue, undefined);
+  assert.equal(draft.outgoing[1]?.issue, 'hybrid');
+  assert.deepEqual(annotationChanges(draft, detail, '', null).patch?.outgoing?.[0], {
+    target_url: 'https://replacement.test',
+    link_status: 'ACTIVE',
+  });
+});
+
+test('friend lookup and admission constrain paths, origin and accepted fields', async () => {
+  const path = 'site123/friend-targets';
+  const query = new URLSearchParams({ q: 'new.test', extra: 'ignored' });
+  assert.equal(annotationTarget(path, 'GET', query), '/site123/friend-targets?q=new.test');
+  assert.equal(annotationTarget(path, 'POST', query), '/site123/friend-targets');
+  assert.equal(annotationTarget(path, 'PATCH', query), null);
+  assert.equal(annotationTarget('next/friend-targets', 'POST', query), null);
+  const site = buildSubmissionPayload(emptySubmission({ notifyByEmail: false }), 'CREATE').site;
+  assert.deepEqual(parseFriendAdmission({ ...site, reviewer: 'ignored' }), site);
+  assert.throws(() => parseFriendAdmission({ ...site, tags: [{ level: 4 }] }));
+  const response = await forwardAnnotation(
+    new Request('https://admin.test/' + path, {
+      method: 'POST',
+      headers: { Origin: 'https://other.test' },
+      body: JSON.stringify(site),
+    }),
+    path,
+  );
+  assert.equal(response.status, 403);
 });

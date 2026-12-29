@@ -22,6 +22,12 @@ func (repository *Repository) InTransaction(
 	ctx context.Context,
 	operation func(AuditTransaction) error,
 ) error {
+	return repository.inAuditTransaction(ctx, func(tx *auditTransaction) error {
+		return operation(tx)
+	})
+}
+
+func (repository *Repository) inAuditTransaction(ctx context.Context, operation func(*auditTransaction) error) error {
 	transaction, err := repository.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin site audit transaction: %w", err)

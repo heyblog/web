@@ -26,8 +26,12 @@ func seedDatabaseBackup(t *testing.T, fixture auditMigrationFixture, actor strin
 			t.Fatal(err)
 		}
 	}
-	// Existing links survive invalidation, but invalid URLs cannot create links.
+	// Invalidation archives this inactive edge. Keep a separate live edge for graph round trips.
 	if _, err := fixture.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='URL_INVALID' WHERE id=$1`, graphSiteID); err != nil {
+		t.Fatal(err)
+	}
+	live := insertBlogSite(ctx, t, fixture.pool, "GraphLive", "Live graph", "graph-live.example.test")
+	if err := queries.UpsertFriendLink(ctx, dbgen.UpsertFriendLinkParams{PSourceSiteID: live, PTargetHost: "external.example.test", PTargetUrl: "https://external.example.test/", PStatus: "INACTIVE"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.admin.Exec(ctx, `LOAD 'age'; SET search_path=ag_catalog,public; SELECT * FROM ag_catalog.cypher('directory_graph',$$ CREATE (:SiteRef {normalized_host:'isolated.example.test'}) $$) AS (v agtype)`); err != nil {

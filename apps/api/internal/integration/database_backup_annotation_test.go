@@ -208,7 +208,8 @@ func TestDatabaseBackupUpgradesSchemaThirteenAnnotationHistory(t *testing.T) {
 		   AND h.before_snapshot->>'blog_status'='HYBRID' AND h.after_snapshot->>'blog_status'='URL_INVALID'
 		   AND NOT (h.before_snapshot ? 'url_invalid' OR h.after_snapshot ? 'url_invalid')
 		   AND c.before_state #>> '{profile,blog_status}'='HYBRID' AND NOT (c.before_state->'profile' ? 'url_invalid')
-		   AND c.after_state=directory.site_change_state(s.id)
+		   AND (c.after_state #- '{profile,non_blog_reference}')=(directory.site_change_state(s.id) #- '{profile,non_blog_reference}')
+		   AND s.non_blog_reference #>> '{site,name}'='Old URL'
 		  FROM site_registry.sites s JOIN site_review.site_annotation_history h ON h.site_id=s.id
 		  JOIN site_review.site_changes c ON c.site_id=s.id AND c.site_revision=h.site_revision
 		 WHERE s.short_id='AnnOldUrl'
@@ -271,7 +272,7 @@ func TestDatabaseBackupPreservesSchemaThirteenHybridEvidence(t *testing.T) {
 	require.Equal(t, "9007199254740993", revision)
 }
 
-func TestDatabaseBackupPreservesSchemaFourteenInvalidURLLinks(t *testing.T) {
+func TestDatabaseBackupArchivesSchemaFourteenInvalidURLLinks(t *testing.T) {
 	ctx := t.Context()
 	source := newAuditMigrationFixture(t)
 	_, err := source.provider.UpTo(ctx, 32)
@@ -307,10 +308,12 @@ func TestDatabaseBackupPreservesSchemaFourteenInvalidURLLinks(t *testing.T) {
 	require.NoError(t, err)
 	var preserved bool
 	require.NoError(t, target.pool.QueryRow(ctx, `
-		SELECT blog_status='URL_INVALID' AND site_review.last_profile(s.id)->>'name'='Invalid site' AND non_blog_reference IS NULL
+		SELECT blog_status='URL_INVALID' AND site_review.last_profile(s.id)->>'name'='Invalid site' AND non_blog_reference #>> '{site,name}'='Invalid site'
+		   AND non_blog_reference #>> '{outgoing,0,target_host}'='valid14.example.test'
+		   AND non_blog_reference #>> '{incoming,0,source_short_id}'='Valid0014'
 		   AND NOT EXISTS(SELECT FROM blog.blogs WHERE id=s.id)
-		   AND EXISTS(SELECT FROM directory.annotation_outgoing_links(s.id))
-		   AND EXISTS(SELECT FROM directory.annotation_incoming_links(s.normalized_host))
+		   AND NOT EXISTS(SELECT FROM directory.annotation_outgoing_links(s.id))
+		   AND NOT EXISTS(SELECT FROM directory.annotation_incoming_links(s.normalized_host))
 		  FROM site_registry.sites s WHERE id=$1 AND short_id='Invalid14'`, id).Scan(&preserved))
 	require.True(t, preserved)
 	_, err = target.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='HYBRID' WHERE id=$1`, id)
@@ -322,4 +325,69 @@ func TestDatabaseBackupPreservesSchemaFourteenInvalidURLLinks(t *testing.T) {
 		   AND NOT EXISTS(SELECT FROM directory.backup_graph_rows('edges'))
 		  FROM site_registry.sites WHERE id=$1`, id).Scan(&archived))
 	require.True(t, archived)
+}
+
+func TestInvalidFriendsUpgradeAndRestore(t *testing.T) {
+	ctx := t.Context()
+	source := newAuditMigrationFixture(t)
+	_, err := source.provider.UpTo(ctx, 42)
+	require.NoError(t, err)
+	var admin string
+	require.NoError(t, source.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name,role)
+		VALUES('old-admin@example.test','old_admin','Old admin','SYS_ADMIN') RETURNING id::text`).Scan(&admin))
+	insertBlogSite(ctx, t, source.pool, "Mutual001", "Source", "first.example.test")
+	insertBlogSite(ctx, t, source.pool, "Mutual002", "Peer", "second.example.test")
+	_, err = source.pool.Exec(ctx, `
+		INSERT INTO blog.site_resources(site_id,kind,location_type,url_ref,url_key)
+		    SELECT id,'LINK_PAGE','RELATIVE','/friends','/friends' FROM site_registry.sites;
+		SELECT directory.upsert_friend_link(id,'https://second.example.test/','second.example.test','ACTIVE')
+		    FROM site_registry.sites WHERE short_id='Mutual001';
+		SELECT directory.upsert_friend_link(id,'https://first.example.test/','first.example.test','INACTIVE')
+		    FROM site_registry.sites WHERE short_id='Mutual002';
+		UPDATE site_registry.sites SET blog_status='URL_INVALID';
+		UPDATE site_registry.sites SET base_path='/moved' WHERE short_id='Mutual002';
+	`)
+	require.NoError(t, err)
+	file, err := databasebackup.New(source.pool).Export(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = file.Close(); _ = os.Remove(file.Name()) })
+
+	verifyArchive := func(f auditMigrationFixture) {
+		t.Helper()
+		var archived bool
+		require.NoError(t, f.pool.QueryRow(ctx, `
+			SELECT count(*)=2 AND bool_and(
+				non_blog_reference #>> '{site,resources,0,kind}'='LINK_PAGE'
+				AND non_blog_reference #>> '{outgoing,0,created_at_ms}' IS NOT NULL
+				AND non_blog_reference #>> '{incoming,0,updated_at_ms}' IS NOT NULL
+				AND CASE short_id
+				    WHEN 'Mutual001' THEN non_blog_reference #>> '{outgoing,0,target_url}'='https://second.example.test/moved'
+				                      AND non_blog_reference #>> '{incoming,0,link_status}'='INACTIVE'
+				    ELSE non_blog_reference #>> '{incoming,0,link_status}'='ACTIVE'
+				         AND non_blog_reference #>> '{outgoing,0,link_status}'='INACTIVE'
+				END)
+				AND NOT EXISTS(SELECT FROM directory.backup_graph_rows('edges'))
+				AND EXISTS(SELECT FROM site_review.profile_snapshots p
+				    WHERE p.profile #>> '{recovery,outgoing,0,target_url}'='https://second.example.test/')
+			FROM site_registry.sites`).Scan(&archived))
+		require.True(t, archived)
+	}
+
+	_, err = source.provider.Up(ctx)
+	require.NoError(t, err)
+	verifyArchive(source)
+
+	target := newAuditMigrationFixture(t)
+	_, err = target.provider.Up(ctx)
+	require.NoError(t, err)
+	var retained string
+	require.NoError(t, target.pool.QueryRow(ctx, `INSERT INTO identity.users(email,username,display_name,role)
+		VALUES('new-admin@example.test','new_admin','New admin','SYS_ADMIN') RETURNING id::text`).Scan(&retained))
+	service := databasebackup.New(target.pool)
+	preview, err := service.Inspect(ctx, file, retained)
+	require.NoError(t, err)
+	require.True(t, preview.CanRestore)
+	_, err = service.Restore(ctx, file, retained, preview.SHA256, admin)
+	require.NoError(t, err)
+	verifyArchive(target)
 }

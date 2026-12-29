@@ -1,7 +1,7 @@
 import { requestAuthAPI } from '../auth/auth.server.ts';
 
 import { annotationAPIPath, annotationBodyLimit, annotationTarget } from './annotation-contract.ts';
-import { parseAnnotationPatch } from './annotation-patch.ts';
+import { parseAnnotationPatch, parseFriendAdmission } from './annotation-patch.ts';
 
 function problem(status: number, code: string): Response {
   return Response.json(
@@ -14,7 +14,7 @@ function isPageRequest(request: Request): boolean {
   const origin = new URL(request.url).origin;
   const requestOrigin = request.headers.get('Origin');
   if (requestOrigin !== null && requestOrigin !== origin) return false;
-  if (request.method === 'PATCH' && requestOrigin !== origin) return false;
+  if (request.method !== 'GET' && requestOrigin !== origin) return false;
 
   const site = request.headers.get('Sec-Fetch-Site');
   const mode = request.headers.get('Sec-Fetch-Mode');
@@ -61,13 +61,14 @@ export async function forwardAnnotation(request: Request, path: string): Promise
   if (!isPageRequest(request)) return problem(403, 'forbidden');
 
   let body: Readonly<Record<string, unknown>> | undefined;
-  if (request.method === 'PATCH') {
+  if (request.method === 'PATCH' || request.method === 'POST') {
     if (request.headers.get('Content-Type')?.split(';')[0]?.trim() !== 'application/json')
       return problem(415, 'unsupported_media_type');
     try {
       const text = await readBody(request);
       if (text === null) return problem(413, 'request_too_large');
-      body = { ...parseAnnotationPatch(JSON.parse(text)) };
+      const parse = request.method === 'POST' ? parseFriendAdmission : parseAnnotationPatch;
+      body = { ...parse(JSON.parse(text)) };
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       return problem(400, 'invalid_request');
@@ -75,7 +76,7 @@ export async function forwardAnnotation(request: Request, path: string): Promise
   }
 
   const response = await requestAuthAPI(request, `${annotationAPIPath}${target}`, {
-    method: body ? 'PATCH' : 'GET',
+    method: request.method === 'POST' ? 'POST' : body ? 'PATCH' : 'GET',
     ...(body ? { body } : {}),
   });
   response.headers.delete('Location');

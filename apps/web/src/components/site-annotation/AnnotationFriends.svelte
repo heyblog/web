@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AnnotationDetail, OutgoingLink } from '@/api/site-annotation/annotation.types';
   import type { AnnotationDraft } from '@/application/site-annotation/annotation-draft';
+  import { friendMessages } from '@/application/site-annotation/annotation-friends';
   import {
     annotationTime,
     linkStatusLabels,
@@ -23,13 +24,21 @@
     detail,
     allocateKey,
     onPreview,
+    canAdmit,
+    onAdmit,
   }: {
     draft: AnnotationDraft;
     detail: AnnotationDetail;
     allocateKey: () => number;
+    canAdmit: boolean;
+    onAdmit: (url: string, key: number) => void;
     onPreview: (url: string) => void;
   } = $props();
 
+  let links = $state<AnnotationLinks>();
+  export function reveal(key: number) {
+    return links?.reveal(key);
+  }
   const linkPage = $derived(
     draft.resources.find((resource) => resource.kind === 'LINK_PAGE')?.url ?? '',
   );
@@ -114,8 +123,17 @@
     </div>
   </div>
 
-  <AnnotationLinks bind:draft {allocateKey} siteUrl={draft.url} {onPreview} />
-
+  {#key detail.revision}
+    <AnnotationLinks
+      bind:draft
+      {allocateKey}
+      bind:this={links}
+      shortId={detail.short_id}
+      {canAdmit}
+      {onAdmit}
+      {onPreview}
+    />
+  {/key}
   {#if archived}
     <details class={sectionClass}>
       <summary class="min-h-11 cursor-pointer py-2 text-sm font-medium sm:min-h-10">
@@ -144,6 +162,11 @@
                     url={link.target_url}
                   />
                   <span class="text-xs text-fg-muted">{linkStatusLabels[link.link_status]}</span>
+                  {#if link.restore_blocker}<p class="text-sm text-danger-fg">
+                      {friendMessages[link.restore_blocker]}
+                    </p>{:else if !current}<p class="text-sm text-fg-muted">
+                      未找到对应博客，请在上方搜索网址。
+                    </p>{/if}
                 </div>
                 <button
                   class={buttonClass}

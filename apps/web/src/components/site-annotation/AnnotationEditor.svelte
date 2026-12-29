@@ -8,6 +8,7 @@
   } from '@/api/site-annotation/annotation.browser';
   import {
     type AnnotationDetail,
+    type AnnotationFriendSite,
     type AnnotationMode,
     annotationModes,
     type AnnotationOptions,
@@ -19,6 +20,10 @@
     type AnnotationDraft,
     annotationDraft,
   } from '@/application/site-annotation/annotation-draft';
+  import {
+    attachFriendIssues,
+    stageFriend,
+  } from '@/application/site-annotation/annotation-friends';
   import {
     protectAnnotationExit,
     savePrompt,
@@ -58,18 +63,21 @@
   import AnnotationModes from './AnnotationModes.svelte';
   import AnnotationQuick from './AnnotationQuick.svelte';
   import AnnotationValues from './AnnotationValues.svelte';
+  import FriendAdmission from './FriendAdmission.svelte';
 
   let {
     actorId,
     initial,
     options: initialOptions,
     canReview,
+    canManageTaxonomy,
     initialMode,
   }: {
     actorId: string;
     initial: AnnotationDetail;
     options: AnnotationOptions | null;
     canReview: boolean;
+    canManageTaxonomy: boolean;
     initialMode: AnnotationMode;
   } = $props();
 
@@ -90,6 +98,17 @@
   let navigatingNext = $state(false);
   let ready = $state(false);
   let dialog: AnnotationDialog;
+  let friends = $state<AnnotationFriends>();
+  let admission = $state<{ url: string; key: number; source: string } | null>(null);
+  function admitted(site: AnnotationFriendSite) {
+    if (!admission || admission.source !== detail.short_id) return;
+    const key = admission.key;
+    stageFriend(draft, key, site.url, site);
+    admission = null;
+    message = '已公开收录「' + site.name + '」。新增的友链需保存标注后生效。';
+    void refreshOptions();
+    void friends?.reveal(key);
+  }
   let recovery = $state.raw<AnnotationRecovery | null>(null);
   let storageFailed = $state(false);
   let historyIndex = 0;
@@ -313,6 +332,7 @@
     recovery = null;
     detail = value;
     clearFieldError();
+    admission = null;
     draft = annotationDraft(value, options);
     reason = '';
     conflict = false;
@@ -401,19 +421,8 @@
       await revealIssue(basicIssue, 'basic');
       return;
     }
-    if (patch.outgoing && canAnnotateMode('friends', draft.blog_status)) {
-      const invalid = draft.outgoing.findIndex((link) => {
-        const url = URL.parse(link.target_url.trim());
-        return !url || !['http:', 'https:'].includes(url.protocol);
-      });
-      if (invalid >= 0) {
-        await revealIssue(
-          { field: `outgoing-${draft.outgoing[invalid]?.key}`, message: '请填写有效的友链地址。' },
-          'friends',
-        );
-        return;
-      }
-    }
+    for (const row of draft.outgoing) delete row.issue;
+    let invalidKey: number | undefined;
     const nextLinkPage = patch.resources?.find((item) => item.kind === 'LINK_PAGE')?.url;
     const oldLinkPage = detail.resources.find((item) => item.kind === 'LINK_PAGE')?.url;
     if (nextLinkPage && nextLinkPage !== oldLinkPage) {
@@ -438,10 +447,9 @@
       return;
     }
     const prompt = savePrompt(
-      (detail.blog_status === 'BLOG' || detail.blog_status === 'URL_INVALID') &&
+      detail.blog_status === 'BLOG' &&
         patch.blog_status !== undefined &&
-        patch.blog_status !== 'BLOG' &&
-        patch.blog_status !== 'URL_INVALID',
+        patch.blog_status !== 'BLOG',
       hasIneligibleChanges,
     );
     if (prompt && (await dialog.ask(prompt)) !== 'accept') return;
@@ -487,7 +495,8 @@
         if (field) saveIssue = { field, message: issue };
         else error = issue;
       } else if (result.code === 'friend_endpoint_excluded') {
-        error = '友链包含已标为非博客的站点，请移除该友链后重试。';
+        invalidKey = attachFriendIssues(draft, result.issues ?? []);
+        if (invalidKey === undefined) error = '友链状态已变化，请重新查询目标站点。';
       } else if (result.status === 409) {
         conflict = true;
       } else {
@@ -495,6 +504,11 @@
       }
     } finally {
       saving = false;
+    }
+    if (invalidKey !== undefined) {
+      setMode('friends');
+      await tick();
+      await friends?.reveal(invalidKey);
     }
     if (saveIssue) await revealIssue(saveIssue, 'basic');
     if (saved && andNext) {
@@ -520,6 +534,16 @@
 </script>
 
 <AnnotationDialog bind:this={dialog} />
+{#if admission && options && admission.source === detail.short_id}
+  <FriendAdmission
+    {options}
+    {canManageTaxonomy}
+    shortId={detail.short_id}
+    url={admission.url}
+    onCancel={() => (admission = null)}
+    onSuccess={admitted}
+  />
+{/if}
 
 <div class="grid min-w-0 gap-6">
   {#if recovery?.stale}
@@ -656,7 +680,15 @@
               {:else if stage === 'quick'}
                 <AnnotationQuick bind:draft />
               {:else if stage === 'friends'}
-                <AnnotationFriends bind:draft {detail} {allocateKey} onPreview={openInPreview} />
+                <AnnotationFriends
+                  bind:this={friends}
+                  canAdmit={Boolean(options) && detail.blog_status === 'BLOG'}
+                  onAdmit={(url, key) => (admission = { url, key, source: detail.short_id })}
+                  bind:draft
+                  {detail}
+                  {allocateKey}
+                  onPreview={openInPreview}
+                />
               {:else}
                 <AnnotationBasic bind:draft {detail} {options} {unsavedClassification} />
               {/if}

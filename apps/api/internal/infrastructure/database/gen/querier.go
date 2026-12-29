@@ -15,6 +15,7 @@ type Querier interface {
 	AddOwnerFriendRequest(ctx context.Context, arg AddOwnerFriendRequestParams) (SiteRelationsOwnerFriendLinkRequest, error)
 	AddSiteOrigin(ctx context.Context, arg AddSiteOriginParams) (SiteRegistrySiteOrigin, error)
 	AddSoftwareComponentDependency(ctx context.Context, arg AddSoftwareComponentDependencyParams) (TaxonomySoftwareComponentDependency, error)
+	AnnotationFriendTargets(ctx context.Context, arg AnnotationFriendTargetsParams) ([]AnnotationFriendTargetsRow, error)
 	AnnotationPendingAudit(ctx context.Context, arg AnnotationPendingAuditParams) (string, error)
 	ApplySiteSnapshot(ctx context.Context, arg ApplySiteSnapshotParams) (SiteRegistrySite, error)
 	ApproveSiteAudit(ctx context.Context, arg ApproveSiteAuditParams) (SiteReviewSiteAudit, error)
@@ -239,6 +240,7 @@ type Querier interface {
 	ListUserManagementPermissions(ctx context.Context, userID pgtype.UUID) ([]string, error)
 	ListUserOAuthIdentities(ctx context.Context, userID pgtype.UUID) ([]IdentityOauthIdentity, error)
 	ListVisibleSites(ctx context.Context, arg ListVisibleSitesParams) ([]ListVisibleSitesRow, error)
+	LockAnnotationEndpoints(ctx context.Context, arg LockAnnotationEndpointsParams) ([]pgtype.UUID, error)
 	LockAnnouncement(ctx context.Context, id pgtype.UUID) (ContentAnnouncement, error)
 	LockClaimSite(ctx context.Context, shortID string) (LockClaimSiteRow, error)
 	LockClaimSiteByID(ctx context.Context, dollar_1 pgtype.UUID) (pgtype.UUID, error)
@@ -295,6 +297,7 @@ type Querier interface {
 	SaveSiteAuditReviewDraft(ctx context.Context, arg SaveSiteAuditReviewDraftParams) (SiteReviewSiteAudit, error)
 	// The caller has just inserted or revision-checked the parent in the same transaction.
 	SaveSiteProfile(ctx context.Context, arg SaveSiteProfileParams) error
+	SearchAnnotationFriendHosts(ctx context.Context, arg SearchAnnotationFriendHostsParams) ([]string, error)
 	SearchSitesForSubmission(ctx context.Context, query string) ([]SearchSitesForSubmissionRow, error)
 	SetAccountProfile(ctx context.Context, arg SetAccountProfileParams) (IdentityUser, error)
 	SetManagedProfile(ctx context.Context, arg SetManagedProfileParams) (IdentityUser, error)

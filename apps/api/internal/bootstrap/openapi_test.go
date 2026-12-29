@@ -100,6 +100,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/web/management/site-annotations", "/api/web/management/site-annotations/options",
 		"/api/web/management/site-annotations/stats", "/api/web/management/site-annotations/next",
 		"/api/web/management/site-annotations/{shortId}", "/api/web/management/site-annotations/{shortId}/history",
+		"/api/web/management/site-annotations/{shortId}/friend-targets",
 		"/api/web/management/sites",
 		"/api/web/management/sites/{shortId}", "/api/web/management/sites/{shortId}/changes",
 		"/api/web/management/sites/{shortId}/changes/{changeId}/revert",
@@ -203,6 +204,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		{method: "post", path: "/api/web/management/tasks/probes", schemes: []string{"webToken", "accessCookie"}},
 		{method: "get", path: "/api/web/management/site-annotations", schemes: []string{"webToken", "accessCookie"}},
 		{method: "patch", path: "/api/web/management/site-annotations/{shortId}", schemes: []string{"webToken", "accessCookie"}},
+		{method: "post", path: "/api/web/management/site-annotations/{shortId}/friend-targets", schemes: []string{"webToken", "accessCookie"}},
 		{method: "patch", path: "/api/web/management/sites/{shortId}", schemes: []string{"webToken", "accessCookie"}},
 		{method: "post", path: "/api/web/management/sites/{shortId}/changes/{changeId}/revert", schemes: []string{"webToken", "accessCookie"}},
 		{method: "get", path: "/api/web/management/sites", schemes: []string{"webToken", "accessCookie"}},
@@ -279,8 +281,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			operationIDs[operation.OperationID] = method + " " + path
 		}
 	}
-	if operationCount != 244 {
-		t.Fatalf("documented operation count = %d, want 244", operationCount)
+	if operationCount != 246 {
+		t.Fatalf("documented operation count = %d, want 246", operationCount)
 	}
 	importOperation := raw.Paths["/api/internal/v1/data-import"]["post"]
 	if !strings.Contains(string(importOperation), `"multipart/form-data"`) ||

@@ -58,12 +58,14 @@ type AnnotationFriendInput struct {
 }
 
 type AnnotationOutgoing struct {
+	RestoreBlocker string `json:"restore_blocker,omitempty"`
 	AnnotationFriendInput
 	TargetHost string                `json:"target_host"`
 	TargetSite *AnnotationFriendSite `json:"target_site"`
 }
 
 type AnnotationFriendSite struct {
+	Blocker    string          `json:"blocker,omitempty"`
 	ShortID    string          `json:"short_id"`
 	Name       string          `json:"name"`
 	Summary    string          `json:"summary"`

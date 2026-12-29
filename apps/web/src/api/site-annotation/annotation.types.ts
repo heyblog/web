@@ -65,7 +65,34 @@ export interface AnnotationFeed extends FeedInput {
   readonly id: string;
   readonly is_enabled: boolean;
 }
+export const friendBlockers = [
+  'pending_delete',
+  'removed',
+  'redirected',
+  'self',
+  'non_blog',
+  'url_invalid',
+  'unreviewed',
+  'hybrid',
+] as const;
+export const friendReasons = [
+  ...friendBlockers,
+  'duplicate',
+  'invalid_url',
+  'target_changed',
+] as const;
+export type FriendReason = (typeof friendReasons)[number];
+export interface FriendIssue {
+  readonly index: number;
+  readonly reason: FriendReason;
+}
+export interface FriendTargets {
+  readonly items: readonly AnnotationFriendSite[];
+  readonly external_url?: string;
+  readonly pending_create: boolean;
+}
 export interface AnnotationFriendSite {
+  readonly blocker?: (typeof friendBlockers)[number];
   readonly short_id: string;
   readonly name: string;
   readonly summary: string;
@@ -73,6 +100,7 @@ export interface AnnotationFriendSite {
   readonly blog_status: AnnotationItem['blog_status'];
 }
 export interface OutgoingLink {
+  readonly restore_blocker?: AnnotationFriendSite['blocker'];
   readonly target_host: string;
   readonly target_site: AnnotationFriendSite | null;
   readonly target_url: string;

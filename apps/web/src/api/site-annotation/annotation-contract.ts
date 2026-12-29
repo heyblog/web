@@ -70,6 +70,13 @@ export function annotationTarget(
 ): string | null {
   const [id, child, ...rest] = path.split('/');
   if (rest.length) return null;
+  if (isAnnotationID(id) && !isReservedAnnotationID(id) && child === 'friend-targets') {
+    if (method === 'POST') return `/${id}/friend-targets`;
+    const q = query.get('q')?.trim();
+    if (method === 'GET' && q && q.length <= 2048)
+      return `/${id}/friend-targets?${new URLSearchParams({ q })}`;
+    return null;
+  }
   if (method === 'GET') {
     if (path === '') return `?${annotationQuery(query, 'list')}`;
     if (path === 'options') return '/options';

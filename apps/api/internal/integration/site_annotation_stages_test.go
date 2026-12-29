@@ -198,14 +198,19 @@ func TestSiteAnnotationRepeatedExclusion(t *testing.T) {
 	save(siteaudit.AnnotationPatch{IsAIOperated: &marked})
 	invalid := site.BlogURLInvalid
 	save(siteaudit.AnnotationPatch{BlogStatus: &invalid})
-	require.Len(t, detail.Outgoing, 1)
-	require.Len(t, detail.Incoming, 1)
-	require.Nil(t, detail.NonBlogReference)
+	checkReference(1)
+	require.Len(t, detail.NonBlogReference.Incoming, 1)
+	require.Equal(t, friendHost, detail.NonBlogReference.Outgoing[0].TargetHost)
+	require.Equal(t, "Archive02", detail.NonBlogReference.Incoming[0].SourceShortID)
 	_, err := q.ClaimSite(ctx, detail.ShortID)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
 	save(siteaudit.AnnotationPatch{BlogStatus: &blog})
+	checkReference(1)
+	require.Len(t, detail.NonBlogReference.Incoming, 1)
+	require.Len(t, detail.NonBlogReference.EligibleOutgoing, 1)
+	save(siteaudit.AnnotationPatch{Outgoing: []siteaudit.AnnotationFriendInput{detail.NonBlogReference.EligibleOutgoing[0].AnnotationFriendInput}})
 	require.Len(t, detail.Outgoing, 1)
-	require.Len(t, detail.Incoming, 1)
+	require.Empty(t, detail.Incoming)
 	_, err = q.ClaimSite(ctx, detail.ShortID)
 	require.NoError(t, err)
 	save(siteaudit.AnnotationPatch{BlogStatus: &excluded})
@@ -259,6 +264,19 @@ func TestURLInvalidClassificationMigration(t *testing.T) {
       FROM directory.sites s CROSS JOIN identity.users u WHERE s.short_id='Legacy002' AND u.role='SYS_ADMIN';
     `)
 	require.NoError(t, err)
+	_, err = f.provider.UpTo(ctx, 42)
+	require.NoError(t, err)
+	// Verify the legacy classification conversion without consuming the
+	// relationships that the subsequent upgrade needs to archive.
+	tx, err := f.pool.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `SELECT directory.revert_site_state(id,actor_id) FROM site_review.site_changes WHERE kind='ANNOTATION'`)
+	require.NoError(t, err)
+	restored, err := dbgen.New(tx).GetSiteByShortID(ctx, "Legacy002")
+	require.NoError(t, err)
+	require.Equal(t, "BLOG", restored.BlogStatus)
+	require.True(t, restored.BasicAnnotated && restored.FriendsAnnotated)
+	require.NoError(t, tx.Rollback(ctx))
 	_, err = f.provider.Up(ctx)
 	require.NoError(t, err)
 	var statuses, prior []string
@@ -271,13 +289,14 @@ func TestURLInvalidClassificationMigration(t *testing.T) {
 	require.Equal(t, []string{"UNREVIEWED", "BLOG", "HYBRID", "NON_BLOG"}, prior)
 	var preserved bool
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT NOT basic_annotated AND NOT friends_annotated
-       AND EXISTS(SELECT FROM directory.annotation_outgoing_links(id)) AND EXISTS(SELECT FROM directory.annotation_incoming_links(normalized_host))
+       AND NOT EXISTS(SELECT FROM directory.annotation_outgoing_links(id))
+       AND NOT EXISTS(SELECT FROM directory.annotation_incoming_links(normalized_host))
+       AND non_blog_reference #>> '{outgoing,0,target_host}'='6.example.test'
+       AND non_blog_reference #>> '{incoming,0,source_short_id}'='Legacy006'
        FROM site_registry.sites WHERE short_id='Legacy002'`).Scan(&preserved))
 	require.True(t, preserved)
 	_, err = f.pool.Exec(ctx, `SELECT directory.revert_site_state(id,actor_id) FROM site_review.site_changes WHERE kind='ANNOTATION'`)
-	require.NoError(t, err)
-	restored, err := dbgen.New(f.pool).GetSiteByShortID(ctx, "Legacy002")
-	require.NoError(t, err)
-	require.Equal(t, "BLOG", restored.BlogStatus)
-	require.True(t, restored.BasicAnnotated && restored.FriendsAnnotated)
+	var dbErr *pgconn.PgError
+	require.ErrorAs(t, err, &dbErr)
+	require.Equal(t, "site_revert_conflict", dbErr.ConstraintName)
 }

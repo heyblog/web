@@ -41,7 +41,7 @@ func (service *Service) Review(ctx context.Context, reviewer auth.User, input Re
 			return rejectErr
 		}
 		var approveErr error
-		reviewed, approveErr = service.approve(ctx, transaction, reviewContext{Reviewer: reviewer, Input: input})
+		reviewed, approveErr = approveLockedAudit(ctx, transaction, reviewContext{Reviewer: reviewer, Input: input, NewShortID: service.newShortID})
 		return approveErr
 	})
 	if err != nil {

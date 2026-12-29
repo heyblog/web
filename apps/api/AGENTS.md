@@ -91,9 +91,9 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
 - The authoritative friend graph is AGE `directory_graph`. Write through typed wrappers and
   synchronize SiteRef via triggers. Lock endpoints and check eligibility. Keep quick classification
   and URL validity independent of basic and friend review. Only blogs qualify for basic and friend
-  review. URL_INVALID retains existing links. Moving a BLOG or URL_INVALID site to another
-  classification outside this pair archives and removes both edge directions atomically.
-  Restoring archived links requires review.
+  review. Leaving BLOG for any classification, including URL_INVALID, archives and removes
+  both edge directions atomically. Restoring a blog keeps its archived links for manual review
+  and selection. Normalize earlier invalid-URL links when migrating or restoring backups.
 - Taxonomy names are unique after trimming and case folding. Preserve display case, path roles,
   disabled references, merged IDs and historical TAG/LABEL aliases. Share the advisory lock
   across audit, import and management. New payloads use IDs and names.

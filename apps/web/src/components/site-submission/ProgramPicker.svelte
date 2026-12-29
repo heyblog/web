@@ -17,6 +17,7 @@
     privateProgramID: string;
     unavailable?: boolean;
     allowClear?: boolean;
+    allowCustom?: boolean;
   }
 
   type PickerMode = 'search' | 'custom' | 'other';
@@ -29,6 +30,7 @@
     privateProgramID,
     unavailable = false,
     allowClear = false,
+    allowCustom = true,
   }: Props = $props();
   const initialProgram = untrack(() => program);
   let query = $state('');
@@ -121,7 +123,7 @@
         class:border-line={mode !== 'custom'}
         type="button"
         aria-pressed={mode === 'custom'}
-        disabled={unavailable}
+        disabled={unavailable || !allowCustom}
         onclick={chooseCustom}
       >
         自定义程序

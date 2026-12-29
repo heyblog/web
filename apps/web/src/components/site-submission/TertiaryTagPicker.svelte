@@ -18,6 +18,7 @@
     tags: SelectedTag[];
     options: readonly Option[];
     allowDescription?: boolean;
+    allowCustom?: boolean;
     unavailable?: boolean;
     reserved?: readonly Option[];
   }
@@ -26,6 +27,7 @@
     tags = $bindable(),
     options,
     allowDescription = false,
+    allowCustom = true,
     unavailable = false,
     reserved = [],
   }: Props = $props();
@@ -55,7 +57,8 @@
   const isReserved = (option: Option) => reserved.some((tag) => tag.id === option.id);
   const normalizedQuery = $derived(query.trim().toLowerCase());
   const canSuggest = $derived(
-    selected.length < 20 &&
+    allowCustom &&
+      selected.length < 20 &&
       normalizedQuery.length > 0 &&
       Array.from(query.trim()).length <= 120 &&
       ![...options, ...reserved].some(
@@ -139,13 +142,17 @@
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h3 class="text-sm font-semibold">三级标签</h3>
-      <p class="mt-1 text-xs text-fg-muted">可多选，也可输入新标签。</p>
+      <p class="mt-1 text-xs text-fg-muted">
+        {allowCustom ? '可多选，也可输入新标签。' : '可选择多个已有标签。'}
+      </p>
     </div>
     <span class="shrink-0 font-mono text-xs text-fg-muted">{selected.length} / 20</span>
   </div>
 
   <div class="relative min-w-0">
-    <label class="sr-only" for={`${pickerID}-search`}>搜索或新增三级标签</label>
+    <label class="sr-only" for={`${pickerID}-search`}>
+      {allowCustom ? '搜索或新增三级标签' : '搜索三级标签'}
+    </label>
     <IconSearch
       class="pointer-events-none absolute top-3.5 left-3 text-fg-muted sm:top-3"
       size={18}
@@ -163,7 +170,7 @@
       disabled={unavailable}
       autocomplete="off"
       maxlength="240"
-      placeholder="搜索或输入新标签"
+      placeholder={allowCustom ? '搜索或输入新标签' : '搜索已有标签'}
       onfocus={() => (open = true)}
       oninput={() => {
         open = true;

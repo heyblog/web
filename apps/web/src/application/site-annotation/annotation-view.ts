@@ -117,6 +117,7 @@ export function restorableArchivedLink(
   return reference?.eligible_outgoing?.find(
     (link) =>
       link.target_site?.blog_status === 'BLOG' &&
+      !link.target_site.blocker &&
       (archived.target_site
         ? link.target_site.short_id === archived.target_site.short_id
         : link.target_host === archived.target_host),

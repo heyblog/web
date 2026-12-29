@@ -65,10 +65,6 @@ func annotationSite(row dbgen.ListAnnotationSitesRow) AnnotationSite {
 	}
 }
 
-func annotationURL(row dbgen.GetSiteByIDRow) string {
-	return row.Scheme + "://" + row.NormalizedHost + row.BasePath
-}
-
 func annotationNotFound() error {
 	return newServiceError("site_not_found", http.StatusNotFound, "the site was not found")
 }
@@ -171,32 +167,8 @@ func loadAnnotation(ctx context.Context, q *dbgen.Queries, row dbgen.GetSiteByID
 		return AnnotationDetail{}, err
 	}
 	detail.Blocker = blocker(control.Blocker, row.Visibility)
-	if detail.NonBlogReference != nil {
-		detail.NonBlogReference.EligibleOutgoing = []AnnotationOutgoing{}
-		for _, archived := range detail.NonBlogReference.Outgoing {
-			var target dbgen.GetSiteByIDRow
-			var lookupErr error
-			if archived.TargetSite != nil && archived.TargetSite.ShortID != "" {
-				found, err := q.GetSiteByShortID(ctx, archived.TargetSite.ShortID)
-				target, lookupErr = dbgen.GetSiteByIDRow(found), err
-			} else {
-				found, err := q.GetSiteByHost(ctx, archived.TargetHost)
-				target, lookupErr = dbgen.GetSiteByIDRow(found), err
-			}
-			if isNotFound(lookupErr) {
-				continue
-			}
-			if lookupErr != nil {
-				return AnnotationDetail{}, lookupErr
-			}
-			if target.BlogStatus != string(site.BlogConfirmed) || target.ID == row.ID {
-				continue
-			}
-			archived.TargetHost = target.NormalizedHost
-			archived.TargetURL = annotationURL(target)
-			archived.TargetSite = &AnnotationFriendSite{ShortID: target.ShortID, Name: target.Name, Summary: target.Summary, URL: annotationURL(target), BlogStatus: site.BlogConfirmed}
-			detail.NonBlogReference.EligibleOutgoing = append(detail.NonBlogReference.EligibleOutgoing, archived)
-		}
+	if err := resolveAnnotationTargets(ctx, q, &detail); err != nil {
+		return AnnotationDetail{}, err
 	}
 	return detail, nil
 }
@@ -240,15 +212,9 @@ func mapAnnotation(
 	}
 	outgoingVersion := make([]annotationOutgoingVersion, 0, len(outgoing))
 	for _, link := range outgoing {
-		var target *AnnotationFriendSite
-		if len(link.TargetSite) > 0 {
-			if err := json.Unmarshal(link.TargetSite, &target); err != nil {
-				return AnnotationDetail{}, fmt.Errorf("decode recorded friend site: %w", err)
-			}
-		}
 		input := AnnotationFriendInput{TargetURL: link.TargetUrl, LinkStatus: link.LinkStatus}
 		detail.Outgoing = append(detail.Outgoing, AnnotationOutgoing{
-			AnnotationFriendInput: input, TargetHost: link.TargetHost, TargetSite: target,
+			AnnotationFriendInput: input, TargetHost: link.TargetHost,
 		})
 		outgoingVersion = append(outgoingVersion, annotationOutgoingVersion{input, link.TargetHost, link.UpdatedAtMs})
 	}

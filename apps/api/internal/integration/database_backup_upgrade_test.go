@@ -47,7 +47,7 @@ func TestDatabaseBackupSchemaElevenUpgradeAndRestore(t *testing.T) {
 		t.Helper()
 		var valid bool
 		require.NoError(t, f.admin.QueryRow(ctx, `SELECT
-    (SELECT max(version_id)=42 FROM migration.goose_db_version)
+    (SELECT max(version_id)=44 FROM migration.goose_db_version)
     AND NOT EXISTS(SELECT FROM pg_views WHERE schemaname='directory')
     AND NOT EXISTS(SELECT FROM pg_constraint WHERE contype='f' AND NOT convalidated)
     AND EXISTS(SELECT FROM identity.password_reset_tokens WHERE token_hash='legacy-reset' AND (consumed_at IS NOT NULL)=$3)

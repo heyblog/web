@@ -72,6 +72,9 @@ if (!detail) Astro.response.status = detailStatus;
       initialMode={mode}
       options={optionsResult.data}
       canReview={canReviewSiteAudits(actor)}
+      canManageTaxonomy={
+        actor.role === 'SYS_ADMIN' || actor.permissions.includes('taxonomy.manage')
+      }
       client:load
     />
   ) : (

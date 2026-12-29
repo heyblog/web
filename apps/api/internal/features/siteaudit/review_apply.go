@@ -9,11 +9,12 @@ import (
 )
 
 type reviewContext struct {
-	Reviewer auth.User
-	Input    ReviewInput
+	Reviewer   auth.User
+	Input      ReviewInput
+	NewShortID func() (string, error)
 }
 
-func (service *Service) approve(ctx context.Context, transaction AuditTransaction, state reviewContext) (Audit, error) {
+func approveLockedAudit(ctx context.Context, transaction AuditTransaction, state reviewContext) (Audit, error) {
 	audit, err := transaction.ReadLockedAudit(ctx)
 	if err != nil {
 		return Audit{}, err
@@ -81,7 +82,7 @@ func (service *Service) approve(ctx context.Context, transaction AuditTransactio
 	final, err = transaction.ApplySite(ctx, reviewedSite{
 		Action: audit.Action, Current: current, Final: final, SiteID: audit.SiteID, ReviewerID: reviewer.ID,
 		CreatesProgramDependencies: createsProgramDependencies,
-	}, service.newShortID)
+	}, state.NewShortID)
 	if err != nil {
 		return Audit{}, err
 	}

@@ -273,7 +273,7 @@ func mapServiceError(err error, operation string) error {
 		case http.StatusUnprocessableEntity:
 			kind = apperror.KindValidation
 		}
-		return apperror.Wrap(err, kind, serviceError.Code, serviceError.Detail, operation)
+		return apperror.Wrap(err, kind, serviceError.Code, serviceError.Detail, operation).WithInvalidParams(serviceError.InvalidParams)
 	}
 	if errors.Is(err, ErrSiteURLPurposeConflict) {
 		return apperror.Wrap(err, apperror.KindValidation, "site_url_purpose_conflict", "the site has conflicting feed or resource addresses", operation)

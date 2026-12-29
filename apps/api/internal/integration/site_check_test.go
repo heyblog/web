@@ -200,14 +200,10 @@ func TestSiteChecks(t *testing.T) {
 	in["key"] = uuid.NewString()
 	in["mode"] = "manual"
 	call("apply", in, 200)
-	verify := func() {
-		t.Helper()
-		var out, incoming string
-		if err := f.pool.QueryRow(ctx, `SELECT directory.site_change_state($1)#>>'{outgoing,0,link_status}',directory.site_change_state($1)#>>'{incoming,0,link_status}'`, fourth).Scan(&out, &incoming); err != nil || out != "ACTIVE" || incoming != "INACTIVE" {
-			t.Fatalf("migrated edges %s %s %v", out, incoming, err)
-		}
+	var out, incoming string
+	if err := f.pool.QueryRow(ctx, `SELECT directory.site_change_state($1)#>>'{outgoing,0,link_status}',directory.site_change_state($1)#>>'{incoming,0,link_status}'`, fourth).Scan(&out, &incoming); err != nil || out != "ACTIVE" || incoming != "INACTIVE" {
+		t.Fatalf("migrated edges %s %s %v", out, incoming, err)
 	}
-	verify()
 
 	in = object{"id": fourth.String(), "version": "2", "action": "invalid"}
 	preview = call("preview", in, 200)
@@ -217,7 +213,20 @@ func TestSiteChecks(t *testing.T) {
 	call("apply", in, 422)
 	in["mode"] = "manual"
 	call("apply", in, 200)
-	verify()
+	verifyArchive := func() {
+		t.Helper()
+		var archived bool
+		if err := f.pool.QueryRow(ctx, `
+			SELECT non_blog_reference #>> '{outgoing,0,link_status}'='ACTIVE'
+			    AND non_blog_reference #>> '{incoming,0,link_status}'='INACTIVE'
+			    AND non_blog_reference #>> '{incoming,0,source_url}'='https://peer.example.test/'
+			    AND NOT EXISTS(SELECT FROM directory.annotation_outgoing_links(id))
+			    AND NOT EXISTS(SELECT FROM directory.annotation_incoming_links(normalized_host))
+			  FROM site_registry.sites WHERE id=$1`, fourth).Scan(&archived); err != nil || !archived {
+			t.Fatalf("invalid URL did not retain both original directions in the archive: %v", err)
+		}
+	}
+	verifyArchive()
 	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM blog.site_feeds WHERE site_id=$1 AND url_ref='/feed.xml'`, result["targetId"]).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("prefill feeds %d %v", count, err)
 	}
@@ -243,7 +252,7 @@ func TestSiteChecks(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, "SELECT url_ref FROM blog.site_feeds WHERE id=$1 AND site_id=$2", feedID, fifth).Scan(&ref); err != nil || ref != "/blog/rss" {
 		t.Fatalf("feed history lost %q %v", ref, err)
 	}
-	verify()
+	verifyArchive()
 	if _, err := f.pool.Exec(ctx, `INSERT INTO site_review.site_audits(lookup_secret_hash,action,site_id,base_revision,base_snapshot,proposed_snapshot,request_reason)
  VALUES(decode(repeat('fa',32),'hex'),'DELETE',$1,2,'{}','{}','pending')`, fifth); err != nil {
 		t.Fatal(err)
@@ -356,7 +365,7 @@ func TestSiteChecks(t *testing.T) {
 	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM site_review.site_changes WHERE kind='SITE_REDIRECT' AND after_state->'check'->>'key'=$1`, result["key"]).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("restored receipts %d %v", count, err)
 	}
-	verify()
+	verifyArchive()
 }
 
 func TestRedirectLifecycleUpgrade(t *testing.T) {

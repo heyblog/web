@@ -143,3 +143,30 @@ SELECT short_id
    AND (sqlc.arg(exclude_short_id)::text = '' OR short_id <> sqlc.arg(exclude_short_id))
  ORDER BY random()
  LIMIT 1;
+
+-- name: LockAnnotationEndpoints :many
+SELECT id FROM site_registry.sites
+ WHERE id=sqlc.arg(source_id) OR normalized_host=ANY(sqlc.arg(hosts)::text[])
+ ORDER BY id FOR UPDATE;
+
+-- name: SearchAnnotationFriendHosts :many
+SELECT s.normalized_host FROM site_registry.sites s
+ LEFT JOIN blog.blogs b ON b.id=s.id
+ WHERE s.normalized_host=sqlc.arg(host)::text OR s.short_id=sqlc.arg(term)::text
+    OR strpos(s.normalized_host, lower(sqlc.arg(term)))>0
+    OR strpos(lower(coalesce(b.name,site_review.last_profile(s.id)->>'name')),lower(sqlc.arg(term)))>0
+ ORDER BY (s.normalized_host=sqlc.arg(host)) DESC, (s.short_id=sqlc.arg(term)) DESC,
+          (s.blog_status='BLOG') DESC, s.normalized_host
+ LIMIT 12;
+
+-- name: AnnotationFriendTargets :many
+SELECT s.short_id, s.normalized_host, s.blog_status, s.visibility,
+       (s.scheme||'://'||s.normalized_host||s.base_path)::text AS url,
+       COALESCE(p.data->>'name',s.normalized_host)::text AS name,
+       COALESCE(p.data->>'summary','')::text AS summary,
+       directory.is_redirected(s.id)::boolean AS redirected,
+       EXISTS(SELECT FROM site_review.site_audits a
+               WHERE a.site_id=s.id AND a.action='DELETE' AND a.status='PENDING') AS pending_delete
+  FROM site_registry.sites s
+ CROSS JOIN LATERAL site_review.last_profile(s.id) AS p(data)
+ WHERE s.normalized_host=ANY(sqlc.arg(hosts)::text[]) OR s.short_id=ANY(sqlc.arg(short_ids)::text[]);

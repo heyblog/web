@@ -8,6 +8,7 @@ import { bool, int, list, oneOf, record, text, timestamp } from '../sites/site-p
 import {
   accessScopes,
   type AnnotationDetail,
+  type AnnotationFriendSite,
   type AnnotationHistoryItem,
   type AnnotationItem,
   type AnnotationNext,
@@ -16,6 +17,8 @@ import {
   type AnnotationStats,
   blogStatuses,
   componentRoles,
+  friendBlockers,
+  type FriendTargets,
   historySources,
   type IncomingLink,
   linkStatuses,
@@ -80,19 +83,36 @@ function annotationItem(value: unknown): AnnotationItem {
   };
 }
 
+export function parseFriendSite(value: unknown): AnnotationFriendSite {
+  const target = record(value);
+  return {
+    short_id: id(target.short_id),
+    name: text(target.name),
+    summary: text(target.summary),
+    url: text(target.url),
+    blog_status: oneOf(target.blog_status, blogStatuses),
+    ...(target.blocker == null ? {} : { blocker: oneOf(target.blocker, friendBlockers) }),
+  };
+}
+
+export function parseFriendTargets(value: unknown): FriendTargets {
+  const result = record(value);
+  return {
+    items: list(result.items, parseFriendSite),
+    pending_create: bool(result.pending_create),
+    ...(result.external_url == null ? {} : { external_url: text(result.external_url) }),
+  };
+}
+
 function parseOutgoing(value: unknown): OutgoingLink {
   const entry = record(value);
-  const target = entry.target_site === null ? null : record(entry.target_site);
   return {
     target_host: text(entry.target_host),
+    ...(entry.restore_blocker == null
+      ? {}
+      : { restore_blocker: oneOf(entry.restore_blocker, friendBlockers) }),
     target_url: text(entry.target_url),
-    target_site: target && {
-      short_id: id(target.short_id),
-      name: text(target.name),
-      summary: text(target.summary),
-      url: text(target.url),
-      blog_status: oneOf(target.blog_status, blogStatuses),
-    },
+    target_site: entry.target_site === null ? null : parseFriendSite(entry.target_site),
     link_status: oneOf(entry.link_status, linkStatuses),
   };
 }
