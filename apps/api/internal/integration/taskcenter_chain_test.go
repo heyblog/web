@@ -26,7 +26,7 @@ func TestEdgeChainWorkerHTTP(t *testing.T) {
 	insertBlogSite(ctx, t, h.fixture.pool, "HttpTsk01", "Example", "blog.example.test")
 	router, err := httpapi.NewRouter(httpapi.Options{WebToken: "web-token", HealthcheckToken: "health-token", HTTP: config.HTTPConfig{MaxBodyBytes: 1 << 20}})
 	require.NoError(t, err)
-	taskcenter.RegisterRoutes(router.API, taskcenter.Routes{Repository: h.repo, Signing: h.signing, Execution: h.execution, WebToken: "web-token", WorkerToken: "worker-token"})
+	taskcenter.RegisterRoutes(router.API, taskcenter.Routes{Repository: h.repo, Signing: h.signing, Execution: h.execution, Redis: newIntegrationRedis(t), WebToken: "web-token", WorkerToken: "worker-token"})
 	post := func(path string, body, output any) {
 		t.Helper()
 		raw, err := json.Marshal(body)

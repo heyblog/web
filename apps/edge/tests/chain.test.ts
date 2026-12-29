@@ -32,7 +32,7 @@ async function exercise(platform: Platform, mode = 'ok') {
   const events: string[] = [];
   const auth = edgeAuth(async (url, init) => {
     if (url === edgeURL) return Response.json({ keys: [key] });
-    if (url.endsWith('/consume')) {
+    if (url === 'https://api.example.test/api/edge/consume') {
       events.push('consume');
       return new Response(null, {
         status: mode === 'revoked' && events.length > 1 ? 401 : 204,
@@ -62,8 +62,8 @@ async function exercise(platform: Platform, mode = 'ok') {
     node: {},
     async resolve(host) {
       events.push(host);
-      if (host.startsWith('second') && mode === 'private') return { error: 'dns_nonpublic' };
-      return { ip: host.startsWith('first') ? '1.1.1.1' : '8.8.8.8' };
+      if (host === 'second.example.test' && mode === 'private') return { error: 'dns_nonpublic' };
+      return { ip: host === 'first.example.test' ? '1.1.1.1' : '8.8.8.8' };
     },
     async fetch(request, init) {
       const first = request.url === source;
@@ -119,17 +119,18 @@ for (const platform of ['CF', 'EO'] as const) {
   });
 }
 test('blocked, unsigned and private redirects never reach the next target', async () => {
-  for (const [mode, error] of Object.entries({
-    limit: 'incomplete_redirect',
-    'same-origin': 'redirect',
-    mismatch: 'platform',
-    revoked: 'platform',
-    private: 'dns_nonpublic',
-  })) {
+  const firstHop = ['consume', 'first.example.test', source];
+  const advance = [...firstHop, 'advance'];
+  const consumeNext = [...advance, 'consume'];
+  for (const [mode, error, expected] of [
+    ['limit', 'incomplete_redirect', firstHop],
+    ['same-origin', 'redirect', firstHop],
+    ['mismatch', 'platform', advance],
+    ['revoked', 'platform', consumeNext],
+    ['private', 'dns_nonpublic', [...consumeNext, 'second.example.test']],
+  ] as const) {
     const { result, events } = await exercise('CF', mode);
-    assert.equal(result.error, error);
-    assert.equal(events.includes(dest), false);
-    assert.equal(events.includes('advance'), !error.endsWith('redirect'));
-    assert.equal(events.includes('second.example.test'), mode === 'private');
+    assert.equal(result.error, error, mode);
+    assert.deepEqual(events, expected, mode);
   }
 });

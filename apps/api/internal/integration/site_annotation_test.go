@@ -267,6 +267,13 @@ func TestSiteAnnotationClassificationBackfill(t *testing.T) {
  `); err != nil {
 		t.Fatal(err)
 	}
+	// Exercise the classification migration itself, even when newer migrations are reversible.
+	if _, err := fixture.provider.UpTo(ctx, 17); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.provider.Down(ctx); err == nil || !strings.Contains(strings.ToLower(err.Error()), "cannot downgrade site classification; restore the previous database backup") {
+		t.Fatalf("downgrade must refuse to discard classifications: %v", err)
+	}
 	if _, err := fixture.provider.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -276,8 +283,5 @@ func TestSiteAnnotationClassificationBackfill(t *testing.T) {
 		if err != nil || site.BlogStatus(record.BlogStatus) != expected || record.Revision != 1 {
 			t.Errorf("backfill %s = (%q, revision %d), %v", shortID, record.BlogStatus, record.Revision, err)
 		}
-	}
-	if _, err := fixture.provider.Down(ctx); err == nil || !strings.Contains(strings.ToLower(err.Error()), "restore the previous database backup") {
-		t.Fatalf("downgrade must refuse to discard classifications: %v", err)
 	}
 }
