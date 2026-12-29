@@ -22,6 +22,33 @@ async function dispatch(input: EdgeRequest, adapter: Adapter, body = JSON.string
   return new Response(JSON.stringify(await execute(input, adapter)), { status: 200 });
 }
 
+test('both platforms relay only the known challenge marker and retry hint', async () => {
+  for (const platform of ['CF', 'EO'] as const) {
+    for (const marker of ['challenge', 'unknown']) {
+      const result = await execute(
+        { ...request, platform, statusOnly: true },
+        {
+          platform,
+          node: {},
+          fetch: async () =>
+            new Response(new Uint8Array([1]), {
+              status: 403,
+              headers: { 'cf-mitigated': marker, 'retry-after': '120', 'set-cookie': 'private' },
+            }),
+        },
+      );
+      assert.equal(result.status, 403);
+      assert.equal(result.body, '');
+      assert.deepEqual(
+        result.headers,
+        marker === 'challenge'
+          ? { 'cf-mitigated': 'challenge', 'retry-after': '120' }
+          : { 'retry-after': '120' },
+      );
+    }
+  }
+});
+
 test('configured Unicode headers reach the HTTP target as UTF-8 bytes', async (t) => {
   // Given configured text accepted by Go, including multibyte and Latin-1 characters.
   const text = 'HeyBlog 检测 Café';

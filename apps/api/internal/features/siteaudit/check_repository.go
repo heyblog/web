@@ -266,7 +266,7 @@ func (r *Repository) applyCheck(ctx context.Context, input *checkInput[checkDeci
 		if p.Revision != d.Revision || p.Blocked != "" || p.Skip {
 			return checkConflict()
 		}
-		if len(p.Issues) > 0 || d.Mode == "auto" && (d.Action != "redirect" || len(p.Conflicts) != 0) {
+		if len(p.Issues) > 0 || d.Mode == "auto" && (d.Action != "redirect" || plan.address.Scheme != "https" || len(p.Conflicts) != 0) {
 			return checkInvalid()
 		}
 		if len(p.Unresolved) > 0 || len(d.Choices) != len(p.Conflicts) {

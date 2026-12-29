@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"heyblog-api/internal/features/apikey"
@@ -33,12 +34,13 @@ type checkRoutes struct {
 }
 
 type checkPermitInput struct {
-	ID       string `json:"id" format:"uuid"`
-	Version  string `json:"version"`
-	Platform string `json:"platform" enum:"CF,EO"`
-	Method   string `json:"method" enum:"GET"`
-	URL      string `json:"url" maxLength:"8192"`
-	Parent   string `json:"parent,omitempty"`
+	ID           string `json:"id" format:"uuid"`
+	Version      string `json:"version"`
+	Platform     string `json:"platform" enum:"CF,EO"`
+	Method       string `json:"method" enum:"GET"`
+	URL          string `json:"url" maxLength:"8192"`
+	Parent       string `json:"parent,omitempty"`
+	HTTPFallback bool   `json:"httpFallback,omitempty"`
 }
 
 type checkPermit struct {
@@ -173,7 +175,7 @@ func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermi
 	grant := checkGrant{Binding: binding}
 	if in.Parent == "" {
 		original, err := edgerequest.NormalizeURL(page.Sites[0].URL)
-		if err != nil || original != current {
+		if err != nil || original != current || in.HTTPFallback {
 			return out, checkInvalid()
 		}
 	} else {
@@ -183,6 +185,16 @@ func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermi
 		prior, e := r.cache.GetDel(ctx, prefix+in.Parent).Bytes()
 		if e != nil || json.Unmarshal(prior, &grant) != nil || grant.Binding != binding || len(grant.Seen) == 0 {
 			return out, checkConflict()
+		}
+		if in.HTTPFallback {
+			// Only a first-hop HTTPS attempt may start a fresh HTTP chain.
+			// The consumed parent binds the client, site version and platform.
+			original, err := edgerequest.NormalizeURL(page.Sites[0].URL)
+			if err != nil || !strings.HasPrefix(original, "https://") || len(grant.Seen) != 1 ||
+				grant.Seen[0] != checkDigest(original) || current != "http://"+strings.TrimPrefix(original, "https://") {
+				return out, checkInvalid()
+			}
+			grant.Seen = nil
 		}
 	}
 	digest := checkDigest(current)

@@ -269,6 +269,37 @@ func TestSiteChecks(t *testing.T) {
 	if len(seen) != 104 {
 		t.Fatalf("got %d sites", len(seen))
 	}
+	t.Run("HTTP fallback and manual downgrade", func(t *testing.T) {
+		id := insertBlogSite(ctx, t, f.pool, "CheckH001", "Fallback", "fallback.example.test")
+		const httpsURL = "https://fallback.example.test/"
+		const httpURL = "http://fallback.example.test/"
+		grantInput := object{"id": id.String(), "version": "1", "platform": "EO", "method": "GET", "url": httpsURL}
+		fallback := object{"id": id.String(), "version": "1", "platform": "EO", "method": "GET", "url": httpURL, "httpFallback": true}
+		call("authorize", fallback, 422)
+		for _, bad := range []string{"http://other.example.test/", httpURL + "other"} {
+			fallback["parent"] = call("authorize", grantInput, 200)["attempt"]
+			fallback["url"] = bad
+			call("authorize", fallback, 422)
+		}
+		fallback["url"] = httpURL
+		fallback["parent"] = call("authorize", grantInput, 200)["attempt"]
+		httpPermit := call("authorize", fallback, 200)
+		call("authorize", fallback, 409)
+		fallback["parent"] = httpPermit["attempt"]
+		call("authorize", fallback, 422)
+		change := object{"id": id.String(), "version": "1", "action": "redirect", "targetUrl": httpURL}
+		change["revision"] = call("preview", change, 200)["revision"]
+		change["mode"], change["key"] = "auto", uuid.NewString()
+		call("apply", change, 422)
+		change["mode"] = "manual"
+		call("apply", change, 200)
+		var scheme, oldURL string
+		err := f.pool.QueryRow(ctx, `SELECT s.scheme,c.after_state->'check'->>'originalUrl' FROM site_registry.sites s
+		 JOIN site_review.site_changes c ON s.id=c.site_id WHERE s.id=$1 AND c.kind='SITE_ADDRESS'`, id).Scan(&scheme, &oldURL)
+		if err != nil || scheme != "http" || oldURL != httpsURL {
+			t.Fatalf("HTTP downgrade or address history missing: %v", err)
+		}
+	})
 	// Choosing the new URL turns two identical feeds into competing defaults.
 	from := insertBlogSite(ctx, t, f.pool, "Check0006", "Shared", "left.example.test")
 	to := insertBlogSite(ctx, t, f.pool, "Check0007", "Shared", "right.example.test")

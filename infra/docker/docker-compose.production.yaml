@@ -67,6 +67,13 @@ services:
     stop_grace_period: 25s
     networks:
       - private
+    healthcheck:
+      test: ['CMD', '/app/heyblog-api', '--healthcheck']
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 5m
+      start_interval: 5s
 
   worker:
     image: ${REGISTRY:-sgccr.ccs.tencentyun.com}/${NAMESPACE:-heyblog}/worker:${IMAGE_TAG:-latest}

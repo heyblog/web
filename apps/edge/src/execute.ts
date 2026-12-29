@@ -27,6 +27,9 @@ export async function execute(
         const value = response.headers.get(key);
         if (value && value.length <= 8192) outgoing[key] = value;
       }
+      // Forward only the documented challenge marker, never arbitrary security headers.
+      if (response.headers.get('cf-mitigated') === 'challenge')
+        outgoing['cf-mitigated'] = 'challenge';
       const reader = deadline.getReader(response);
       const chunks: Uint8Array[] = [];
       let length = 0;
