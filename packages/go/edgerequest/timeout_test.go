@@ -74,3 +74,28 @@ func TestExecute_when_RedirectsExhaustCombinedNetworkBudget(t *testing.T) {
 	require.Equal(t, Cancelled, failure.Kind)
 	require.Equal(t, 1, result.Requests)
 }
+
+func TestExecute_when_TransportAllowanceKeepsEdgeBudget(t *testing.T) {
+	// Given a caller that budgets transport independently of the Edge timer.
+	client, auth := wireClient(t, func(w http.ResponseWriter, r *http.Request) {
+		var input wireRequest
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.TimeoutMS != 80 {
+			t.Error("unexpected Edge timeout", input.TimeoutMS, err)
+		}
+		time.Sleep(120 * time.Millisecond)
+		_ = json.NewEncoder(w).Encode(wireResponse{Error: "resolver", DNSStage: "read"})
+	})
+	client.config.TransportAllowance = time.Second
+	var got Observation
+	client.config.Record = func(_ context.Context, o Observation) error { got = o; return nil }
+	request := probe()
+	request.Timeout = 80 * time.Millisecond
+	// When transport takes longer than the Edge timer, the DNS diagnosis still arrives.
+	_, err := client.Execute(t.Context(), request)
+	var failure *Error
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, DNS, failure.Kind)
+	require.Equal(t, "resolver", got.Result.Diagnostic)
+	require.Equal(t, "read", got.Result.DNSStage)
+	require.EqualValues(t, 1, auth.calls.Load())
+}

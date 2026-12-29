@@ -1,5 +1,6 @@
 import { Deadline, nativeTimeout } from './deadline.ts';
 import type { Platform } from './protocol.ts';
+import { chunkBytes } from './response.ts';
 import { publicIP } from './target.ts';
 
 const resolvers = {
@@ -8,8 +9,11 @@ const resolvers = {
 };
 const mime = 'application/dns-message';
 const timeout = 3000;
+export const dnsStages = ['request', 'http', 'read', 'format', 'answer'] as const;
+type DNSStage = (typeof dnsStages)[number];
 type Resolution =
-  { ip: string } | { error: 'dns_timeout' | 'dns_not_found' | 'dns_nonpublic' | 'resolver' };
+  | { ip: string }
+  | { error: 'dns_timeout' | 'dns_not_found' | 'dns_nonpublic' | 'resolver'; dnsStage?: DNSStage };
 
 // RFC 8484 uses a separate HTTP exchange per question and a zero DNS message ID.
 function question(host: string, type: number) {
@@ -118,6 +122,7 @@ async function lookup(
   send: typeof fetch,
 ) {
   const deadline = new Deadline();
+  let stage: DNSStage = 'request';
   try {
     return await deadline.run(timeout, signal, async () => {
       const init = {
@@ -139,23 +144,29 @@ async function lookup(
         }),
       } satisfies RequestInit;
       const response = await send(resolvers[platform], init);
+      if (response.status !== 200) {
+        void response.body?.cancel().catch(() => {});
+        if (response.status === 504) return { error: 'dns_timeout' } as const;
+        return { error: 'resolver', dnsStage: 'http' } as const;
+      }
+      stage = 'read';
       const reader = deadline.getReader(response);
       if (!reader) invalid();
       try {
-        if (response.status === 504) return { error: 'dns_timeout' } as const;
-        if (
-          response.status !== 200 ||
-          response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== mime
-        )
-          invalid();
+        if (response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== mime)
+          return { error: 'resolver', dnsStage: 'format' } as const;
         const bytes = new Uint8Array(65535);
         let length = 0;
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
-          bytes.set(value, length);
-          length += value.length;
+          const chunk = chunkBytes(value);
+          if (chunk.byteLength > bytes.length - length)
+            return { error: 'resolver', dnsStage: 'format' } as const;
+          bytes.set(chunk, length);
+          length += chunk.byteLength;
         }
+        stage = 'format';
         return answers(new DataView(bytes.buffer, 0, length), host, type);
       } finally {
         void reader.cancel().catch(() => {});
@@ -163,9 +174,8 @@ async function lookup(
       }
     });
   } catch (error) {
-    return {
-      error: deadline.aborted || nativeTimeout(error) ? 'dns_timeout' : 'resolver',
-    } as const;
+    if (deadline.aborted || nativeTimeout(error)) return { error: 'dns_timeout' } as const;
+    return { error: 'resolver', dnsStage: stage } as const;
   }
 }
 
@@ -209,6 +219,6 @@ export async function resolveTarget(
   if ('error' in aaaa) return aaaa;
   const ips = [...a.ips, ...aaaa.ips];
   if (!ips.every(publicIP)) return unsafe;
-  if (a.code !== aaaa.code) return { error: 'resolver' };
+  if (a.code !== aaaa.code) return { error: 'resolver', dnsStage: 'answer' };
   return ips[0] ? { ip: ips[0] } : { error: 'dns_not_found' };
 }

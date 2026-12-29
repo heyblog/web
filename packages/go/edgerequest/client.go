@@ -79,7 +79,11 @@ func (c *Client) Execute(ctx context.Context, request Request) (result Result, e
 			return result, &Error{Kind: Backoff, Cause: err}
 		}
 	}
-	network, finish := context.WithTimeout(ctx, request.Timeout)
+	allowance := c.config.TransportAllowance
+	if allowance < 0 || allowance > 30*time.Second {
+		return result, &Error{Kind: Security, Cause: errors.New("invalid transport allowance")}
+	}
+	network, finish := context.WithTimeout(ctx, request.Timeout+allowance)
 	if err := network.Err(); err != nil {
 		finish()
 		return result, &Error{Kind: Cancelled, Cause: err}
@@ -91,6 +95,9 @@ func (c *Client) Execute(ctx context.Context, request Request) (result Result, e
 	// expiry itself remains indeterminate and never establishes target failure.
 	returnAllowance := min(250*time.Millisecond, remaining/4)
 	targetTimeoutMS := max(int64(1), (remaining - returnAllowance).Milliseconds())
+	if allowance > 0 {
+		targetTimeoutMS = min(request.Timeout.Milliseconds(), targetTimeoutMS)
+	}
 	wire := wireRequest{StatusOnly: request.StatusOnly, URL: current, Method: request.Method, Platform: request.Platform, Headers: map[string]string{}, MaxBytes: request.MaxBytes, TimeoutMS: targetTimeoutMS, MaxRedirects: request.MaxRedirects, SameOrigin: request.SameOrigin}
 	for name, values := range headers {
 		wire.Headers[name] = values[0]
@@ -193,6 +200,12 @@ func (c *Client) receive(ctx context.Context, req Request, origin *url.URL, w wi
 		for _, o := range observations {
 			if !o.Intermediate && (o.Error == DNS || w.Error == "redirect") {
 				o.Result.Diagnostic = w.Error
+				if w.Error == "resolver" {
+					switch w.DNSStage {
+					case "request", "read", "format", "http", "answer":
+						o.Result.DNSStage = w.DNSStage
+					}
+				}
 			}
 			if !o.Intermediate && w.Error == "incomplete_redirect" {
 				o.Result.Diagnostic = "redirect"

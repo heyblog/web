@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { KeyReadError } from './api-request.ts';
 import { decodeBase64url } from './base64url.ts';
+import { dnsStages } from './dns.ts';
 import { checkEdgeJWKS, type ES256Verifier, importPublicKey, type KeyOptions } from './jwks.ts';
 import { verifyES256 } from './jwt.ts';
 
@@ -14,13 +15,16 @@ const vector = {
     'B5oGLTJUkte7wivwoHnLRlWVU8dkn9qWrpCGW0zzBbvZBQO9AKBjCv3CURQ8f1vLpeq3MFyi3kZAvkuvm7cwQA',
 };
 
-export const edgeDiagnostics = z.strictObject({
+const keyDiagnostics = z.strictObject({
   publicKey: z.enum(['ok', 'invalid_key', 'key_import_failed']),
   verify: z.enum(['ok', 'skipped', 'invalid_signature', 'verify_failed', 'invalid_accepted']),
   jwks: z.enum(['ok', 'empty', 'invalid_key', 'key_import_failed', 'unavailable']),
   keyCount: z.int().min(0).max(6),
 });
-export type Diagnostics = z.infer<typeof edgeDiagnostics>;
+export type Diagnostics = z.infer<typeof keyDiagnostics>;
+export const edgeDiagnostics = keyDiagnostics.extend({
+  dns: z.enum(['ok', 'dns_timeout', 'dns_nonpublic', 'dns_not_found', 'resolver', ...dnsStages]),
+});
 
 async function checkVector(
   options: KeyOptions,

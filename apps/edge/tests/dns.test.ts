@@ -146,7 +146,9 @@ test('only conclusive absence of both address families is a DNS miss', async () 
     async () => response(Array<number>(65536).fill(0)),
   ];
   for (const lookup of malformed) {
-    assert.deepEqual(await resolveTarget(host, 'EO', undefined, lookup), { error: 'resolver' });
+    const result = await resolveTarget(host, 'EO', undefined, lookup);
+    assert.ok('error' in result && result.error === 'resolver');
+    assert.ok(result.dnsStage === 'http' || result.dnsStage === 'format');
   }
 });
 
@@ -167,4 +169,60 @@ test('network timeouts and cancellation bound both DNS requests', async () => {
   assert.deepEqual(await pending, { error: 'dns_timeout' });
   assert.equal(signals.length, 2);
   assert.ok(signals.every((signal) => signal.aborted));
+});
+
+test('EO reads mixed ArrayBuffer and offset view chunks without including adjacent bytes', async () => {
+  const send = mock((t) => [record(t === 1 ? v4 : v6, t)]);
+  const result = await resolveTarget(host, 'EO', undefined, async (url, init) => {
+    const data = await (await send(url, init)).arrayBuffer();
+    return new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(data.slice(0, 3));
+          c.enqueue(new DataView(data, 3, 10));
+          c.enqueue(new Uint8Array(data, 13));
+          c.close();
+        },
+      }),
+      { headers: { 'Content-Type': type } },
+    );
+  });
+  assert.deepEqual(result, { ip: '1.1.1.1' });
+});
+
+test('resolver diagnostics distinguish request, HTTP, read and inconsistent answers', async () => {
+  const scenarios: [string, typeof fetch][] = [
+    [
+      'request',
+      async () => {
+        throw new Error('private');
+      },
+    ],
+    ['http', async () => new Response(null, { status: 403 })],
+    [
+      'read',
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(c) {
+              c.error(new Error('private'));
+            },
+          }),
+          { headers: { 'Content-Type': type } },
+        ),
+    ],
+    [
+      'answer',
+      async (url, init) =>
+        mock(() => [], init?.body instanceof Uint8Array && init.body.at(-3) === 1 ? 3 : 0)(
+          url,
+          init,
+        ),
+    ],
+  ];
+  for (const [dnsStage, send] of scenarios)
+    assert.deepEqual(await resolveTarget(host, 'EO', undefined, send), {
+      error: 'resolver',
+      dnsStage,
+    });
 });

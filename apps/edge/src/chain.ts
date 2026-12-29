@@ -88,7 +88,10 @@ export async function executeChain(
       )
       .catch(() => ({ error: dns.aborted ? ('dns_timeout' as const) : ('resolver' as const) }));
 
-    if ('error' in resolution) return stop(resolution.error);
+    if ('error' in resolution) {
+      const result = stop(resolution.error);
+      return 'dnsStage' in resolution ? { ...result, dnsStage: resolution.dnsStage } : result;
+    }
     const remaining = expires - Date.now();
     if (remaining <= 0 || signal?.aborted) return stop('dns_timeout');
     const result = await execute(

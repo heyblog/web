@@ -56,7 +56,7 @@ flowchart TD
 | 参数 | 约束 |
 | --- | --- |
 | `MaxBytes` | 设置响应正文的大小上限，可填 1 字节到 4 MiB |
-| `Timeout` | 1 毫秒到 60 秒，累计计算 DNS 查询和传输耗时 |
+| `Timeout` | 1 毫秒到 60 秒，默认累计计算 DNS 查询和传输耗时。配置正数 `TransportAllowance` 后，`Timeout` 限制 Edge 执行时间，调用端另加最多 30 秒传输时间，仍受父上下文与 90 秒总时限约束 |
 | `MaxRedirects` | 0 到 3，超过上限返回错误 |
 | `SameOrigin` | 启用后，重定向须与初始 URL 同源 |
 

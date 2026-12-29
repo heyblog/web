@@ -40,9 +40,21 @@ for (const platform of ['CF', 'EO']) {
     };
     const calls = [];
     let challengeStatus = 200;
+    const doh = cf ? 'https://cloudflare-dns.com/dns-query' : 'https://doh.pub/dns-query';
     const consumed = new Set();
     t.mock.method(globalThis, 'fetch', async (url, init) => {
       calls.push({ url, init });
+      if (url === doh) {
+        const q = [...init.body];
+        const v4 = q.at(-3) === 1;
+        q[2] = 129;
+        q[3] = 128;
+        q[7] = v4 ? 1 : 0;
+        if (v4) q.push(192, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 1, 1, 1, 1);
+        return new Response(Uint8Array.from(q), {
+          headers: { 'Content-Type': 'application/dns-message' },
+        });
+      }
       if (url === target.url)
         return new Response('ok', { status: 302, headers: { Location: '/next' } });
       if (url === edgeURL) return Response.json({ keys: [key] }, { headers: { ETag: '"v1"' } });
@@ -151,14 +163,23 @@ for (const platform of ['CF', 'EO']) {
     assert.deepEqual(await smoke.json(), {
       platform,
       challenge,
-      diagnostics: { publicKey: 'ok', verify: 'ok', jwks: 'ok', keyCount: 1 },
+      diagnostics: { publicKey: 'ok', verify: 'ok', jwks: 'ok', keyCount: 1, dns: 'ok' },
     });
     assert.deepEqual(
-      calls.slice(-2).map(({ url }) => url),
+      calls
+        .slice(-4)
+        .filter(({ url }) => url !== doh)
+        .map(({ url }) => url),
       ['https://api.example.test/api/edge/challenge', edgeURL],
     );
-    assert.equal(calls.at(-1).init.headers.has('If-None-Match'), false);
-    assert.equal(Boolean(calls.at(-1).init.eo), !cf);
+    const questions = calls.filter(({ url }) => url === doh);
+    assert.deepEqual(
+      questions.map(({ init }) => init.body.at(-3)),
+      [1, 28],
+    );
+    const jwks = calls.findLast(({ url }) => url === edgeURL);
+    assert.equal(jwks.init.headers.has('If-None-Match'), false);
+    assert.equal(Boolean(jwks.init.eo), !cf);
     assert.equal(nativeImport.mock.callCount(), 0);
     assert.equal(nativeVerify.mock.callCount(), 0);
     if (!cf) {
@@ -174,7 +195,7 @@ for (const platform of ['CF', 'EO']) {
     const simulate = `
     const status = [404, 401, 401];
     const scenario = process.env.SCENARIO;
-    const diagnostics = { publicKey: 'ok', verify: 'ok', jwks: 'ok', keyCount: 2 };
+    const diagnostics = { publicKey: 'ok', verify: 'ok', jwks: 'ok', keyCount: 2, dns: scenario === 'dns' ? 'read' : 'ok' };
     if (scenario === 'failed') diagnostics.verify = 'invalid_signature';
     if (scenario === 'unsafe') diagnostics.jwks = 'private/value';
     globalThis.fetch = async (url, init) => {
@@ -198,6 +219,7 @@ for (const platform of ['CF', 'EO']) {
       'missing',
       'unsafe',
       'failed',
+      'dns',
     ]) {
       const result = spawnSync(
         process.execPath,
@@ -210,7 +232,10 @@ for (const platform of ['CF', 'EO']) {
       );
       assert.equal(result.status, scenario === 'success' ? 0 : 1, result.stderr);
       assert.doesNotMatch(result.stdout + result.stderr, /private\/value|x{43}/u);
-      if (scenario === 'success' || scenario === 'failed') {
+      if (scenario === 'dns') {
+        assert.match(result.stdout, /DNS .*read/u);
+        assert.match(result.stderr, /DNS check failed/u);
+      } else if (scenario === 'success' || scenario === 'failed') {
         assert.ok(result.stdout.includes(platform + ' P-256 public key import: ok'));
         assert.ok(
           result.stdout.includes(

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import { executeChain } from './chain.ts';
+import { resolveTarget } from './dns.ts';
 import { canonicalAudience, KeysUnavailable, requestBinding, verifyJWT } from './jwt.ts';
 import { type Adapter, requestSchema } from './protocol.ts';
 
@@ -54,8 +55,12 @@ export function createApp(adapter: Adapter) {
       aud && (await adapter.auth?.challenge(adapter.platform, aud, c.req.raw.signal));
     if (!challenge) return c.json({ error: 'unavailable' }, 503);
     if (adapter.auth && c.req.header('X-HeyBlog-Smoke') === '1') {
-      const diagnostics = await adapter.auth.diagnose();
-      return c.json({ platform: adapter.platform, challenge, diagnostics });
+      const [keys, resolution] = await Promise.all([
+        adapter.auth.diagnose(),
+        (adapter.resolve ?? resolveTarget)('example.com', adapter.platform, c.req.raw.signal),
+      ]);
+      const dns = 'ip' in resolution ? 'ok' : (resolution.dnsStage ?? resolution.error);
+      return c.json({ platform: adapter.platform, challenge, diagnostics: { ...keys, dns } });
     }
     return c.json({ platform: adapter.platform, challenge });
   });

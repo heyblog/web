@@ -186,3 +186,24 @@ test('the overall deadline cancels stalled readers even if fetch ignores its sig
   assert.equal((await result).error, 'target_timeout');
   assert.ok(cancelled);
 });
+
+test('EO target bodies preserve byte ranges for ArrayBuffers and DataViews', async () => {
+  const result = await execute(
+    { ...request, platform: 'EO' },
+    {
+      platform: 'EO',
+      node: {},
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(new Uint8Array([1, 2]).buffer);
+              c.enqueue(new DataView(new Uint8Array([0, 3, 4, 5]).buffer, 1, 2));
+              c.close();
+            },
+          }),
+        ),
+    },
+  );
+  assert.equal(result.body, 'AQIDBA==');
+});

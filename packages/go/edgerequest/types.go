@@ -42,12 +42,15 @@ type Authorizer interface {
 	Authorize(context.Context, Provider, string, string, http.Header) (http.Header, error)
 }
 type Config struct {
-	Endpoints        map[Provider]Endpoint
-	EndpointResolver func(Provider) (Endpoint, bool)
-	Authorizer       Authorizer
-	BeforeDispatch   func(context.Context, Provider) error
-	Record           func(context.Context, Observation) error
-	HTTPClient       *http.Client
+	// TransportAllowance adds time for the caller-to-Edge round trip only.
+	// Zero preserves the original inclusive request timeout.
+	TransportAllowance time.Duration
+	Endpoints          map[Provider]Endpoint
+	EndpointResolver   func(Provider) (Endpoint, bool)
+	Authorizer         Authorizer
+	BeforeDispatch     func(context.Context, Provider) error
+	Record             func(context.Context, Observation) error
+	HTTPClient         *http.Client
 }
 type Observation struct {
 	Attempt      string
@@ -72,6 +75,7 @@ type Request struct {
 	SameOrigin   bool
 }
 type Result struct {
+	DNSStage       string
 	Diagnostic     string
 	PlatformStatus int
 	Status         int
@@ -106,6 +110,7 @@ type wireHop struct {
 	RetryAfter string `json:"retryAfter,omitempty"`
 }
 type wireResponse struct {
+	DNSStage       string            `json:"dnsStage,omitempty"`
 	Hops           []wireHop         `json:"hops,omitempty"`
 	Attempt        string            `json:"attempt,omitempty"`
 	FinalURL       string            `json:"finalUrl,omitempty"`

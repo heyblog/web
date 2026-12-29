@@ -22,10 +22,13 @@ function reportDiagnostics(value) {
     fail(
       `Missing or invalid ${platform} diagnostics. Check the deployed bundle and X-HeyBlog-Smoke header.`,
     );
-  const { publicKey, verify, jwks, keyCount } = result.data;
+  const { publicKey, verify, jwks, keyCount, dns } = result.data;
   console.log(`${platform} P-256 public key import: ${publicKey}`);
   console.log(`${platform} ES256 fixed vector: ${verify}`);
   console.log(`${platform} live JWKS: ${jwks} (keys imported: ${keyCount})`);
+  console.log(platform + ' DNS (A/AAAA): ' + dns);
+  if (dns !== 'ok')
+    fail(platform + ' DNS check failed. Check the resolver and the reported stage.');
   if (publicKey !== 'ok' || verify !== 'ok' || jwks !== 'ok' || !keyCount)
     fail(`${platform} diagnostics failed. Check the reported stages before pairing.`);
 }

@@ -1,5 +1,6 @@
 import { Deadline, nativeTimeout } from './deadline.ts';
 import { type Adapter, type EdgeRequest, type EdgeResult, failure } from './protocol.ts';
+import { chunkBytes } from './response.ts';
 import { safeTarget, targetHeaders } from './target.ts';
 
 const binaryChunkSize = 0x8000;
@@ -44,9 +45,10 @@ export async function execute(
           ) {
             const chunk = await reader.read();
             if (chunk.done) break;
-            length += chunk.value.byteLength;
+            const data = chunkBytes(chunk.value);
+            length += data.byteLength;
             if (length > request.maxBytes) return failure('response_limit', adapter.node);
-            chunks.push(chunk.value);
+            chunks.push(data);
           }
         } finally {
           try {

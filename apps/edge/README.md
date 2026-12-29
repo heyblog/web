@@ -83,7 +83,7 @@ mise run //apps/edge:deploy:smoke -- EO https://eo.example.com/v1/execute
 
 浏览器访问执行地址使用 GET，预期返回 404。检查命令还要求未授权的 POST `/v1/execute` 和 `/v1/pair/verify` 返回 401，POST `/v1/pair/challenge` 返回 200、正确平台及有效格式的临时挑战。命令不会请求博客或核销令牌。
 
-两个平台的检查命令都会在挑战请求中附带 `X-HeyBlog-Smoke: 1`。获取挑战成功后，执行节点会执行三项自检。普通后台配对不触发自检。命令用 `CF` 或 `EO` 标明平台，只打印检查状态和公钥数量，不打印挑战值、令牌或公钥内容。
+两个平台的检查命令都会在挑战请求中附带 `X-HeyBlog-Smoke: 1`。获取挑战成功后，执行节点会执行四项自检。普通后台配对不触发自检。命令用 `CF` 或 `EO` 标明平台，只打印检查状态和公钥数量，不打印挑战值、令牌或公钥内容。
 
 | 输出                      | 判断与处理                                                                                                                                                                                                    |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,7 +91,9 @@ mise run //apps/edge:deploy:smoke -- EO https://eo.example.com/v1/execute
 | `ES256 fixed vector`      | 正确签名应通过，改动消息后应被拒绝。`invalid_signature` 表示正确签名未通过，`verify_failed` 表示无法完成验签，`invalid_accepted` 表示改动消息后仍通过。遇到任一情况先暂停配对，检查部署版本与运行时验签行为。 |
 | `live JWKS`               | 从当前执行器绑定的地址重新获取并导入公钥，独立于授权缓存。`unavailable` 时检查 API 连接和响应格式。`empty` 时先在后台生成配对密钥，再重新检查。                                                               |
 
-三项均为 `ok` 才通过自检。若提示缺少诊断结果，确认正式域名已指向新版本，且代理保留了自检请求头。自检使用公开测试向量，不参与授权。仍需在后台验证实际配对令牌、对应公钥和核销流程。
+第四项使用执行节点的解析器查询固定域名 `example.com` 的 A 和 AAAA 记录，要求两项查询完成且至少有一个可用的公网地址。失败阶段包括请求（`request`）、HTTP 响应（`http`）、流读取（`read`）、报文格式（`format`）和结果不一致（`answer`）。
+
+四项均为 `ok` 才通过自检。若提示缺少诊断结果，确认正式域名已指向新版本，且代理保留了自检请求头。自检使用公开测试向量，不参与授权。仍需在后台验证实际配对令牌、对应公钥和核销流程。
 
 Cloudflare 和 EdgeOne 的部署前检查、自检、配对和执行共用 `@noble/curves` 校验 P-256 公钥。两端都按 ES256 验证 API 签发的 64 字节签名，验签失败后直接拒绝请求。站点本地 Proof 验签继续使用 Web Crypto。
 
@@ -193,7 +195,7 @@ apps/edge/
 
 以下为请求结构示例。调用方使用 API 返回的请求头和临时令牌。每次执行最多跟随 3 次跳转。启用 `sameOrigin` 后，协议、主机或端口变化都会终止执行。
 
-Edge 使用 DNS over HTTPS 并发查询 A 和 AAAA。CF 使用 `cloudflare-dns.com`，EO 使用 `doh.pub`。任一答复含非公网地址时拒绝访问。`dns_not_found` 表示未找到地址，`dns_nonpublic` 表示地址受限，`dns_timeout` 和 `resolver` 表示解析超时或异常。调用方无需解析博客域名。旧版单跳请求可带 `resolvedIP`，该值不参与连接。
+Edge 使用 DNS over HTTPS 并发查询 A 和 AAAA。CF 使用 `cloudflare-dns.com`，EO 使用 `doh.pub`。任一答复含非公网地址时拒绝访问。`dns_not_found` 表示未找到地址，`dns_nonpublic` 表示地址受限，`dns_timeout` 和 `resolver` 表示解析超时或异常。`resolver` 可附带 `dnsStage` 标明失败阶段。调用方无需解析博客域名。旧版单跳请求可带 `resolvedIP`，该值不参与连接。
 
 核销成功后，API 在 `X-HeyBlog-Continuation` 中返回一次性换签凭证。遇到 301、302、303、307 或 308 时，Edge 向 `POST /api/edge/advance` 提交凭证、当前地址、状态码、Location 和耗时，验证新许可后再次核销。换签凭证有效期为 65 秒。响应中的 `hops`、`finalUrl` 和 `attempt` 分别用于还原路径、确定最终地址和关联末跳记录。`attempt` 为空时沿用首跳记录。禁止记录或转发换签凭证。
 

@@ -71,7 +71,8 @@ Paths are relative to `apps/edge` except repository `packages/`.
   Upload only the built function and a static index. Preserve unrelated variables and require Production success.
   Keep `:deploy:smoke` separate from preflight and never print a challenge or signed URL.
   Run diagnostics on both platforms only on explicit smoke challenges. Keep test vectors and fresh JWKS
-  checks isolated from authorization and its cache. Report only known statuses and counts.
+  checks isolated from authorization and its cache. Check DNS via the same resolver on the fixed
+  example.com host during smoke only. Never accept a caller-provided diagnostic host. Report only known statuses and counts.
 - Deployment needs explicit authorization. Follow `README.md` for platform acceptance and
   report unchecked behavior. Local tests cannot prove provider isolation, placement or native
   timeouts. Do not enable schedules during deployment.
