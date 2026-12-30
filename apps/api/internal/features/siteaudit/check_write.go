@@ -72,8 +72,12 @@ func (plan checkPlan) save(ctx context.Context, tx pgx.Tx, choices map[string]st
 		if e != nil {
 			return dest, e
 		}
+		status := m.Classification
+		if status == "" {
+			status = "UNREVIEWED"
+		}
 		err = tx.QueryRow(ctx, `INSERT INTO site_registry.sites(short_id,scheme,normalized_host,base_path,blog_status)
- VALUES($1,$2,$3,$4,'UNREVIEWED') RETURNING id`, short, address.Scheme, address.NormalizedHost, address.BasePath).Scan(&dest)
+ VALUES($1,$2,$3,$4,$5) RETURNING id`, short, address.Scheme, address.NormalizedHost, address.BasePath, status).Scan(&dest)
 		if err != nil {
 			return dest, err
 		}
@@ -82,7 +86,7 @@ func (plan checkPlan) save(ctx context.Context, tx pgx.Tx, choices map[string]st
 			return dest, err
 		}
 	} else {
-		_, err = tx.Exec(ctx, `UPDATE site_registry.sites SET revision=revision+1,scheme=$2,base_path=$3 WHERE id=$1`, dest, address.Scheme, address.BasePath)
+		_, err = tx.Exec(ctx, `UPDATE site_registry.sites SET revision=revision+1,scheme=$2,base_path=$3,blog_status=$4 WHERE id=$1`, dest, address.Scheme, address.BasePath, m.Classification)
 		if err != nil {
 			return dest, err
 		}

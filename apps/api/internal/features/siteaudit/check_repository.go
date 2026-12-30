@@ -81,9 +81,10 @@ func (r *Repository) checkHistory(ctx context.Context, in *historyQuery) (checkH
 }
 
 type checkRecord struct {
-	row    dbgen.GetSiteByIDRow
-	detail AnnotationDetail
-	state  json.RawMessage
+	categoryDefault bool
+	row             dbgen.GetSiteByIDRow
+	detail          AnnotationDetail
+	state           json.RawMessage
 }
 
 func loadCheck(ctx context.Context, q *dbgen.Queries, id pgtype.UUID) (checkRecord, error) {
@@ -94,6 +95,13 @@ func loadCheck(ctx context.Context, q *dbgen.Queries, id pgtype.UUID) (checkReco
 	}
 	if c.detail, err = loadAnnotation(ctx, q, c.row); err != nil {
 		return c, err
+	}
+	if c.row.TagCascadeID.Valid {
+		cascade, e := q.GetReadableSiteTagCascade(ctx, c.row.TagCascadeID)
+		if e != nil {
+			return c, e
+		}
+		c.categoryDefault = cascade.TaxonomyKey == "other/topic-other-other"
 	}
 	c.state, err = q.CaptureSiteChange(ctx, id)
 	return c, err
@@ -148,6 +156,12 @@ func prepareCheck(ctx context.Context, tx pgx.Tx, in CheckRequest, write bool) (
 		return plan, checkConflict()
 	}
 	p.Source = profileForCheck(s.detail)
+	p.Source.categoryDefault = s.categoryDefault
+	manual, err := latestCheckAnnotation(ctx, tx, id)
+	if err != nil {
+		return plan, err
+	}
+	p.Source.ManualBlog = manual.Status == "BLOG"
 	if !s.row.TagCascadeID.Valid {
 		p.Source.AI = nil
 	}
@@ -187,16 +201,26 @@ func prepareCheck(ctx context.Context, tx pgx.Tx, in CheckRequest, write bool) (
 			}
 			p.TargetExists = true
 			p.Target = profileForCheck(plan.target.detail)
+			p.Target.categoryDefault = plan.target.categoryDefault
+			manual, err := latestCheckAnnotation(ctx, tx, target.ID)
+			if err != nil {
+				return plan, err
+			}
+			p.Target.ManualBlog = manual.Status == "BLOG"
 			if !plan.target.row.TagCascadeID.Valid {
 				p.Target.AI = nil
 			}
-			if p.Target.Classification == "BLOG" {
-				if err = p.migrateLinks(s.state, plan.target.state, target.ID.String(), host, choices); err != nil {
-					return plan, err
-				}
-			}
 		}
 		p.merge(plan.address, choices)
+		if p.Merged.Classification == "BLOG" {
+			current, targetID := plan.target.state, plan.target.row.ID.String()
+			if !p.TargetExists {
+				current, targetID = json.RawMessage(`{}`), ""
+			}
+			if err = p.migrateLinks(s.state, current, targetID, host, choices); err != nil {
+				return plan, err
+			}
+		}
 		if p.Merged.Name == "" {
 			p.Merged.Name = host
 		}
@@ -215,7 +239,7 @@ func prepareCheck(ctx context.Context, tx pgx.Tx, in CheckRequest, write bool) (
 			p.Issues = append(p.Issues, "address_conflict")
 		}
 	}
-	p.Revision = checkDigest(in.ID, in.Version, in.Action, in.TargetURL, resolved, s.state, plan.target.state, plan.target.row.ID, plan.target.row.Revision, p.Blocked)
+	p.Revision = checkDigest("merge-v2", in.ID, in.Version, in.Action, in.TargetURL, resolved, s.state, plan.target.state, plan.target.row.ID, plan.target.row.Revision, p.Blocked, p.Source.ManualBlog, p.Target.ManualBlog)
 	return plan, nil
 }
 

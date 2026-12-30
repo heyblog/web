@@ -9,18 +9,20 @@ import (
 )
 
 type checkProfile struct {
-	URL            string `json:"url"`
-	Classification string `json:"classification"`
-	Name           string `json:"name"`
-	Summary        string `json:"summary"`
-	Category       string `json:"category"`
-	CategoryName   string `json:"categoryName,omitempty"`
-	categoryTags   []string
-	AI             *bool                 `json:"ai"`
-	Tags           []AnnotationTag       `json:"tags"`
-	Components     []AnnotationComponent `json:"components"`
-	Feeds          []AnnotationFeed      `json:"feeds"`
-	Resources      []ResourceInput       `json:"resources"`
+	URL             string `json:"url"`
+	Classification  string `json:"classification"`
+	ManualBlog      bool   `json:"manualBlog"`
+	Name            string `json:"name"`
+	Summary         string `json:"summary"`
+	Category        string `json:"category"`
+	CategoryName    string `json:"categoryName,omitempty"`
+	categoryTags    []string
+	categoryDefault bool
+	AI              *bool                 `json:"ai"`
+	Tags            []AnnotationTag       `json:"tags"`
+	Components      []AnnotationComponent `json:"components"`
+	Feeds           []AnnotationFeed      `json:"feeds"`
+	Resources       []ResourceInput       `json:"resources"`
 }
 
 type checkLink struct {
@@ -96,8 +98,13 @@ func checkLocation(raw string, from, to site.Address) (string, bool) {
 		old := strings.TrimSuffix(from.BasePath, "/") + "/"
 		if strings.HasPrefix(loc.URLRef, old) {
 			loc.URLRef = strings.TrimSuffix(to.BasePath, "/") + "/" + strings.TrimPrefix(loc.URLRef, old)
-		} else if from.NormalizedHost != to.NormalizedHost {
-			return raw, false
+		}
+	}
+	// A source may already reference the detected destination. Normalize it
+	// there instead of treating it as an external URL of that same site.
+	if loc.Type == "EXTERNAL" {
+		if next, e := site.NormalizeLocation(raw, to, false); e == nil {
+			loc = next
 		}
 	}
 	result, err := to.LocationURL(loc)
@@ -111,12 +118,18 @@ func (p *checkPreview) merge(to site.Address, choices map[string]string) {
 	a, b := p.Source, p.Target
 	m := b
 	from, _ := site.NormalizeAddress(a.URL)
+	targetAddress, _ := site.NormalizeAddress(b.URL)
 	if b.URL != to.CanonicalURL() && p.conflict("url", choices) {
 		m.URL = to.CanonicalURL()
 	} else if b.URL != "" {
 		to, _ = site.NormalizeAddress(b.URL)
 	}
-	if b.Classification != "BLOG" && b.Classification != "UNREVIEWED" ||
+	// Retain target resource paths when selecting a different site base path.
+	// Relative locations still follow the selected scheme and host.
+	targetAddress.BasePath = to.BasePath
+	if a.ManualBlog || b.ManualBlog {
+		m.Classification = "BLOG"
+	} else if b.Classification != "BLOG" && b.Classification != "UNREVIEWED" ||
 		b.Classification == "BLOG" && (a.Classification == "NON_BLOG" || a.Classification == "HYBRID") {
 		p.conflict("classification", choices)
 	}
@@ -134,7 +147,14 @@ func (p *checkPreview) merge(to site.Address, choices map[string]string) {
 	}
 	m.Name = scalar("name", a.Name, b.Name)
 	m.Summary = scalar("summary", a.Summary, b.Summary)
-	m.Category = scalar("category", a.Category, b.Category)
+	switch {
+	case a.categoryDefault && b.Category != "" && !b.categoryDefault:
+		m.Category = b.Category
+	case b.categoryDefault && a.Category != "" && !a.categoryDefault:
+		m.Category = a.Category
+	default:
+		m.Category = scalar("category", a.Category, b.Category)
+	}
 	if m.Category == a.Category {
 		m.CategoryName, m.categoryTags = a.CategoryName, a.categoryTags
 	}
@@ -177,9 +197,14 @@ func (p *checkPreview) merge(to site.Address, choices map[string]string) {
 		feeds[i].URL, ok = checkLocation(f.URL, from, to)
 		safe = safe && ok
 	}
-	m.Feeds, ok = unionCheck(feeds, b.Feeds, func(f AnnotationFeed) string { return f.URL }, func(x, y AnnotationFeed) bool { return x.FeedInput == y.FeedInput && x.IsEnabled == y.IsEnabled })
+	targetFeeds := slices.Clone(b.Feeds)
+	for i := range targetFeeds {
+		targetFeeds[i].URL, ok = checkLocation(targetFeeds[i].URL, targetAddress, to)
+		safe = safe && ok
+	}
+	m.Feeds, ok = unionCheck(feeds, targetFeeds, func(f AnnotationFeed) string { return f.URL }, func(x, y AnnotationFeed) bool { return x.FeedInput == y.FeedInput && x.IsEnabled == y.IsEnabled })
 	if _, err := (annotationWrite{}).prepareLocations(m.Feeds, nil, to); !ok || !safe || err != nil {
-		m.Feeds = b.Feeds
+		m.Feeds = targetFeeds
 		if p.conflict("feeds", choices) {
 			m.Feeds = feeds
 		}
@@ -190,9 +215,14 @@ func (p *checkPreview) merge(to site.Address, choices map[string]string) {
 		resources[i].URL, ok = checkLocation(r.URL, from, to)
 		safe = safe && ok
 	}
-	m.Resources, ok = unionCheck(resources, b.Resources, func(r ResourceInput) string { return r.Kind }, func(x, y ResourceInput) bool { return x.URL == y.URL })
+	targetResources := slices.Clone(b.Resources)
+	for i := range targetResources {
+		targetResources[i].URL, ok = checkLocation(targetResources[i].URL, targetAddress, to)
+		safe = safe && ok
+	}
+	m.Resources, ok = unionCheck(resources, targetResources, func(r ResourceInput) string { return r.Kind }, func(x, y ResourceInput) bool { return x.URL == y.URL })
 	if _, err := (annotationWrite{}).prepareLocations(m.Feeds, m.Resources, to); !ok || !safe || err != nil {
-		m.Resources = b.Resources
+		m.Resources = targetResources
 		if p.conflict("resources", choices) {
 			m.Resources = resources
 		}
@@ -240,7 +270,7 @@ func (p *checkPreview) migrateLinks(source, target []byte, id, host string, choi
 		f := e.field()
 		other, duplicate := existing[f]
 		link := checkLink{Field: f, Source: e.Status, Target: other.Status, Status: e.Status, Created: e.Created, Updated: e.Updated}
-		if e.Host == host || e.Source == id {
+		if e.Host == host || id != "" && e.Source == id {
 			link.Status = "drop"
 		} else if duplicate {
 			link.Created = min(e.Created, other.Created)
