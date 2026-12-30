@@ -3,6 +3,7 @@
 
   import type { RequestConfig, ScheduleInput } from '@/api/task-center/configuration.types';
   import { applyRequestConfig } from '@/application/task-center/model';
+  import { retrySummary } from '@/application/task-center/retry';
   import { utf8Length } from '@/shared/text-length';
 
   import MonitorOptions from './MonitorOptions.svelte';
@@ -30,6 +31,7 @@
   const choices = $derived(
     configs.filter((c) => c.purpose === draft.kind && c.enabled && !c.archived),
   );
+  const config = $derived(choices.find((c) => c.id === draft.configuration.request_config_id));
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     error = '';
@@ -37,7 +39,6 @@
       error = '名称不能为空，且不能超过 120 字节。';
       return;
     }
-    const config = choices.find((c) => c.id === draft.configuration.request_config_id);
     if (!config) {
       error = '请选择已启用的请求配置。';
       return;
@@ -83,7 +84,11 @@
           </option>{/each}
       </select>
     </label>
-    {#if !choices.length}
+    {#if config}
+      <p class="text-sm text-fg-muted sm:col-span-2" aria-live="polite">
+        {retrySummary(config.parameters)}
+      </p>
+    {:else if !choices.length}
       <p class="text-sm text-warning-fg sm:col-span-2">
         当前任务类型没有可用配置。请先<a
           href="/tasks/configs"

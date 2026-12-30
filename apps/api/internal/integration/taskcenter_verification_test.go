@@ -94,20 +94,25 @@ func TestHTTPClaimsRequireWorkerAttempts(t *testing.T) {
 			require.Equal(t, 1, requests)
 			require.Equal(t, 1, received)
 			// Correcting the published proof creates a new task for the same challenge.
+			_, err = h.fixture.pool.Exec(t.Context(), `UPDATE operations.request_configs SET parameters=parameters||'{"retries":1,"retry_base_delay_ms":250}'::jsonb WHERE purpose='verification'`)
+			require.NoError(t, err)
 			next, err := service.StartCheck(t.Context(), user, created.Claim.ID)
 			require.NoError(t, err)
 			require.NotEqual(t, queued.Task.ID, next.Task.ID)
 			w, err = h.repo.Claim(t.Context(), h.worker)
 			require.NoError(t, err)
 			require.NotNil(t, w)
-			h.report(t, w, w.Route[0], 0, 200, body, nil)
+			temporary := h.report(t, w, w.Route[0], 0, 503, nil, nil)
+			require.Equal(t, h.now.Add(250*time.Millisecond), *temporary.Progress.RetryAt)
+			h.now = *temporary.Progress.RetryAt
+			h.report(t, w, w.Route[0], 1, 200, body, nil)
 			require.True(t, h.finish(t, w).BusinessValid)
 			verified, err := store.Claim(t.Context(), created.Claim.ID)
 			require.NoError(t, err)
 			require.Equal(t, "VERIFIED", verified.Status)
 			var attempts int
 			require.NoError(t, h.fixture.pool.QueryRow(t.Context(), `SELECT count(*) FROM operations.request_attempts WHERE target_id=$1 AND state='received'`, w.ID).Scan(&attempts))
-			require.Equal(t, 1, attempts)
+			require.Equal(t, 2, attempts)
 		})
 	}
 }

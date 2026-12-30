@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
-  import type { RequestConfigInput } from '@/api/task-center/configuration.types';
+  import { type RequestConfigInput, retryParameters } from '@/api/task-center/configuration.types';
+  import { retryPreview } from '@/application/task-center/retry';
   import { utf8Length } from '@/shared/text-length';
 
   import { buttonClass, fieldClass, inputClass, primaryClass } from './styles';
@@ -28,6 +29,11 @@
         .join('\n'),
     ),
   );
+  const preview = $derived(retryPreview(draft.parameters));
+  const invalidLimit = $derived(
+    draft.parameters.retry_max_delay_ms < draft.parameters.retry_base_delay_ms,
+  );
+  const id = $props.id();
   let error = $state('');
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -58,7 +64,19 @@
       error = '请求头最多 16 项。';
       return;
     }
-    await onsave({ ...draft, parameters: { ...draft.parameters, headers: parsed } });
+    // Hidden fields can contain incomplete edits. Keep their last valid values.
+    const policy = retryParameters(
+      draft.parameters.retries
+        ? {
+            ...draft.parameters,
+            backoff_factor:
+              draft.parameters.retry_strategy === 'fixed'
+                ? initial.parameters.backoff_factor
+                : draft.parameters.backoff_factor,
+          }
+        : initial.parameters,
+    );
+    await onsave({ ...draft, parameters: { ...draft.parameters, ...policy, headers: parsed } });
   }
 </script>
 
@@ -120,6 +138,78 @@
         bind:value={draft.parameters.max_redirects}
       />
     </label>
+    {#if draft.parameters.retries}
+      <details class="min-w-0 rounded-md border border-line sm:col-span-2">
+        <summary class="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium">
+          高级重试设置
+        </summary>
+        <div class="grid min-w-0 items-start gap-4 px-4 pb-4 sm:grid-cols-2">
+          <label class={fieldClass}>
+            重试策略
+            <select class={inputClass} bind:value={draft.parameters.retry_strategy}>
+              <option value="exponential">指数退避</option>
+              <option value="fixed">固定间隔</option>
+            </select>
+          </label>
+          {#if draft.parameters.retry_strategy === 'exponential'}
+            <label class={fieldClass}>
+              退避倍数
+              <input
+                class={inputClass}
+                type="number"
+                min="1"
+                max="5"
+                required
+                bind:value={draft.parameters.backoff_factor}
+              />
+            </label>
+          {/if}
+          <label class={fieldClass}>
+            {draft.parameters.retry_strategy === 'fixed' ? '固定等待' : '初始等待'}（毫秒）
+            <input
+              class={inputClass}
+              type="number"
+              min="0"
+              max="60000"
+              required
+              bind:value={draft.parameters.retry_base_delay_ms}
+            />
+          </label>
+          <label class={fieldClass}>
+            最大等待（毫秒）
+            <input
+              class={inputClass}
+              type="number"
+              min={draft.parameters.retry_base_delay_ms ?? 0}
+              max="60000"
+              required
+              bind:value={draft.parameters.retry_max_delay_ms}
+              aria-invalid={invalidLimit}
+              aria-describedby={invalidLimit ? id + '-limit' : undefined}
+            />
+            {#if invalidLimit}
+              <span id={id + '-limit'} class="text-xs text-danger-fg">
+                最大等待时间不能小于首次重试的等待时间。
+              </span>
+            {/if}
+          </label>
+          <label class={fieldClass}>
+            随机抖动（0–50%）
+            <input
+              class={inputClass}
+              type="number"
+              min="0"
+              max="50"
+              required
+              bind:value={draft.parameters.jitter_ratio}
+            />
+          </label>
+          <p role="status" class="self-end text-sm text-fg-muted sm:col-span-2">
+            {#if preview}预计等待 · {preview}{/if}
+          </p>
+        </div>
+      </details>
+    {/if}
     <label class="flex min-h-11 items-center gap-3 text-sm">
       <input
         type="checkbox"

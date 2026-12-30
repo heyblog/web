@@ -37,7 +37,10 @@
         </p>
         <p class="break-all">{attempt.method} {attempt.url || '地址详情已清理'}</p>
         <p class="text-fg-muted">
-          {attempt.retry ? '自动重试第 ' + attempt.retry + ' 次' : '首次请求'} · 重定向 {attempt.hop}
+          {attempt.retry
+            ? '自动重试第 ' + attempt.retry + ' 次'
+            : '首次请求'}{#if attempt.retry_wait_ms !== null}
+            · 实际等待 {attempt.retry_wait_ms} 毫秒{/if} · 重定向 {attempt.hop}
           · {attempt.accepted ? '结果已接受' : '尚未接受结果'}
         </p>
         {#if attempt.meta}

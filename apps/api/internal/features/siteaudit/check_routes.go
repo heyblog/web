@@ -22,7 +22,7 @@ import (
 )
 
 type CheckSigner interface {
-	SignSiteCheck(context.Context, *redis.Client, string, string, string, string, string, string) (edgerequest.Endpoint, http.Header, error)
+	SignSiteCheck(context.Context, *redis.Client, string, string, string, string, string, string, http.Header) (edgerequest.Endpoint, http.Header, error)
 }
 
 type checkRoutes struct {
@@ -33,14 +33,15 @@ type checkRoutes struct {
 }
 
 type checkPermitInput struct {
-	ID           string `json:"id" format:"uuid"`
-	Version      string `json:"version"`
-	Platform     string `json:"platform" enum:"CF,EO"`
-	Method       string `json:"method" enum:"GET"`
-	URL          string `json:"url" maxLength:"8192"`
-	Parent       string `json:"parent,omitempty"`
-	HTTPSUpgrade bool   `json:"httpsUpgrade,omitempty"`
-	HTTPFallback bool   `json:"httpFallback,omitempty"`
+	Headers      map[string]string `json:"headers,omitempty"`
+	ID           string            `json:"id" format:"uuid"`
+	Version      string            `json:"version"`
+	Platform     string            `json:"platform" enum:"CF,EO"`
+	Method       string            `json:"method" enum:"GET"`
+	URL          string            `json:"url" maxLength:"8192"`
+	Parent       string            `json:"parent,omitempty"`
+	HTTPSUpgrade bool              `json:"httpsUpgrade,omitempty"`
+	HTTPFallback bool              `json:"httpFallback,omitempty"`
 }
 
 type checkPermit struct {
@@ -154,6 +155,10 @@ func checkDigest(values ...any) string {
 func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermitInput]) (checkPermit, error) {
 	in := input.Body
 	var out checkPermit
+	custom, err := edgerequest.ConfiguredHeaders(in.Headers)
+	if err != nil {
+		return out, checkInvalid()
+	}
 	page, err := r.repo.checkSites(ctx, &checkQuery{ID: in.ID})
 	if err != nil {
 		return out, err
@@ -199,7 +204,7 @@ func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermi
 	if in.Parent == "" && strings.HasPrefix(original, "http://") {
 		upgradeKey = upgradePrefix + out.Attempt
 	}
-	endpoint, headers, err := r.signer.SignSiteCheck(ctx, r.cache, in.ID, in.Version, out.Attempt, in.Platform, current, upgradeKey)
+	endpoint, headers, err := r.signer.SignSiteCheck(ctx, r.cache, in.ID, in.Version, out.Attempt, in.Platform, current, upgradeKey, custom)
 	if err != nil {
 		return out, err
 	}

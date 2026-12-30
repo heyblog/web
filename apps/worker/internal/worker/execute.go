@@ -105,6 +105,17 @@ func (w *Worker) executeRoute(ctx context.Context, work taskprotocol.Work, fence
 		}
 		session := &requestSession{worker: w, work: work, fence: fence, platform: platform, progress: progress}
 		for !session.progress.Done && (session.progress.Pending != nil || session.progress.Attempts <= work.Configuration.Retries) {
+			if session.progress.RetryAt != nil {
+				if wait := time.Until(*session.progress.RetryAt); wait > 0 && wait <= 5*time.Second {
+					timer := time.NewTimer(wait)
+					select {
+					case <-ctx.Done():
+						timer.Stop()
+						return routeResult{}
+					case <-timer.C:
+					}
+				}
+			}
 			session.reported = false
 			session.retry = session.progress.Attempts
 			session.hop, session.parentID = 0, ""
@@ -151,15 +162,8 @@ func (w *Worker) executeRoute(ctx context.Context, work taskprotocol.Work, fence
 				reason = "interrupted"
 				break
 			}
-			if session.progress.Done {
-				break
-			}
-			timer := time.NewTimer(time.Duration(1<<session.retry) * time.Second)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-			case <-timer.C:
-			}
+			// Authorization enforces the stored retry deadline and request interval
+			// together. Long waits return the target to the scheduler.
 			if ctx.Err() != nil {
 				break
 			}

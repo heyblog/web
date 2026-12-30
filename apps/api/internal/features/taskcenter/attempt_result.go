@@ -9,6 +9,7 @@ import (
 
 	"heyblog.local/edgerequest"
 	"heyblog.local/taskprotocol"
+	delay "heyblog.local/taskprotocol/retry"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -160,6 +161,11 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 			// Business-invalid RSS can use a backup route, never a network retry.
 			retryable := outcome == "FAIL" || in.ErrorKind == "platform" && reason == "platform"
 			progress.Done = !retryable || retry >= l.Configuration.Retries
+			if !progress.Done {
+				wait := max(l.Configuration.RetryPolicy().Delay(progress.Attempts), delay.After(headers.Get("Retry-After"), now))
+				at := now.Add(wait).UTC()
+				progress.RetryAt = &at
+			}
 		}
 		evaluation.Progress = &progress
 		resultMeta.Evaluation = evaluation

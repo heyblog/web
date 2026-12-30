@@ -13,6 +13,7 @@ import (
 var ErrSchedule = errors.New("invalid schedule")
 
 type Configuration struct {
+	RetryOptions
 	Mode              string            `json:"mode" enum:"interval,cron"`
 	IntervalSeconds   int               `json:"interval_seconds"`
 	Cron              string            `json:"cron"`

@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { copyRequestConfig, newSchedule } from '../src/application/task-center/model.ts';
+import {
+  parseConfiguration,
+  parseRequestConfig,
+} from '../src/api/task-center/configuration.types.ts';
+import { parseAttempt } from '../src/api/task-center/observability.types.ts';
+import {
+  applyRequestConfig,
+  configurationRows,
+  copyRequestConfig,
+  newSchedule,
+} from '../src/application/task-center/model.ts';
+import { retryPreview, retrySummary } from '../src/application/task-center/retry.ts';
 import { invalidScheduleField } from '../src/application/task-center/schedule-form.ts';
 
 const input = { ...newSchedule(), name: '检测' };
@@ -62,4 +73,73 @@ test('request config copies reset lifecycle and preserve request settings withou
   assert.notEqual(draft.parameters.headers, source.parameters.headers);
   for (const key of ['user_agent', 'signed', 'carrier', 'ttl_seconds'])
     assert.equal(key in draft.parameters, false);
+});
+
+test('legacy retry timing defaults differ from an explicit zero wait', () => {
+  const old = { headers: {}, timeout_seconds: 8, interval_ms: 50, retries: 2 };
+  assert.equal(retryPreview(parseConfiguration(old)), '第 1 次 1000 毫秒 · 第 2 次 2000 毫秒');
+  const immediate = parseConfiguration({ ...old, retry_base_delay_ms: 0, retry_max_delay_ms: 0 });
+  assert.equal(retryPreview(immediate), '第 1 次 0 毫秒 · 第 2 次 0 毫秒');
+  assert.equal(retryPreview({ ...immediate, retries: 0 }), '');
+  assert.throws(() => parseConfiguration({ ...old, retry_strategy: 'unknown' }));
+});
+
+test('requests use selected retry settings without replacing run concurrency', () => {
+  const config = parseRequestConfig({
+    id: 'config',
+    name: 'RSS',
+    purpose: 'rss',
+    enabled: true,
+    archived: false,
+    revision: 2,
+    references: [],
+    verification_default: false,
+    parameters: {
+      ...input.configuration,
+      concurrency: 1,
+      retries: 2,
+      retry_strategy: 'exponential',
+      retry_base_delay_ms: 500,
+      retry_max_delay_ms: 1200,
+      backoff_factor: 3,
+      jitter_ratio: 20,
+    },
+  });
+  const settings = applyRequestConfig(input.configuration, config);
+  assert.equal(settings.concurrency, input.configuration.concurrency);
+  assert.equal(retryPreview(settings), '第 1 次 400–600 毫秒 · 第 2 次 960–1200 毫秒');
+  assert.equal(
+    retryPreview({ ...settings, retry_strategy: 'fixed' }),
+    '第 1 次 400–600 毫秒 · 第 2 次 400–600 毫秒',
+  );
+  assert.equal(retryPreview({ ...settings, retry_max_delay_ms: 499 }), '');
+  for (const kind of ['rss', 'monitor', 'verification'] as const) {
+    const rows = new Map(configurationRows(settings, kind));
+    assert.equal(rows.get('自动重试'), retrySummary(config.parameters));
+    assert.match(rows.get('自动重试') ?? '', /指数退避.*500.*3.*1200.*20%/u);
+  }
+});
+
+test('attempt history distinguishes immediate retry from unavailable waiting time', () => {
+  const attempt = {
+    id: 'retry',
+    target_id: null,
+    platform: 'CF',
+    signed: true,
+    state: 'received',
+    url: '',
+    method: 'GET',
+    retry: 1,
+    hop: 0,
+    parent_id: null,
+    key_id: null,
+    policy_revision: 1,
+    created_at: '',
+    sent_at: null,
+    received_at: null,
+    accepted: true,
+  };
+  assert.equal(parseAttempt(attempt).retry_wait_ms, null);
+  assert.equal(parseAttempt({ ...attempt, retry_wait_ms: 0 }).retry_wait_ms, 0);
+  assert.equal(parseAttempt({ ...attempt, retry_wait_ms: 1523 }).retry_wait_ms, 1523);
 });

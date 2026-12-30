@@ -1,5 +1,16 @@
 import { bool, choice, list, nullable, number, record, strings, text } from './parse.ts';
 
+// Older snapshots used the Worker's built-in exponential delays.
+export function retryParameters(v: Record<string, unknown>) {
+  return {
+    retry_strategy: choice(v.retry_strategy ?? 'exponential', ['fixed', 'exponential']),
+    retry_base_delay_ms: number(v.retry_base_delay_ms ?? 1000),
+    retry_max_delay_ms: number(v.retry_max_delay_ms ?? 10000),
+    backoff_factor: number(v.backoff_factor ?? 2),
+    jitter_ratio: number(v.jitter_ratio ?? 0),
+  };
+}
+
 export function parseConfiguration(value: unknown) {
   const v = record(value);
   return {
@@ -19,6 +30,7 @@ export function parseConfiguration(value: unknown) {
     interval_ms: number(v.interval_ms),
     concurrency: number(v.concurrency ?? 1),
     retries: number(v.retries),
+    ...retryParameters(v),
     max_redirects: number(v.max_redirects ?? 3),
     run_timeout_seconds: number(v.run_timeout_seconds ?? 86400),
   };

@@ -14,6 +14,7 @@ type AttemptDetails struct {
 	Node           map[string]string `json:"node"`
 }
 type Attempt struct {
+	RetryWaitMS    *int64          `json:"retry_wait_ms"`
 	UserAgent      string          `json:"user_agent"`
 	ID             string          `json:"id"`
 	TargetID       *string         `json:"target_id"`
@@ -64,6 +65,11 @@ func (r *Repository) Attempts(ctx context.Context, runID string, input Query) (P
 	args = append(args, q.PageSize, (q.Page-1)*q.PageSize)
 	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.target_id::text,a.platform,a.signed,a.user_agent,a.state,a.url,a.method,
 		a.logical_retry,a.hop,a.parent_id::text,a.key_id::text,a.policy_revision,a.created_at,a.sent_at,a.received_at,a.accepted,
+ CASE WHEN a.hop=0 AND a.logical_retry>0 AND a.sent_at IS NOT NULL THEN (
+   SELECT (EXTRACT(EPOCH FROM (a.sent_at-max(prev.received_at)))*1000)::bigint
+   FROM operations.request_attempts prev WHERE prev.target_id=a.target_id AND prev.platform=a.platform
+   AND prev.logical_retry=a.logical_retry-1 AND prev.accepted
+ ) END,
 		CASE WHEN a.response_meta IS NOT NULL THEN jsonb_build_object(
 		'status',a.response_meta->'status','platform_status',a.response_meta->'platform_status',
 		'error_kind',a.response_meta->'error_kind','reason',a.response_meta->'evaluation'->'reason',
@@ -76,7 +82,7 @@ func (r *Repository) Attempts(ctx context.Context, runID string, input Query) (P
 	for rows.Next() {
 		var a Attempt
 		if err := rows.Scan(&a.ID, &a.TargetID, &a.Platform, &a.Signed, &a.UserAgent, &a.State, &a.URL, &a.Method, &a.Retry, &a.Hop,
-			&a.ParentID, &a.KeyID, &a.PolicyRevision, &a.CreatedAt, &a.SentAt, &a.ReceivedAt, &a.Accepted, &a.Meta); err != nil {
+			&a.ParentID, &a.KeyID, &a.PolicyRevision, &a.CreatedAt, &a.SentAt, &a.ReceivedAt, &a.Accepted, &a.RetryWaitMS, &a.Meta); err != nil {
 			return page, err
 		}
 		a.URL = safeAddress(a.URL)

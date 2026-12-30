@@ -118,6 +118,9 @@ func (r *Repository) SaveConfiguration(ctx context.Context, actor Actor, id stri
 			}
 			// Compare only request fields, treating omitted and empty headers alike.
 			candidate := bindParameters(old.Parameters, parameters)
+			if old.Parameters.RetryPolicy() == candidate.RetryPolicy() {
+				candidate.RetryOptions = old.Parameters.RetryOptions
+			}
 			if len(old.Parameters.Headers) == 0 && len(candidate.Headers) == 0 {
 				candidate.Headers = old.Parameters.Headers
 			}
@@ -169,6 +172,7 @@ func bindParameters(c, p Configuration) Configuration {
 	c.Headers = p.Headers
 	c.TimeoutSeconds, c.IntervalMS, c.Retries = p.TimeoutSeconds, p.IntervalMS, p.Retries
 	c.MaxRedirects = p.MaxRedirects
+	c.RetryOptions = p.RetryOptions
 	return c
 }
 

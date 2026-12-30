@@ -11,9 +11,12 @@ import (
 )
 
 // SignSiteCheck uses the live signing policy and paired executor without a worker lease.
-func (s *Signing) SignSiteCheck(ctx context.Context, cache *redis.Client, id, version, attempt, platform, address, upgradeKey string) (edgerequest.Endpoint, http.Header, error) {
+func (s *Signing) SignSiteCheck(ctx context.Context, cache *redis.Client, id, version, attempt, platform, address, upgradeKey string, custom http.Header) (edgerequest.Endpoint, http.Header, error) {
 	var endpoint edgerequest.Endpoint
 	var headers http.Header
+	if custom == nil {
+		custom = make(http.Header)
+	}
 	canonical, err := probeAddress(address)
 	if err != nil || canonical != address || (platform != "CF" && platform != "EO") {
 		return endpoint, nil, edgeInvalid("invalid inspection target")
@@ -39,7 +42,7 @@ func (s *Signing) SignSiteCheck(ctx context.Context, cache *redis.Client, id, ve
 			return signingUnavailable("platform_backoff")
 		}
 		var e error
-		headers, _, _, e = s.sign(ctx, tx, signingRequest{Purpose: "probe", ID: attempt, Platform: edgerequest.Provider(platform), Method: "GET", URL: address, Headers: make(http.Header), IssuedAt: now})
+		headers, _, _, e = s.sign(ctx, tx, signingRequest{Purpose: "probe", ID: attempt, Platform: edgerequest.Provider(platform), Method: "GET", URL: address, Headers: custom, IssuedAt: now})
 		if e != nil {
 			return e
 		}
@@ -52,7 +55,7 @@ func (s *Signing) SignSiteCheck(ctx context.Context, cache *redis.Client, id, ve
 				return endpoint, nil, err
 			}
 		}
-		err = rememberChain(ctx, cache, endpoint.Token, edgeChain{UpgradeKey: upgradeKey, Kind: "site", ID: id, Version: version, Attempt: attempt, Platform: platform, Method: "GET", Address: address})
+		err = rememberChain(ctx, cache, endpoint.Token, edgeChain{Headers: custom, UpgradeKey: upgradeKey, Kind: "site", ID: id, Version: version, Attempt: attempt, Platform: platform, Method: "GET", Address: address})
 	}
 	return endpoint, headers, err
 }

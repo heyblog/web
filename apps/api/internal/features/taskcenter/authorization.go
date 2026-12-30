@@ -78,16 +78,11 @@ func (s *Signing) Permit(ctx context.Context, id string, in taskprotocol.Authori
 					permit.RetryAt = nil
 				}
 			}
+			if at := l.Progress[in.Platform].RetryAt; in.Hop == 0 && at != nil && (permit.RetryAt == nil || at.After(*permit.RetryAt)) {
+				permit.RetryAt = at
+			}
 			if permit.RetryAt != nil && now.Before(*permit.RetryAt) {
-				permit.Reason = "request_interval"
-				if permit.RetryAt.Sub(now) > 5*time.Second && (!paired || len(l.Progress) == 0) {
-					permit.Reason = "request_interval_deferred"
-					_, err := tx.Exec(ctx, `UPDATE operations.targets SET available_at=$2,state='retry_wait',
-						lease_token=NULL,lease_until=NULL,worker_id=NULL,reason='request_interval'
-						WHERE id=$1`, id, *permit.RetryAt)
-					return err
-				}
-				return nil
+				return waitForDispatch(ctx, tx, l, in, &permit, now)
 			}
 			permit.RetryAt = nil
 		}
@@ -97,6 +92,10 @@ func (s *Signing) Permit(ctx context.Context, id string, in taskprotocol.Authori
 		}
 		if retryAt != nil {
 			permit.RetryAt, permit.Reason = retryAt, "platform_backoff"
+			if in.Hop > 0 {
+				permit.Reason = "request_interval"
+				return nil
+			}
 			if l.Target.Kind == "monitor" && len(l.Route) == 2 && len(l.Progress) != 0 {
 				permit.Reason = "paired_backoff"
 				return nil
@@ -147,6 +146,7 @@ func (s *Signing) Permit(ctx context.Context, id string, in taskprotocol.Authori
 			progress := l.Progress[in.Platform]
 			progress.Path.UserAgent = maskedUserAgent(headers)
 			progress.Pending = nil
+			progress.RetryAt = nil
 			progress.Attempts = in.Retry + 1
 			progress.Path.Platform, progress.Path.Outcome, progress.Path.ErrorKind = in.Platform, "UNKNOWN", "interrupted"
 			if _, err := tx.Exec(ctx, `UPDATE operations.targets SET progress=jsonb_set(progress,ARRAY[$2],$3) WHERE id=$1`,
@@ -170,6 +170,46 @@ func (s *Signing) Permit(ctx context.Context, id string, in taskprotocol.Authori
 		_ = s.RecordSigningFailure(ctx, purpose, in.Platform)
 	}
 	return permit, err
+}
+
+// A monitor shares one lease across both routes. Do not release it while
+// the sibling is dispatching, reporting or following a redirect. When both
+// have a pending retry, wake up at the earlier deadline.
+func waitForDispatch(ctx context.Context, tx pgx.Tx, l Lease, in taskprotocol.Authorization, p *taskprotocol.Permit, now time.Time) error {
+	const shortWait = 5 * time.Second
+	p.Reason = "request_interval"
+	at := *p.RetryAt
+	// Edge follows redirects in the current grant and cannot resume mid-chain.
+	if in.Hop > 0 || at.Sub(now) <= shortWait {
+		return nil
+	}
+	if l.Target.Kind == "monitor" && len(l.Route) == 2 && len(l.Progress) > 0 {
+		for _, platform := range l.Route {
+			sibling := l.Progress[platform]
+			if platform == in.Platform || sibling.Done {
+				continue
+			}
+			if sibling.RetryAt == nil || sibling.RetryAt.Sub(now) <= shortWait {
+				// Recheck after the sibling has had a chance to finish.
+				recheck := now.Add(shortWait)
+				p.RetryAt = &recheck
+				return nil
+			}
+			if sibling.RetryAt.Before(at) {
+				at = *sibling.RetryAt
+			}
+		}
+	}
+	if l.Target.Kind == "monitor" && l.Target.SampleStartedAt != nil {
+		if expired := l.Target.SampleStartedAt.Add(5*time.Minute + time.Millisecond); expired.Before(at) {
+			at = expired
+		}
+	}
+	p.Reason = "request_interval_deferred"
+	_, err := tx.Exec(ctx, `UPDATE operations.targets SET available_at=$2,state='retry_wait',
+ lease_token=NULL,lease_until=NULL,worker_id=NULL,reason='request_interval'
+ WHERE id=$1`, l.Target.ID, at)
+	return err
 }
 
 func validateHop(ctx context.Context, tx pgx.Tx, l Lease, in taskprotocol.Authorization) error {

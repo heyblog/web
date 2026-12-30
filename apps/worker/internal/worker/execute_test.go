@@ -187,3 +187,28 @@ func TestMonitorPreservesBothAuthorizationFailures(t *testing.T) {
 		t.Fatal("missing per-route authorization diagnostics")
 	}
 }
+
+func TestRecoveredRetryWaitsForDeadlineAndHonorsLeaseRelease(t *testing.T) {
+	var requests atomic.Int32
+	retryAt := time.Now().Add(50 * time.Millisecond)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/authorize") || time.Now().Before(retryAt) {
+			t.Errorf("unexpected request before retry or after release: %s", r.URL.Path)
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		requests.Add(1)
+		if err := json.NewEncoder(w).Encode(taskprotocol.Permit{Reason: "request_interval_deferred", RetryAt: new(time.Now().Add(time.Minute))}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer api.Close()
+	w := New(config.Config{APIURL: api.URL}, slog.Default())
+	defer w.client.CloseIdleConnections()
+	w.execute(t.Context(), taskprotocol.Work{ID: "target", Kind: "rss", Address: "https://1.1.1.1/", MaxBytes: 512,
+		Configuration: taskprotocol.Configuration{TimeoutSeconds: 8, Retries: 1}, Route: []string{"CF"},
+		Progress: map[string]taskprotocol.PathProgress{"CF": {Attempts: 1, RetryAt: &retryAt}}})
+	if requests.Load() != 1 {
+		t.Fatalf("authorization attempts=%d, want 1", requests.Load())
+	}
+}

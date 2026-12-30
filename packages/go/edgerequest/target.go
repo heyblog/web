@@ -48,3 +48,32 @@ func SafeHeaders(headers http.Header) (http.Header, error) {
 	result.Set("Pragma", "no-cache")
 	return result, nil
 }
+
+// ConfiguredHeaders validates operator-provided headers before signing.
+// Authentication and the bot identity are supplied by the API separately.
+func ConfiguredHeaders(values map[string]string) (http.Header, error) {
+	if len(values) > 16 {
+		return nil, errors.New("too many headers")
+	}
+	headers := make(http.Header, len(values))
+	for key, value := range values {
+		if !httpguts.ValidHeaderFieldName(key) || !httpguts.ValidHeaderFieldValue(value) || len(value) > 1024 {
+			return nil, errors.New("invalid request header")
+		}
+		switch http.CanonicalHeaderKey(key) {
+		case "Authorization", "Cookie", "Host", "Connection", "Content-Length", "Transfer-Encoding", "Proxy-Authorization", "User-Agent", "X-Heyblog-Proof", "X-Web-Token", "X-Api-Key", "X-Apikey":
+			return nil, errors.New("reserved request header")
+		}
+		if strings.HasPrefix(strings.ToLower(key), "x-heyblog-") {
+			return nil, errors.New("reserved request header")
+		}
+		if _, exists := headers[http.CanonicalHeaderKey(key)]; exists {
+			return nil, errors.New("duplicate request header")
+		}
+		headers.Set(key, value)
+	}
+	if _, err := SafeHeaders(headers); err != nil {
+		return nil, errors.New("unsupported request header")
+	}
+	return headers, nil
+}

@@ -10,6 +10,7 @@
     selectionLabels,
   } from '@/application/task-center/execution';
   import { kindLabels, message, scopeLabel } from '@/application/task-center/model';
+  import { retrySummary } from '@/application/task-center/retry';
 
   import ExecutionMode from './ExecutionMode.svelte';
   import MonitorOptions from './MonitorOptions.svelte';
@@ -95,6 +96,12 @@
         : source.type === 'schedule'
           ? source.schedule.kind
           : 'monitor'}
+    {@const parameters =
+      source.type === 'retry'
+        ? source.run.snapshot
+        : source.type === 'schedule'
+          ? source.config.parameters
+          : source.configs.find((config) => config.id === draft?.configId)?.parameters}
     <form class="grid min-w-0 gap-4 p-6 text-sm" onsubmit={submit} aria-busy={busy}>
       <header class="flex items-center justify-between gap-3">
         <h2 id={id + '-title'} class="text-xl font-semibold">{titles[source.type]}</h2>
@@ -166,6 +173,9 @@
           <label class="flex min-h-11 items-center gap-2 sm:min-h-10">
             <input type="checkbox" bind:checked={draft.includeHidden} />包含隐藏博客
           </label>
+        {/if}
+        {#if parameters}
+          <p class="my-2 text-fg-muted" aria-live="polite">{retrySummary(parameters)}</p>
         {/if}
         {#if kind === 'monitor'}
           <MonitorOptions bind:options={draft.options} {busy} />

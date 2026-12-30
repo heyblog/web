@@ -244,7 +244,10 @@ func TestTaskAutomaticRequestRetryUsesRunSnapshot(t *testing.T) {
 	w := h.start(t)
 	_, err = h.fixture.pool.Exec(ctx, `UPDATE operations.request_configs SET parameters=jsonb_set(parameters,'{retries}','0') WHERE purpose='monitor'`)
 	require.NoError(t, err)
-	h.report(t, w, "CF", 0, 503, nil, nil)
+	first := h.report(t, w, "CF", 0, 503, nil, nil)
+	require.NotNil(t, first.Progress.RetryAt)
+	require.Equal(t, h.now.Add(time.Second), *first.Progress.RetryAt)
+	h.now = *first.Progress.RetryAt
 	h.report(t, w, "CF", 1, 200, nil, nil)
 	h.report(t, w, "EO", 0, 200, nil, nil)
 	h.finish(t, w)

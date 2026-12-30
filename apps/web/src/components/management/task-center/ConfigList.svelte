@@ -2,6 +2,7 @@
   import { IconCopy, IconEdit } from '@tabler/icons-svelte';
 
   import { kindLabels } from '@/application/task-center/model';
+  import { retrySummary } from '@/application/task-center/retry';
   import type { TaskEditorController } from '@/application/task-center/task-editor.svelte';
 
   import { badgeClass, buttonClass } from './styles';
@@ -43,7 +44,8 @@
           </div>
           <p class="text-sm text-fg-muted">
             {kindLabels[config.purpose]} · 超时 {config.parameters.timeout_seconds} 秒 · 间隔 {config
-              .parameters.interval_ms} 毫秒
+              .parameters.interval_ms} 毫秒{#if !detail}
+              · {retrySummary(config.parameters, true)}{/if}
           </p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -69,7 +71,7 @@
         <dl class="grid gap-4 border-t border-line pt-4 text-sm sm:grid-cols-2">
           <div class="grid gap-1">
             <dt class="text-fg-muted">自动重试</dt>
-            <dd>{config.parameters.retries ? config.parameters.retries + ' 次' : '关闭'}</dd>
+            <dd>{retrySummary(config.parameters)}</dd>
           </div>
           <div class="grid gap-1">
             <dt class="text-fg-muted">最大重定向</dt>

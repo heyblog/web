@@ -80,6 +80,7 @@ export function parseAttempt(value: unknown) {
     url: text(v.url),
     method: text(v.method),
     retry: number(v.retry),
+    retry_wait_ms: v.retry_wait_ms == null ? null : number(v.retry_wait_ms),
     hop: number(v.hop),
     parent_id: nullable(v.parent_id),
     key_id: nullable(v.key_id),

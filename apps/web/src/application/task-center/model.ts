@@ -1,11 +1,15 @@
-import type {
-  RequestConfig,
-  RequestConfigInput,
+import {
+  type RequestConfig,
+  type RequestConfigInput,
+  retryParameters,
 } from '../../api/task-center/configuration.types.ts';
 import type { EdgeConnection } from '../../api/task-center/edge-management.types.ts';
 import type { ProofCheck } from '../../api/task-center/signing.types.ts';
 import { TaskTransportError } from '../../api/task-center/task-center.browser.ts';
 import type { Configuration, Run, ScheduleInput } from '../../api/task-center/tasks.types.ts';
+
+import { retrySummary } from './retry.ts';
+
 export function newSchedule(): ScheduleInput {
   return {
     name: '',
@@ -30,6 +34,7 @@ export function newSchedule(): ScheduleInput {
       interval_ms: 1000,
       concurrency: 2,
       retries: 0,
+      ...retryParameters({}),
       max_redirects: 3,
       run_timeout_seconds: 86400,
     },
@@ -42,6 +47,7 @@ export function applyRequestConfig(draft: Configuration, config: RequestConfig):
     headers: config.parameters.headers,
     timeout_seconds: config.parameters.timeout_seconds,
     retries: config.parameters.retries,
+    ...retryParameters(config.parameters),
     interval_ms: config.parameters.interval_ms,
     max_redirects: config.parameters.max_redirects,
   };
@@ -179,7 +185,7 @@ export function configurationRows(
     ['超时', `${c.timeout_seconds} 秒`],
     ['请求间隔', `${c.interval_ms} 毫秒`],
     ['并发', String(c.concurrency)],
-    ['自动重试', c.retries ? `最多 ${c.retries} 次` : '关闭'],
+    ['自动重试', retrySummary(c)],
     ['最大重定向', String(c.max_redirects)],
     ['运行时限', `${c.run_timeout_seconds} 秒`],
     ...(kind === 'rss'
@@ -336,6 +342,7 @@ export function reason(value: string): string {
     worker_disabled: 'Worker 接口未启用',
     challenge_changed: '认证申请或验证证明已变更',
     request_interval: '等待下一次请求',
+    retry_wait: '等待自动重试',
     run_deadline: '达到运行时限',
     recovery_limit: '故障接管次数已用尽',
     lease_expired: '等待重新领取',

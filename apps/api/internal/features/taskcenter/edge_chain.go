@@ -26,6 +26,7 @@ import (
 const activeChain = replayPrefix + "next:"
 
 type edgeChain struct {
+	Headers                                               http.Header `json:",omitempty"`
 	UpgradeKey                                            string
 	Kind, ID, Version, Attempt, Platform, Method, Address string
 	Fence                                                 taskprotocol.Fence
@@ -119,7 +120,7 @@ func (r Routes) advance(ctx context.Context, in *advanceInput) (nextPermit, erro
 	switch c.Kind {
 	case "site":
 		p.ID = uuid.NewString()
-		endpoint, headers, e := r.Signing.SignSiteCheck(ctx, nil, c.ID, c.Version, p.ID, c.Platform, next, "")
+		endpoint, headers, e := r.Signing.SignSiteCheck(ctx, nil, c.ID, c.Version, p.ID, c.Platform, next, "", c.Headers)
 		if e != nil {
 			return out, e
 		}

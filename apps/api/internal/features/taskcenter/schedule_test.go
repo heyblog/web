@@ -21,6 +21,8 @@ func TestScheduleNextHandlesCronTimezoneAndRejectsInvalidInputs(t *testing.T) {
 		{"six fields", func(s *ScheduleInput) { s.Configuration.Mode = "cron"; s.Configuration.Cron = "0 0 9 * * *" }, false, time.Time{}},
 		{"descriptor", func(s *ScheduleInput) { s.Configuration.Mode = "cron"; s.Configuration.Cron = "@hourly" }, false, time.Time{}},
 		{"unknown zone", func(s *ScheduleInput) { s.Configuration.Timezone = "Asia/Invalid" }, false, time.Time{}},
+		{"unknown strategy", func(s *ScheduleInput) { s.Configuration.RetryStrategy = "manual" }, false, time.Time{}},
+		{"invalid wait cap", func(s *ScheduleInput) { s.Configuration.RetryMaxDelayMS = new(5) }, false, time.Time{}},
 		{"excess retries", func(s *ScheduleInput) { s.Configuration.Retries = 3 }, false, time.Time{}},
 		{"empty selected", func(s *ScheduleInput) { s.Configuration.Scope = "selected" }, false, time.Time{}},
 		{"header injection", func(s *ScheduleInput) { s.Configuration.Headers["Accept"] = "x\r\nAuthorization: secret" }, false, time.Time{}},

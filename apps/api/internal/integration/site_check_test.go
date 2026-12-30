@@ -81,7 +81,13 @@ func TestSiteChecks(t *testing.T) {
 	permit["url"] = dest
 	call("authorize", permit, 422)
 	permit["url"] = original
+	permit["headers"] = object{"User-Agent": "custom"}
+	call("authorize", permit, 422)
+	permit["headers"] = object{"Accept-Language": "zh-CN"}
 	first := call("authorize", permit, 200)
+	if first["headers"].(object)["Accept-Language"] != "zh-CN" {
+		t.Fatal("first hop lost custom headers")
+	}
 	if first["token"] == "" || first["endpoint"] != "https://edge.example.test/v1/execute" || len(first["headers"].(object)) == 0 {
 		t.Fatal("incomplete permit")
 	}
@@ -109,6 +115,9 @@ func TestSiteChecks(t *testing.T) {
 	var second object
 	if err := json.Unmarshal(edgeCall("advance", advance, 200).Body.Bytes(), &second); err != nil || second["url"] != dest || second["token"] == first["token"] || second["attempt"] == first["attempt"] {
 		t.Fatal("expected a new bound permit")
+	}
+	if second["headers"].(object)["Accept-Language"] != "zh-CN" {
+		t.Fatal("redirect lost custom headers")
 	}
 	edgeCall("advance", advance, 401)
 	advance["url"], advance["location"], advance["continuation"] = dest, original, consume(second["token"])

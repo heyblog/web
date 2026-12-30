@@ -58,6 +58,7 @@ type ExecutionResult struct {
 }
 
 type PathProgress struct {
+	RetryAt  *time.Time  `json:"retry_at,omitempty"`
 	Attempts int         `json:"attempts"`
 	Done     bool        `json:"done"`
 	Valid    bool        `json:"valid"`

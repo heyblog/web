@@ -140,7 +140,13 @@
         ondirty={markDirty}
         onsave={async (value) => {
           if (manual)
-            await controller.create({ kind: value.kind, configuration: value.configuration });
+            await controller.create({
+              kind: value.kind,
+              configuration: value.configuration,
+              request_config_revision: controller.configs.find(
+                (c) => c.id === value.configuration.request_config_id,
+              )?.revision,
+            });
           else await controller.save(value, edit ? id : undefined);
         }}
       />

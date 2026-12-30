@@ -8,6 +8,7 @@ import (
 	"heyblog-api/internal/domain/proof"
 
 	"github.com/stretchr/testify/require"
+	"heyblog.local/taskprotocol"
 )
 
 func TestEdgeTokenBindsRequestAndUsesRawSignature(t *testing.T) {
@@ -29,4 +30,14 @@ func TestValidEdgeURLRequiresCanonicalExecutePath(t *testing.T) {
 			require.False(t, validEdgeURL(value))
 		}
 	}
+}
+
+func TestRedirectWaitKeepsActiveEdgeGrant(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	later := now.Add(10 * time.Second)
+	permit := taskprotocol.Permit{RetryAt: &later}
+	err := waitForDispatch(t.Context(), nil, Lease{}, taskprotocol.Authorization{Hop: 1}, &permit, now)
+	require.NoError(t, err)
+	require.Equal(t, "request_interval", permit.Reason)
+	require.Equal(t, later, *permit.RetryAt)
 }
