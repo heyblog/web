@@ -109,11 +109,13 @@ func RegisterSiteChecks(api huma.API, repo *Repository, auth apikey.Authenticato
 	registerCheck(api, r, "POST", "apply", repo.applyCheck)
 	registerCheck(api, r, "POST", "calibration-preview", repo.previewCalibration)
 	registerCheck(api, r, "POST", "calibration-apply", repo.applyCalibration)
+	registerCheck(api, r, "POST", "resource-calibration-preview", repo.previewResourceCorrection)
+	registerCheck(api, r, "POST", "resource-calibration-apply", repo.applyResourceCorrection)
 }
 
 func registerCheck[I, O any](api huma.API, r checkRoutes, method, name string, fn func(context.Context, *I) (O, error)) {
 	scope := apikey.ScopeSiteCheckRead
-	if name == "apply" || name == "calibration-apply" {
+	if name == "apply" || name == "calibration-apply" || name == "resource-calibration-apply" {
 		scope = apikey.ScopeSiteCheckWrite
 	}
 	httpapi.Register(api, huma.Operation{

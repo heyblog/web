@@ -1,9 +1,7 @@
 package siteaudit
 
 import (
-	"cmp"
 	"context"
-	"slices"
 
 	"heyblog-api/internal/domain/site"
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
@@ -25,30 +23,17 @@ func (plan checkPlan) save(ctx context.Context, tx pgx.Tx, choices map[string]st
 		if err != nil {
 			return id, err
 		}
-		// Keep feed IDs and their history when a relative path changes.
+		// Keep feed IDs and their history, including external-to-relative moves.
 		w := annotationWrite{q: q, row: plan.source.row}
 		next, err := w.prepareLocations(m.Feeds, m.Resources, plan.address)
 		if err != nil {
 			return id, err
 		}
-		// A longer prefix can move a feed into another feed's old key.
-		// Move the deepest references first on expansion, shallowest on contraction.
-		type relocation struct{ id, key string }
-		var moves []relocation
 		for i, feed := range next.feeds {
-			if feed.LocationType == "RELATIVE" && m.Feeds[i].URL != plan.preview.Source.Feeds[i].URL {
-				moves = append(moves, relocation{m.Feeds[i].ID, feed.UrlKey})
+			if m.Feeds[i].URL == plan.preview.Source.Feeds[i].URL {
+				continue
 			}
-		}
-		slices.SortFunc(moves, func(a, b relocation) int {
-			order := cmp.Compare(len(a.key), len(b.key))
-			if len(plan.address.BasePath) > len(plan.source.row.BasePath) {
-				return -order
-			}
-			return order
-		})
-		for _, move := range moves {
-			tag, err := tx.Exec(ctx, "UPDATE blog.site_feeds SET url_ref=$3,url_key=$3 WHERE site_id=$1 AND id=$2 AND location_type='RELATIVE'", id, move.id, move.key)
+			tag, err := tx.Exec(ctx, "UPDATE blog.site_feeds SET location_type=$3,url_ref=$4,external_url=$5,url_key=$6 WHERE site_id=$1 AND id=$2", id, m.Feeds[i].ID, feed.LocationType, feed.UrlRef, feed.ExternalUrl, feed.UrlKey)
 			if err != nil {
 				return id, err
 			}

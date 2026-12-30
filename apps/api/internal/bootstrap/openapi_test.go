@@ -113,6 +113,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/internal/v1/site-checks/sites", "/api/internal/v1/site-checks/authorize", "/api/internal/v1/site-checks/apply",
 		"/api/internal/v1/site-checks/preview", "/api/internal/v1/site-checks/history",
 		"/api/internal/v1/site-checks/calibration-preview", "/api/internal/v1/site-checks/calibration-apply",
+		"/api/internal/v1/site-checks/resource-calibration-preview", "/api/internal/v1/site-checks/resource-calibration-apply",
 		"/api/web/management/api-clients", "/api/web/management/api-clients/{id}",
 		"/api/web/management/api-clients/{id}/rotate", "/api/web/management/api-keys/{id}/revoke",
 		"/api/web/management/api-clients/{id}/keys",
@@ -282,8 +283,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			operationIDs[operation.OperationID] = method + " " + path
 		}
 	}
-	if operationCount != 249 {
-		t.Fatalf("documented operation count = %d, want 249", operationCount)
+	if operationCount != 251 {
+		t.Fatalf("documented operation count = %d, want 251", operationCount)
 	}
 	importOperation := raw.Paths["/api/internal/v1/data-import"]["post"]
 	if !strings.Contains(string(importOperation), `"multipart/form-data"`) ||

@@ -2,8 +2,8 @@ package siteaudit
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
-	"strings"
 
 	"heyblog-api/internal/domain/site"
 )
@@ -35,6 +35,7 @@ type checkLink struct {
 }
 
 type checkPreview struct {
+	RuleVersion  int          `json:"ruleVersion"`
 	TargetExists bool         `json:"targetExists"`
 	Unresolved   []string     `json:"unresolved"`
 	Issues       []string     `json:"issues"`
@@ -94,17 +95,17 @@ func checkLocation(raw string, from, to site.Address) (string, bool) {
 	if err != nil {
 		return raw, false
 	}
-	if loc.Type == "RELATIVE" && from.BasePath != to.BasePath {
-		old := strings.TrimSuffix(from.BasePath, "/") + "/"
-		if strings.HasPrefix(loc.URLRef, old) {
-			loc.URLRef = strings.TrimSuffix(to.BasePath, "/") + "/" + strings.TrimPrefix(loc.URLRef, old)
-		}
-	}
-	// A source may already reference the detected destination. Normalize it
-	// there instead of treating it as an external URL of that same site.
+	// Check maintenance moves every resource onto the selected site origin.
+	// External resources retain their paths rather than following a base move.
 	if loc.Type == "EXTERNAL" {
-		if next, e := site.NormalizeLocation(raw, to, false); e == nil {
-			loc = next
+		u, e := url.Parse(loc.ExternalURL)
+		if e != nil {
+			return raw, false
+		}
+		u.Scheme, u.Host = to.Scheme, to.NormalizedHost
+		loc, err = site.NormalizeLocation(u.String(), to, false)
+		if err != nil {
+			return raw, false
 		}
 	}
 	result, err := to.LocationURL(loc)
@@ -119,14 +120,10 @@ func (p *checkPreview) merge(to site.Address, choices map[string]string) {
 	m := b
 	from, _ := site.NormalizeAddress(a.URL)
 	targetAddress, _ := site.NormalizeAddress(b.URL)
-	if b.URL != to.CanonicalURL() && p.conflict("url", choices) {
-		m.URL = to.CanonicalURL()
-	} else if b.URL != "" {
-		to, _ = site.NormalizeAddress(b.URL)
+	if b.URL != "" && targetAddress.BasePath != to.BasePath && !p.conflict("url", choices) {
+		to.BasePath = targetAddress.BasePath
 	}
-	// Retain target resource paths when selecting a different site base path.
-	// Relative locations still follow the selected scheme and host.
-	targetAddress.BasePath = to.BasePath
+	m.URL = to.CanonicalURL()
 	if a.ManualBlog || b.ManualBlog {
 		m.Classification = "BLOG"
 	} else if b.Classification != "BLOG" && b.Classification != "UNREVIEWED" ||
@@ -284,31 +281,15 @@ func (p *checkPreview) migrateLinks(source, target []byte, id, host string, choi
 	return nil
 }
 
-// A move from the root cannot distinguish global resources from blog-local
-// ones. If a proposed move collides, offer the original paths as well.
-func (p *checkPreview) moveLocations(to site.Address, choices map[string]string) {
+// Resource paths are independent of the homepage path.
+func (p *checkPreview) moveLocations(to site.Address, _ map[string]string) {
 	from, _ := site.NormalizeAddress(p.Source.URL)
-	keep := to
-	keep.BasePath = from.BasePath
-	moved, prior := p.Source, p.Source
-	moved.Feeds, prior.Feeds = slices.Clone(p.Source.Feeds), slices.Clone(p.Source.Feeds)
-	moved.Resources, prior.Resources = slices.Clone(p.Source.Resources), slices.Clone(p.Source.Resources)
+	p.Merged.Feeds = slices.Clone(p.Source.Feeds)
+	p.Merged.Resources = slices.Clone(p.Source.Resources)
 	for i, f := range p.Source.Feeds {
-		moved.Feeds[i].URL, _ = checkLocation(f.URL, from, to)
-		prior.Feeds[i].URL, _ = checkLocation(f.URL, from, keep)
+		p.Merged.Feeds[i].URL, _ = checkLocation(f.URL, from, to)
 	}
 	for i, r := range p.Source.Resources {
-		moved.Resources[i].URL, _ = checkLocation(r.URL, from, to)
-		prior.Resources[i].URL, _ = checkLocation(r.URL, from, keep)
-	}
-	p.Merged.Feeds, p.Merged.Resources = moved.Feeds, moved.Resources
-	_, err := (annotationWrite{}).prepareLocations(moved.Feeds, moved.Resources, to)
-	if from.BasePath == "/" || err != nil {
-		if !slices.Equal(moved.Feeds, prior.Feeds) && !p.conflict("feeds", choices) {
-			p.Merged.Feeds = prior.Feeds
-		}
-		if !slices.Equal(moved.Resources, prior.Resources) && !p.conflict("resources", choices) {
-			p.Merged.Resources = prior.Resources
-		}
+		p.Merged.Resources[i].URL, _ = checkLocation(r.URL, from, to)
 	}
 }

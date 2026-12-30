@@ -26,7 +26,7 @@ func TestCheckProfileConflicts(t *testing.T) {
 			t.Errorf("missing conflict %s", name)
 		}
 	}
-	if p.Merged.Name != a.Name || p.Merged.Category != b.Category || p.Merged.Summary != a.Summary || p.Merged.Feeds[0].URL != "https://b.example/new/feed" || p.Merged.Resources[0].URL != "https://b.example/new/friends" || p.Merged.Components[0].ID != "two" {
+	if p.Merged.Name != a.Name || p.Merged.Category != b.Category || p.Merged.Summary != a.Summary || p.Merged.Feeds[0].URL != "https://b.example/old/feed" || p.Merged.Resources[0].URL != "https://b.example/old/friends" || p.Merged.Components[0].ID != "two" {
 		t.Fatalf("incorrect profile %+v", p.Merged)
 	}
 	if a.Feeds[0].URL != a.URL+"feed" {
@@ -40,9 +40,9 @@ func TestMoveLocationsPreservesUnrelatedPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pair := range [][2]string{
-		{"http://a.example/old/rss?channel=1", "https://a.example/new/rss?channel=1"},
+		{"http://a.example/old/rss?channel=1", "https://a.example/old/rss?channel=1"},
 		{"http://a.example/older/rss", "https://a.example/older/rss"},
-		{"https://cdn.example/old/rss", "https://cdn.example/old/rss"},
+		{"https://cdn.example/old/rss", "https://a.example/old/rss"},
 	} {
 		from, _ := site.NormalizeAddress("http://a.example/old/")
 		if got, ok := checkLocation(pair[0], from, to); !ok || got != pair[1] {
@@ -54,8 +54,8 @@ func TestMoveLocationsPreservesUnrelatedPaths(t *testing.T) {
 		{FeedInput: FeedInput{Name: "Other", URL: "https://a.example/new/rss"}, IsEnabled: true},
 	}}}
 	p.moveLocations(to, map[string]string{"feeds": "target"})
-	if !slices.Contains(p.Conflicts, "feeds") || !slices.Equal(p.Merged.Feeds, p.Source.Feeds) {
-		t.Fatal("cannot retain original paths after collision")
+	if slices.Contains(p.Conflicts, "feeds") || !slices.Equal(p.Merged.Feeds, p.Source.Feeds) {
+		t.Fatal("homepage move changed independent resource paths")
 	}
 }
 
@@ -84,12 +84,31 @@ func TestCheckMergeResourceDomains(t *testing.T) {
 	to, _ := site.NormalizeAddress("https://b.example/new/")
 	for _, pair := range [][2]string{
 		{"https://a.example/feed", "https://b.example/feed"},
-		{"https://a.example/blog/rss", "https://b.example/new/rss"},
+		{"https://a.example/blog/rss", "https://b.example/blog/rss"},
 		{"https://b.example/friends", "https://b.example/friends"},
-		{"https://cdn.example/feed", "https://cdn.example/feed"},
+		{"https://cdn.example/feed", "https://b.example/feed"},
+		{"http://cdn.example:8080/atom.xml?channel=1", "https://b.example/atom.xml?channel=1"},
+		{"https://cdn.example/a%2Fb.xml?q=a%2Fb", "https://b.example/a%2Fb.xml?q=a%2Fb"},
 	} {
 		if got, ok := checkLocation(pair[0], from, to); !ok || got != pair[1] {
 			t.Errorf("%s => %s (%v)", pair[0], got, ok)
+		}
+	}
+}
+
+func TestCheckMergeExternalResourceChoices(t *testing.T) {
+	for _, choice := range []string{"source", "target"} {
+		a := checkProfile{URL: "https://a.example/", Classification: "BLOG"}
+		b := checkProfile{URL: "http://b.example/", Classification: "BLOG"}
+		a.Feeds = []AnnotationFeed{{FeedInput: FeedInput{Name: "Source", URL: "https://cdn.example/source.xml", IsDefault: true}, IsEnabled: true}}
+		b.Feeds = []AnnotationFeed{{FeedInput: FeedInput{Name: "Target", URL: "http://other.example/target.xml", IsDefault: true}, IsEnabled: true}}
+		a.Resources = []ResourceInput{{Kind: "LINK_PAGE", URL: "https://cdn.example/source"}}
+		b.Resources = []ResourceInput{{Kind: "LINK_PAGE", URL: "http://other.example/target"}}
+		p := checkPreview{Source: a, Target: b}
+		to, _ := site.NormalizeAddress("https://b.example/")
+		p.merge(to, map[string]string{"url": "source", "feeds": choice, "resources": choice})
+		if len(p.Merged.Feeds) != 1 || p.Merged.Feeds[0].URL != "https://b.example/"+choice+".xml" || len(p.Merged.Resources) != 1 || p.Merged.Resources[0].URL != "https://b.example/"+choice {
+			t.Fatalf("%s choice retained external origin: %+v", choice, p.Merged)
 		}
 	}
 }

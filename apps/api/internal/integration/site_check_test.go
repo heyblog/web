@@ -286,10 +286,9 @@ func TestSiteChecks(t *testing.T) {
 
 	in = object{"id": fifth.String(), "version": "1", "action": "redirect", "targetUrl": moved}
 	preview = call("preview", in, 200)
-	if len(preview["unresolved"].([]any)) != 1 {
-		t.Fatal("unreviewed root feed")
+	if len(preview["unresolved"].([]any)) != 0 {
+		t.Fatal("homepage move created a feed conflict")
 	}
-	in["choices"] = object{"feeds": "source"}
 	in["revision"] = call("preview", in, 200)["revision"]
 	in["mode"] = "manual"
 	in["key"] = uuid.NewString()
@@ -297,7 +296,7 @@ func TestSiteChecks(t *testing.T) {
 		t.Fatal("same host changed ID")
 	}
 	var ref string
-	if err := f.pool.QueryRow(ctx, "SELECT url_ref FROM blog.site_feeds WHERE id=$1 AND site_id=$2", feedID, fifth).Scan(&ref); err != nil || ref != "/blog/rss" {
+	if err := f.pool.QueryRow(ctx, "SELECT url_ref FROM blog.site_feeds WHERE id=$1 AND site_id=$2", feedID, fifth).Scan(&ref); err != nil || ref != "/rss" {
 		t.Fatalf("feed history lost %q %v", ref, err)
 	}
 	verifyArchive()
@@ -387,7 +386,80 @@ func TestSiteChecks(t *testing.T) {
 			call("apply", update, 200)
 		}
 	})
-	// Choosing the new URL turns two identical feeds into competing defaults.
+	t.Run("external resources follow site origin and retain feed history", func(t *testing.T) {
+		id := insertBlogSite(ctx, t, f.pool, "CheckE001", "External", "external.example.test")
+		if _, err := f.pool.Exec(ctx, "UPDATE site_registry.sites SET scheme='http',base_path='/old/' WHERE id=$1", id); err != nil {
+			t.Fatal(err)
+		}
+		var externalID string
+		if err := f.pool.QueryRow(ctx, `INSERT INTO blog.site_feeds(site_id,name,location_type,external_url,url_key,is_default)
+ VALUES($1,'External','EXTERNAL','https://cdn.example/old/feed','https://cdn.example/old/feed',true) RETURNING id::text`, id).Scan(&externalID); err != nil {
+			t.Fatal(err)
+		}
+		for _, query := range []string{
+			`INSERT INTO operations.feed_documents(feed_id,etag) VALUES($1,'retained')`,
+			`INSERT INTO operations.feed_items(feed_id,item_key,title,url,published) VALUES($1,'item','Title','https://cdn.example/post','2026-01-01')`,
+		} {
+			if _, err := f.pool.Exec(ctx, query, externalID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := f.pool.Exec(ctx, `INSERT INTO blog.site_feeds(site_id,name,location_type,url_ref,url_key,is_default)
+ VALUES($1,'Relative','RELATIVE','/relative/feed','/relative/feed',false)`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, `INSERT INTO blog.site_resources(site_id,kind,location_type,external_url,url_key)
+ VALUES($1,'LINK_PAGE','EXTERNAL','http://links.example/friends?q=1','http://links.example/friends?q=1')`, id); err != nil {
+			t.Fatal(err)
+		}
+		change := object{"id": id.String(), "version": "2", "action": "redirect", "targetUrl": "https://external.example.test/new/"}
+		p := call("preview", change, 200)
+		merged := p["merged"].(object)
+		for _, v := range merged["feeds"].([]any) {
+			feed := v.(object)
+			want := "https://external.example.test/relative/feed"
+			if feed["id"] == externalID {
+				want = "https://external.example.test/old/feed"
+			}
+			if feed["url"] != want {
+				t.Fatalf("incorrect feed preview: %v", feed)
+			}
+		}
+		if got := merged["resources"].([]any)[0].(object)["url"]; got != "https://external.example.test/friends?q=1" {
+			t.Fatalf("incorrect resource preview: %v", got)
+		}
+		change["revision"], change["mode"], change["key"] = p["revision"], "auto", uuid.NewString()
+		call("apply", change, 200)
+		var retained bool
+		if err := f.pool.QueryRow(ctx, `SELECT f.location_type='RELATIVE' AND f.external_url IS NULL AND f.url_ref='/old/feed' AND f.url_key=f.url_ref AND d.etag='retained'
+ AND EXISTS(SELECT 1 FROM operations.feed_items i WHERE i.feed_id=f.id AND i.item_key='item')
+ FROM blog.site_feeds f JOIN operations.feed_documents d ON d.feed_id=f.id WHERE f.id=$1 AND f.site_id=$2`, externalID, id).Scan(&retained); err != nil || !retained {
+			t.Fatalf("feed identity/history lost: %v", err)
+		}
+		if err := f.pool.QueryRow(ctx, `SELECT location_type='RELATIVE' AND external_url IS NULL AND url_ref='/friends?q=1' FROM blog.site_resources WHERE site_id=$1`, id).Scan(&retained); err != nil || !retained {
+			t.Fatalf("resource origin not updated: %v", err)
+		}
+	})
+	t.Run("external path collision blocks writes", func(t *testing.T) {
+		id := insertBlogSite(ctx, t, f.pool, "CheckE002", "Collision", "collision.example.test")
+		if _, err := f.pool.Exec(ctx, `INSERT INTO blog.site_feeds(site_id,name,location_type,external_url,url_key,is_default)
+ VALUES($1,'First','EXTERNAL','https://first.example/feed','https://first.example/feed',true),
+ ($1,'Second','EXTERNAL','https://second.example/feed','https://second.example/feed',false)`, id); err != nil {
+			t.Fatal(err)
+		}
+		change := object{"id": id.String(), "version": "1", "action": "redirect", "targetUrl": "https://collision.example.test/new/"}
+		p := call("preview", change, 200)
+		if len(p["issues"].([]any)) == 0 {
+			t.Fatal("missing normalized path collision")
+		}
+		change["revision"], change["mode"], change["key"] = p["revision"], "auto", uuid.NewString()
+		call("apply", change, 422)
+		var unchanged bool
+		if err := f.pool.QueryRow(ctx, `SELECT base_path='/' AND revision=1 AND (SELECT count(*) FROM blog.site_feeds WHERE site_id=$1 AND location_type='EXTERNAL')=2 FROM site_registry.sites WHERE id=$1`, id).Scan(&unchanged); err != nil || !unchanged {
+			t.Fatalf("collision changed stored data: %v", err)
+		}
+	})
+	// Choosing a new homepage path preserves otherwise identical feeds.
 	from := insertBlogSite(ctx, t, f.pool, "Check0006", "Shared", "left.example.test")
 	to := insertBlogSite(ctx, t, f.pool, "Check0007", "Shared", "right.example.test")
 	for _, id := range []pgtype.UUID{from, to} {
@@ -402,10 +474,10 @@ func TestSiteChecks(t *testing.T) {
 	}
 	in["choices"] = object{"url": "source"}
 	preview = call("preview", in, 200)
-	if fields := preview["unresolved"].([]any); len(fields) != 1 || fields[0] != "feeds" {
+	if fields := preview["unresolved"].([]any); len(fields) != 0 {
 		t.Fatalf("dynamic conflicts %v", fields)
 	}
-	in["choices"] = object{"url": "source", "feeds": "target"}
+	in["choices"] = object{"url": "source"}
 	in["revision"] = call("preview", in, 200)["revision"]
 	in["mode"] = "manual"
 	in["key"] = uuid.NewString()

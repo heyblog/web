@@ -116,7 +116,7 @@ type checkPlan struct {
 
 func prepareCheck(ctx context.Context, tx pgx.Tx, in CheckRequest, write bool) (checkPlan, error) {
 	choices := in.Choices
-	plan := checkPlan{preview: checkPreview{Conflicts: []string{}, Links: []checkLink{}}}
+	plan := checkPlan{preview: checkPreview{RuleVersion: 4, Unresolved: []string{}, Issues: []string{}, Conflicts: []string{}, Links: []checkLink{}}}
 	p := &plan.preview
 	q := dbgen.New(tx)
 	id, err := parseUUID(in.ID)
@@ -239,7 +239,7 @@ func prepareCheck(ctx context.Context, tx pgx.Tx, in CheckRequest, write bool) (
 			p.Issues = append(p.Issues, "address_conflict")
 		}
 	}
-	p.Revision = checkDigest("merge-v2", in.ID, in.Version, in.Action, in.TargetURL, resolved, s.state, plan.target.state, plan.target.row.ID, plan.target.row.Revision, p.Blocked, p.Source.ManualBlog, p.Target.ManualBlog)
+	p.Revision = checkDigest("merge-v4", in.ID, in.Version, in.Action, in.TargetURL, resolved, s.state, plan.target.state, plan.target.row.ID, plan.target.row.Revision, p.Blocked, p.Source.ManualBlog, p.Target.ManualBlog)
 	return plan, nil
 }
 
