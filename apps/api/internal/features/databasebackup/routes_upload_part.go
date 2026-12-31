@@ -38,7 +38,7 @@ func registerDirectPartRoute(api huma.API, uploads *Uploads, authenticator Authe
 	operation.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{
 		"application/octet-stream": {Schema: &huma.Schema{Type: "string", Format: "binary"}},
 	}}
-	httpapi.Register(api, operation, func(ctx context.Context, input *uploadPartInput) (*uploadPartOutput, error) {
+	httpapi.RegisterWeb(api, operation, func(ctx context.Context, input *uploadPartInput) (*uploadPartOutput, error) {
 		request := httpapi.Request(ctx)
 		mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
 		if err != nil || mediaType != "application/octet-stream" {

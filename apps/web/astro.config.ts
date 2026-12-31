@@ -6,6 +6,7 @@ import { defineConfig } from 'astro/config';
 
 import { buildMetadataIntegration } from './src/integrations/build/build-metadata';
 import { webNodeAdapter } from './src/integrations/build/node-adapter';
+import { webPort } from './src/shared/origins.server';
 import { siteConfig } from './src/site.config';
 
 // https://astro.build/config
@@ -13,7 +14,7 @@ export default defineConfig({
   adapter: webNodeAdapter(),
   server: {
     host: '127.0.0.1',
-    port: 10101,
+    port: webPort,
   },
   output: 'server',
   site: siteConfig.url,
@@ -26,7 +27,12 @@ export default defineConfig({
   },
   security: {
     // HTTPS default ports normalize to an empty string in Astro's URL matching.
-    allowedDomains: [{ protocol: 'https', hostname: 'www.heyblog.net' }],
+    allowedDomains: [
+      { protocol: 'https', hostname: 'www.heyblog.net' },
+      { protocol: 'https', hostname: 'auth.heyblog.net' },
+      { protocol: 'http', hostname: '127.0.0.1', port: '10001' },
+      { protocol: 'http', hostname: '127.0.0.1', port: '10101' },
+    ],
     csp: {
       directives: [
         "default-src 'self'",
@@ -51,6 +57,8 @@ export default defineConfig({
     },
   },
   vite: {
+    // Both sites use the Vite WebSocket on the main development server.
+    server: { strictPort: true, ws: { clientPort: webPort } },
     optimizeDeps: {
       // Worker imports are not discovered by the initial page scan.
       // Prebundle them before late discovery can invalidate the dev toolbar's module ID.

@@ -51,19 +51,31 @@ func NewRouter(options Options) (*Router, error) {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	engine := gin.New()
-	engine.HandleMethodNotAllowed = true
-	if err := engine.SetTrustedProxies(options.HTTP.TrustedProxies); err != nil {
-		return nil, fmt.Errorf("configure trusted proxies: %w", err)
+	router := &Router{
+		Engine: gin.New(), Auth: gin.New(), Web: gin.New(), External: gin.New(),
+		Internal: &InternalRouter{Direct: gin.New(), Ingress: gin.New()},
 	}
-	engine.Use(
-		errorBoundary(logger),
-		requestIDMiddleware(),
-		securityHeadersMiddleware(),
-		corsMiddleware(options.HTTP.CORS),
-		bodyLimitMiddleware(options.HTTP.MaxBodyBytes, options.BodyLimitOverrides),
-	)
-	router := &Router{Engine: engine, API: newContractAPI(engine, logger)}
+	for _, listener := range []*gin.Engine{router.Engine, router.Auth, router.Web, router.External, router.Internal.Direct, router.Internal.Ingress} {
+		listener.RedirectTrailingSlash = false
+		listener.HandleMethodNotAllowed = true
+		if err := listener.SetTrustedProxies(options.HTTP.TrustedProxies); err != nil {
+			return nil, fmt.Errorf("configure trusted proxies: %w", err)
+		}
+		listener.Use(errorBoundary(logger), requestIDMiddleware(), securityHeadersMiddleware())
+		listener.NoRoute(Adapt(func(*Context) (Response, error) {
+			return Response{}, apperror.New(apperror.KindNotFound, apperror.CodeNotFound, "the requested resource was not found")
+		}))
+		listener.NoMethod(Adapt(func(*Context) (Response, error) {
+			return Response{}, apperror.New(apperror.KindMethodNotAllowed, apperror.CodeMethodNotAllowed, "the method is not allowed for this resource")
+		}))
+	}
+
+	cors := corsMiddleware(options.HTTP.CORS)
+	bodyLimit := bodyLimitMiddleware(options.HTTP.MaxBodyBytes, options.BodyLimitOverrides)
+	router.Use(cors, bodyLimit)
+	// Network listeners apply CORS only to matched methods. Unknown OPTIONS
+	// requests must reach the normal not-found or method-not-allowed boundary.
+	router.API = newContractAPI(router, logger, cors, bodyLimit)
 
 	health := options.Health
 	if health == nil {
@@ -75,7 +87,7 @@ func NewRouter(options Options) (*Router, error) {
 			Message string `json:"message"`
 		}
 	}
-	Register(router.API, huma.Operation{
+	RegisterWeb(router.API, huma.Operation{
 		OperationID: "ping",
 		Method:      http.MethodGet,
 		Path:        "/api/web/public/ping",
@@ -97,7 +109,7 @@ func NewRouter(options Options) (*Router, error) {
 	}
 	healthMiddleware := huma.Middlewares{HumaBearerAuthorization(options.HealthcheckToken, "heyblog-health")}
 	healthSecurity := []map[string][]string{{"healthBearer": {}}}
-	Register(router.API, huma.Operation{
+	RegisterPrivate(router.API, huma.Operation{
 		OperationID:   "get-health-liveness",
 		Method:        http.MethodGet,
 		Path:          "/health/live",
@@ -110,7 +122,7 @@ func NewRouter(options Options) (*Router, error) {
 	}, func(context.Context, *healthInput) (*healthOutput, error) {
 		return &healthOutput{Status: http.StatusNoContent, CacheControl: "no-store"}, nil
 	})
-	Register(router.API, huma.Operation{
+	RegisterPrivate(router.API, huma.Operation{
 		OperationID:   "get-health-readiness",
 		Method:        http.MethodGet,
 		Path:          "/health/ready",
@@ -133,12 +145,6 @@ func NewRouter(options Options) (*Router, error) {
 		return &healthOutput{Status: http.StatusNoContent, CacheControl: "no-store"}, nil
 	})
 
-	router.NoRoute(Adapt(func(*Context) (Response, error) {
-		return Response{}, apperror.New(apperror.KindNotFound, apperror.CodeNotFound, "the requested resource was not found")
-	}))
-	router.NoMethod(Adapt(func(*Context) (Response, error) {
-		return Response{}, apperror.New(apperror.KindMethodNotAllowed, apperror.CodeMethodNotAllowed, "the method is not allowed for this resource")
-	}))
 	registerOpenAPIRoutes(router, options.Mode)
 	return router, nil
 }

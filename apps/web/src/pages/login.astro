@@ -4,17 +4,18 @@ import { IconLogin2 } from '@tabler/icons-svelte';
 import { authErrorField } from '@/application/auth/auth-fields';
 import { authErrorMessage, authStatusMessage } from '@/application/auth/auth-page';
 import { loginDestination } from '@/application/auth/auth-routing';
-import { afterLogin } from '@/application/auth/profile-routing';
+import { webSignIn } from '@/application/auth/sso.server';
 import AuthField from '@/components/auth/AuthField.astro';
 import AuthNotice from '@/components/auth/AuthNotice.astro';
 import OAuthButton from '@/components/auth/OAuthButton.svelte';
 import AuthLayout from '@/layouts/AuthLayout.astro';
+import { endpoints } from '@/shared/origins.server';
 
 export const prerender = false;
 const next = loginDestination(Astro.url.searchParams.get('next'));
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const user = Astro.locals.sessionUser;
-if (user) return Astro.redirect(afterLogin(next, user));
+if (user) return Astro.redirect(endpoints(Astro.url).web + webSignIn(next));
 const error = authErrorMessage(Astro.url.searchParams.get('error'));
 const status = authStatusMessage(Astro.url.searchParams.get('status'));
 ---

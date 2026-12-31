@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,10 +35,10 @@ func TestRunClosesDependenciesWhenListenFails(t *testing.T) {
 				return nil
 			}}, nil
 		},
-		newHandler: func(httpapi.Options, runtimeDependencies, config.Config) (http.Handler, error) {
-			return http.NewServeMux(), nil
+		newHandler: func(httpapi.Options, runtimeDependencies, config.Config) (*httpapi.Router, error) {
+			return &httpapi.Router{}, nil
 		},
-		newServer: func(http.Handler) managedHTTPServer { return &stubHTTPServer{} },
+		newServer: func(string, http.Handler) managedHTTPServer { return &stubHTTPServer{} },
 	})
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("run() error = %v, want listen error", err)
@@ -104,7 +105,7 @@ func TestRunForcesServerCloseBeforeDependenciesOnShutdownFailure(t *testing.T) {
 	err := run(ctx, applicationTestConfig(), discardLogger(), applicationOperations{
 		listen:           func(string, string) (net.Listener, error) { return &stubListener{}, nil },
 		openDependencies: func(context.Context, config.Config) (runtimeDependencies, error) { return dependencies, nil },
-		newHandler: func(options httpapi.Options, runtime runtimeDependencies, _ config.Config) (http.Handler, error) {
+		newHandler: func(options httpapi.Options, runtime runtimeDependencies, _ config.Config) (*httpapi.Router, error) {
 			health = options.Health
 			healthcheckToken = options.HealthcheckToken
 			webToken = options.WebToken
@@ -112,9 +113,18 @@ func TestRunForcesServerCloseBeforeDependenciesOnShutdownFailure(t *testing.T) {
 			if runtime.DatabasePool() != wantPool {
 				t.Fatalf("database pool = %p, want %p", runtime.DatabasePool(), wantPool)
 			}
-			return http.NewServeMux(), nil
+			return &httpapi.Router{}, nil
 		},
-		newServer: func(http.Handler) managedHTTPServer { return server },
+		newServer: func(address string, _ http.Handler) managedHTTPServer {
+			if address == applicationTestConfig().ExternalListenAddress() {
+				return server
+			}
+			done := make(chan struct{})
+			return &stubHTTPServer{serveDone: done, shutdown: func(context.Context) error {
+				close(done)
+				return nil
+			}}
+		},
 	})
 
 	if !errors.Is(err, shutdownErr) {
@@ -138,7 +148,7 @@ func TestHTTPServerBaseContextOutlivesProcessCancellation(t *testing.T) {
 	t.Parallel()
 
 	processContext, cancel := context.WithCancel(context.Background())
-	server := newHTTPServer(processContext, applicationTestConfig(), http.NewServeMux(), discardLogger())
+	server := newHTTPServer(processContext, applicationTestConfig(), "127.0.0.1:10201", http.NewServeMux(), discardLogger())
 	requestBase := server.BaseContext(&stubListener{})
 	cancel()
 
@@ -154,7 +164,8 @@ func applicationTestConfig() config.Config {
 		Mode:             config.ModeDevelopment,
 		HealthcheckToken: "test-healthcheck-token-0123456789abcdef",
 		WebToken:         "test-web-service-token-0123456789abcdef",
-		Server:           config.ServerConfig{Host: "127.0.0.1", Port: 10201},
+		AuthWebToken:     strings.Repeat("a", 32),
+		Server:           config.ServerConfig{Host: "127.0.0.1", AuthPort: 10006, WebPort: 10106, ExternalPort: 10201, InternalPort: 10206},
 		HTTP: config.HTTPConfig{
 			ReadHeaderTimeout: time.Second,
 			ReadTimeout:       time.Second,
@@ -230,3 +241,55 @@ func (dependencies *stubRuntimeDependencies) BackupJobs() *databasebackup.Jobs {
 }
 
 func (dependencies *stubRuntimeDependencies) BackupUploads() *databasebackup.Uploads { return nil }
+
+func TestRunClosesAllListenersWhenLastPortIsBusy(t *testing.T) {
+	t.Parallel()
+	cfg := applicationTestConfig()
+	opened := map[string]*stubListener{}
+	busy := errors.New("internal port busy")
+	err := run(t.Context(), cfg, discardLogger(), applicationOperations{
+		openDependencies: func(context.Context, config.Config) (runtimeDependencies, error) {
+			return &stubRuntimeDependencies{close: func() error { return nil }}, nil
+		},
+		newHandler: func(httpapi.Options, runtimeDependencies, config.Config) (*httpapi.Router, error) {
+			return &httpapi.Router{}, nil
+		},
+		listen: func(_, addr string) (net.Listener, error) {
+			if addr == cfg.InternalListenAddress() {
+				return nil, busy
+			}
+			opened[addr] = &stubListener{}
+			return opened[addr], nil
+		},
+		newServer: func(string, http.Handler) managedHTTPServer { return &stubHTTPServer{} },
+	})
+	if !errors.Is(err, busy) {
+		t.Fatalf("run error = %v", err)
+	}
+	for _, addr := range []string{cfg.AuthListenAddress(), cfg.WebListenAddress(), cfg.ExternalListenAddress()} {
+		if opened[addr] == nil || opened[addr].closeCount.Load() != 1 {
+			t.Fatalf("listener %s should have opened and closed once", addr)
+		}
+	}
+}
+
+func TestListenerFailureStopsBothServers(t *testing.T) {
+	t.Parallel()
+	cfg := applicationTestConfig()
+	cfg.HTTP.ShutdownTimeout = time.Second
+	health := httpapi.NewHealth(&stubRuntimeDependencies{}, time.Second)
+	done := make(chan struct{})
+	var closed atomic.Int32
+	servers := []boundServer{
+		{&stubListener{}, newHTTPServer(t.Context(), cfg, cfg.ExternalListenAddress(), http.NewServeMux(), discardLogger())},
+		{&stubListener{}, &stubHTTPServer{serveDone: done, shutdown: func(context.Context) error {
+			closed.Add(1)
+			close(done)
+			return nil
+		}}},
+	}
+	err := serve(t.Context(), cfg, discardLogger(), health, servers)
+	if err == nil || closed.Load() != 1 || health.Ready(t.Context()) == nil {
+		t.Fatalf("serve error = %v, peer shutdowns = %d, want failure and drain", err, closed.Load())
+	}
+}

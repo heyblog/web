@@ -108,7 +108,11 @@ func registerKeySets(api huma.API, r Routes) {
 				"200": {Description: "Published ES256 verification keys", Content: map[string]*huma.MediaType{keySetMedia: {Schema: huma.SchemaFromType(api.OpenAPI().Components.Schemas, reflect.TypeFor[machineKeySet]())}}},
 				"304": {Description: "The key set is unchanged"},
 			}}
-		httpapi.Register(api, op, func(ctx context.Context, _ *emptyInput) (*keySetResponse, error) {
+		register := httpapi.RegisterExternal[emptyInput, keySetResponse]
+		if route.path == edgePath {
+			register = httpapi.RegisterInternal[emptyInput, keySetResponse]
+		}
+		register(api, op, func(ctx context.Context, _ *emptyInput) (*keySetResponse, error) {
 			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
 			set, err := r.Repository.keySet(ctx, route.path)

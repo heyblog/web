@@ -8,7 +8,6 @@ import (
 
 const (
 	configVersion       = 1
-	productionPort      = 10201
 	configDirectoryName = "config"
 	defaultFileName     = "default.yaml"
 	overrideFileName    = "conf.yaml"
@@ -29,6 +28,7 @@ type Config struct {
 	MigrationDatabaseURL string
 	HealthcheckToken     string
 	WebToken             string
+	AuthWebToken         string
 	Build                BuildConfig
 	Server               ServerConfig
 	Database             DatabaseConfig
@@ -43,8 +43,11 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Host string
-	Port int
+	Host         string `yaml:"host"`
+	AuthPort     int    `yaml:"auth_port"`
+	WebPort      int    `yaml:"web_port"`
+	ExternalPort int    `yaml:"external_port"`
+	InternalPort int    `yaml:"internal_port"`
 }
 
 type DatabaseConfig struct {
@@ -103,7 +106,7 @@ type HealthConfig struct {
 type fileConfig struct {
 	Mode      Mode                `yaml:"mode"`
 	Version   int                 `yaml:"version"`
-	Server    fileServerConfig    `yaml:"server"`
+	Server    ServerConfig        `yaml:"server"`
 	Database  fileDatabaseConfig  `yaml:"database"`
 	Redis     fileRedisConfig     `yaml:"redis"`
 	Mail      fileMailConfig      `yaml:"mail"`
@@ -112,11 +115,6 @@ type fileConfig struct {
 	Health    fileHealthConfig    `yaml:"health"`
 	Auth      fileAuthConfig      `yaml:"auth"`
 	BackupCOS fileBackupCOSConfig `yaml:"backup_cos"`
-}
-
-type fileServerConfig struct {
-	Host string `yaml:"host"`
-	Port int    `yaml:"port"`
 }
 
 type fileDatabaseConfig struct {
@@ -179,6 +177,18 @@ type configPaths struct {
 	Override string
 }
 
-func (configuration Config) ListenAddress() string {
-	return net.JoinHostPort(configuration.Server.Host, strconv.Itoa(configuration.Server.Port))
+func (configuration Config) AuthListenAddress() string {
+	return net.JoinHostPort(configuration.Server.Host, strconv.Itoa(configuration.Server.AuthPort))
+}
+
+func (configuration Config) WebListenAddress() string {
+	return net.JoinHostPort(configuration.Server.Host, strconv.Itoa(configuration.Server.WebPort))
+}
+
+func (configuration Config) ExternalListenAddress() string {
+	return net.JoinHostPort(configuration.Server.Host, strconv.Itoa(configuration.Server.ExternalPort))
+}
+
+func (configuration Config) InternalListenAddress() string {
+	return net.JoinHostPort(configuration.Server.Host, strconv.Itoa(configuration.Server.InternalPort))
 }

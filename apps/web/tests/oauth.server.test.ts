@@ -5,7 +5,9 @@ import { oauthAuthorizationURL, parseOAuthCompletion } from '../src/api/auth/oau
 import { completeOAuth, startOAuth } from '../src/application/auth/oauth.server.ts';
 
 const configuration = {
-  WEB_API_BASE_URL: 'http://api.internal:10201',
+  AUTH_API_BASE_URL: 'http://auth.internal:10006',
+  API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+  WEB_API_BASE_URL: 'http://api.internal:10106',
   API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
 };
 const completion = {
@@ -102,7 +104,7 @@ for (const [provider, intent] of [
       assert.ok(!(response instanceof Response));
       assert.equal(
         upstreamRequest?.url,
-        `http://api.internal:10201/api/web/auth/${provider}/callback?code=secret-code&state=state`,
+        `http://auth.internal:10006/api/web/auth/${provider}/callback?code=secret-code&state=state`,
       );
       assert.equal(upstreamRequest?.headers.get('Cookie'), 'oauth-state=state');
       assert.equal(

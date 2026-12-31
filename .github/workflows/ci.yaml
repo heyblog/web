@@ -28,6 +28,8 @@ jobs:
           shellcheck: 'true'
       - name: Check repository
         run: mise run check
+      - name: Validate development and production Compose files
+        run: mise run compose:check
       - name: Test repository scripts
         run: |
           mise run version:test
@@ -77,6 +79,8 @@ jobs:
           go: 'false'
       - name: Test Web
         run: mise run //apps/web:test
+      - name: Build Web and Auth listeners
+        run: mise run //apps/web:build
   edge-test:
     name: Edge test and build
     runs-on: ubuntu-latest

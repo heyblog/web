@@ -24,7 +24,7 @@ func registerJobRoutes(api huma.API, jobs *Jobs, authenticator Authenticator, we
 			Security:    []map[string][]string{{"webToken": {}, "accessCookie": {}}},
 			Middlewares: huma.Middlewares{httpapi.HumaWebAuthorization(webToken), authorize(authenticator)}}
 	}
-	httpapi.Register(api, operation(http.MethodGet, "current", "current-restore-job"), func(ctx context.Context, _ *emptyInput) (*output[currentJob], error) {
+	httpapi.RegisterWeb(api, operation(http.MethodGet, "current", "current-restore-job"), func(ctx context.Context, _ *emptyInput) (*output[currentJob], error) {
 		actor, _ := ctx.Value(actorKey{}).(string)
 		job := jobs.Current()
 		if job == nil {
@@ -40,7 +40,7 @@ func registerJobRoutes(api huma.API, jobs *Jobs, authenticator Authenticator, we
 		}
 		return &output[currentJob]{CacheControl: "private, no-store", Body: currentJob{Job: job}}, nil
 	})
-	httpapi.Register(api, operation(http.MethodGet, "{id}", "get-restore-job"), func(ctx context.Context, input *jobInput) (*output[RestoreJob], error) {
+	httpapi.RegisterWeb(api, operation(http.MethodGet, "{id}", "get-restore-job"), func(ctx context.Context, input *jobInput) (*output[RestoreJob], error) {
 		actor, _ := ctx.Value(actorKey{}).(string)
 		job, err := jobs.Get(input.ID)
 		if errors.Is(err, ErrJobNotFound) {
@@ -66,7 +66,7 @@ func registerJobRoutes(api huma.API, jobs *Jobs, authenticator Authenticator, we
 		}
 		return &output[RestoreJob]{CacheControl: "private, no-store", Body: *visible}, nil
 	})
-	httpapi.Register(api, operation(http.MethodPost, "{id}/cancel", "cancel-restore-job"), func(ctx context.Context, input *jobInput) (*output[RestoreJob], error) {
+	httpapi.RegisterWeb(api, operation(http.MethodPost, "{id}/cancel", "cancel-restore-job"), func(ctx context.Context, input *jobInput) (*output[RestoreJob], error) {
 		actor, _ := ctx.Value(actorKey{}).(string)
 		if job, err := jobs.Get(input.ID); err == nil && job.UploadID != "" {
 			if _, err := uploads.StoredJob(actor, input.ID); err != nil {

@@ -47,7 +47,7 @@ func registerDirectManagement(api huma.API, s *Service, op func(string, string, 
 }
 func directRoute[I, O any](api huma.API, s *Service, op huma.Operation, history bool, handler func(context.Context, auth.User, *I) (O, error)) {
 	op.Tags = []string{"site management"}
-	httpapi.Register(api, op, func(ctx context.Context, input *I) (*accountOutput[O], error) {
+	httpapi.RegisterWeb(api, op, func(ctx context.Context, input *I) (*accountOutput[O], error) {
 		actor, err := s.auth.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, mapServiceError(err, op.OperationID)

@@ -42,12 +42,12 @@ func TestCreateClientExpirationBoundaries(t *testing.T) {
 	}
 }
 
-func TestCreateClientRejectsExternalDataImport(t *testing.T) {
+func TestCreateClientRejectsExternalSiteCheckWrite(t *testing.T) {
 	t.Parallel()
 	// Given
 	service := NewService(&fakeStore{}, time.Now)
 	// When
-	_, err := service.CreateClient(context.Background(), CreateClientRequest{Name: "consumer", Audience: AudienceExternal, Scopes: []Scope{ScopeDataImportWrite}, NeverExpires: true})
+	_, err := service.CreateClient(context.Background(), CreateClientRequest{Name: "consumer", Audience: AudienceExternal, Scopes: []Scope{ScopeSiteCheckWrite}, NeverExpires: true})
 	// Then
 	if !errors.Is(err, ErrInvalidScope) {
 		t.Fatalf("scope error %v", err)

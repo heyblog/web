@@ -16,6 +16,11 @@ Paths are relative to `apps/web` except repository `skills/`, `packages/` and `s
 - `src/config.server.ts` owns runtime bindings. Validate together before dev, preview and
   standalone startup. Report names and requirements without values. Build and sync run
   without runtime credentials. Preserve the Node adapter's dist-only deployment.
+  One Node process serves Auth on 10001 and Web on 10101. Keep listener and Host checks
+  before SSR and static files. Use the same routing in dev, preview and production.
+  Keep Auth and Web service credentials and host-only session cookies distinct. SSO
+  between the two fixed origins uses per-attempt state and a verifier in an HttpOnly
+  cookie. Never send the verifier or the return path to the other origin in the grant.
 - Preserve client prebundling for icons, inline markup and graph Worker imports. Avoid SSR
   prebundling that splits Astro's dev registry. Keep QR CommonJS interop in development
   and bundle it for production. Check `astro.config.ts` and `tests/dev-server.test.ts`.
@@ -34,7 +39,8 @@ Paths are relative to `apps/web` except repository `skills/`, `packages/` and `s
   to the displayed request and previously linked providers. Email-scoped site proofs
   cannot change addresses or open site editing.
 - Accept only supported OAuth providers at `/auth/{provider}/callback`. Complete exchange
-  server-side. Bind popup readiness to origin, source and attempt before navigation.
+  server-side. Login completes on Auth. Forward only Web-prefixed state to the same
+  callback path on Web for binding, email changes and claims. Bind popup readiness to origin, source and attempt before navigation.
   Preserve separate startup, authorization and total deadlines, scoped completion across
   opener detachment and explicit redirect recovery. Use safe errors and request IDs.
   Never log callback queries, codes or credentials.

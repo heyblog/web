@@ -4,8 +4,11 @@ version: 1
 server:
   # Bind address. "auto" resolves to 127.0.0.1 in development and 0.0.0.0 in production.
   host: auto
-  # TCP port exposed by the API. Production containers require 10201.
-  port: 10201
+  # Production ports are fixed. Only external and internal accept Nginx traffic.
+  auth_port: 10006
+  web_port: 10106
+  external_port: 10201
+  internal_port: 10206
 
 database:
   # Runtime PostgreSQL pool bounds. Credentials and endpoints belong in API_DATABASE_URL.
@@ -93,9 +96,8 @@ health:
   drain_delay: 5s
 
 auth:
-  # Browser-visible Astro origin used when no scenario override is present.
-  web_base_url: http://127.0.0.1:10101
-  cookie_domain: ""
+  # Public Auth origin for email links and OAuth callbacks.
+  web_base_url: http://127.0.0.1:10001
   access_ttl: 24h
   refresh_ttl: 720h
   verification_ttl: 10m

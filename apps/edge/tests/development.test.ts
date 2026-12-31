@@ -123,6 +123,37 @@ test('live transport pins the checked IP, preserves Host and returns one redirec
   );
   assert.deepEqual(seen, ['example.org|/posts?q=one||']);
 });
+test('gateway serves proof keys from the external API and Edge traffic from the internal API', async (t) => {
+  async function listen(name: string) {
+    const server = createServer((req, res) => {
+      res.end(name + '/' + String(req.headers['x-heyblog-ingress']));
+    });
+    t.after(() => {
+      server.close();
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    return 'http://127.0.0.1:' + String(address.port);
+  }
+  const api = { external: await listen('external'), internal: await listen('internal') };
+  for (const [path, method, name] of [
+    ['/.well-known/heyblog-proof-jwks.json', 'GET', 'external'],
+    ['/.well-known/heyblog-edge-jwks.json', 'GET', 'internal'],
+    ['/api/edge/advance', 'POST', 'internal'],
+  ] as const) {
+    const response = await gateway(
+      new Request('https://127.0.0.1' + path, {
+        method,
+        headers: { 'X-HeyBlog-Ingress': 'spoof' },
+      }),
+      api,
+    );
+    assert.equal(await response.text(), name + '/edge-dev');
+  }
+});
+
 test('gateway rejects unrelated methods and paths and local executors require real authorization', async () => {
   for (const [path, method] of [
     ['/api/web/auth/me', 'GET'],
@@ -131,14 +162,19 @@ test('gateway rejects unrelated methods and paths and local executors require re
     ['/api/edge/challenge?extra', 'POST'],
   ] as const) {
     assert.equal(
-      (await gateway(new Request('https://127.0.0.1' + path, { method }), 'invalid')).status,
+      (
+        await gateway(new Request('https://127.0.0.1' + path, { method }), {
+          internal: 'invalid',
+          external: 'invalid',
+        })
+      ).status,
       404,
     );
   }
   for (const platform of ['CF', 'EO'] as const) {
     const serve = executor(
       platform,
-      'https://127.0.0.1:10206/.well-known/heyblog-edge-jwks.json',
+      'https://127.0.0.1:8443/.well-known/heyblog-edge-jwks.json',
       'mock',
       directory,
     );

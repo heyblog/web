@@ -5,20 +5,18 @@ export interface WebServerConfig {
 }
 
 export type WebServerEnvironment = Readonly<Record<string, string | undefined>>;
-
 export class WebEnvironmentError extends Error {}
 
 const minimumTokenLength = 32;
 const bearerToken = /^[A-Za-z0-9\-._~+/]+={0,}$/;
 
-export function loadWebServerConfig(
-  environment: WebServerEnvironment = process.env,
-): WebServerConfig {
-  const issues: string[] = [];
-  const rawUrl = environment.WEB_API_BASE_URL?.trim();
+function upstream(environment: WebServerEnvironment, issues: string[], auth: boolean) {
+  const originName = auth ? 'AUTH_API_BASE_URL' : 'WEB_API_BASE_URL';
+  const tokenName = auth ? 'API_AUTH_WEB_TOKEN' : 'API_WEB_TOKEN';
+  const rawUrl = environment[originName]?.trim();
   const url = rawUrl ? URL.parse(rawUrl) : null;
   if (!rawUrl) {
-    issues.push('WEB_API_BASE_URL is required');
+    issues.push(originName + ' is required');
   } else if (
     !url ||
     (url.protocol !== 'http:' && url.protocol !== 'https:') ||
@@ -30,26 +28,41 @@ export function loadWebServerConfig(
     url.hash
   ) {
     issues.push(
-      'WEB_API_BASE_URL must be an HTTP(S) origin without credentials, path, query, or fragment',
+      originName + ' must be an HTTP(S) origin without credentials, path, query, or fragment',
     );
   }
-
-  const apiWebToken = environment.API_WEB_TOKEN;
-  if (!apiWebToken) {
-    issues.push('API_WEB_TOKEN is required');
-  } else if (apiWebToken.length < minimumTokenLength || !bearerToken.test(apiWebToken)) {
+  const token = environment[tokenName];
+  if (!token) {
+    issues.push(tokenName + ' is required');
+  } else if (token.length < minimumTokenLength || !bearerToken.test(token)) {
     issues.push(
-      `API_WEB_TOKEN must contain at least ${minimumTokenLength} valid Bearer token characters`,
+      tokenName + ' must contain at least ' + minimumTokenLength + ' valid Bearer token characters',
     );
   }
+  return { apiBaseUrl: url?.origin ?? '', apiWebToken: token ?? '' };
+}
 
+export function loadWebServerConfig(
+  environment: WebServerEnvironment = process.env,
+): WebServerConfig {
+  return loadRuntimeConfig(environment).web;
+}
+
+export function loadRuntimeConfig(environment: WebServerEnvironment = process.env) {
+  const issues: string[] = [];
+  const web = upstream(environment, issues, false);
+  const auth = upstream(environment, issues, true);
+  if (web.apiWebToken && web.apiWebToken === auth.apiWebToken)
+    issues.push('API_WEB_TOKEN and API_AUTH_WEB_TOKEN must be distinct');
   const githubToken = environment.GITHUB_TOKEN?.trim() || undefined;
-  if (githubToken && /\s/u.test(githubToken)) {
+  if (githubToken && /\s/u.test(githubToken))
     issues.push('GITHUB_TOKEN must not contain whitespace');
-  }
-
-  if (!url || !apiWebToken || issues.length > 0) {
+  if (issues.length > 0)
     throw new WebEnvironmentError(`Invalid Web environment:\n${issues.join('\n')}`);
-  }
-  return { apiBaseUrl: url.origin, apiWebToken, githubToken };
+  return { web: { ...web, githubToken }, auth, host: environment.HOST || '127.0.0.1' };
+}
+
+// The standalone adapter provides the static + SSR handler. We own both sockets.
+export function disableAdapterListener() {
+  process.env.ASTRO_NODE_AUTOSTART = 'disabled';
 }

@@ -49,7 +49,7 @@ func RegisterRoutes(api huma.API, authenticator apikey.Authenticator) {
 		{id: "put-example", method: http.MethodPut, summary: "Call the PUT example"},
 		{id: "patch-example", method: http.MethodPatch, summary: "Call the PATCH example"},
 	} {
-		httpapi.Register(api, operation(route.id, route.method, route.summary, http.StatusOK, authenticator), func(_ context.Context, _ *emptyInput) (*responseOutput, error) {
+		httpapi.RegisterExternal(api, operation(route.id, route.method, route.summary, http.StatusOK, authenticator), func(_ context.Context, _ *emptyInput) (*responseOutput, error) {
 			return &responseOutput{
 				CacheControl: "no-store",
 				Body:         responseBody{Method: route.method, Status: "ok"},
@@ -64,11 +64,11 @@ func RegisterRoutes(api huma.API, authenticator apikey.Authenticator) {
 		{id: "head-example", method: http.MethodHead, summary: "Call the HEAD example"},
 		{id: "delete-example", method: http.MethodDelete, summary: "Call the DELETE example"},
 	} {
-		httpapi.Register(api, operation(route.id, route.method, route.summary, http.StatusNoContent, authenticator), func(_ context.Context, _ *emptyInput) (*noContentOutput, error) {
+		httpapi.RegisterExternal(api, operation(route.id, route.method, route.summary, http.StatusNoContent, authenticator), func(_ context.Context, _ *emptyInput) (*noContentOutput, error) {
 			return &noContentOutput{Status: http.StatusNoContent, CacheControl: "no-store"}, nil
 		})
 	}
-	httpapi.Register(api, operation("options-example", http.MethodOptions, "List example methods", http.StatusNoContent, authenticator), func(_ context.Context, _ *emptyInput) (*optionsOutput, error) {
+	httpapi.RegisterExternal(api, operation("options-example", http.MethodOptions, "List example methods", http.StatusNoContent, authenticator), func(_ context.Context, _ *emptyInput) (*optionsOutput, error) {
 		return &optionsOutput{
 			Status: http.StatusNoContent, CacheControl: "no-store", Allow: AllowedMethods,
 		}, nil

@@ -30,12 +30,12 @@ test('accepts example.call for an external API client', () => {
 
 test('defaults both audiences to example and reads every selected scope', () => {
   const data = new FormData();
-  data.append('scopes', 'data_import.write');
+  data.append('scopes', 'site_check.write');
   data.append('scopes', 'example.call');
 
   assert.deepEqual(defaultApiClientScopes('EXTERNAL'), ['example.call']);
   assert.deepEqual(defaultApiClientScopes('INTERNAL'), ['example.call']);
-  assert.deepEqual(selectedApiClientScopes(data), ['data_import.write', 'example.call']);
+  assert.deepEqual(selectedApiClientScopes(data), ['site_check.write', 'example.call']);
 });
 
 test('rejects empty scopes and audience-incompatible scopes at the create boundary', () => {
@@ -43,7 +43,7 @@ test('rejects empty scopes and audience-incompatible scopes at the create bounda
   assert.equal(
     parseApiClientCreatePayload({
       ...baseCreatePayload,
-      scopes: ['data_import.write'],
+      scopes: ['site_check.write'],
     }),
     null,
   );
@@ -93,7 +93,7 @@ test('allows internal example grants and rejects the retired scope', () => {
 });
 
 test('site checks require an internal client and explicit scopes', () => {
-  const scopes = ['site_check.read', 'site_check.write'];
+  const scopes = ['site_check.read', 'site_check.write', 'site_check.edit'];
   assert.equal(parseApiClientCreatePayload({ ...baseCreatePayload, scopes }), null);
   const internal = {
     ...baseCreatePayload,

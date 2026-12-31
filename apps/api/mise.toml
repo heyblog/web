@@ -27,7 +27,7 @@ run = "go test -race ./..."
 
 [tasks."test:integration"]
 description = "Test API infrastructure with PostgreSQL/AGE, Redis, and Mailpit containers"
-run = "go test -count=1 -tags=integration ./internal/integration ./internal/features/dataimport"
+run = "go test -count=1 -timeout=20m -tags=integration ./internal/integration"
 
 [tasks."sqlc:generate"]
 description = "Generate pgx/v5 data access code"

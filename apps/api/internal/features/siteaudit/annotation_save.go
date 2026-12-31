@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"heyblog-api/internal/domain/site"
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 )
@@ -22,6 +24,8 @@ type annotationWrite struct {
 	q     *dbgen.Queries
 	row   dbgen.GetSiteByIDRow
 	patch AnnotationPatch
+	// Site maintenance preserves feed identities across URL changes.
+	feedTx pgx.Tx
 }
 
 func (repo *Repository) saveAnnotation(ctx context.Context, change annotationChange) (AnnotationDetail, error) {
@@ -173,26 +177,26 @@ func annotationHistoryValues(detail AnnotationDetail) (map[string]json.RawMessag
 	return values, nil
 }
 
-func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail) (dbgen.GetSiteByIDRow, error) {
+func (write annotationWrite) prepareProfile(before AnnotationDetail) (dbgen.GetSiteByIDRow, site.Address, error) {
 	row, patch := write.row, write.patch
 	address := site.Address{Scheme: row.Scheme, NormalizedHost: row.NormalizedHost, BasePath: row.BasePath}
 	if patch.URL != nil {
 		normalized, err := site.NormalizeAddress(*patch.URL)
 		if err != nil || len(strings.TrimSpace(*patch.URL)) > 2048 {
-			return dbgen.GetSiteByIDRow{}, invalidAnnotationField("annotation_invalid_url", "the site address is invalid")
+			return dbgen.GetSiteByIDRow{}, site.Address{}, invalidAnnotationField("annotation_invalid_url", "the site address is invalid")
 		}
 		address = normalized
 	}
 	if patch.Name != nil {
 		row.Name = strings.TrimSpace(*patch.Name)
 		if row.Name == "" || len(row.Name) > 160 {
-			return dbgen.GetSiteByIDRow{}, invalidAnnotationField("annotation_invalid_name", "the site name is required and must not exceed 160 bytes")
+			return dbgen.GetSiteByIDRow{}, site.Address{}, invalidAnnotationField("annotation_invalid_name", "the site name is required and must not exceed 160 bytes")
 		}
 	}
 	if patch.Summary != nil {
 		row.Summary = strings.TrimSpace(*patch.Summary)
 		if len(row.Summary) > 2000 {
-			return dbgen.GetSiteByIDRow{}, invalidAnnotationField("annotation_invalid_summary", "the site summary must not exceed 2000 bytes")
+			return dbgen.GetSiteByIDRow{}, site.Address{}, invalidAnnotationField("annotation_invalid_summary", "the site summary must not exceed 2000 bytes")
 		}
 	}
 	if patch.IsAIOperated != nil {
@@ -200,13 +204,22 @@ func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail)
 	}
 	if patch.BlogStatus != nil {
 		if !patch.BlogStatus.IsValid() {
-			return dbgen.GetSiteByIDRow{}, invalidAnnotation("the blog classification is invalid")
+			return dbgen.GetSiteByIDRow{}, site.Address{}, invalidAnnotation("the blog classification is invalid")
 		}
 		row.BlogStatus = string(*patch.BlogStatus)
 	}
 	if err := write.applyStages(&row, before); err != nil {
+		return dbgen.GetSiteByIDRow{}, site.Address{}, err
+	}
+	return row, address, nil
+}
+
+func (write annotationWrite) apply(ctx context.Context, before AnnotationDetail) (dbgen.GetSiteByIDRow, error) {
+	row, address, err := write.prepareProfile(before)
+	if err != nil {
 		return dbgen.GetSiteByIDRow{}, err
 	}
+	patch := write.patch
 	cascadeID, tags, err := write.prepareTags(ctx, before)
 	if err != nil {
 		return dbgen.GetSiteByIDRow{}, err

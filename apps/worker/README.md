@@ -16,7 +16,7 @@ mise run //apps/worker:dev
 
 | 变量 | 用途 |
 | --- | --- |
-| `TASK_WORKER_API_URL` | API 的 HTTP 或 HTTPS 源地址，本地默认为 `http://127.0.0.1:10201` |
+| `TASK_WORKER_API_URL` | API 的 HTTP 或 HTTPS 源地址，本地默认为 `http://127.0.0.1:10206` |
 | `API_TASK_WORKER_TOKEN` | 与 API 共用的独立令牌，至少 32 字节且不含空白字符 |
 | — | Edge 地址和短期令牌由 API 在每次请求授权时提供 |
 

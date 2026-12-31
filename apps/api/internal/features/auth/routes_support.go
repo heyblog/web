@@ -99,6 +99,6 @@ func mapError(err error) error {
 
 func authCookie(config Config, name, value, path string, maxAge int, expires time.Time) *http.Cookie {
 	//nolint:gosec // Local development uses HTTP; production WebBaseURL validation requires HTTPS.
-	return &http.Cookie{Name: name, Value: value, Path: path, Domain: config.CookieDomain, MaxAge: maxAge,
+	return &http.Cookie{Name: name, Value: value, Path: path, MaxAge: maxAge,
 		Expires: expires, HttpOnly: true, Secure: strings.HasPrefix(config.WebBaseURL, "https://"), SameSite: http.SameSiteLaxMode}
 }

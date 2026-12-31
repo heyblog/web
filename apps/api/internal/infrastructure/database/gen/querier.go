@@ -83,7 +83,6 @@ type Querier interface {
 	DeleteSiteResource(ctx context.Context, arg DeleteSiteResourceParams) error
 	DeleteSiteResources(ctx context.Context, siteID pgtype.UUID) error
 	DeleteUserManagementPermissions(ctx context.Context, userID pgtype.UUID) error
-	DirectoryIsEmpty(ctx context.Context) (bool, error)
 	DiscardSiteAuditReviewDraft(ctx context.Context, arg DiscardSiteAuditReviewDraftParams) (SiteReviewSiteAudit, error)
 	EnableCanonicalTag(ctx context.Context, id pgtype.UUID) error
 	ExpireSiteClaimAttachments(ctx context.Context) error
@@ -107,7 +106,6 @@ type Querier interface {
 	GetDirectoryTaxonomyRevision(ctx context.Context) (int64, error)
 	GetFormerSite(ctx context.Context, arg GetFormerSiteParams) (SiteRegistrySite, error)
 	GetHistoricalTagLabel(ctx context.Context, aliasID pgtype.UUID) (TaxonomyTag, error)
-	GetIncrementalSource(ctx context.Context, sourceKey string) (GetIncrementalSourceRow, error)
 	GetLastVerifiedDatabaseBackup(ctx context.Context) (pgtype.Timestamptz, error)
 	GetLatestActiveAPIKey(ctx context.Context, arg GetLatestActiveAPIKeyParams) (IdentityApiKey, error)
 	GetLatestEmailVerificationCode(ctx context.Context, email string) (IdentityEmailVerificationCode, error)
@@ -154,27 +152,12 @@ type Querier interface {
 	HasRecentRejectedManualClaim(ctx context.Context, arg HasRecentRejectedManualClaimParams) (bool, error)
 	HasTaxonomyDrift(ctx context.Context, arg HasTaxonomyDriftParams) (bool, error)
 	HasUnprovenEmailChangePassword(ctx context.Context, id pgtype.UUID) (bool, error)
-	ImportLockCapacity(ctx context.Context) (int32, error)
 	IncrementEmailChangeCodeAttempts(ctx context.Context, arg IncrementEmailChangeCodeAttemptsParams) error
 	IncrementEmailVerificationAttempts(ctx context.Context, id pgtype.UUID) error
 	IncrementGraphMetrics(ctx context.Context, arg IncrementGraphMetricsParams) error
 	IncrementSiteDisplayMetrics(ctx context.Context, arg IncrementSiteDisplayMetricsParams) error
-	InsertFeed(ctx context.Context, arg InsertFeedParams) error
-	InsertFriendLinks(ctx context.Context, links []byte) error
-	InsertImportedTag(ctx context.Context, arg InsertImportedTagParams) error
-	InsertImportedTagAlias(ctx context.Context, arg InsertImportedTagAliasParams) error
-	InsertIncrementalOrigin(ctx context.Context, arg InsertIncrementalOriginParams) (int64, error)
-	InsertIncrementalSource(ctx context.Context, arg InsertIncrementalSourceParams) (int64, error)
 	InsertMonitoringRound(ctx context.Context, arg InsertMonitoringRoundParams) (int64, error)
-	InsertOrigin(ctx context.Context, arg InsertOriginParams) error
-	InsertResource(ctx context.Context, arg InsertResourceParams) error
-	InsertSite(ctx context.Context, arg InsertSiteParams) error
 	InsertSiteAnnotationHistory(ctx context.Context, arg InsertSiteAnnotationHistoryParams) error
-	InsertSiteSoftwareComponent(ctx context.Context, arg InsertSiteSoftwareComponentParams) error
-	InsertSiteTag(ctx context.Context, arg InsertSiteTagParams) error
-	InsertSoftwareComponent(ctx context.Context, arg InsertSoftwareComponentParams) error
-	InsertSoftwareDependency(ctx context.Context, arg InsertSoftwareDependencyParams) error
-	InsertSource(ctx context.Context, arg InsertSourceParams) (pgtype.UUID, error)
 	InvalidateSiteClaims(ctx context.Context, dollar_1 pgtype.UUID) error
 	IsBlogClaimAttachment(ctx context.Context, dollar_1 pgtype.UUID) (bool, error)
 	IsReviewParticipant(ctx context.Context, arg IsReviewParticipantParams) (bool, error)
@@ -200,8 +183,6 @@ type Querier interface {
 	ListEnabledSoftwareComponents(ctx context.Context) ([]TaxonomySoftwareComponent, error)
 	ListEnabledTags(ctx context.Context) ([]TaxonomyTag, error)
 	ListFriendLinks(ctx context.Context, arg ListFriendLinksParams) ([]ListFriendLinksRow, error)
-	ListIncrementalFriendPairs(ctx context.Context) ([]ListIncrementalFriendPairsRow, error)
-	ListIncrementalSites(ctx context.Context) ([]ListIncrementalSitesRow, error)
 	ListManagedCascades(ctx context.Context) ([]TaxonomyTagCascade, error)
 	ListManagedTags(ctx context.Context) ([]TaxonomyTag, error)
 	ListManagedUsersPage(ctx context.Context, arg ListManagedUsersPageParams) ([]ListManagedUsersPageRow, error)
@@ -249,8 +230,6 @@ type Querier interface {
 	LockEmailVerificationCode(ctx context.Context, id pgtype.UUID) (IdentityEmailVerificationCode, error)
 	LockFriendEndpointSites(ctx context.Context, arg LockFriendEndpointSitesParams) ([]pgtype.UUID, error)
 	LockFriendGraphWrite(ctx context.Context) error
-	LockIncrementalHosts(ctx context.Context, hosts []string) error
-	LockIncrementalSites(ctx context.Context) error
 	LockOAuthMutation(ctx context.Context) error
 	LockOwnerSubmissionHost(ctx context.Context, host string) error
 	LockOwnershipReviewSite(ctx context.Context, shortID string) (LockOwnershipReviewSiteRow, error)
@@ -315,7 +294,6 @@ type Querier interface {
 	TakeClosureNotice(ctx context.Context) (TakeClosureNoticeRow, error)
 	TakeFriendNotice(ctx context.Context) (TakeFriendNoticeRow, error)
 	TouchAPIKeyUsage(ctx context.Context, arg TouchAPIKeyUsageParams) error
-	TryAcquireImportLock(ctx context.Context, lockName string) (bool, error)
 	UnassignAllSiteSoftwareComponents(ctx context.Context, siteID pgtype.UUID) error
 	UnassignAllSiteTags(ctx context.Context, siteID pgtype.UUID) error
 	UnassignSiteSoftwareComponent(ctx context.Context, arg UnassignSiteSoftwareComponentParams) error

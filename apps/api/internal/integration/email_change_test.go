@@ -96,7 +96,11 @@ func TestEmailChangeCredentials(t *testing.T) {
 
 func emailChangeRequest(fixture passwordResetFixture, method, path, id, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request.Header.Set(httpapi.WebTokenHeader, credentialWebToken)
+	token := credentialWebToken
+	if path == "/api/web/auth/password/reset" {
+		token = credentialAuthToken
+	}
+	request.Header.Set(httpapi.WebTokenHeader, token)
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}

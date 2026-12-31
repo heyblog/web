@@ -58,7 +58,7 @@ type candidateResult struct {
 }
 
 func registerSiteRoutes(api huma.API, r Routes) {
-	httpapi.Register(api, r.operation("task-candidate", "GET", "tasks/candidates/{id}"), func(ctx context.Context, in *IDInput) (*output[candidateResult], error) {
+	httpapi.RegisterWeb(api, r.operation("task-candidate", "GET", "tasks/candidates/{id}"), func(ctx context.Context, in *IDInput) (*output[candidateResult], error) {
 		user, err := r.authorizePermission(ctx, auth.PermissionSiteAuditReview)
 		if err != nil {
 			return nil, err
@@ -74,7 +74,7 @@ func registerSiteRoutes(api huma.API, r Routes) {
 		return response(item, err)
 	})
 
-	httpapi.Register(api, r.operation("task-readiness", "GET", "tasks/readiness"), func(ctx context.Context, _ *emptyInput) (*output[Readiness], error) {
+	httpapi.RegisterWeb(api, r.operation("task-readiness", "GET", "tasks/readiness"), func(ctx context.Context, _ *emptyInput) (*output[Readiness], error) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}
@@ -83,13 +83,13 @@ func registerSiteRoutes(api huma.API, r Routes) {
 		ready.ProofJWKSURL = r.PublicOrigin + proofPath
 		return response(ready, err)
 	})
-	httpapi.Register(api, r.operation("task-sites", "GET", "tasks/sites"), func(ctx context.Context, in *BlogQuery) (*output[Page[Blog]], error) {
+	httpapi.RegisterWeb(api, r.operation("task-sites", "GET", "tasks/sites"), func(ctx context.Context, in *BlogQuery) (*output[Page[Blog]], error) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}
 		return response(r.Repository.Blogs(ctx, *in))
 	})
-	httpapi.Register(api, r.operation("task-site-monitoring", "GET", "tasks/sites/{short_id}/monitoring"), func(ctx context.Context, in *monitoringInput) (*output[SiteMonitoring], error) {
+	httpapi.RegisterWeb(api, r.operation("task-site-monitoring", "GET", "tasks/sites/{short_id}/monitoring"), func(ctx context.Context, in *monitoringInput) (*output[SiteMonitoring], error) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}

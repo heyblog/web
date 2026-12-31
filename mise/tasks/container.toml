@@ -96,8 +96,10 @@ ${docker_command} run --rm \
 ]
 
 ["container:smoke"]
-description = "Smoke test API runtime files as the configured non-root user"
-run = [{ task = "container:command:check" }, '''
+description = "Check API and Worker runtime files and probe both Web listeners"
+run = [
+  { task = "container:command:check" },
+  '''
 docker_command=${DOCKER_COMMAND:-docker}
 ${docker_command} run --rm \
   --entrypoint /bin/sh \
@@ -107,7 +109,50 @@ ${docker_command} run --rm \
     test -x /app/heyblog-api
     test -r /app/config/default.yaml
   '
-''']
+${docker_command} run --rm --network none --entrypoint /bin/sh worker:local -ec '
+  test "$(id -u)" = 10001
+  test -x /app/heyblog-worker
+'
+web_id=$(${docker_command} run --rm --detach --network none \
+  --env WEB_API_BASE_URL=http://127.0.0.1:10106 \
+  --env AUTH_API_BASE_URL=http://127.0.0.1:10006 \
+  --env API_WEB_TOKEN=smoke-only-web-00000000000000000000 \
+  --env API_AUTH_WEB_TOKEN=smoke-only-auth-0000000000000000000 \
+  web:local)
+trap '${docker_command} stop --timeout 5 "${web_id}" >/dev/null' EXIT
+${docker_command} exec "${web_id}" node --input-type=module -e '
+  import assert from "node:assert/strict";
+  import { setTimeout as delay } from "node:timers/promises";
+  assert.notEqual(process.getuid(), 0);
+  const auth = "http://127.0.0.1:10001";
+  const web = "http://127.0.0.1:10101";
+  const signal = AbortSignal.timeout(15000);
+  async function probe(url) {
+    for (;;) {
+      try {
+        return await fetch(url, { redirect: "manual", signal });
+      } catch (error) {
+        if (error.cause?.code !== "ECONNREFUSED" || signal.aborted) throw error;
+        await delay(200);
+      }
+    }
+  }
+  for (const origin of [auth, web]) {
+    assert.equal((await probe(origin + "/healthz")).status, 204, origin);
+  }
+  const login = await probe(web + "/login");
+  assert.equal(login.status, 302);
+  assert.equal(login.headers.get("location"), auth + "/login");
+  const signIn = await probe(auth + "/login");
+  assert.equal(signIn.status, 303);
+  assert.equal(new URL(signIn.headers.get("location")).origin, web);
+  const form = await probe(auth + "/login?sso=1");
+  assert.equal(form.status, 200);
+  assert.ok((await form.text()).includes("action=\"/api/web/auth/login\""));
+  assert.equal((await probe(auth + "/api/web/management")).status, 404);
+'
+''',
+]
 
 ["container:publish"]
 description = "Tag and publish previously verified local images"
@@ -199,7 +244,7 @@ description = "Validate container configuration"
 run = [{ task = "compose:check" }]
 
 ["container:verify"]
-description = "Validate Compose, build images, and scan them"
+description = "Validate Compose, build, smoke test and scan application images"
 run = [
   { task = "container:check" },
   { task = "container:build" },

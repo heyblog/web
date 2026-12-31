@@ -45,10 +45,10 @@ func (l ledgerLocation) url(a site.Address) (string, error) {
 	return a.LocationURL(site.Location{Type: l.Type, URLRef: l.Ref, ExternalURL: l.External})
 }
 
-type resourceCorrectionRequest struct {
+type ResourceCorrectionRequest struct {
 	Original checkDecision `json:"original"`
 }
-type resourceCorrectionDecision struct {
+type ResourceCorrectionDecision struct {
 	Original checkDecision `json:"original"`
 	Revision string        `json:"revision" minLength:"1"`
 }
@@ -292,7 +292,7 @@ func prepareResourceCorrection(ctx context.Context, tx pgx.Tx, d checkDecision, 
 	return p, nil
 }
 
-func (r *Repository) previewResourceCorrection(ctx context.Context, in *checkInput[resourceCorrectionRequest]) (resourceCorrectionPreview, error) {
+func (r *Repository) previewResourceCorrection(ctx context.Context, in *checkInput[ResourceCorrectionRequest]) (resourceCorrectionPreview, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return resourceCorrectionPreview{}, err
@@ -301,7 +301,7 @@ func (r *Repository) previewResourceCorrection(ctx context.Context, in *checkInp
 	p, err := prepareResourceCorrection(ctx, tx, in.Body.Original, false)
 	return p.preview, err
 }
-func (r *Repository) applyResourceCorrection(ctx context.Context, in *checkInput[resourceCorrectionDecision]) (checkReceipt, error) {
+func (r *Repository) applyResourceCorrection(ctx context.Context, in *checkInput[ResourceCorrectionDecision]) (checkReceipt, error) {
 	var rec checkReceipt
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		principal := apikey.CurrentPrincipal(ctx)

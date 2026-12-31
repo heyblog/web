@@ -172,7 +172,7 @@ func consumeUnavailable(component string) error {
 
 func registerReplay(api huma.API, r Routes) {
 	metrics := new(consumeMetrics)
-	httpapi.Register(api, huma.Operation{OperationID: "edge-challenge", Method: http.MethodPost, Path: "/api/edge/challenge", MaxBodyBytes: 8192, Errors: []int{422, 429, 503}}, func(ctx context.Context, in *bodyInput[edgeChallenge]) (*output[challengeResult], error) {
+	httpapi.RegisterInternal(api, huma.Operation{OperationID: "edge-challenge", Method: http.MethodPost, Path: "/api/edge/challenge", MaxBodyBytes: 8192, Errors: []int{422, 429, 503}}, func(ctx context.Context, in *bodyInput[edgeChallenge]) (*output[challengeResult], error) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		if err := r.limit(ctx, "edge-challenge-ip", httpapi.NativeContext(ctx).ClientIP(), 60); err != nil {
@@ -193,7 +193,7 @@ func registerReplay(api huma.API, r Routes) {
 		}
 		return response(challengeResult{challenge}, nil)
 	})
-	httpapi.Register(api, huma.Operation{OperationID: "edge-consume", Method: http.MethodPost, Path: "/api/edge/consume", DefaultStatus: 204, MaxBodyBytes: 10000, Errors: []int{401, 422, 429, 503}}, func(ctx context.Context, in *consumeInput) (out *consumed, err error) {
+	httpapi.RegisterInternal(api, huma.Operation{OperationID: "edge-consume", Method: http.MethodPost, Path: "/api/edge/consume", DefaultStatus: 204, MaxBodyBytes: 10000, Errors: []int{401, 422, 429, 503}}, func(ctx context.Context, in *consumeInput) (out *consumed, err error) {
 		started := time.Now()
 		var sample consumeSample
 		defer func() { sample.elapsed = time.Since(started); metrics.record(r.Logger, sample, err) }()

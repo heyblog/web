@@ -2,7 +2,9 @@ import { defineMiddleware } from 'astro:middleware';
 
 import { readSessionUser, SessionUnavailableError } from './application/auth/auth.server';
 import { isAccountPage, profileRedirect } from './application/auth/profile-routing';
+import { sso } from './application/auth/sso.server';
 import { isIndexablePath, listingSeo } from './shared/indexing';
+import { endpoints } from './shared/origins.server';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const sessionPage =
@@ -26,9 +28,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
         },
       });
     }
+    const { isAuth, auth } = endpoints(context.url);
+    if (
+      isAuth &&
+      !context.locals.sessionUser &&
+      !['sso', 'error', 'status'].some((param) => context.url.searchParams.has(param)) &&
+      context.request.method === 'GET'
+    )
+      return sso(context.request);
     const location = profileRedirect(context.url, context.locals.sessionUser);
     if (location) {
-      sessionHeaders.set('Location', location);
+      sessionHeaders.set('Location', location.startsWith('/login?') ? auth + location : location);
       return new Response(null, { status: 302, headers: sessionHeaders });
     }
   }

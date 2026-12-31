@@ -18,7 +18,7 @@ type sitemapInput struct {
 }
 
 func registerSitemapRoute(api huma.API, webToken string, reader Reader) {
-	httpapi.Register(api, huma.Operation{
+	httpapi.RegisterWeb(api, huma.Operation{
 		OperationID: "get-sitemap-page", Method: http.MethodGet, Path: "/api/web/public/sitemap",
 		Summary: "List indexable site or announcement identifiers for the Web sitemap",
 		Tags:    []string{"public views"}, Security: []map[string][]string{{"webToken": {}}},

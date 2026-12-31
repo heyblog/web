@@ -31,6 +31,7 @@ import (
 	"heyblog-api/internal/platform/httpapi"
 )
 
+const credentialAuthToken = "credential-integration-auth-token-123456"
 const credentialWebToken = "credential-integration-web-token-123456"
 
 type credentialFixture struct {

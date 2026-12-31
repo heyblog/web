@@ -14,10 +14,17 @@ type annotationLocationChanges struct {
 	resources []dbgen.UpsertSiteResourceParams
 }
 
-func (write annotationWrite) saveLocations(ctx context.Context, before AnnotationDetail, address site.Address) error {
+type locationPlan struct {
+	annotationLocationChanges
+	priorFeeds     []dbgen.BlogSiteFeed
+	priorResources []dbgen.BlogSiteResource
+	inputs         []AnnotationFeed
+}
+
+func (write annotationWrite) planLocations(ctx context.Context, before AnnotationDetail, address site.Address) (locationPlan, error) {
 	storedFeeds, err := write.q.ListSiteFeeds(ctx, write.row.ID)
 	if err != nil {
-		return err
+		return locationPlan{}, err
 	}
 	feeds := slices.Clone(write.patch.Feeds)
 	if feeds == nil {
@@ -25,7 +32,7 @@ func (write annotationWrite) saveLocations(ctx context.Context, before Annotatio
 		for _, row := range storedFeeds {
 			url, err := address.LocationURL(site.Location{Type: row.LocationType, URLRef: stringValue(row.UrlRef), ExternalURL: stringValue(row.ExternalUrl)})
 			if err != nil {
-				return err
+				return locationPlan{}, err
 			}
 			feeds = append(feeds, AnnotationFeed{
 				FeedInput: FeedInput{Name: row.Name, URL: url, Format: row.Format, IsDefault: row.IsDefault},
@@ -38,7 +45,7 @@ func (write annotationWrite) saveLocations(ctx context.Context, before Annotatio
 				if row.ID.String() == feed.ID && feed.URL == originalFeedURL(before, feed.ID) {
 					url, err := address.LocationURL(site.Location{Type: row.LocationType, URLRef: stringValue(row.UrlRef), ExternalURL: stringValue(row.ExternalUrl)})
 					if err != nil {
-						return err
+						return locationPlan{}, err
 					}
 					feeds[index].URL = url
 					break
@@ -48,7 +55,7 @@ func (write annotationWrite) saveLocations(ctx context.Context, before Annotatio
 	}
 	storedResources, err := write.q.ListSiteResources(ctx, write.row.ID)
 	if err != nil {
-		return err
+		return locationPlan{}, err
 	}
 	resources := slices.Clone(write.patch.Resources)
 	if resources == nil {
@@ -56,7 +63,7 @@ func (write annotationWrite) saveLocations(ctx context.Context, before Annotatio
 		for _, row := range storedResources {
 			url, err := address.LocationURL(site.Location{Type: row.LocationType, URLRef: stringValue(row.UrlRef), ExternalURL: stringValue(row.ExternalUrl)})
 			if err != nil {
-				return err
+				return locationPlan{}, err
 			}
 			resources = append(resources, ResourceInput{Kind: row.Kind, URL: url})
 		}
@@ -69,7 +76,7 @@ func (write annotationWrite) saveLocations(ctx context.Context, before Annotatio
 				if row.Kind == resource.Kind {
 					url, err := address.LocationURL(site.Location{Type: row.LocationType, URLRef: stringValue(row.UrlRef), ExternalURL: stringValue(row.ExternalUrl)})
 					if err != nil {
-						return err
+						return locationPlan{}, err
 					}
 					resources[index].URL = url
 					break
@@ -79,15 +86,27 @@ func (write annotationWrite) saveLocations(ctx context.Context, before Annotatio
 	}
 	next, err := write.prepareLocations(feeds, resources, address)
 	if err != nil {
+		return locationPlan{}, err
+	}
+	return locationPlan{next, storedFeeds, storedResources, feeds}, nil
+}
+
+func (write annotationWrite) saveLocations(ctx context.Context, before AnnotationDetail, address site.Address) error {
+	next, err := write.planLocations(ctx, before, address)
+	if err != nil {
 		return err
 	}
 	if write.patch.Feeds != nil || write.row.Scheme != address.Scheme || write.row.NormalizedHost != address.NormalizedHost {
-		if err := write.applyFeeds(ctx, storedFeeds, next.feeds, write.row.Scheme != address.Scheme || write.row.NormalizedHost != address.NormalizedHost); err != nil {
+		if write.feedTx != nil {
+			if err := write.saveCheckFeeds(ctx, next.priorFeeds, next.inputs, next.feeds); err != nil {
+				return err
+			}
+		} else if err := write.applyFeeds(ctx, next.priorFeeds, next.feeds, write.row.Scheme != address.Scheme || write.row.NormalizedHost != address.NormalizedHost); err != nil {
 			return err
 		}
 	}
 	if write.patch.Resources != nil {
-		return write.applyResources(ctx, storedResources, next.resources)
+		return write.applyResources(ctx, next.priorResources, next.resources)
 	}
 	return nil
 }

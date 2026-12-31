@@ -11,15 +11,16 @@ import { demoSite } from './sites.ts';
 import { localFetch } from './transport.ts';
 
 const host = '127.0.0.1';
+const proofKeys = '/.well-known/heyblog-proof-jwks.json';
 const routes = new Map([
   ['/.well-known/heyblog-edge-jwks.json', 'GET'],
-  ['/.well-known/heyblog-proof-jwks.json', 'GET'],
+  [proofKeys, 'GET'],
   ['/api/edge/challenge', 'POST'],
   ['/api/edge/consume', 'POST'],
   ['/api/edge/advance', 'POST'],
 ]);
 
-export async function gateway(request: Request, api: string) {
+export async function gateway(request: Request, api: Settings['api']) {
   const { pathname, search } = new URL(request.url);
   if (search || routes.get(pathname) !== request.method) return new Response(null, { status: 404 });
   const headers = new Headers();
@@ -27,7 +28,9 @@ export async function gateway(request: Request, api: string) {
     const value = request.headers.get(key);
     if (value) headers.set(key, value);
   }
-  const upstream = await fetch(api + pathname, {
+  headers.set('X-HeyBlog-Ingress', 'edge-dev');
+  const origin = pathname === proofKeys ? api.external : api.internal;
+  const upstream = await fetch(origin + pathname, {
     method: request.method,
     headers,
     body: request.method === 'POST' ? await request.arrayBuffer() : null,
@@ -127,7 +130,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, port: number, ha
 
 export type Settings = {
   mode: 'mock' | 'live';
-  api: string;
+  api: { external: string; internal: string };
   ports: { api: number; CF: number; EO: number };
   directory: string;
   key: string;

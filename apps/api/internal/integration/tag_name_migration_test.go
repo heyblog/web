@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"heyblog-api/internal/features/dataimport"
 )
 
 func TestTagNamesAndHistoricalAliasConstraints(t *testing.T) {
@@ -51,22 +49,10 @@ func TestTagNamesAndHistoricalAliasConstraints(t *testing.T) {
 			t.Fatalf("LABEL system key error = %v", err)
 		}
 	})
-	t.Run("SQLite import keys resolve current tags", func(t *testing.T) {
-		siteID := insertSite(ctx, t, fixture.pool, "ClnS12345", "Clean seeds", "clean-seeds.example.test")
-		_, err := dataimport.NewRepository(fixture.pool).ImportTaxonomy(ctx, dataimport.TagTaxonomyBundle{
-			Tags: []dataimport.TagTaxonomyDefinition{{Source: "SQLITE", TagID: "computer", Name: "计算机"}},
-			Sites: []dataimport.SiteTagTaxonomyMigration{{
-				SiteID: integrationUUIDText(t, siteID), CascadeKey: "other/topic-other-other",
-				TertiaryTags: []dataimport.TagTaxonomyTertiary{{Source: "SQLITE", TagID: "computer", Position: 1}},
-			}},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
+	t.Run("historical keys resolve current tags", func(t *testing.T) {
 		var name string
-		if err := fixture.pool.QueryRow(ctx, `SELECT t.name FROM blog.site_tags a JOIN taxonomy.tags t ON t.id=a.tag_id
-			WHERE a.site_id=$1 AND a.role='TERTIARY'`, siteID).Scan(&name); err != nil || name != "计算机" {
-			t.Fatalf("imported current tag = %q: %v", name, err)
+		if err := fixture.pool.QueryRow(ctx, `SELECT t.name FROM taxonomy.tag_identity_aliases a JOIN taxonomy.tags t ON t.id=a.tag_id WHERE a.system_key='computer'`).Scan(&name); err != nil || name != "计算机" {
+			t.Fatalf("current tag = %q: %v", name, err)
 		}
 	})
 }

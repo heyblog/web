@@ -65,7 +65,7 @@ func TestDemoSeed(t *testing.T) {
 			{"warnings", "SELECT count(*) FROM blog.site_tags WHERE role='WARNING'", 5},
 			{"programs", "SELECT count(*) FROM blog.site_software_components WHERE role='SITE_PROGRAM'", 36},
 			{"metrics", "SELECT count(*) FROM site_registry.site_metrics WHERE click_count > 0", 36},
-			{"graph edges", "SELECT count(*) FROM directory.import_friend_link_pairs()", 68},
+			{"graph edges", "SELECT count(*) FROM site_registry.sites s CROSS JOIN LATERAL directory.list_recorded_friend_links(s.id)", 68},
 		} {
 			var got int
 			if err := tx.QueryRow(ctx, check.query).Scan(&got); err != nil || got != check.want {
@@ -111,7 +111,7 @@ func TestDemoSeed(t *testing.T) {
 			(SELECT count(*) FROM site_registry.sites)=37 AND
 			(SELECT count(*) FROM site_registry.site_origins)=36 AND
 			(SELECT count(*) FROM blog.site_feeds)=36 AND
-			(SELECT count(*) FROM directory.import_friend_link_pairs())=68 AND
+			(SELECT count(*) FROM site_registry.sites s CROSS JOIN LATERAL directory.list_recorded_friend_links(s.id))=68 AND
 			EXISTS (SELECT 1 FROM site_registry.sites s JOIN site_registry.site_metrics m ON m.site_id=s.id
 				WHERE s.short_id='Demo00001' AND site_review.last_profile(s.id)->>'name'='Edited demo' AND s.revision=2 AND m.click_count=9999) AND
 			EXISTS (SELECT 1 FROM site_registry.sites WHERE short_id='Other0001' AND site_review.last_profile(id)->>'name'='Unrelated site')`).Scan(&preserved); err != nil || !preserved {

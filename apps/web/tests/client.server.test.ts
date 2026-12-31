@@ -5,7 +5,7 @@ import { fetchApiJson } from '../src/api/transport/client.server.ts';
 import { apiWebTokenHeader } from '../src/api/transport/endpoint.server.ts';
 
 const configuration = {
-  apiBaseUrl: 'http://api.internal:10201',
+  apiBaseUrl: 'http://api.internal:10106',
   apiWebToken: 'test-web-service-token-0123456789abcdef',
 };
 
@@ -23,7 +23,7 @@ test('fetches JSON through the authenticated Web service boundary', async () => 
   });
 
   assert.deepEqual(result, { kind: 'success', data: { siteCount: 12 } });
-  assert.equal(upstreamRequest?.url, 'http://api.internal:10201/api/web/public/home');
+  assert.equal(upstreamRequest?.url, 'http://api.internal:10106/api/web/public/home');
   assert.equal(upstreamRequest?.init?.method, 'GET');
   assert.equal(upstreamRequest?.init?.redirect, 'error');
   const headers = new Headers(upstreamRequest?.init?.headers);

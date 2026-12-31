@@ -3,9 +3,9 @@ export type ApiClientAudience = (typeof apiClientAudiences)[number];
 
 export const apiClientScopes = [
   'example.call',
-  'data_import.write',
   'site_check.read',
   'site_check.write',
+  'site_check.edit',
 ] as const;
 export type ApiClientScope = (typeof apiClientScopes)[number];
 

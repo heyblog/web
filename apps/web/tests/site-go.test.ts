@@ -34,7 +34,7 @@ test('loads each random selection through the private API boundary', async () =>
   let requestURL = '';
   let token = '';
   const result = await loadRandomSite('?level1=%E6%8A%80%E6%9C%AF', undefined, {
-    loadConfig: () => ({ apiBaseUrl: 'http://api.internal:10201', apiWebToken: 'test-token' }),
+    loadConfig: () => ({ apiBaseUrl: 'http://api.internal:10106', apiWebToken: 'test-token' }),
     fetch: async (input, init) => {
       requestURL = String(input);
       token = new Headers(init?.headers).get('X-HeyBlog-Web-Token') ?? '';
@@ -45,7 +45,7 @@ test('loads each random selection through the private API boundary', async () =>
   assert.deepEqual(result, { kind: 'success', data: { site: null } });
   assert.equal(
     requestURL,
-    'http://api.internal:10201/api/web/public/sites/random?level1=%E6%8A%80%E6%9C%AF',
+    'http://api.internal:10106/api/web/public/sites/random?level1=%E6%8A%80%E6%9C%AF',
   );
   assert.equal(token, 'test-token');
 });
@@ -92,7 +92,7 @@ test('strictly parses names and separates preview from selection parameters', ()
   );
 });
 
-const loadConfig = () => ({ apiBaseUrl: 'http://api.internal:10201', apiWebToken: 'test-token' });
+const loadConfig = () => ({ apiBaseUrl: 'http://api.internal:10106', apiWebToken: 'test-token' });
 const emptyOptions = { tertiaryTags: [], technologies: [], warnings: [] };
 const classifications = [
   {

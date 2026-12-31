@@ -16,7 +16,12 @@ import (
 	"heyblog-api/internal/platform/apperror"
 )
 
-func (write annotationWrite) saveFriends(ctx context.Context, source site.Address, current []AnnotationOutgoing) error {
+type friendChanges struct {
+	before, after map[string]AnnotationFriendInput
+	indices       map[string]int
+}
+
+func (write annotationWrite) prepareFriends(ctx context.Context, source site.Address, current []AnnotationOutgoing) (friendChanges, error) {
 	before := make(map[string]AnnotationFriendInput, len(current))
 	for _, link := range current {
 		before[link.TargetHost] = link.AnnotationFriendInput
@@ -32,7 +37,7 @@ func (write annotationWrite) saveFriends(ctx context.Context, source site.Addres
 	}
 	rows, err := write.q.AnnotationFriendTargets(ctx, dbgen.AnnotationFriendTargetsParams{Hosts: hosts})
 	if err != nil {
-		return err
+		return friendChanges{}, err
 	}
 	targets := make(map[string]AnnotationFriendSite, len(rows))
 	for _, row := range rows {
@@ -73,7 +78,7 @@ func (write annotationWrite) saveFriends(ctx context.Context, source site.Addres
 		after[host] = link
 	}
 	if len(issues.InvalidParams) > 0 {
-		return issues
+		return friendChanges{}, issues
 	}
 	for host, link := range before {
 		if _, found := after[host]; !found && host != source.NormalizedHost {
@@ -81,6 +86,15 @@ func (write annotationWrite) saveFriends(ctx context.Context, source site.Addres
 			after[host] = link
 		}
 	}
+	return friendChanges{before, after, indices}, nil
+}
+
+func (write annotationWrite) saveFriends(ctx context.Context, source site.Address, current []AnnotationOutgoing) error {
+	changes, err := write.prepareFriends(ctx, source, current)
+	if err != nil {
+		return err
+	}
+	before, after, indices := changes.before, changes.after, changes.indices
 	for _, host := range slices.Sorted(maps.Keys(after)) {
 		link := after[host]
 		if before[host] == link {
@@ -93,7 +107,8 @@ func (write annotationWrite) saveFriends(ctx context.Context, source site.Addres
 			if errors.As(err, &dbError) {
 				if dbError.ConstraintName == "friend_endpoint_excluded" {
 					if i, ok := indices[host]; ok {
-						reject(i, "target_changed")
+						issues := newServiceError("friend_endpoint_excluded", http.StatusUnprocessableEntity, "one or more friend links are invalid")
+						issues.InvalidParams = []apperror.InvalidParam{{Name: fmt.Sprintf("outgoing[%d].target_url", i), Reason: "target_changed"}}
 						return issues
 					}
 					return annotationConflict()

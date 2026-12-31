@@ -34,13 +34,13 @@ type verifyInput struct {
 }
 
 func registerSigningRoutes(api huma.API, r Routes) {
-	httpapi.Register(api, r.operation("get-request-signing-policy", "GET", "request-signing/policy"), func(ctx context.Context, _ *emptyInput) (*output[Policy], error) {
+	httpapi.RegisterWeb(api, r.operation("get-request-signing-policy", "GET", "request-signing/policy"), func(ctx context.Context, _ *emptyInput) (*output[Policy], error) {
 		if _, err := r.authorize(ctx, true); err != nil {
 			return nil, err
 		}
 		return response(r.Signing.Policy(ctx))
 	})
-	httpapi.Register(api, r.operation("set-request-signing-policy", "PUT", "request-signing/policy"), func(ctx context.Context, in *bodyInput[Policy]) (*output[Policy], error) {
+	httpapi.RegisterWeb(api, r.operation("set-request-signing-policy", "PUT", "request-signing/policy"), func(ctx context.Context, in *bodyInput[Policy]) (*output[Policy], error) {
 		return signingMutation(ctx, r, in.Key, "policy", in.Body, func(signing *Signing, actor string) (Policy, error) {
 			if err := signing.SetPolicy(ctx, actor, in.Body); err != nil {
 				return Policy{}, err
@@ -48,14 +48,14 @@ func registerSigningRoutes(api huma.API, r Routes) {
 			return signing.Policy(ctx)
 		})
 	})
-	httpapi.Register(api, r.operation("list-request-signing-keys", "GET", "request-signing/keys"), func(ctx context.Context, _ *emptyInput) (*output[[]SigningKey], error) {
+	httpapi.RegisterWeb(api, r.operation("list-request-signing-keys", "GET", "request-signing/keys"), func(ctx context.Context, _ *emptyInput) (*output[[]SigningKey], error) {
 		if _, err := r.authorize(ctx, true); err != nil {
 			return nil, err
 		}
 		return response(r.Signing.Keys(ctx, false))
 	})
 
-	httpapi.Register(api, r.operation("request-signing-status", "GET", "request-signing/status"), func(ctx context.Context, _ *emptyInput) (*output[SigningStatus], error) {
+	httpapi.RegisterWeb(api, r.operation("request-signing-status", "GET", "request-signing/status"), func(ctx context.Context, _ *emptyInput) (*output[SigningStatus], error) {
 		if _, err := r.authorize(ctx, true); err != nil {
 			return nil, err
 		}
@@ -67,7 +67,7 @@ func registerSigningRoutes(api huma.API, r Routes) {
 	}{
 		{"generate", "keys", false, false}, {"prepare", "publish", true, false}, {"rotate", "rotate", true, true},
 	} {
-		httpapi.Register(api, r.operation(operation.name+"-request-signing-key", "POST", "request-signing/"+operation.path), func(ctx context.Context, in *bodyInput[signingKeyRequest]) (*output[accepted], error) {
+		httpapi.RegisterWeb(api, r.operation(operation.name+"-request-signing-key", "POST", "request-signing/"+operation.path), func(ctx context.Context, in *bodyInput[signingKeyRequest]) (*output[accepted], error) {
 			return signingMutation(ctx, r, in.Key, operation.name, in.Body, func(signing *Signing, actor string) (accepted, error) {
 				id, err := signing.issue(ctx, actor, operation.publish, operation.activate)
 				return accepted{id}, err
@@ -75,13 +75,13 @@ func registerSigningRoutes(api huma.API, r Routes) {
 		})
 	}
 	for _, action := range []string{"publish", "activate", "revoke"} {
-		httpapi.Register(api, r.operation(action+"-request-signing-key", "POST", "request-signing/keys/{id}/"+action), func(ctx context.Context, in *controlInput) (*output[accepted], error) {
+		httpapi.RegisterWeb(api, r.operation(action+"-request-signing-key", "POST", "request-signing/keys/{id}/"+action), func(ctx context.Context, in *controlInput) (*output[accepted], error) {
 			return signingMutation(ctx, r, in.Key, action+":"+in.ID, in.ID, func(signing *Signing, actor string) (accepted, error) {
 				return accepted{in.ID}, signing.Transition(ctx, actor, in.ID, action)
 			})
 		})
 	}
-	httpapi.Register(api, r.operation("list-request-signing-events", "GET", "request-signing/events"), func(ctx context.Context, _ *emptyInput) (*output[[]SigningEvent], error) {
+	httpapi.RegisterWeb(api, r.operation("list-request-signing-events", "GET", "request-signing/events"), func(ctx context.Context, _ *emptyInput) (*output[[]SigningEvent], error) {
 		if _, err := r.authorize(ctx, true); err != nil {
 			return nil, err
 		}
@@ -90,17 +90,17 @@ func registerSigningRoutes(api huma.API, r Routes) {
 	public := func(id, method, path string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/web/public/request-signing/" + path, Middlewares: huma.Middlewares{httpapi.HumaWebAuthorization(r.WebToken)}, Errors: []int{401, 422, 429, 500, 503}}
 	}
-	httpapi.Register(api, public("public-request-signing-config", "GET", "config"), func(ctx context.Context, _ *emptyInput) (*output[publicSigningConfig], error) {
+	httpapi.RegisterWeb(api, public("public-request-signing-config", "GET", "config"), func(ctx context.Context, _ *emptyInput) (*output[publicSigningConfig], error) {
 		keys, err := r.Repository.keySet(ctx, proofPath)
 		return response(publicSigningConfig{JWKSURL: r.PublicOrigin + proofPath, Algorithm: "ES256", MaxAgeSeconds: 300, CacheControl: keyCache, machineKeySet: keys}, err)
 	})
-	httpapi.Register(api, public("public-request-signing-keys", "GET", "keys"), func(ctx context.Context, _ *emptyInput) (*output[[]SigningKey], error) {
+	httpapi.RegisterWeb(api, public("public-request-signing-keys", "GET", "keys"), func(ctx context.Context, _ *emptyInput) (*output[[]SigningKey], error) {
 		return response(r.Signing.Keys(ctx, true))
 	})
-	httpapi.Register(api, public("public-request-signing-jwks", "GET", "jwks"), func(ctx context.Context, _ *emptyInput) (*output[PublicKeySet], error) {
+	httpapi.RegisterWeb(api, public("public-request-signing-jwks", "GET", "jwks"), func(ctx context.Context, _ *emptyInput) (*output[PublicKeySet], error) {
 		return response(r.Signing.JWKS(ctx))
 	})
-	httpapi.Register(api, public("verify-request-signature", "POST", "verify"), func(ctx context.Context, in *verifyInput) (*output[ProofCheck], error) {
+	httpapi.RegisterWeb(api, public("verify-request-signature", "POST", "verify"), func(ctx context.Context, in *verifyInput) (*output[ProofCheck], error) {
 		if err := r.limit(ctx, "proof-ip", httpapi.NativeContext(ctx).ClientIP(), 120); err != nil {
 			return nil, err
 		}

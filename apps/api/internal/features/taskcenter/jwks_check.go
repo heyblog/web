@@ -88,7 +88,7 @@ type keyCheckInput struct {
 }
 
 func registerKeyCheck(api huma.API, r Routes) {
-	httpapi.Register(api, r.operation("edge-key-status", "GET", "tasks/edge/jwks"), func(ctx context.Context, in *keyCheckInput) (*output[[]keySetCheck], error) {
+	httpapi.RegisterWeb(api, r.operation("edge-key-status", "GET", "tasks/edge/jwks"), func(ctx context.Context, in *keyCheckInput) (*output[[]keySetCheck], error) {
 		if _, err := r.authorize(ctx, true); err != nil {
 			return nil, err
 		}

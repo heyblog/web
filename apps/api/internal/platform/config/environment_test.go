@@ -31,7 +31,7 @@ func TestLoadReportsAllEnvironmentProblemsWithoutValues(t *testing.T) {
 	}
 	require.ElementsMatch(t, []string{
 		"API_PUBLIC_ORIGIN", "API_MIGRATION_DATABASE_URL", "API_DATABASE_URL", "API_REDIS_URL", "API_HEALTHCHECK_TOKEN",
-		"API_WEB_TOKEN", "API_AUTH_ACCESS_SECRET", "API_AUTH_REFRESH_SECRET", "API_TASK_WORKER_TOKEN",
+		"API_WEB_TOKEN", "API_AUTH_WEB_TOKEN", "API_AUTH_ACCESS_SECRET", "API_AUTH_REFRESH_SECRET", "API_TASK_WORKER_TOKEN",
 		"API_REQUEST_SIGNING_MASTER_KEY", "API_GITHUB_CLIENT_ID", "API_BLOGSCLUB_CLIENT_SECRET",
 		"API_BACKUP_COS_SECRET_ID", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
 	}, keys)
@@ -54,7 +54,7 @@ func TestDevelopmentLoadsWithoutOptionalCredentials(t *testing.T) {
 	getenv := func(key string) string {
 		switch key {
 		case "API_MAIL_SMTP_URL", "API_DATABASE_URL", "API_MIGRATION_DATABASE_URL",
-			"API_REDIS_URL", "API_HEALTHCHECK_TOKEN", "API_WEB_TOKEN":
+			"API_REDIS_URL", "API_HEALTHCHECK_TOKEN", "API_WEB_TOKEN", "API_AUTH_WEB_TOKEN":
 			return serviceEnvironment(key)
 		case "AWS_SESSION_TOKEN":
 			return "unused-by-smtp"
@@ -75,4 +75,17 @@ func TestLoadRequiresBothCOSCredentialsWhenEnabled(t *testing.T) {
 	_, err := load(paths, serviceEnvironment)
 	require.ErrorContains(t, err, "API_BACKUP_COS_SECRET_ID")
 	require.ErrorContains(t, err, "API_BACKUP_COS_SECRET_KEY")
+}
+
+func TestSeparateWebCredentials(t *testing.T) {
+	t.Parallel()
+	for _, token := range []string{"", "short", testWebToken} {
+		_, err := load(writeConfigPair(t, testDefaultYAML, testDevelopmentOverrideYAML), func(key string) string {
+			if key == "API_AUTH_WEB_TOKEN" {
+				return token
+			}
+			return serviceEnvironment(key)
+		})
+		require.ErrorContains(t, err, "API_AUTH_WEB_TOKEN")
+	}
 }

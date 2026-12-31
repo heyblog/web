@@ -13,7 +13,7 @@ export const credentialKey: ApiKeySummary = {
 export const credentialClient: ApiClientSummary = {
   id: '018f0d5e-7b16-7cc1-9d8e-a5f4bf44e101',
   name: '内容同步',
-  description: '内部导入服务',
+  description: '内部巡检服务',
   audience: 'INTERNAL',
   scopes: ['example.call'],
   disabled_at: null,

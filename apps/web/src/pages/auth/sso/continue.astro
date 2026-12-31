@@ -1,0 +1,38 @@
+---
+import { webSignIn } from '@/application/auth/sso.server';
+import { endpoints } from '@/shared/origins.server';
+
+import '@/styles/global.css';
+
+export const prerender = false;
+// End the same-origin form submission here before crossing origins. A 3xx chain
+// to a different origin is blocked by the form-action 'self' policy.
+const { auth, web, isAuth } = endpoints(Astro.url);
+const target =
+  isAuth && !Astro.url.searchParams.has('logout')
+    ? web + webSignIn(Astro.url.searchParams.get('next') ?? '')
+    : auth + '/login?sso=checked';
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta http-equiv="refresh" content={'0;url=' + target} />
+    <title>返回 HeyBlog</title>
+  </head>
+  <body class="bg-canvas">
+    <main class="grid min-h-dvh place-items-center">
+      <a
+        class="inline-flex min-h-11 items-center text-tint-fg underline underline-offset-4"
+        href={target}
+      >
+        继续访问 HeyBlog
+      </a>
+    </main>
+  </body>
+</html>

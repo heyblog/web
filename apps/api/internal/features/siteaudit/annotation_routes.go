@@ -125,7 +125,7 @@ func registerAnnotationOperation[I, T any](
 	api huma.API, operation huma.Operation, authentication *auth.Service,
 	handle func(context.Context, *I, auth.User) (T, error),
 ) {
-	httpapi.Register(api, operation, func(ctx context.Context, input *I) (*annotationResponse[T], error) {
+	httpapi.RegisterWeb(api, operation, func(ctx context.Context, input *I) (*annotationResponse[T], error) {
 		actor, err := authentication.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, mapServiceError(err, operation.OperationID)

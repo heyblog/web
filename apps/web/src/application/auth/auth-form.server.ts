@@ -1,9 +1,11 @@
 import { parseSessionResponse } from '../../api/auth/auth.responses.ts';
 import { copySetCookie, readProblemCode, requestAuthAPI } from '../../api/auth/auth.server.ts';
+import { endpoints } from '../../shared/origins.server.ts';
 
 import { pageLocation } from './auth.server.ts';
 import { loginDestination } from './auth-routing.ts';
 import { afterLogin } from './profile-routing.ts';
+import { webSignIn } from './sso.server.ts';
 
 type FormAction = Readonly<{
   upstream: `/${string}`;
@@ -142,8 +144,10 @@ export async function submitAuthForm(request: Request, path: string): Promise<Re
   if (path === 'login') {
     const user = parseSessionResponse(await response.json().catch(() => null));
     if (!user) return failure('/login', 'request_failed');
-    location = afterLogin(next, user);
+    const { isAuth } = endpoints(new URL(request.url));
+    location = isAuth ? webSignIn(next, 'continue') : afterLogin(next, user);
   }
+  if (path === 'logout') location = '/auth/sso/continue?logout=1';
   copySetCookie(response, headers);
   return redirect(location);
 }

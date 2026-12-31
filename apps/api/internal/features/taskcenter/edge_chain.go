@@ -97,7 +97,7 @@ type nextPermit struct {
 }
 
 func registerAdvance(api huma.API, r Routes) {
-	httpapi.Register(api, huma.Operation{OperationID: "edge-advance", Method: http.MethodPost, Path: "/api/edge/advance", MaxBodyBytes: 64 << 10, Errors: []int{401, 409, 422, 429, 503}}, func(ctx context.Context, in *advanceInput) (*output[nextPermit], error) {
+	httpapi.RegisterInternal(api, huma.Operation{OperationID: "edge-advance", Method: http.MethodPost, Path: "/api/edge/advance", MaxBodyBytes: 64 << 10, Errors: []int{401, 409, 422, 429, 503}}, func(ctx context.Context, in *advanceInput) (*output[nextPermit], error) {
 		ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
 		if err := r.limit(ctx, "edge-advance-ip", httpapi.NativeContext(ctx).ClientIP(), 12000); err != nil {

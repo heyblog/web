@@ -23,4 +23,4 @@ http:
 
 auth:
   # Public HTTPS origin reached by browsers, not the Web container address.
-  web_base_url: https://www.heyblog.net
+  web_base_url: https://auth.heyblog.net

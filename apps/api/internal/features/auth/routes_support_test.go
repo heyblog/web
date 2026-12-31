@@ -41,10 +41,10 @@ func TestMapErrorClassifiesMailDeliveryFailureAsUnavailable(t *testing.T) {
 	}
 }
 
-func TestAuthCookieUsesConfiguredLifetimeAndDomain(t *testing.T) {
+func TestAuthCookieUsesConfiguredLifetimeAndHostOnlyScope(t *testing.T) {
 	expires := time.Now().Add(time.Hour)
-	cookie := authCookie(Config{WebBaseURL: "https://web.example.test", CookieDomain: ".example.test"}, "token", "value", "/", 3600, expires)
-	if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Domain != ".example.test" || cookie.MaxAge != 3600 || !cookie.Expires.Equal(expires) {
+	cookie := authCookie(Config{WebBaseURL: "https://web.example.test"}, "token", "value", "/", 3600, expires)
+	if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Domain != "" || cookie.MaxAge != 3600 || !cookie.Expires.Equal(expires) {
 		t.Fatalf("authCookie() = %#v", cookie)
 	}
 }

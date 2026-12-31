@@ -100,7 +100,7 @@ func RegisterAccountRoutes(api huma.API, service *AccountService, webToken strin
 }
 
 func accountRegister[I, O any](api huma.API, service *AccountService, operation huma.Operation, handle func(context.Context, auth.User, *I) (O, error)) {
-	httpapi.Register(api, operation, func(ctx context.Context, input *I) (*accountOutput[O], error) {
+	httpapi.RegisterWeb(api, operation, func(ctx context.Context, input *I) (*accountOutput[O], error) {
 		user, err := service.audits.auth.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, mapServiceError(err, "authorize account site operation")

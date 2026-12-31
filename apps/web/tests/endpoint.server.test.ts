@@ -16,7 +16,7 @@ const policy = {
 } satisfies ApiEndpointPolicy;
 
 const configuration = {
-  apiBaseUrl: 'http://api.internal:10201',
+  apiBaseUrl: 'http://api.internal:10106',
   apiWebToken: 'test-web-service-token-0123456789abcdef',
 };
 
@@ -32,7 +32,7 @@ test('forwards an allowed page fetch with only declared headers', async () => {
           headers: {
             'Content-Encoding': 'gzip',
             'Content-Length': '999',
-            Location: 'http://api.internal:10201/private',
+            Location: 'http://api.internal:10106/private',
             'X-Request-ID': 'upstream-request.123',
           },
         },
@@ -42,7 +42,7 @@ test('forwards an allowed page fetch with only declared headers', async () => {
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { message: 'pong' });
-  assert.equal(upstreamRequest?.url, 'http://api.internal:10201/api/web/public/ping');
+  assert.equal(upstreamRequest?.url, 'http://api.internal:10106/api/web/public/ping');
   const headers = new Headers(upstreamRequest?.init?.headers);
   assert.equal(headers.get(apiWebTokenHeader), configuration.apiWebToken);
   assert.equal(headers.get('X-Real-IP'), '203.0.113.12');
@@ -211,7 +211,7 @@ test('forwards declared query fields without changing their values', async () =>
   );
 
   assert.equal(response.status, 200);
-  assert.equal(upstreamURL, 'http://api.internal:10201/api/web/public/ping?tag=first&tag=second');
+  assert.equal(upstreamURL, 'http://api.internal:10106/api/web/public/ping?tag=first&tag=second');
 });
 
 test('preserves upstream status and body', async () => {
@@ -228,7 +228,7 @@ test('maps connection failures to a safe bad gateway problem', async () => {
   const response = await handleApiRequest(pageRequest(), policy, {
     loadConfig: () => configuration,
     fetch: async () => {
-      throw new Error('connect http://api.internal:10201 secret');
+      throw new Error('connect http://api.internal:10106 secret');
     },
   });
   const body = await response.text();

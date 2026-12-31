@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -109,12 +108,11 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/web/management/deployment-status",
 		"/api/web/management/site-audits", "/api/web/management/site-audits/{auditId}",
 		"/api/web/management/site-audits/{auditId}/review-draft",
-		"/api/web/management/site-audits/{auditId}/review", "/api/internal/v1/data-import",
+		"/api/web/management/site-audits/{auditId}/review", "/api/web/auth/sso/authorize", "/api/web/auth/sso/exchange",
 		"/api/internal/v1/site-checks/delivery", "/api/internal/v1/site-checks/cooldown",
 		"/api/internal/v1/site-checks/sites", "/api/internal/v1/site-checks/authorize", "/api/internal/v1/site-checks/apply",
 		"/api/internal/v1/site-checks/preview", "/api/internal/v1/site-checks/history",
-		"/api/internal/v1/site-checks/calibration-preview", "/api/internal/v1/site-checks/calibration-apply",
-		"/api/internal/v1/site-checks/resource-calibration-preview", "/api/internal/v1/site-checks/resource-calibration-apply",
+		"/api/internal/v1/site-checks/sites/{id}", "/api/internal/v1/site-checks/options",
 		"/api/web/management/api-clients", "/api/web/management/api-clients/{id}",
 		"/api/web/management/api-clients/{id}/rotate", "/api/web/management/api-keys/{id}/revoke",
 		"/api/web/management/api-clients/{id}/keys",
@@ -181,7 +179,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			t.Errorf("generated OpenAPI is missing %s", path)
 		}
 	}
-	for _, oldPath := range []string{"/ping", "/home", "/sites", "/auth/me", "/site-submissions/options", "/account/sites", "/management/users", "/v1/example", "/internal/v1/data-import"} {
+	for _, oldPath := range []string{"/ping", "/home", "/sites", "/auth/me", "/site-submissions/options", "/account/sites", "/management/users", "/v1/example", "/api/internal/v1/data-import"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			legacy := httptest.NewRecorder()
 			handler.ServeHTTP(legacy, httptest.NewRequest(method, oldPath, nil))
@@ -190,7 +188,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"webToken", "healthBearer", "apiBearer", "accessCookie", "refreshCookie"} {
+	for _, name := range []string{"webToken", "authWebToken", "healthBearer", "apiBearer", "accessCookie", "refreshCookie"} {
 		if _, exists := raw.Components.SecuritySchemes[name]; !exists {
 			t.Errorf("generated OpenAPI is missing security scheme %s", name)
 		}
@@ -218,7 +216,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		{method: "delete", path: "/api/web/management/site-audits/{auditId}/review-draft", schemes: []string{"webToken", "accessCookie"}},
 		{method: "post", path: "/api/web/management/site-audits/{auditId}/review", schemes: []string{"webToken", "accessCookie"}},
 		{method: "post", path: "/api/web/management/taxonomy/changes/apply", schemes: []string{"webToken", "accessCookie"}},
-		{method: "post", path: "/api/web/auth/refresh", schemes: []string{"webToken", "refreshCookie"}},
+		{method: "post", path: "/api/web/auth/login", schemes: []string{"authWebToken"}},
 		{method: "post", path: "/api/web/account/email-change/complete", schemes: []string{"webToken", "accessCookie"}},
 		{method: "post", path: "/api/web/management/api-clients/{id}/keys", schemes: []string{"webToken", "accessCookie"}},
 		{method: "get", path: "/api/web/account/sites", schemes: []string{"webToken", "accessCookie"}},
@@ -242,6 +240,24 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		for _, scheme := range test.schemes {
 			if _, exists := operation.Security[0][scheme]; !exists {
 				t.Errorf("%s %s security = %#v, want scheme %s", test.method, test.path, operation.Security, scheme)
+			}
+		}
+	}
+	for path, cookie := range map[string]string{"/api/web/auth/refresh": "refreshCookie", "/api/web/auth/sso/authorize": "accessCookie"} {
+		var op struct {
+			Security []map[string][]string `json:"security"`
+		}
+		if err := json.Unmarshal(raw.Paths[path]["post"], &op); err != nil {
+			t.Fatal(err)
+		}
+		if len(op.Security) != 2 {
+			t.Fatalf("%s requires two service alternatives", path)
+		}
+		for i, scheme := range []string{"webToken", "authWebToken"} {
+			_, hasService := op.Security[i][scheme]
+			_, hasCookie := op.Security[i][cookie]
+			if !hasService || !hasCookie || len(op.Security[i]) != 2 {
+				t.Fatalf("%s missing %s with %s", path, scheme, cookie)
 			}
 		}
 	}
@@ -284,13 +300,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			operationIDs[operation.OperationID] = method + " " + path
 		}
 	}
-	if operationCount != 253 {
-		t.Fatalf("documented operation count = %d, want 253", operationCount)
+	if operationCount != 252 {
+		t.Fatalf("documented operation count = %d, want 252", operationCount)
 	}
-	importOperation := raw.Paths["/api/internal/v1/data-import"]["post"]
-	if !strings.Contains(string(importOperation), `"multipart/form-data"`) ||
-		!strings.Contains(string(importOperation), `"blogs"`) ||
-		!strings.Contains(string(importOperation), `"taxonomy"`) {
-		t.Fatalf("internal import operation does not contain its typed multipart contract")
-	}
+
 }

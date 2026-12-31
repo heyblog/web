@@ -1,4 +1,5 @@
-import { loadWebServerConfig } from '../../config.server.ts';
+import { loadRuntimeConfig } from '../../config.server.ts';
+import { endpoints } from '../../shared/origins.server.ts';
 import { forwardClientAddress } from '../transport/client-ip.server.ts';
 import { resolveRequestID } from '../transport/request-id.server.ts';
 import { parseRequestID } from '../transport/request-id.ts';
@@ -23,8 +24,16 @@ export async function requestAuthAPI(
     emailChangeId?: string;
   }> = {},
 ): Promise<Response> {
-  const configuration = loadWebServerConfig();
-  const upstreamURL = new URL(path, configuration.apiBaseUrl);
+  const { auth, web } = loadRuntimeConfig();
+  const { isAuth } = endpoints(new URL(request.url));
+  const configuration = isAuth ? auth : web;
+  const authRoute = /^\/api\/web\/auth\/(?!password$|(?:github|blogsclub)\/unbind$)/u.test(
+    new URL(path, web.apiBaseUrl).pathname,
+  );
+  if (isAuth && !authRoute) return new Response(null, { status: 404 });
+  const origin = authRoute ? auth.apiBaseUrl : web.apiBaseUrl;
+  const upstreamURL = new URL(path, origin);
+  if (upstreamURL.origin !== origin) throw new Error('Invalid API origin');
   const requestID = resolveRequestID(request);
   const started = performance.now();
   const oauthPhase = /^\/api\/web\/auth\/(github|blogsclub)\/(start|callback)$/u.exec(
@@ -41,7 +50,14 @@ export async function requestAuthAPI(
     'X-Request-ID': requestID,
   });
   const cookie = request.headers.get('cookie');
-  if (cookie) headers.set('Cookie', cookie);
+  if (cookie) {
+    const forwarded = cookie
+      .split(';')
+      .map((pair) => pair.trim())
+      .filter((pair) => !/^(?:__Host-)?heyblog_sso_/u.test(pair))
+      .join('; ');
+    if (forwarded) headers.set('Cookie', forwarded);
+  }
   if (init.body) headers.set('Content-Type', 'application/json');
   if (init.idempotencyKey) headers.set('Idempotency-Key', init.idempotencyKey);
   if (init.emailChangeId) headers.set('X-HeyBlog-Email-Change-ID', init.emailChangeId);
@@ -91,7 +107,12 @@ export async function requestAuthAPI(
     if (value) responseHeaders.set(name, value);
   }
   for (const cookieValue of upstream.headers.getSetCookie()) {
-    responseHeaders.append('Set-Cookie', cookieValue);
+    responseHeaders.append(
+      'Set-Cookie',
+      isAuth
+        ? cookieValue.replace(/^heyblog_(?=access_token=|refresh_token=|oauth_)/u, 'heyblog_auth_')
+        : cookieValue,
+    );
   }
   const location = upstream.headers.get('location');
   if (location) responseHeaders.set('Location', location);
@@ -133,8 +154,12 @@ export function applySessionRotation(
   response: Response,
   headers: Headers,
 ): boolean {
-  const cookies = response.headers.getSetCookie().filter((value) => sessionCookie.test(value));
-  const pairs = cookies.map((cookie) => cookie.split(';', 1)[0] ?? '');
+  const cookies = response.headers
+    .getSetCookie()
+    .filter((value) => /^heyblog_(?:auth_)?(?:access|refresh)_token=/u.test(value));
+  const pairs = cookies.map(
+    (cookie) => cookie.split(';', 1)[0]?.replace(/^heyblog_auth_/u, 'heyblog_') ?? '',
+  );
   if (
     pairs.length !== 2 ||
     !pairs.some((pair) => /^heyblog_access_token=.+/u.test(pair)) ||

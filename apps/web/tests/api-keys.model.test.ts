@@ -29,12 +29,12 @@ test('derives expiration and revocation before disabled status and counts only l
   );
 });
 
-test('switching audience preserves example but removes import without granting extra scopes', () => {
-  assert.deepEqual(applicableScopes(['data_import.write', 'example.call'], 'EXTERNAL'), [
+test('switching audience preserves example but removes site check writes without granting extra scopes', () => {
+  assert.deepEqual(applicableScopes(['site_check.write', 'example.call'], 'EXTERNAL'), [
     'example.call',
   ]);
   assert.deepEqual(applicableScopes(['example.call'], 'INTERNAL'), ['example.call']);
-  assert.deepEqual(applicableScopes(['data_import.write'], 'EXTERNAL'), []);
+  assert.deepEqual(applicableScopes(['site_check.write'], 'EXTERNAL'), []);
 });
 
 test('validates expiration boundaries for both audiences', () => {
@@ -74,7 +74,7 @@ test('filters name and description by type and enabled state', () => {
   };
   assert.deepEqual(
     filterClients([credentialClient, external], {
-      query: '导入',
+      query: '巡检',
       audience: 'INTERNAL',
       status: 'enabled',
     }),

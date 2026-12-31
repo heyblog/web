@@ -468,6 +468,8 @@ test('annotation HTTP boundary forwards only permitted query and mutation fields
     if (originalToken === undefined) delete process.env.API_WEB_TOKEN;
     else process.env.API_WEB_TOKEN = originalToken;
   });
+  process.env.AUTH_API_BASE_URL = 'http://api.internal';
+  process.env.API_AUTH_WEB_TOKEN = 'auth-test-service-token-0123456789abcdef';
   process.env.WEB_API_BASE_URL = 'http://api.internal';
   process.env.API_WEB_TOKEN = 'test-web-service-token-0123456789abcdef';
   await forwardAnnotation(

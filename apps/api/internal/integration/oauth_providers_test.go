@@ -78,7 +78,7 @@ func TestOAuthProvidersAndSiteClaims(t *testing.T) {
 	}})
 	claims := sitemanagement.NewService(sitemanagement.NewRepository(fixture.pool), service, publishedProof{})
 	service.SetOAuthClaims(claims)
-	require.NoError(t, auth.RegisterRoutes(fixture.router.API, service, credentialWebToken))
+	require.NoError(t, auth.RegisterRoutes(fixture.router.API, service, credentialWebToken, credentialAuthToken))
 	request := func() *http.Request {
 		r := httptest.NewRequest("GET", "https://web.example.test/", nil)
 		r.AddCookie(&http.Cookie{Name: "heyblog_access_token", Value: fixture.access})
@@ -94,18 +94,34 @@ func TestOAuthProvidersAndSiteClaims(t *testing.T) {
 		require.NoError(t, err)
 		return completion.Result
 	}
+	t.Run("login and account operations require their own service credential", func(t *testing.T) {
+		for _, tc := range []struct{ credential, intent string }{
+			{credentialWebToken, "login"},
+			{credentialAuthToken, "bind"},
+			{credentialAuthToken, "site-claim"},
+			{credentialAuthToken, "email-change"},
+		} {
+			r := request()
+			r.URL, _ = url.Parse("/api/web/auth/github/start?intent=" + tc.intent)
+			r.Header.Set(httpapi.WebTokenHeader, tc.credential)
+			response := httptest.NewRecorder()
+			fixture.router.Auth.ServeHTTP(response, r)
+			require.Equal(t, http.StatusForbidden, response.Code, tc.intent)
+			require.Empty(t, response.Result().Cookies())
+		}
+	})
 	t.Run("JSON start returns a path-wide HttpOnly cookie", func(t *testing.T) {
 		response := httptest.NewRecorder()
 		r := request()
 		r.URL, _ = url.Parse("/api/web/auth/blogsclub/start?mode=popup")
-		r.Header.Set(httpapi.WebTokenHeader, credentialWebToken)
+		r.Header.Set(httpapi.WebTokenHeader, credentialAuthToken)
 		r.Header.Set("Accept", "application/json")
 		fixture.router.ServeHTTP(response, r)
 		require.Equal(t, 200, response.Code, response.Body.String())
 		var result auth.OAuthStartResult
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
 		require.NotEmpty(t, result.AuthorizationURL)
-		require.NotEmpty(t, result.State)
+		require.Regexp(t, `^a_[A-Za-z0-9_-]{32}$`, result.State)
 		cookies := response.Result().Cookies()
 		require.Len(t, cookies, 1)
 		require.Equal(t, "/", cookies[0].Path)
@@ -114,7 +130,7 @@ func TestOAuthProvidersAndSiteClaims(t *testing.T) {
 	t.Run("navigation start and JSON login callback preserve all cookies", func(t *testing.T) {
 		r := request()
 		r.URL, _ = url.Parse("/api/web/auth/github/start?mode=redirect")
-		r.Header.Set(httpapi.WebTokenHeader, credentialWebToken)
+		r.Header.Set(httpapi.WebTokenHeader, credentialAuthToken)
 		response := httptest.NewRecorder()
 		fixture.router.ServeHTTP(response, r)
 		require.Equal(t, 302, response.Code, response.Body.String())
@@ -125,7 +141,7 @@ func TestOAuthProvidersAndSiteClaims(t *testing.T) {
 		state := start(auth.ProviderBlogsClub, "login", "")
 		r = request()
 		r.URL, _ = url.Parse("/api/web/auth/blogsclub/callback?code=good&state=" + state.State)
-		r.Header.Set(httpapi.WebTokenHeader, credentialWebToken)
+		r.Header.Set(httpapi.WebTokenHeader, credentialAuthToken)
 		r.Header.Set("Accept", "application/json")
 		r.AddCookie(&http.Cookie{Name: "heyblog_oauth_blogsclub_" + state.State, Value: state.State})
 		response = httptest.NewRecorder()
@@ -162,6 +178,7 @@ func TestOAuthProvidersAndSiteClaims(t *testing.T) {
 	})
 	t.Run("denial consumes state and clears its cookie", func(t *testing.T) {
 		state := start(auth.ProviderBlogsClub, "bind", "")
+		require.Regexp(t, `^w_[A-Za-z0-9_-]{32}$`, state.State)
 		r := request()
 		r.URL, _ = url.Parse("/api/web/auth/blogsclub/callback?error=access_denied&state=" + state.State)
 		r.AddCookie(&http.Cookie{Name: "heyblog_oauth_blogsclub_" + state.State, Value: state.State})

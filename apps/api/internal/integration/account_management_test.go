@@ -22,7 +22,7 @@ func TestAccountManagementLifecycle(t *testing.T) {
 		VerificationMailer: mail.NewVerificationMailer(recorder, "verify@example.test", 10*time.Minute),
 		Config:             auth.Config{AccessSecret: "credential-access-test-secret", RefreshSecret: "credential-refresh-test-secret", AccessTTL: time.Hour, RefreshTTL: time.Hour, VerificationTTL: time.Hour, PasswordResetTTL: 30 * time.Minute, WebBaseURL: "http://web.example.test", MailFrom: "verify@example.test"},
 	})
-	if err := auth.RegisterRoutes(fixture.router.API, service, credentialWebToken); err != nil {
+	if err := auth.RegisterRoutes(fixture.router.API, service, credentialWebToken, credentialAuthToken); err != nil {
 		t.Fatal(err)
 	}
 	create := fixture.request("POST", "/api/web/management/users", `{"username":"managed_user","display_name":"Managed","email":"managed@example.test"}`)

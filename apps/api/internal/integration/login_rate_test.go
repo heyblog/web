@@ -19,7 +19,7 @@ func (fixture credentialFixture) loginRequest(ip, identifier, password string) *
 	body := fmt.Sprintf(`{"identifier":%q,"password":%q}`, identifier, password)
 	request := httptest.NewRequest(http.MethodPost, "/api/web/auth/login", strings.NewReader(body))
 	request.RemoteAddr = ip + ":1234"
-	request.Header.Set(httpapi.WebTokenHeader, credentialWebToken)
+	request.Header.Set(httpapi.WebTokenHeader, credentialAuthToken)
 	request.Header.Set(httpapi.RequestIDHeader, "login-test")
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
@@ -42,7 +42,7 @@ func requireLoginFailure(t *testing.T, reference, response *httptest.ResponseRec
 
 func TestLoginAccountRate(t *testing.T) {
 	fixture := newCredentialFixture(t)
-	require.NoError(t, auth.RegisterRoutes(fixture.router.API, fixture.auth, credentialWebToken))
+	require.NoError(t, auth.RegisterRoutes(fixture.router.API, fixture.auth, credentialWebToken, credentialAuthToken))
 	_, err := fixture.pool.Exec(t.Context(), `INSERT INTO identity.users(email,username,display_name,password_hash,access_status)
 		SELECT 'inactive@example.test','inactive_user','Inactive',password_hash,'SUSPENDED' FROM identity.users WHERE id=$1::uuid`, fixture.actor)
 	require.NoError(t, err)

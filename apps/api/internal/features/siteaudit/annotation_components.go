@@ -44,10 +44,10 @@ func (write annotationWrite) applyComponents(ctx context.Context, before Annotat
 			selections = append(selections, AnnotationSelection{ID: program.ID, Role: program.Role})
 		}
 	}
-	return write.saveComponents(ctx, before, selections)
+	return write.saveComponents(ctx, before, selections, true)
 }
 
-func (write annotationWrite) saveComponents(ctx context.Context, before AnnotationDetail, selections []AnnotationSelection) error {
+func (write annotationWrite) saveComponents(ctx context.Context, before AnnotationDetail, selections []AnnotationSelection, apply bool) error {
 	desired := make(map[AnnotationSelection]pgtype.UUID, len(selections))
 	var programID pgtype.UUID
 	for _, item := range selections {
@@ -88,6 +88,9 @@ func (write annotationWrite) saveComponents(ctx context.Context, before Annotati
 		if err != nil {
 			return fmt.Errorf("parse saved component ID: %w", err)
 		}
+		if !apply {
+			continue
+		}
 		if err := write.q.UnassignSiteSoftwareComponent(ctx, dbgen.UnassignSiteSoftwareComponentParams{SiteID: write.row.ID, ComponentID: id, Role: item.Role}); err != nil {
 			return fmt.Errorf("remove annotation component: %w", err)
 		}
@@ -99,6 +102,9 @@ func (write annotationWrite) saveComponents(ctx context.Context, before Annotati
 		}
 		if err != nil {
 			return fmt.Errorf("read annotation component: %w", err)
+		}
+		if !apply {
+			continue
 		}
 		_, err = write.q.AssignSiteSoftwareComponent(ctx, dbgen.AssignSiteSoftwareComponentParams{
 			SiteID: write.row.ID, ComponentID: id, Role: item.Role, EvidenceSource: "MANUAL",

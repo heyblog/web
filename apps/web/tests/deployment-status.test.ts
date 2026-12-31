@@ -68,7 +68,9 @@ test('deployment status boundary accepts complete safe state', () => {
 
 test('deployment status server read forwards private authentication and rejects malformed success', async () => {
   Object.assign(process.env, {
-    WEB_API_BASE_URL: 'http://api.internal:10201',
+    AUTH_API_BASE_URL: 'http://auth.internal:10006',
+    API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+    WEB_API_BASE_URL: 'http://api.internal:10106',
     API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
   });
   const previous = globalThis.fetch;
@@ -84,7 +86,7 @@ test('deployment status server read forwards private authentication and rejects 
       }),
     );
     assert.equal(result.ok, true);
-    assert.equal(calls[0]?.url, 'http://api.internal:10201/api/web/management/deployment-status');
+    assert.equal(calls[0]?.url, 'http://api.internal:10106/api/web/management/deployment-status');
     const headers = new Headers(calls[0]?.request?.headers);
     assert.equal(headers.get('X-HeyBlog-Web-Token'), process.env.API_WEB_TOKEN);
     assert.equal(headers.get('Cookie'), 'heyblog_access=private-session');
@@ -197,7 +199,9 @@ test('only known differing revisions or mixed online workers trigger version war
 
 test('deployment panel reads use only authenticated GETs and isolate upstream errors', async (t) => {
   Object.assign(process.env, {
-    WEB_API_BASE_URL: 'http://api.internal:10201',
+    AUTH_API_BASE_URL: 'http://auth.internal:10006',
+    API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+    WEB_API_BASE_URL: 'http://api.internal:10106',
     API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
   });
   const paths: string[] = [];

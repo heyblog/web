@@ -37,7 +37,7 @@ LABEL org.opencontainers.image.title="HeyBlog API" \
 
 USER 10001:10001
 
-EXPOSE 10201
+EXPOSE 10006 10106 10201 10206
 
 VOLUME ["/var/log/heyblog/api"]
 

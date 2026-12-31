@@ -16,7 +16,9 @@ import { loadUsersPage } from '../src/application/management/users-page.server.t
 import { managedUser, systemActor } from './fixtures/managed-users.ts';
 
 const environment = {
-  WEB_API_BASE_URL: 'http://api.internal:10201',
+  AUTH_API_BASE_URL: 'http://auth.internal:10006',
+  API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+  WEB_API_BASE_URL: 'http://api.internal:10106',
   API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
 };
 const request = (body: string, json = true) =>
@@ -69,7 +71,7 @@ test('mutations preserve PATCH payloads, cookies, JSON errors and traditional re
     assert.equal(upstream?.method, 'PATCH');
     assert.equal(
       upstream?.url,
-      'http://api.internal:10201/api/web/management/users/target/permissions',
+      'http://api.internal:10106/api/web/management/users/target/permissions',
     );
     assert.equal(upstream?.headers.get('Cookie'), 'session=test');
     assert.equal(upstream?.headers.get('X-HeyBlog-Web-Token'), environment.API_WEB_TOKEN);
@@ -207,7 +209,7 @@ test('detail reads the selected user once with a resolved actor', async () => {
       'target',
     );
     assert.equal(result.kind, 'ready');
-    assert.deepEqual(calls, ['http://api.internal:10201/api/web/management/users/target']);
+    assert.deepEqual(calls, ['http://api.internal:10106/api/web/management/users/target']);
   } finally {
     globalThis.fetch = previous;
   }

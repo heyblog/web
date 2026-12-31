@@ -40,12 +40,12 @@ func oauthStateCookieName(provider OAuthProvider, state string) string {
 	return "heyblog_oauth_" + provider.slug() + "_" + state
 }
 
-func registerOAuthRoutes(api huma.API, service *Service, build authOperationBuilder) {
+func registerOAuthRoutes(api huma.API, service *Service, shared, web authOperationBuilder) {
 	for _, provider := range []OAuthProvider{ProviderGitHub, ProviderBlogsClub} {
-		operation := func(id, method, suffix string) huma.Operation {
+		operation := func(build authOperationBuilder, id, method, suffix string) huma.Operation {
 			return build(huma.Operation{OperationID: id + "-" + provider.slug(), Method: method, Path: "/api/web/auth/" + provider.slug() + "/" + suffix, Summary: id + " " + provider.slug() + " authentication", Tags: []string{"authentication"}, Errors: []int{400, 401, 403, 404, 409, 422, 429, 503}})
 		}
-		httpapi.Register(api, operation("start-oauth", http.MethodGet, "start"), func(ctx context.Context, input *oauthStartInput) (*oauthOutput[OAuthStartResult], error) {
+		httpapi.RegisterAuth(api, operation(shared, "start-oauth", http.MethodGet, "start"), func(ctx context.Context, input *oauthStartInput) (*oauthOutput[OAuthStartResult], error) {
 			result, err := service.OAuthStart(ctx, httpapi.Request(ctx), provider, OAuthStartOptions{Next: input.Next, Intent: input.Intent, Mode: input.Mode, ClaimID: input.ClaimID, EmailChangeID: input.EmailChangeID})
 			if err != nil {
 				return nil, mapError(err)
@@ -57,7 +57,7 @@ func registerOAuthRoutes(api huma.API, service *Service, build authOperationBuil
 			}
 			return output, nil
 		})
-		httpapi.Register(api, operation("complete-oauth", http.MethodGet, "callback"), func(ctx context.Context, input *oauthCallbackInput) (*oauthOutput[OAuthResult], error) {
+		httpapi.RegisterAuth(api, operation(shared, "complete-oauth", http.MethodGet, "callback"), func(ctx context.Context, input *oauthCallbackInput) (*oauthOutput[OAuthResult], error) {
 			request := httpapi.Request(ctx)
 			name := oauthStateCookieName(provider, input.State)
 			cookie := ""
@@ -82,9 +82,9 @@ func registerOAuthRoutes(api huma.API, service *Service, build authOperationBuil
 			}
 			return output, nil
 		})
-		unbind := operation("unbind-oauth", http.MethodPost, "unbind")
+		unbind := operation(web, "unbind-oauth", http.MethodPost, "unbind")
 		unbind.Security = []map[string][]string{{"webToken": {}, "accessCookie": {}}}
-		httpapi.Register(api, unbind, func(ctx context.Context, _ *emptyInput) (*userOutput, error) {
+		httpapi.RegisterWeb(api, unbind, func(ctx context.Context, _ *emptyInput) (*userOutput, error) {
 			user, cookies, err := service.OAuthUnbind(ctx, httpapi.Request(ctx), provider)
 			if err != nil {
 				return nil, mapError(err)

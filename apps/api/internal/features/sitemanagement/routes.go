@@ -68,7 +68,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 		policy := claimRatePolicy(id)
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: id, Tags: []string{"site management"}, Errors: []int{400, 401, 403, 404, 409, 422, 429, 503}, Security: []map[string][]string{{"webToken": {}, "accessCookie": {}}}, Middlewares: huma.Middlewares{httpapi.HumaWebAuthorization(webToken), httpapi.HumaRateLimit(limiter, policy)}}
 	}
-	httpapi.Register(api, operation("create-site-claim", http.MethodPost, "/api/web/account/site-claims"), func(ctx context.Context, input *createRequest) (*output[CreateResult], error) {
+	httpapi.RegisterWeb(api, operation("create-site-claim", http.MethodPost, "/api/web/account/site-claims"), func(ctx context.Context, input *createRequest) (*output[CreateResult], error) {
 		user, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, routeError(err)
@@ -81,7 +81,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 	})
 	initializeAttachment := operation("initialize-site-claim-attachment", http.MethodPost, "/api/web/account/site-claim-attachments")
 	initializeAttachment.DefaultStatus = http.StatusCreated
-	httpapi.Register(api, initializeAttachment, func(ctx context.Context, input *attachmentInitializeRequest) (*output[AttachmentUploadResult], error) {
+	httpapi.RegisterWeb(api, initializeAttachment, func(ctx context.Context, input *attachmentInitializeRequest) (*output[AttachmentUploadResult], error) {
 		user, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, routeError(err)
@@ -92,7 +92,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 		}
 		return response(result), nil
 	})
-	httpapi.Register(api, operation("complete-site-claim-attachment", http.MethodPost, "/api/web/account/site-claim-attachments/{id}/complete"), func(ctx context.Context, input *attachmentCompleteRequest) (*output[ClaimAttachment], error) {
+	httpapi.RegisterWeb(api, operation("complete-site-claim-attachment", http.MethodPost, "/api/web/account/site-claim-attachments/{id}/complete"), func(ctx context.Context, input *attachmentCompleteRequest) (*output[ClaimAttachment], error) {
 		user, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, routeError(err)
@@ -103,7 +103,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 		}
 		return response(result), nil
 	})
-	httpapi.Register(api, operation("delete-site-claim-attachment", http.MethodDelete, "/api/web/account/site-claim-attachments/{id}"), func(ctx context.Context, input *attachmentRequest) (*output[success], error) {
+	httpapi.RegisterWeb(api, operation("delete-site-claim-attachment", http.MethodDelete, "/api/web/account/site-claim-attachments/{id}"), func(ctx context.Context, input *attachmentRequest) (*output[success], error) {
 		user, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, routeError(err)
@@ -113,7 +113,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 		}
 		return response(success{Success: true}), nil
 	})
-	httpapi.Register(api, operation("site-claim-attachment-settings", http.MethodGet, "/api/web/account/site-claim-attachments/settings"), func(ctx context.Context, _ *struct{}) (*output[AttachmentSettings], error) {
+	httpapi.RegisterWeb(api, operation("site-claim-attachment-settings", http.MethodGet, "/api/web/account/site-claim-attachments/settings"), func(ctx context.Context, _ *struct{}) (*output[AttachmentSettings], error) {
 		if _, err := service.Current(ctx, httpapi.Request(ctx)); err != nil {
 			return nil, routeError(err)
 		}
@@ -134,7 +134,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 		if management {
 			attachmentPath = "/api/web/management/site-claim-attachments/{id}/download"
 		}
-		httpapi.Register(api, operation("download-"+id+"-attachment", http.MethodPost, attachmentPath), func(ctx context.Context, input *attachmentRequest) (*output[EvidenceDownload], error) {
+		httpapi.RegisterWeb(api, operation("download-"+id+"-attachment", http.MethodPost, attachmentPath), func(ctx context.Context, input *attachmentRequest) (*output[EvidenceDownload], error) {
 			user, err := routeUser(ctx, service, management)
 			if err != nil {
 				return nil, routeError(err)
@@ -148,13 +148,13 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 			}
 			return response(result), nil
 		})
-		httpapi.Register(api, operation("list-"+id, http.MethodGet, path), listHandler(service, management))
-		httpapi.Register(api, operation("get-"+id, http.MethodGet, path+"/{claimId}"), detailHandler(service, management))
+		httpapi.RegisterWeb(api, operation("list-"+id, http.MethodGet, path), listHandler(service, management))
+		httpapi.RegisterWeb(api, operation("get-"+id, http.MethodGet, path+"/{claimId}"), detailHandler(service, management))
 	}
-	httpapi.Register(api, operation("check-site-claim", http.MethodPost, "/api/web/account/site-claims/{claimId}/check"), startCheckHandler(service))
-	httpapi.Register(api, operation("site-claim-task", http.MethodGet, "/api/web/account/site-claims/{claimId}/task"), claimTaskHandler(service))
-	httpapi.Register(api, operation("cancel-site-claim", http.MethodDelete, "/api/web/account/site-claims/{claimId}"), claimActionHandler(service, true))
-	httpapi.Register(api, operation("review-site-claim", http.MethodPost, "/api/web/management/site-claims/{claimId}/review"), func(ctx context.Context, input *reviewRequest) (*output[Claim], error) {
+	httpapi.RegisterWeb(api, operation("check-site-claim", http.MethodPost, "/api/web/account/site-claims/{claimId}/check"), startCheckHandler(service))
+	httpapi.RegisterWeb(api, operation("site-claim-task", http.MethodGet, "/api/web/account/site-claims/{claimId}/task"), claimTaskHandler(service))
+	httpapi.RegisterWeb(api, operation("cancel-site-claim", http.MethodDelete, "/api/web/account/site-claims/{claimId}"), claimActionHandler(service, true))
+	httpapi.RegisterWeb(api, operation("review-site-claim", http.MethodPost, "/api/web/management/site-claims/{claimId}/review"), func(ctx context.Context, input *reviewRequest) (*output[Claim], error) {
 		user, err := service.Reviewer(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, routeError(err)
@@ -165,8 +165,8 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 		}
 		return response(result), nil
 	})
-	httpapi.Register(api, operation("revoke-site-ownership", http.MethodDelete, "/api/web/management/site-ownership/{shortId}"), ownerHandler(service))
-	httpapi.Register(api, operation("site-claim-context", http.MethodGet, "/api/web/account/sites/{shortId}/claim-context"), func(ctx context.Context, input *siteRequest) (*output[ClaimContext], error) {
+	httpapi.RegisterWeb(api, operation("revoke-site-ownership", http.MethodDelete, "/api/web/management/site-ownership/{shortId}"), ownerHandler(service))
+	httpapi.RegisterWeb(api, operation("site-claim-context", http.MethodGet, "/api/web/account/sites/{shortId}/claim-context"), func(ctx context.Context, input *siteRequest) (*output[ClaimContext], error) {
 		user, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, routeError(err)
@@ -177,7 +177,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 		}
 		return response(result), nil
 	})
-	httpapi.Register(api, operation("get-site-ownership", http.MethodGet, "/api/web/management/site-ownership/{shortId}"), func(ctx context.Context, input *siteRequest) (*output[OwnershipDetail], error) {
+	httpapi.RegisterWeb(api, operation("get-site-ownership", http.MethodGet, "/api/web/management/site-ownership/{shortId}"), func(ctx context.Context, input *siteRequest) (*output[OwnershipDetail], error) {
 		user, err := service.Reviewer(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, routeError(err)
@@ -188,7 +188,7 @@ func RegisterRoutes(api huma.API, service *Service, webToken string, redisClient
 		}
 		return response(result), nil
 	})
-	httpapi.Register(api, operation("regenerate-site-claim", http.MethodPost, "/api/web/account/site-claims/{claimId}/regenerate"), func(ctx context.Context, input *claimRequest) (*output[CreateResult], error) {
+	httpapi.RegisterWeb(api, operation("regenerate-site-claim", http.MethodPost, "/api/web/account/site-claims/{claimId}/regenerate"), func(ctx context.Context, input *claimRequest) (*output[CreateResult], error) {
 		user, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, routeError(err)

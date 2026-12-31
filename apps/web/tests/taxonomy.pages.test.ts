@@ -73,6 +73,8 @@ test('management pages render taxonomy DTOs privately and enforce role permissio
     await once(api, 'listening');
     const address = api.address();
     assert.ok(address && typeof address === 'object');
+    process.env.AUTH_API_BASE_URL = `http://127.0.0.1:${address.port}`;
+    process.env.API_AUTH_WEB_TOKEN = 'auth-test-service-token-0123456789abcdef';
     process.env.WEB_API_BASE_URL = `http://127.0.0.1:${address.port}`;
     process.env.API_WEB_TOKEN = 'test-web-service-token-0123456789abcdef';
     process.env.WEB_BUILD_VERSION = '0.0.0';
@@ -100,7 +102,7 @@ test('management pages render taxonomy DTOs privately and enforce role permissio
     assert.doesNotMatch(html, /test-web-service-token|tokenhub\.tencentmaas|API_TOKENHUB_API_KEY/u);
     assert.equal(
       (await get('/management/tags', false)).headers.get('Location'),
-      '/login?next=%2Fmanagement%2Ftags',
+      'http://127.0.0.1:10001/login?next=%2Fmanagement%2Ftags',
     );
     role = 'ADMIN';
     assert.equal((await get('/management/tags')).headers.get('Location'), '/forbidden');

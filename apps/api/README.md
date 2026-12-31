@@ -11,7 +11,7 @@ docker compose -f infra/docker/docker-compose.env.yaml up -d --wait
 mise run //apps/api:dev
 ```
 
-API 在启动时执行 Goose 迁移，随后建立业务连接。打开 [Swagger UI](http://127.0.0.1:10201/swagger/) 查看接口。需要调试博客列表或图谱时，可在迁移完成后导入[演示数据](./testdata/demo/README.md)。
+API 在启动时执行 Goose 迁移，随后建立业务连接。打开 [Swagger UI](http://127.0.0.1:10206/swagger/) 查看接口。需要调试博客列表或图谱时，可在迁移完成后导入[演示数据](./testdata/demo/README.md)。
 
 ### 配置来源
 
@@ -22,6 +22,28 @@ API 在启动时执行 Goose 迁移，随后建立业务连接。打开 [Swagger
 | [开发环境模板](../../.env.development.example) | 数据库、Redis、邮件连接和服务令牌 |
 
 API 优先查找可执行文件旁的 `config/default.yaml`，找不到时使用工作目录下的配置目录。省略 `conf.yaml` 时使用开发模式。
+
+### 监听入口与部署
+
+Go 进程同时监听四个端口，共用业务服务和连接池。开发和生产使用相同的端口。
+
+| 端口 | 注册方式 | 业务 |
+| --- | --- | --- |
+| `10006` | `RegisterAuth` | 授权中心登录、注册、验证、找回密码、第三方授权、会话与单点登录 |
+| `10106` | `RegisterWeb` | 主站数据、账户资料、安全设置、绑定管理和后台 |
+| `10201` | `RegisterExternal` | 对外 API 和站长验签用的 `/.well-known/heyblog-proof-jwks.json` |
+| `10206` | `RegisterInternal` | check 工作台、Edge 协议和 `/.well-known/heyblog-edge-jwks.json` |
+| `10206` 直连 | `RegisterPrivate` | Worker 和健康检查，仅限内网 |
+
+生产环境中，[Compose](../../infra/docker/docker-compose.production.yaml) 只将两个机器接口端口映射到宿主机回环地址。[Nginx](../../infra/nginx/heyblog.conf) 在 `api.heyblog.net:443` 将巡检、Edge 和 Edge JWKS 转发到 `10206`，其余请求默认转发到 `10201`。新增同一业务下的接口时，在 Go 中选择注册方式并声明鉴权、限流、超时，更新路由测试即可。新增内网专用操作使用 `RegisterPrivate`，禁止把 Worker 或健康检查代理到外网。
+
+### 登录与升级
+
+主站和授权中心分别使用 `API_WEB_TOKEN` 和 `API_AUTH_WEB_TOKEN`，两者必须不同。两站通过 `10006` 查询、刷新和注销各自的会话。浏览器只访问对应的 Web 站点。两站 Cookie 仅对当前主机有效，跨站登录通过一次性授权码完成。授权码有效期为 60 秒，绑定来源会话、目标站点、state 和 S256 校验值。任一端注销都会使关联会话失效。升级前的主站会话仍可使用。
+
+上线前备份数据库，配置授权中心的 DNS、证书和 `auth.web_base_url`，并将 GitHub 和 BlogsClub 回调分别更新为 `https://auth.heyblog.net/auth/github/callback` 和 `https://auth.heyblog.net/auth/blogsclub/callback`。清理旧配置中的 `server.port`、`server.public_port` 和 `auth.cookie_domain`。同步更新 API、Web、Worker 和代理配置。先执行 `nginx -t`，再重载代理并验证登录、两个 JWKS 地址和内网健康检查。
+
+迁移 48 移除旧的机器导入授权。仅持有该权限的客户端会停用，其他客户端保留原有的其余权限。管理后台仍可导入和恢复数据库，恢复旧备份时也会清理旧授权。若要回退到旧导入服务，需恢复升级前的数据库备份。
 
 ## 目录结构
 
@@ -46,8 +68,8 @@ Gin 负责路由和中间件，Huma 根据接口定义生成 OpenAPI 文档。�
 
 | 路径 | 用途 |
 | --- | --- |
-| [`/swagger/`](http://127.0.0.1:10201/swagger/) | 浏览接口及其参数 |
-| [`/openapi.json`](http://127.0.0.1:10201/openapi.json) · [`/openapi.yaml`](http://127.0.0.1:10201/openapi.yaml) | 获取机器可读的接口定义 |
+| [`/swagger/`](http://127.0.0.1:10206/swagger/) | 浏览接口及其参数 |
+| [`/openapi.json`](http://127.0.0.1:10206/openapi.json) · [`/openapi.yaml`](http://127.0.0.1:10206/openapi.yaml) | 获取机器可读的接口定义 |
 | `GET /health/live` | 进程可响应时返回 `204` |
 | `GET /health/ready` | 依赖就绪时返回 `204`，未就绪返回 `503` |
 
@@ -83,7 +105,25 @@ Web 使用 `API_WEB_TOKEN`，Worker 使用 `API_TASK_WORKER_TOKEN`。需要用�
 
 巡检使用本机默认值，不读取任务中心的请求配置。可单独调整下一批参数，或暂停后调整本批后续请求。每次检测结果关联当时的配置版本。`authorize` 接受可选的 `headers` 对象，跳转时沿用经过校验的请求头。请勿在自定义请求头中填写凭据。两路跳转一致或仅一路成功跳转且另一路访问失败时，工具自动获取合并预览。确认「按规则批量回写」后才提交符合条件的记录。安全拦截、循环、超限和落点不一致仍需人工处理。
 
-站点维护工具通过 `GET /api/internal/v1/site-checks/sites?scope=blog` 分页读取已确认博客。`scope=all` 或省略范围时返回全部可维护站点，排除待删除、已移除和已重定向站点。`authorize` 签发首跳许可。站点检测最多跟随 10 次跳转。原址为 HTTPS 时可申请同地址 HTTP 回退。原址为 HTTP 时，可将首跳许可中的 `attempt` 作为 `parent`，并设置 `httpsUpgrade=true`，对该节点最近获准访问的 HTTP 地址试探一次 HTTPS。按规则回写允许 HTTP 站点保留 HTTP，协议降级和资料冲突需人工处理。检测明细留在本地，`preview` 获取合并预览，`apply` 校验版本后写入已确认的变更。部署时先更新两个 Edge 和网关，再应用迁移 45 并同步升级 API、Worker 和维护工具。
+站点维护工具通过 `GET /api/internal/v1/site-checks/sites?scope=blog` 分页读取已确认博客。`scope=all` 或省略范围时返回全部可维护站点，排除待删除、已移除和已重定向站点。`authorize` 签发首跳许可。站点检测最多跟随 10 次跳转。原址为 HTTPS 时可申请同地址 HTTP 回退。原址为 HTTP 时，可将首跳许可中的 `attempt` 作为 `parent`，并设置 `httpsUpgrade=true`，对该节点最近获准访问的 HTTP 地址试探一次 HTTPS。按规则回写允许 HTTP 站点保留 HTTP，协议降级和资料冲突需人工处理。检测明细留在本地，`preview` 获取合并预览，`apply` 校验版本后写入已确认的变更。
+
+#### 巡检权限与站点编辑
+
+以下路径均相对于 `/api/internal/v1/site-checks`，仅接受 INTERNAL 客户端的密钥。
+
+| 操作 | 所需权限 |
+| --- | --- |
+| 读取站点列表、`GET sites/{id}` 详情、`GET options` 选项、回执和检测信息，以及 `POST preview` | `site_check.read` |
+| `POST apply` 提交跳转、失效标记、博客分类校准或资源校准 | `site_check.write` |
+| `POST apply` 手动编辑站点资料 | 同时拥有 `site_check.write` 和 `site_check.edit` |
+
+预览和提交共用 `action`。原有 `redirect`、`invalid` 保持原请求格式。`calibrate_classification` 携带原批次的 `key`，用于校正历史跳转后的博客状态。`calibrate_resources` 携带原决定 `original`，用于修复历史跳转后仍指向旧地址的订阅和资源。两种校准提交时均需附上预览返回的 `revision`。
+
+手动编辑使用 `edit`，提交站点 `id`、详情中的 `version` 和 `friendVersion`，以及仅包含改动字段的 `patch`。可修改同域网址、名称、简介、博客状态、AI 标记、分类、标签、技术组件、订阅、资源和出站友链。跨域迁移单独走 `redirect`。分类、标签和组件从现有目录选择。数组按整组替换，保留已有订阅的 ID，省略字段表示保留，清空集合用空数组。移除出站友链会将其停用。博客转为其他状态会归档友链。
+
+核对预览差异和影响后，使用同一请求加上 `mode=manual`、原因 `reason`、预览版本 `revision` 和新的 UUID `key` 确认提交。收到 409 时重新读取详情并预览。网络中断时先按原 key 查询 `GET history`，重试时使用原请求。
+
+升级时暂停维护工具回写，按顺序应用数据库迁移至 `00047`，同步更新 API、Worker、Web、两个 Edge、网关和 check。四个旧校准地址已移除，保留本机历史批次和服务端回执。现有密钥不会自动获得编辑权限。仅为需要手动编辑的客户端在管理页勾选编辑权限。回退迁移前先撤销该权限。
 
 两个 JWKS 地址均可匿名读取，支持 ETag 和 5 分钟公开缓存。首次部署时，将完整 Edge JWKS 地址填入两个执行器的 `EDGE_JWKS_URL`。Web 通过 `GET /api/web/public/request-signing/config` 获取站点 Proof 公钥和验证参数。站长只需复制公开验签页的 Proof JWKS 地址。
 

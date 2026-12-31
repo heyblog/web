@@ -81,7 +81,7 @@ func RegisterRoutes(api huma.API, service Operations, jobs *Jobs, authenticator 
 		uploads = &Uploads{settings: UploadSettings{Transport: "disabled", PartSize: UploadPartSize, MaxFileSize: FileLimit}, logger: logger}
 	}
 	jobs.logger = logger
-	httpapi.Register(api, backupOperation(http.MethodPost, "/export", "export", authenticator, webToken), func(ctx context.Context, _ *emptyInput) (*exportOutput, error) {
+	httpapi.RegisterWeb(api, backupOperation(http.MethodPost, "/export", "export", authenticator, webToken), func(ctx context.Context, _ *emptyInput) (*exportOutput, error) {
 		work, cancel := operationContext(ctx)
 		defer cancel()
 		if err := jobs.reserve(); err != nil {
@@ -103,7 +103,7 @@ func RegisterRoutes(api huma.API, service Operations, jobs *Jobs, authenticator 
 			}
 		}}, nil
 	})
-	httpapi.Register(api, backupOperation(http.MethodPost, "/inspect", "inspect", authenticator, webToken), func(ctx context.Context, input *inspectInput) (*output[Inspection], error) {
+	httpapi.RegisterWeb(api, backupOperation(http.MethodPost, "/inspect", "inspect", authenticator, webToken), func(ctx context.Context, input *inspectInput) (*output[Inspection], error) {
 		work, cancel := operationContext(ctx)
 		defer cancel()
 		actor, _ := ctx.Value(actorKey{}).(string)
@@ -118,7 +118,7 @@ func RegisterRoutes(api huma.API, service Operations, jobs *Jobs, authenticator 
 	})
 	restore := backupOperation(http.MethodPost, "/restore", "restore", authenticator, webToken)
 	restore.DefaultStatus = http.StatusAccepted
-	httpapi.Register(api, restore, func(ctx context.Context, input *restoreInput) (*output[RestoreJob], error) {
+	httpapi.RegisterWeb(api, restore, func(ctx context.Context, input *restoreInput) (*output[RestoreJob], error) {
 		actor, _ := ctx.Value(actorKey{}).(string)
 		job, err := uploads.Restore(ctx, actor, input.Body.UploadID, input.Body.SHA256, input.Body.SourceAdminID, jobs)
 		if err != nil {
@@ -126,7 +126,7 @@ func RegisterRoutes(api huma.API, service Operations, jobs *Jobs, authenticator 
 		}
 		return &output[RestoreJob]{CacheControl: "private, no-store", Body: job}, nil
 	})
-	httpapi.Register(api, backupOperation(http.MethodPost, "/initialize-tasks", "initialize-tasks", authenticator, webToken), func(ctx context.Context, input *initializeInput) (*output[initialization], error) {
+	httpapi.RegisterWeb(api, backupOperation(http.MethodPost, "/initialize-tasks", "initialize-tasks", authenticator, webToken), func(ctx context.Context, input *initializeInput) (*output[initialization], error) {
 		if err := jobs.reserve(); err != nil {
 			return nil, httpError(err)
 		}

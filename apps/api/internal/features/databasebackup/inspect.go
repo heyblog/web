@@ -75,7 +75,21 @@ func (service *Service) inspect(ctx context.Context, file *os.File, actor string
 	if err != nil {
 		return Inspection{}, document{}, err
 	}
-	if _, err = readDocument(reader, func(name string, row json.RawMessage) error { return validateRow(name, row, source) }); err != nil {
+	doc.retiredOnly = make(map[string]bool)
+	if _, err = readDocument(reader, func(name string, row json.RawMessage) error {
+		if err := validateRow(name, row, source); err != nil {
+			return err
+		}
+		if name == "identity.api_client_scopes" {
+			var grant archivedGrant
+			if err := json.Unmarshal(row, &grant); err != nil {
+				return ErrInvalid
+			}
+			only, seen := doc.retiredOnly[grant.ClientID]
+			doc.retiredOnly[grant.ClientID] = (!seen || only) && grant.Scope == retiredScope
+		}
+		return nil
+	}); err != nil {
 		return Inspection{}, document{}, err
 	}
 	if err = doc.prepareConversion(ctx, file); err != nil {

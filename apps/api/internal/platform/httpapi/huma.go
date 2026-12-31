@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -126,6 +127,51 @@ func attachRequestContext(logger *slog.Logger) func(huma.Context, func(huma.Cont
 	}
 }
 
+type listenerKind string
+
+const (
+	exposureKey                   = "heyblog.listener"
+	authListener     listenerKind = "auth"
+	webListener      listenerKind = "web"
+	externalListener listenerKind = "external"
+	internalListener listenerKind = "internal"
+	privateListener  listenerKind = "private"
+)
+
+func onListener(operation huma.Operation, target listenerKind) huma.Operation {
+	metadata := make(map[string]any, len(operation.Metadata)+1)
+	maps.Copy(metadata, operation.Metadata)
+	metadata[exposureKey] = target
+	operation.Metadata = metadata
+	return operation
+}
+
+// RegisterAuth routes an operation to the Auth service.
+func RegisterAuth[I, O any](api huma.API, operation huma.Operation, handler func(context.Context, *I) (*O, error)) {
+	Register(api, onListener(operation, authListener), handler)
+}
+
+// RegisterWeb routes an operation to the main Web service.
+func RegisterWeb[I, O any](api huma.API, operation huma.Operation, handler func(context.Context, *I) (*O, error)) {
+	Register(api, onListener(operation, webListener), handler)
+}
+
+// RegisterExternal routes an operation to the external API.
+func RegisterExternal[I, O any](api huma.API, operation huma.Operation, handler func(context.Context, *I) (*O, error)) {
+	Register(api, onListener(operation, externalListener), handler)
+}
+
+// RegisterInternal routes an operation to the internal API, including its Nginx ingress.
+func RegisterInternal[I, O any](api huma.API, operation huma.Operation, handler func(context.Context, *I) (*O, error)) {
+	Register(api, onListener(operation, internalListener), handler)
+}
+
+// RegisterPrivate routes an operation to direct internal requests only, excluding Nginx.
+func RegisterPrivate[I, O any](api huma.API, operation huma.Operation, handler func(context.Context, *I) (*O, error)) {
+	Register(api, onListener(operation, privateListener), handler)
+}
+
+// Register adds an operation to the in-process contract only.
 func Register[I, O any](
 	api huma.API,
 	operation huma.Operation,

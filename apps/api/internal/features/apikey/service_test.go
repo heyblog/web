@@ -16,9 +16,9 @@ func TestCreateClientRejectsInternalKeyBeyondNinetyDays(t *testing.T) {
 
 	// When
 	_, err := service.CreateClient(context.Background(), CreateClientRequest{
-		Name:      "content importer",
+		Name:      "site checker",
 		Audience:  AudienceInternal,
-		Scopes:    []Scope{ScopeDataImportWrite},
+		Scopes:    []Scope{ScopeSiteCheckWrite},
 		ExpiresAt: timePointer(now.Add(90*24*time.Hour + time.Second)),
 		CreatedBy: "00000000-0000-0000-0000-000000000001",
 	})
@@ -135,7 +135,7 @@ func TestUpdateClientRejectsEmptyScopes(t *testing.T) {
 	// When
 	_, err := service.UpdateClient(context.Background(), UpdateClientRecord{
 		ID:      "00000000-0000-0000-0000-000000000002",
-		Name:    "content importer",
+		Name:    "site checker",
 		Enabled: true,
 	})
 
@@ -158,7 +158,7 @@ func TestUpdateClientRejectsUnknownScope(t *testing.T) {
 	// When
 	_, err := service.UpdateClient(context.Background(), UpdateClientRecord{
 		ID:      "00000000-0000-0000-0000-000000000002",
-		Name:    "content importer",
+		Name:    "site checker",
 		Scopes:  []Scope{"unknown.write"},
 		Enabled: true,
 	})
@@ -207,7 +207,7 @@ func TestAuthenticateRejectsScopeOutsideAudience(t *testing.T) {
 			ClientID: "00000000-0000-0000-0000-000000000002",
 			KeyID:    "00000000-0000-0000-0000-000000000003",
 			Audience: AudienceExternal,
-			Scopes:   []Scope{ScopeDataImportWrite},
+			Scopes:   []Scope{ScopeSiteCheckWrite},
 		},
 		SecretHash: digest[:],
 	}}
@@ -217,7 +217,7 @@ func TestAuthenticateRejectsScopeOutsideAudience(t *testing.T) {
 	_, err := service.Authenticate(
 		context.Background(),
 		"hbk_public123456_"+secret,
-		AccessPolicy{Audiences: []Audience{AudienceInternal}, Scope: ScopeDataImportWrite},
+		AccessPolicy{Audiences: []Audience{AudienceInternal}, Scope: ScopeSiteCheckWrite},
 	)
 
 	// Then

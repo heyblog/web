@@ -89,7 +89,7 @@ Keep offline checks independent of network refreshes.
   Never weaken a test or gate to pass.
 - Root `verify` runs checks, ordinary tests and builds. API race and integration tests are
   separate. Use `verify:full` when explicitly required or extended coverage is needed.
-  It omits `//apps/edge:test`, so run it separately when affected.
+  Both verification tasks include Edge tests and builds.
 - Investigate failures before relying on a gate. Fix task-caused failures and rerun affected
   checks. Report pre-existing or blocked checks with the command and first actionable cause.
   Continue independent work without claiming the failed gate passed. Summarize changed files,

@@ -62,7 +62,7 @@ func (r *Repository) checkSites(ctx context.Context, in *checkQuery) (checkPage,
 	return out, rows.Err()
 }
 
-const checkReceipts = `SELECT after_state->'check' FROM site_review.site_changes WHERE kind IN ('SITE_ADDRESS','SITE_REDIRECT','SITE_INVALID')`
+const checkReceipts = `SELECT after_state->'check' FROM site_review.site_changes WHERE kind IN ('SITE_ADDRESS','SITE_REDIRECT','SITE_INVALID','CHECK_EDIT')`
 
 func (r *Repository) checkHistory(ctx context.Context, in *historyQuery) (checkHistory, error) {
 	out := checkHistory{Items: []checkReceipt{}}
@@ -269,20 +269,28 @@ func lockCheckClient(ctx context.Context, tx pgx.Tx, p apikey.Principal) error {
 	return err
 }
 
-func (r *Repository) applyCheck(ctx context.Context, input *checkInput[checkDecision]) (checkReceipt, error) {
-	d := input.Body
+func (r *Repository) commitCheck(ctx context.Context, key, digest string, edit bool, save func(pgx.Tx, *storedCheck) error) (checkReceipt, error) {
 	principal := apikey.CurrentPrincipal(ctx)
 	var rec storedCheck
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if err := lockCheckClient(ctx, tx, principal); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('site-check:'||$1,0))`, d.Key); err != nil {
+		if edit {
+			var allowed bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM identity.api_client_scopes WHERE client_id=$1 AND scope='site_check.edit')`, principal.ClientID).Scan(&allowed); err != nil {
+				return err
+			}
+			if !allowed {
+				return editForbidden()
+			}
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('site-check:'||$1,0))`, key); err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, checkReceipts+" AND batch_id=$1", d.Key).Scan(&rec)
+		err := tx.QueryRow(ctx, checkReceipts+" AND batch_id=$1", key).Scan(&rec)
 		if err == nil {
-			if rec.Client != principal.ClientID || rec.Digest != checkDigest(d) {
+			if rec.Client != principal.ClientID || rec.Digest != digest {
 				return checkConflict()
 			}
 			return nil
@@ -290,6 +298,18 @@ func (r *Repository) applyCheck(ctx context.Context, input *checkInput[checkDeci
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
+		rec = storedCheck{checkReceipt: checkReceipt{Key: key, CreatedAt: time.Now().UTC()}, Client: principal.ClientID, Digest: digest}
+		return save(tx, &rec)
+	})
+	if isSiteAddressConflict(err) {
+		return checkReceipt{}, checkConflict()
+	}
+	return rec.checkReceipt, err
+}
+
+func (r *Repository) applyCheck(ctx context.Context, input *checkInput[checkDecision]) (checkReceipt, error) {
+	d := input.Body
+	rec, err := r.commitCheck(ctx, d.Key, checkDigest(d), false, func(tx pgx.Tx, rec *storedCheck) error {
 		plan, err := prepareCheck(ctx, tx, d.CheckRequest, true)
 		if err != nil {
 			return err
@@ -308,7 +328,7 @@ func (r *Repository) applyCheck(ctx context.Context, input *checkInput[checkDeci
 		if err != nil {
 			return err
 		}
-		rec = storedCheck{checkReceipt: checkReceipt{Key: d.Key, CreatedAt: time.Now().UTC(), TargetID: targetID.String()}, OriginalURL: p.Source.URL, Client: principal.ClientID, Digest: checkDigest(d)}
+		rec.TargetID, rec.OriginalURL = targetID.String(), p.Source.URL
 		_, err = tx.Exec(ctx, `INSERT INTO site_review.site_changes(site_id,kind,reason,site_revision,before_state,after_state,batch_id)
  SELECT id,$2,$3,revision,$4::jsonb||jsonb_build_object('destination',$5::jsonb),
  directory.site_change_state(id)||jsonb_build_object('destination',directory.site_change_state($6),'check',$7::jsonb),$8
@@ -326,8 +346,5 @@ func (r *Repository) applyCheck(ctx context.Context, input *checkInput[checkDeci
 	if errors.Is(err, ErrInvalidSubmission) {
 		return checkReceipt{}, checkInvalid()
 	}
-	if isSiteAddressConflict(err) {
-		return checkReceipt{}, checkConflict()
-	}
-	return rec.checkReceipt, err
+	return rec, err
 }

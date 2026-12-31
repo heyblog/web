@@ -20,19 +20,19 @@ func registerEdgeRoutes(api huma.API, r Routes) {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/web/management/tasks/edge" + path, Tags: []string{"task center"}, Security: []map[string][]string{{"webToken": {}, "accessCookie": {}}}, Middlewares: huma.Middlewares{httpapi.HumaWebAuthorization(r.WebToken)}, Errors: []int{401, 403, 404, 409, 422, 500, 503}}
 	}
 	authorize := func(ctx context.Context) (Actor, error) { user, err := r.authorize(ctx, true); return actor(user), err }
-	httpapi.Register(api, operation("list-edge-connections", "GET", ""), func(ctx context.Context, _ *emptyInput) (*output[[]EdgeConnection], error) {
+	httpapi.RegisterWeb(api, operation("list-edge-connections", "GET", ""), func(ctx context.Context, _ *emptyInput) (*output[[]EdgeConnection], error) {
 		if _, err := authorize(ctx); err != nil {
 			return nil, err
 		}
 		return response(r.Repository.EdgeConnections(ctx))
 	})
-	httpapi.Register(api, operation("list-edge-events-all", "GET", "/events"), func(ctx context.Context, _ *emptyInput) (*output[[]EdgeEvent], error) {
+	httpapi.RegisterWeb(api, operation("list-edge-events-all", "GET", "/events"), func(ctx context.Context, _ *emptyInput) (*output[[]EdgeEvent], error) {
 		if _, err := authorize(ctx); err != nil {
 			return nil, err
 		}
 		return response(r.Repository.EdgeEventsAll(ctx))
 	})
-	httpapi.Register(api, operation("list-edge-events", "GET", "/{platform}/events"), func(ctx context.Context, in *platformInput) (*output[[]EdgeEvent], error) {
+	httpapi.RegisterWeb(api, operation("list-edge-events", "GET", "/{platform}/events"), func(ctx context.Context, in *platformInput) (*output[[]EdgeEvent], error) {
 		if _, err := authorize(ctx); err != nil {
 			return nil, err
 		}
@@ -40,7 +40,7 @@ func registerEdgeRoutes(api huma.API, r Routes) {
 	})
 	for _, action := range []string{"generate", "discard", "activate", "disable", "check", "revoke"} {
 		action := action
-		httpapi.Register(api, operation("edge-"+action, "POST", "/{platform}/"+action), func(ctx context.Context, in *edgeActionInput) (*output[EdgeConnection], error) {
+		httpapi.RegisterWeb(api, operation("edge-"+action, "POST", "/{platform}/"+action), func(ctx context.Context, in *edgeActionInput) (*output[EdgeConnection], error) {
 			a, err := authorize(ctx)
 			if err != nil {
 				return nil, err
@@ -69,7 +69,7 @@ func registerEdgeRoutes(api huma.API, r Routes) {
 			}))
 		})
 	}
-	httpapi.Register(api, operation("edge-verify", "POST", "/{platform}/verify"), func(ctx context.Context, in *edgeActionInput) (*output[EdgeConnection], error) {
+	httpapi.RegisterWeb(api, operation("edge-verify", "POST", "/{platform}/verify"), func(ctx context.Context, in *edgeActionInput) (*output[EdgeConnection], error) {
 		a, err := authorize(ctx)
 		if err != nil {
 			return nil, err

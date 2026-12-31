@@ -174,7 +174,9 @@ test('profile proxy enforces same-origin method and field boundaries before forw
 
 test('profile proxy preserves renewed cookies and forwards the selected operation once', async () => {
   Object.assign(process.env, {
-    WEB_API_BASE_URL: 'http://api.internal:10201',
+    AUTH_API_BASE_URL: 'http://auth.internal:10006',
+    API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+    WEB_API_BASE_URL: 'http://api.internal:10106',
     API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
   });
   const original = globalThis.fetch;
@@ -201,7 +203,7 @@ test('profile proxy preserves renewed cookies and forwards the selected operatio
     );
     assert.equal(response.status, 200);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0]?.url, 'http://api.internal:10201/api/web/account/profile/confirm');
+    assert.equal(calls[0]?.url, 'http://api.internal:10106/api/web/account/profile/confirm');
     assert.equal(calls[0]?.headers.get('cookie'), 'heyblog_access_token=old');
     assert.deepEqual(response.headers.getSetCookie(), ['heyblog_access_token=new; HttpOnly']);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
@@ -266,7 +268,9 @@ test('email change allows only the intended routes and same-origin requests', as
 
 test('email change completion forwards its request ID and both rotated cookies', async (t) => {
   Object.assign(process.env, {
-    WEB_API_BASE_URL: 'http://api.internal:10201',
+    AUTH_API_BASE_URL: 'http://auth.internal:10006',
+    API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+    WEB_API_BASE_URL: 'http://api.internal:10106',
     API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
   });
   const changedUser = { ...user, email: 'new@example.test' };
@@ -295,7 +299,7 @@ test('email change completion forwards its request ID and both rotated cookies',
     path,
   );
   assert.equal(requests.length, 1);
-  assert.equal(requests[0]?.url, `http://api.internal:10201/api/web/account/${path}`);
+  assert.equal(requests[0]?.url, `http://api.internal:10106/api/web/account/${path}`);
   assert.equal(requests[0]?.headers.get('X-HeyBlog-Email-Change-ID'), id);
   assert.equal(requests[0]?.headers.get('Cookie'), 'heyblog_access_token=old');
   assert.deepEqual(await requests[0]?.json(), {});

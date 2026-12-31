@@ -126,7 +126,9 @@ test('mutations reject cross-origin, malformed and oversized requests before for
 });
 test('authenticated forwarding keeps cookies, cancellation, no-store and strips redirect', async () => {
   Object.assign(process.env, {
-    WEB_API_BASE_URL: 'http://api.internal:10201',
+    AUTH_API_BASE_URL: 'http://auth.internal:10006',
+    API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+    WEB_API_BASE_URL: 'http://api.internal:10106',
     API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
   });
   const original = globalThis.fetch;
@@ -148,7 +150,7 @@ test('authenticated forwarding keeps cookies, cancellation, no-store and strips 
       }),
       'sites',
     );
-    assert.equal(upstream?.url, 'http://api.internal:10201/api/web/account/sites?page=2');
+    assert.equal(upstream?.url, 'http://api.internal:10106/api/web/account/sites?page=2');
     assert.equal(upstream?.headers.get('Cookie'), 'session=current');
     assert.equal(
       upstream?.headers.get('X-HeyBlog-Web-Token'),

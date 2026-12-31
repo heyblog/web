@@ -36,7 +36,7 @@ func newPasswordResetFixture(t *testing.T) passwordResetFixture {
 	})
 	require.NoError(t, err)
 	fixture.router = router
-	require.NoError(t, auth.RegisterRoutes(router.API, fixture.auth, credentialWebToken))
+	require.NoError(t, auth.RegisterRoutes(router.API, fixture.auth, credentialWebToken, credentialAuthToken))
 	return fixture
 }
 

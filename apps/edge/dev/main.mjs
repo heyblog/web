@@ -15,7 +15,7 @@ try {
   const stop = await start({
     mode,
     ports,
-    api: 'http://127.0.0.1:10201',
+    api: { internal: 'http://127.0.0.1:10206', external: 'http://127.0.0.1:10201' },
     directory,
     cert,
     key,

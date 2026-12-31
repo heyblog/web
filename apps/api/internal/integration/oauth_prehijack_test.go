@@ -75,7 +75,7 @@ func TestOAuthClaimOfUnverifiedAccountClearsPresetPassword(t *testing.T) {
 	require.Greater(t, claimedVersion, victimVersion)
 	_, _, err = service.Login(ctx, "victim@example.test", "correct-password", allowLoginAttempt)
 	require.Error(t, err, "preset password must not log in after the claim")
-	require.NoError(t, auth.RegisterRoutes(fixture.router.API, service, credentialWebToken))
+	require.NoError(t, auth.RegisterRoutes(fixture.router.API, service, credentialWebToken, credentialAuthToken))
 	requireLoginFailure(t, fixture.loginRequest("192.0.2.1", "missing_user", "wrong-password"),
 		fixture.loginRequest("192.0.2.2", "victim@example.test", "correct-password"))
 

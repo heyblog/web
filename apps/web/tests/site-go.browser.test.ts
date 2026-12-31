@@ -81,11 +81,11 @@ test('random proxy rejects cross-site and unsupported fields, preserves API erro
     'Sec-Fetch-Dest': 'empty',
   };
   const dependencies = {
-    loadConfig: () => ({ apiBaseUrl: 'http://api.internal:10201', apiWebToken: 'test-token' }),
+    loadConfig: () => ({ apiBaseUrl: 'http://api.internal:10106', apiWebToken: 'test-token' }),
     fetch: async (input: string | URL | Request) => {
       assert.equal(
         String(input),
-        'http://api.internal:10201/api/web/public/sites/random?level1=%E6%8A%80%E6%9C%AF&level1=%E7%94%9F%E6%B4%BB',
+        'http://api.internal:10106/api/web/public/sites/random?level1=%E6%8A%80%E6%9C%AF&level1=%E7%94%9F%E6%B4%BB',
       );
       return Response.json({ code: 'random_duplicate_parameter' }, { status: 400 });
     },

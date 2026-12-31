@@ -32,6 +32,7 @@ services:
       API_DATABASE_URL: ${API_DATABASE_URL:?API_DATABASE_URL is required}
       API_REDIS_URL: ${API_REDIS_URL:?API_REDIS_URL is required}
       API_HEALTHCHECK_TOKEN: ${API_HEALTHCHECK_TOKEN:?API_HEALTHCHECK_TOKEN is required}
+      API_AUTH_WEB_TOKEN: ${API_AUTH_WEB_TOKEN:?API_AUTH_WEB_TOKEN is required}
       API_WEB_TOKEN: ${API_WEB_TOKEN:?API_WEB_TOKEN is required}
       API_TASK_WORKER_TOKEN: ${API_TASK_WORKER_TOKEN:?API_TASK_WORKER_TOKEN is required}
       API_PUBLIC_ORIGIN: ${API_PUBLIC_ORIGIN:-https://api.heyblog.net}
@@ -53,9 +54,13 @@ services:
       redis:
         condition: service_healthy
     expose:
+      - '10006'
+      - '10106'
       - '10201'
+      - '10206'
     ports:
-      - '127.0.0.1:${API_HOST_PORT:-10201}:10201'
+      - '127.0.0.1:10201:10201'
+      - '127.0.0.1:10206:10206'
     volumes:
       - type: bind
         source: ${API_CONFIG_FILE:-./.conf.yaml}
@@ -80,7 +85,7 @@ services:
     pull_policy: always
     restart: unless-stopped
     environment:
-      TASK_WORKER_API_URL: http://api:10201
+      TASK_WORKER_API_URL: http://api:10206
       API_TASK_WORKER_TOKEN: ${API_TASK_WORKER_TOKEN:?API_TASK_WORKER_TOKEN is required}
     depends_on:
       api:
@@ -94,14 +99,18 @@ services:
     pull_policy: always
     restart: unless-stopped
     environment:
-      WEB_API_BASE_URL: ${WEB_API_BASE_URL:-http://api:10201}
+      HOST: 0.0.0.0
+      WEB_API_BASE_URL: ${WEB_API_BASE_URL:-http://api:10106}
+      AUTH_API_BASE_URL: ${AUTH_API_BASE_URL:-http://api:10006}
+      API_AUTH_WEB_TOKEN: ${API_AUTH_WEB_TOKEN:?API_AUTH_WEB_TOKEN is required}
       API_WEB_TOKEN: ${API_WEB_TOKEN:?API_WEB_TOKEN is required}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     depends_on:
       api:
         condition: service_healthy
     ports:
-      - '127.0.0.1:${WEB_HOST_PORT:-10101}:10101'
+      - '127.0.0.1:10001:10001'
+      - '127.0.0.1:10101:10101'
     networks:
       - private
 

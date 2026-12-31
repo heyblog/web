@@ -28,7 +28,8 @@ Paths are relative to `apps/edge` except repository `packages/`.
 ## Local development
 
 - Keep the loopback HTTPS gateway, independent executor caches and demo fixtures in
-  `dev/` outside cloud bundles. Limit gateway routes to JWKS, challenge, consumption and redirect authorization.
+  `dev/` outside cloud bundles. Route proof JWKS to 127.0.0.1:10201 and Edge
+  requests to 127.0.0.1:10206 through the local HTTPS gateway (default port 8443). Limit routes to JWKS, challenge, consumption and redirect authorization.
   Mock mode must not dial targets. Live mode pins each authorized public IP and retains
   the original Host and TLS identity. Test outbound behavior with isolated listeners.
 

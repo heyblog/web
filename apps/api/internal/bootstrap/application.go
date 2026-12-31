@@ -17,7 +17,6 @@ import (
 	"heyblog-api/internal/features/apikey"
 	"heyblog-api/internal/features/auth"
 	"heyblog-api/internal/features/databasebackup"
-	"heyblog-api/internal/features/dataimport"
 	"heyblog-api/internal/features/deploymentstatus"
 	"heyblog-api/internal/features/exampleapi"
 	"heyblog-api/internal/features/publicview"
@@ -53,8 +52,8 @@ type applicationOperations struct {
 	maintenance      func(context.Context, *pgxpool.Pool, config.Config, *slog.Logger) func()
 	listen           func(string, string) (net.Listener, error)
 	openDependencies func(context.Context, config.Config) (runtimeDependencies, error)
-	newHandler       func(httpapi.Options, runtimeDependencies, config.Config) (http.Handler, error)
-	newServer        func(http.Handler) managedHTTPServer
+	newHandler       func(httpapi.Options, runtimeDependencies, config.Config) (*httpapi.Router, error)
+	newServer        func(string, http.Handler) managedHTTPServer
 }
 
 func Run(ctx context.Context, configuration config.Config, logger *slog.Logger) error {
@@ -64,11 +63,9 @@ func Run(ctx context.Context, configuration config.Config, logger *slog.Logger) 
 		openDependencies: func(ctx context.Context, configuration config.Config) (runtimeDependencies, error) {
 			return Open(ctx, configuration, logger)
 		},
-		newHandler: func(options httpapi.Options, dependencies runtimeDependencies, configuration config.Config) (http.Handler, error) {
-			return newApplicationHandler(options, dependencies, configuration)
-		},
-		newServer: func(handler http.Handler) managedHTTPServer {
-			return newHTTPServer(ctx, configuration, handler, logger)
+		newHandler: newApplicationHandler,
+		newServer: func(address string, handler http.Handler) managedHTTPServer {
+			return newHTTPServer(ctx, configuration, address, handler, logger)
 		},
 	})
 }
@@ -96,7 +93,7 @@ func run(ctx context.Context, configuration config.Config, logger *slog.Logger, 
 		}
 	}
 	health := httpapi.NewHealth(dependencies, configuration.Health.ReadinessTimeout)
-	handler, err := operations.newHandler(httpapi.Options{
+	router, err := operations.newHandler(httpapi.Options{
 		Mode:             configuration.Mode,
 		HTTP:             configuration.HTTP,
 		Logger:           logger,
@@ -107,89 +104,107 @@ func run(ctx context.Context, configuration config.Config, logger *slog.Logger, 
 	if err != nil {
 		return withStage("router_build", err)
 	}
-	server := operations.newServer(handler)
-
-	listener, err := operations.listen("tcp", configuration.ListenAddress())
-	if err != nil {
-		return withStage("listener_bind", err)
+	bindings := []struct {
+		name, address string
+		handler       http.Handler
+	}{
+		{"auth", configuration.AuthListenAddress(), router.Auth},
+		{"web", configuration.WebListenAddress(), router.Web},
+		{"external", configuration.ExternalListenAddress(), router.External},
+		{"internal", configuration.InternalListenAddress(), router.Internal},
+	}
+	servers := make([]boundServer, 0, len(bindings))
+	for _, binding := range bindings {
+		listener, err := operations.listen("tcp", binding.address)
+		if err != nil {
+			failure := withStage(binding.name+"_listener_bind", err)
+			for _, bound := range servers {
+				failure = errors.Join(failure, withStage("listener_close", bound.listener.Close()))
+			}
+			return failure
+		}
+		servers = append(servers, boundServer{listener, operations.newServer(binding.address, binding.handler)})
 	}
 	if operations.maintenance != nil {
 		stop := operations.maintenance(ctx, dependencies.DatabasePool(), configuration, logger)
 		defer stop()
 	}
-	listenerOwnedByServer := false
-	defer func() {
-		if !listenerOwnedByServer {
-			resultErr = errors.Join(resultErr, withStage("listener_close", listener.Close()))
-		}
-	}()
-	logger.InfoContext(ctx, "HTTP listener bound",
-		"event", "listener_bound",
-		"address", configuration.ListenAddress(),
-	)
-	listenerOwnedByServer = true
-	serverErrors := make(chan error, 1)
-	go func() {
-		serverErrors <- server.Serve(listener)
-	}()
-	logger.InfoContext(ctx, "API server started",
-		"event", "server_started",
-		"address", configuration.ListenAddress(),
-	)
-
-	select {
-	case serveErr := <-serverErrors:
-		if !errors.Is(serveErr, http.ErrServerClosed) {
-			return withStage("http_serve", serveErr)
-		}
-		return nil
-	case <-ctx.Done():
-		health.BeginDrain()
-		logger.Info("API server draining",
-			"event", "server_draining",
-			"drain_delay_ms", configuration.Health.DrainDelay.Milliseconds(),
-		)
-	}
-	if configuration.Health.DrainDelay > 0 {
-		drainTimer := time.NewTimer(configuration.Health.DrainDelay)
-		select {
-		case <-drainTimer.C:
-		case serveErr := <-serverErrors:
-			drainTimer.Stop()
-			if !errors.Is(serveErr, http.ErrServerClosed) {
-				return withStage("http_drain", serveErr)
-			}
-			return nil
-		}
-	}
-
-	shutdownContext, cancel := context.WithTimeout(context.Background(), configuration.HTTP.ShutdownTimeout)
-	defer cancel()
-	shutdownErr := server.Shutdown(shutdownContext)
-	if shutdownErr != nil {
-		logger.Error("graceful HTTP shutdown failed",
-			"event", "shutdown_failed",
-			"error_type", fmt.Sprintf("%T", shutdownErr),
-		)
-		closeErr := server.Close()
-		resultErr = errors.Join(
-			withStage("http_shutdown", shutdownErr),
-			withStage("http_force_close", closeErr),
-		)
-	}
-	if serveErr := <-serverErrors; !errors.Is(serveErr, http.ErrServerClosed) {
-		resultErr = errors.Join(resultErr, withStage("http_shutdown_serve", serveErr))
-	}
-	logger.Info("API server stopped", "event", "server_stopped")
-	return resultErr
+	return serve(ctx, configuration, logger, health, servers)
 }
 
-func newApplicationHandler(options httpapi.Options, dependencies runtimeDependencies, configuration config.Config) (http.Handler, error) {
-	options.BodyLimitOverrides = dataimport.BodyLimitOverrides()
-	options.BodyLimitOverrides[httpapi.Route{Method: "POST", Path: "/api/internal/v1/tasks/targets/:id/report"}] = 2 << 20
-	for route, limit := range databasebackup.BodyLimitOverrides() {
-		options.BodyLimitOverrides[route] = limit
+type boundServer struct {
+	listener net.Listener
+	server   managedHTTPServer
+}
+
+func serve(ctx context.Context, configuration config.Config, logger *slog.Logger, health *httpapi.Health, servers []boundServer) error {
+	// Once all binds succeed, Serve owns the listeners even on early return.
+	results := make(chan error, len(servers))
+	for _, s := range servers {
+		logger.InfoContext(ctx, "HTTP listener bound", "event", "listener_bound", "address", s.listener.Addr().String())
+		go func() {
+			err := s.server.Serve(s.listener)
+			if errors.Is(err, http.ErrServerClosed) {
+				err = nil
+			}
+			results <- withStage("http_serve", err)
+		}()
 	}
+	logger.InfoContext(ctx, "API server started", "event", "server_started",
+		"auth_address", configuration.AuthListenAddress(),
+		"web_address", configuration.WebListenAddress(),
+		"external_address", configuration.ExternalListenAddress(),
+		"internal_address", configuration.InternalListenAddress())
+
+	remaining := len(servers)
+	var result error
+	select {
+	case result = <-results:
+		remaining--
+		health.BeginDrain()
+	case <-ctx.Done():
+		health.BeginDrain()
+		logger.Info("API server draining", "event", "server_draining",
+			"drain_delay_ms", configuration.Health.DrainDelay.Milliseconds())
+		if configuration.Health.DrainDelay > 0 {
+			timer := time.NewTimer(configuration.Health.DrainDelay)
+			select {
+			case <-timer.C:
+			case result = <-results:
+				timer.Stop()
+				remaining--
+			}
+		}
+	}
+	// Drain all listeners concurrently against one shared deadline. Join
+	// their Serve calls before releasing any shared runtime dependencies.
+	deadline, cancel := context.WithTimeout(context.Background(), configuration.HTTP.ShutdownTimeout)
+	defer cancel()
+	stopped := make(chan error, len(servers))
+	for _, s := range servers {
+		go func() {
+			err := s.server.Shutdown(deadline)
+			if err != nil {
+				logger.Error("graceful HTTP shutdown failed", "event", "shutdown_failed",
+					"address", s.listener.Addr().String(), "error_type", fmt.Sprintf("%T", err))
+				err = errors.Join(withStage("http_shutdown", err), withStage("http_force_close", s.server.Close()))
+			}
+			stopped <- err
+		}()
+	}
+	for range servers {
+		result = errors.Join(result, <-stopped)
+	}
+	for range remaining {
+		result = errors.Join(result, <-results)
+	}
+	logger.Info("API server stopped", "event", "server_stopped")
+	return result
+}
+
+func newApplicationHandler(options httpapi.Options, dependencies runtimeDependencies, configuration config.Config) (*httpapi.Router, error) {
+	options.BodyLimitOverrides = databasebackup.BodyLimitOverrides()
+	options.BodyLimitOverrides[httpapi.Route{Method: "POST", Path: "/api/internal/v1/tasks/targets/:id/report"}] = 2 << 20
 	router, err := httpapi.NewRouter(options)
 	if err != nil {
 		return nil, err
@@ -198,16 +213,14 @@ func newApplicationHandler(options httpapi.Options, dependencies runtimeDependen
 	keyService := apikey.NewService(apikey.NewRepository(dependencies.DatabasePool()), time.Now)
 	sitestats.RegisterRoutes(router.API, sitestats.New(dependencies.DatabasePool(), options.Logger), options.WebToken, dependencies.RedisClient())
 	exampleapi.RegisterRoutes(router.API, keyService)
-	service := dataimport.NewService(dataimport.NewRepository(dependencies.DatabasePool()), site.NewShortID)
-	dataimport.RegisterRoutes(router.API, service, keyService, options.Logger)
 	authService := auth.NewService(auth.Dependencies{Pool: dependencies.DatabasePool(), Redis: dependencies.RedisClient(), MailSender: dependencies.Mail(), VerificationMailer: dependencies.Verification(), Config: auth.Config{
 		AccessSecret: configuration.Auth.AccessSecret, RefreshSecret: configuration.Auth.RefreshSecret, AccessTTL: configuration.Auth.AccessTTL, RefreshTTL: configuration.Auth.RefreshTTL,
-		VerificationTTL: configuration.Auth.VerificationTTL, PasswordResetTTL: configuration.Auth.PasswordResetTTL, WebBaseURL: configuration.Auth.WebBaseURL, CookieDomain: configuration.Auth.CookieDomain,
+		VerificationTTL: configuration.Auth.VerificationTTL, PasswordResetTTL: configuration.Auth.PasswordResetTTL, WebBaseURL: configuration.Auth.WebBaseURL,
 		GithubClientID: configuration.Auth.GithubClientID, GithubClientSecret: configuration.Auth.GithubClientSecret, GithubScope: configuration.Auth.GithubScope,
 		BlogsClubClientID: configuration.Auth.BlogsClubClientID, BlogsClubClientSecret: configuration.Auth.BlogsClubClientSecret,
 		MailFrom: configuration.Mail.Senders.Verification.Address,
 	}})
-	if err := auth.RegisterRoutes(router.API, authService, options.WebToken); err != nil {
+	if err := auth.RegisterRoutes(router.API, authService, options.WebToken, configuration.AuthWebToken); err != nil {
 		return nil, err
 	}
 	databasebackup.RegisterRoutes(router.API, databasebackup.New(dependencies.DatabasePool()), dependencies.BackupJobs(), authService, options.WebToken, options.Logger, dependencies.BackupUploads())
@@ -269,10 +282,10 @@ func attachmentManagerFromDependencies(dependencies runtimeDependencies) *sitema
 	return provider.ClaimAttachmentManager()
 }
 
-func newHTTPServer(processContext context.Context, configuration config.Config, handler http.Handler, logger *slog.Logger) *http.Server {
+func newHTTPServer(processContext context.Context, configuration config.Config, address string, handler http.Handler, logger *slog.Logger) *http.Server {
 	requestBaseContext := context.WithoutCancel(processContext)
 	return &http.Server{
-		Addr:              configuration.ListenAddress(),
+		Addr:              address,
 		Handler:           handler,
 		ReadHeaderTimeout: configuration.HTTP.ReadHeaderTimeout,
 		ReadTimeout:       configuration.HTTP.ReadTimeout,

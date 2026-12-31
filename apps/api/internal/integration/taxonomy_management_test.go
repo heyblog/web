@@ -5,7 +5,6 @@ package integration_test
 import (
 	"testing"
 
-	"heyblog-api/internal/features/dataimport"
 	"heyblog-api/internal/features/taxonomy"
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 
@@ -158,21 +157,11 @@ func TestTaxonomyManagement(t *testing.T) {
 	if _, err := service.Update(ctx, canonical.ID, taxonomy.UpdateInput{Name: "Stale", Enabled: true, ExpectedRevision: oldRevision}); err == nil {
 		t.Fatal("stale mutation succeeded")
 	}
-	var importedPathKey string
-	for _, c := range catalog.Cascades {
-		if c.ID == oldPath {
-			importedPathKey = c.Key
-		}
-	}
-	_, err = dataimport.NewRepository(f.pool).ImportTaxonomy(ctx, dataimport.TagTaxonomyBundle{
-		Tags:  []dataimport.TagTaxonomyDefinition{{Source: "LEGACY", TagID: tertiary.ID, Name: "Must not overwrite"}},
-		Sites: []dataimport.SiteTagTaxonomyMigration{{SiteID: siteID, CascadeKey: importedPathKey, TertiaryTags: []dataimport.TagTaxonomyTertiary{{Source: "LEGACY", TagID: tertiary.ID, Position: 1}, {Source: "LEGACY", TagID: canonical.ID, Position: 2}}}},
-	})
-	if err != nil {
-		t.Fatalf("import historical aliases: %v", err)
+	if err = f.pool.QueryRow(ctx, `SELECT tag_id::text FROM taxonomy.tag_identity_aliases WHERE alias_id=$1::uuid`, tertiary.ID).Scan(&alias); err != nil || alias != canonical.ID {
+		t.Fatalf("merged tag alias %s %v", alias, err)
 	}
 	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM blog.site_tags WHERE site_id=$1::uuid AND tag_id=$2::uuid`, siteID, canonical.ID).Scan(&count); err != nil || count != 1 {
-		t.Fatalf("import dedup count=%d %v", count, err)
+		t.Fatalf("merge dedup count=%d %v", count, err)
 	}
 	catalog, err = service.List(ctx)
 	if err != nil {

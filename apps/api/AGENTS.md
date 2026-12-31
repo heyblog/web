@@ -22,8 +22,11 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
 
 - Define audience, method, path, DTOs, status, permissions, rate limits, deadlines and cancellation
   together. Register features explicitly in bootstrap. Gin handles middleware and routing,
-  Huma handles typed operations. Keep OpenAPI development-only and public machine routes
-  explicitly allowlisted in Nginx.
+  Huma handles typed operations. Keep OpenAPI development-only on direct port 10206.
+  Use RegisterAuth (10006), RegisterWeb (10106), RegisterExternal (10201) and
+  RegisterInternal (10206) explicitly. Reserve RegisterPrivate for Worker and health
+  on direct 10206. Test the network listener and Nginx ingress route sets separately.
+  Send Proof JWKS to External and Edge JWKS to Internal.
 - Follow `internal/platform/httpapi/router.go` for Web, external, internal and health audiences.
   Keep Web tokens, user sessions, scoped API keys, worker and health bearers distinct.
   Internal network location and forwarded IPs confer no authority. Trust forwarded addresses
@@ -43,7 +46,9 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
 - Serialize profile mutations on the account. Initial confirmation leaves the one-time
   username change available. Rotate the session on username change. Keep display names editable.
   Enforce timestamp revisions, pagination, role, scope and self-management restrictions.
-- OAuth uses single-use Redis state and the same public Web callback for authorization and
+- Bind sessions to their service and keep cookies host-only. SSO uses one-time Redis grants,
+  S256 and state. Preserve the session family on refresh and revoke it on logout.
+- OAuth uses single-use Redis state and the same public Auth callback for authorization and
   exchange. Keep verified GitHub primary email, binding identity checks and password fallback
   on unbinding. Use fresh server-verified BlogsClub profiles and exact normalized site addresses.
   Never store provider access tokens or issue challenges for BlogsClub verification.
@@ -96,20 +101,14 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
   and selection. Normalize earlier invalid-URL links when migrating or restoring backups.
 - Taxonomy names are unique after trimming and case folding. Preserve display case, path roles,
   disabled references, merged IDs and historical TAG/LABEL aliases. Share the advisory lock
-  across audit, import and management. New payloads use IDs and names.
+  across audit and management. New payloads use IDs and names.
 - Invalidate graph and taxonomy generations in the writing transaction, including Cypher and
   restore wrappers where ordinary triggers cannot see AGE changes. Never serve stale graph
   snapshots after refresh failure. Keep caches derived and DTOs independent. Retain taxonomy
   locks and use one committed generation for counts and classifications. Read software counts afresh.
 
-## Imports and backups
+## Database backups
 
-- `dataimport` requires INTERNAL and `data_import.write`. Keep bounded requests, strict JSON,
-  duplicate-key rejection and deterministic validation, mapping and ID order. Paired blogs/graph
-  imports require a transaction, advisory lock and lock-capacity checks. Only initial import
-  requires an empty directory. Explicit incremental import preserves profiles and edges, requires
-  provenance and eligible bare VISIBLE sites, and reconciles all statuses atomically. Taxonomy
-  replacement uses its own narrower atomic scope.
 - `databasebackup` requires Web token and active SYS_ADMIN. Follow its `model.go`, `contract.go`
   and inventory tests for limits and supported schemas. Include the current schema and freeze
   older inventories. Verify the original manifest before shared inspection/restore conversions.
@@ -180,9 +179,18 @@ Paths below are relative to `apps/api` unless they begin with `apps/`, `packages
 
 - Use `:test` for ordinary Go tests. `:verify` includes sqlc checks, formatting, lint,
   race-enabled tests and build. Use `:security` for affected vulnerability checks.
-- Run `:test:integration` for database semantics and affected infrastructure, including import
+- Run `:test:integration` for database semantics and affected infrastructure, including restore
   transactions. Preserve isolation, ordering and cleanup. Compilation alone cannot verify them.
   Exercise HTTP guards, methods, statuses, headers and DTOs at their real boundary.
 - Demo seeds target only the fixed local development Compose project after migration.
   Preserve repeat-import edits and atomic collision rollback. Validate dataset changes with
   `TestDemoSeed` in integration and importer changes with ShellCheck.
+
+## Site maintenance
+
+- Keep maintenance previews read-only and route changes through the shared
+  `site-checks/preview` and `site-checks/apply` operations. Preserve historical
+  decision digests, receipts and retries when adding actions.
+- Free edits require manual confirmation, a reason, fresh site and graph
+  versions, and both INTERNAL `site_check.write` and `site_check.edit` scopes.
+  Never grant edit implicitly or allow it through automatic batch decisions.

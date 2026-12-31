@@ -121,8 +121,8 @@ func TestSiteCheckResourceCorrection(t *testing.T) {
  SELECT id,$2,'manual',revision,$3,directory.site_change_state(id)||jsonb_build_object('destination',directory.site_change_state($4),'check',$5::jsonb),$6 FROM site_registry.sites WHERE id=$1`, source, kind, before, target, stored, original.Key); err != nil {
 			t.Fatal(err)
 		}
-		request := map[string]any{"original": original}
-		preview := call("resource-calibration-preview", request, 200)
+		request := map[string]any{"action": "calibrate_resources", "original": original}
+		preview := call("preview", request, 200)
 		if preview["status"] != "ready" || len(preview["changes"].([]any)) != 2 {
 			t.Fatalf("%s preview: %#v", tc.host, preview)
 		}
@@ -138,8 +138,8 @@ func TestSiteCheckResourceCorrection(t *testing.T) {
 		}
 		bad := original
 		bad.TargetURL = "https://arbitrary.example/"
-		call("resource-calibration-preview", map[string]any{"original": bad}, 409)
-		call("resource-calibration-apply", map[string]any{"original": original, "revision": "stale"}, 409)
+		call("preview", map[string]any{"action": "calibrate_resources", "original": bad}, 409)
+		call("apply", map[string]any{"action": "calibrate_resources", "original": original, "revision": "stale"}, 409)
 		if i == 1 {
 			key.Client.Name = "Resource correction owner"
 			if _, err = f.service.UpdateClient(ctx, apikey.UpdateClientRecord{ID: key.Client.ID, Name: key.Client.Name, Enabled: true, Scopes: []apikey.Scope{apikey.ScopeSiteCheckRead, apikey.ScopeSiteCheckWrite}}); err != nil {
@@ -151,18 +151,18 @@ func TestSiteCheckResourceCorrection(t *testing.T) {
 			}
 			ownToken := key.Token
 			key.Token = other.Token
-			call("resource-calibration-preview", request, 409)
-			call("resource-calibration-apply", map[string]any{"original": original, "revision": preview["revision"]}, 409)
+			call("preview", request, 409)
+			call("apply", map[string]any{"action": "calibrate_resources", "original": original, "revision": preview["revision"]}, 409)
 			key.Token = ownToken
 		}
 		if i == 0 {
 			if _, err = f.pool.Exec(ctx, `UPDATE blog.site_feeds SET external_url='https://manual.example/new',url_key='https://manual.example/new' WHERE id=$1`, feedID); err != nil {
 				t.Fatal(err)
 			}
-			if got := call("resource-calibration-preview", request, 200); got["status"] != "later_changed" {
+			if got := call("preview", request, 200); got["status"] != "later_changed" {
 				t.Fatalf("later edit not protected: %#v", got)
 			}
-			call("resource-calibration-apply", map[string]any{"original": original, "revision": preview["revision"]}, 409)
+			call("apply", map[string]any{"action": "calibrate_resources", "original": original, "revision": preview["revision"]}, 409)
 			if _, err = f.pool.Exec(ctx, `UPDATE blog.site_feeds SET external_url=$2,url_key=$2 WHERE id=$1`, feedID, tc.external+"/feed.xml?q=1"); err != nil {
 				t.Fatal(err)
 			}
@@ -170,17 +170,17 @@ func TestSiteCheckResourceCorrection(t *testing.T) {
 			if _, err = f.pool.Exec(ctx, `INSERT INTO blog.site_resources(site_id,kind,location_type,url_ref,url_key) VALUES($1,'LINK_PAGE','RELATIVE','/feed.xml?q=1','/feed.xml?q=1')`, target); err != nil {
 				t.Fatal(err)
 			}
-			if got := call("resource-calibration-preview", request, 200); got["status"] != "address_conflict" {
+			if got := call("preview", request, 200); got["status"] != "address_conflict" {
 				t.Fatalf("collision accepted: %#v", got)
 			}
 			if _, err = f.pool.Exec(ctx, `DELETE FROM blog.site_resources WHERE site_id=$1 AND kind='LINK_PAGE'`, target); err != nil {
 				t.Fatal(err)
 			}
 		}
-		preview = call("resource-calibration-preview", request, 200)
-		apply := map[string]any{"original": original, "revision": preview["revision"]}
-		rec := call("resource-calibration-apply", apply, 200)
-		retry := call("resource-calibration-apply", apply, 200)
+		preview = call("preview", request, 200)
+		apply := map[string]any{"action": "calibrate_resources", "original": original, "revision": preview["revision"]}
+		rec := call("apply", apply, 200)
+		retry := call("apply", apply, 200)
 		if rec["createdAt"] != retry["createdAt"] {
 			t.Fatal("retry duplicated correction")
 		}
@@ -188,14 +188,14 @@ func TestSiteCheckResourceCorrection(t *testing.T) {
 		if err = f.pool.QueryRow(ctx, `SELECT f.location_type='RELATIVE' AND f.url_ref='/feed.xml?q=1' AND d.etag='keep' AND EXISTS(SELECT FROM operations.feed_items i WHERE i.feed_id=f.id) FROM blog.site_feeds f JOIN operations.feed_documents d ON d.feed_id=f.id WHERE f.id=$1`, feedID).Scan(&retained); err != nil || !retained {
 			t.Fatalf("history lost: %v", err)
 		}
-		if got := call("resource-calibration-preview", request, 200); got["status"] != "applied" {
+		if got := call("preview", request, 200); got["status"] != "applied" {
 			t.Fatalf("receipt missing: %#v", got)
 		}
 		if i == 4 {
 			if _, err = f.service.UpdateClient(ctx, apikey.UpdateClientRecord{ID: key.Client.ID, Name: key.Client.Name, Enabled: true, Scopes: []apikey.Scope{apikey.ScopeSiteCheckRead}}); err != nil {
 				t.Fatal(err)
 			}
-			call("resource-calibration-apply", apply, 403)
+			call("apply", apply, 403)
 		}
 	}
 }

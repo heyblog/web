@@ -12,10 +12,10 @@ const (
 type Scope string
 
 const (
-	ScopeSiteCheckRead   Scope = "site_check.read"
-	ScopeSiteCheckWrite  Scope = "site_check.write"
-	ScopeDataImportWrite Scope = "data_import.write"
-	ScopeExampleCall     Scope = "example.call"
+	ScopeSiteCheckRead  Scope = "site_check.read"
+	ScopeSiteCheckWrite Scope = "site_check.write"
+	ScopeSiteCheckEdit  Scope = "site_check.edit"
+	ScopeExampleCall    Scope = "example.call"
 )
 
 type AccessPolicy struct {

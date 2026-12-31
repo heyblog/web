@@ -15,7 +15,6 @@ type AuthConfig struct {
 	VerificationTTL                          time.Duration
 	PasswordResetTTL                         time.Duration
 	WebBaseURL                               string
-	CookieDomain                             string
 	GithubClientID                           string
 	GithubClientSecret                       string
 	GithubScope                              string
@@ -24,7 +23,6 @@ type AuthConfig struct {
 
 type fileAuthConfig struct {
 	WebBaseURL       string           `yaml:"web_base_url"`
-	CookieDomain     string           `yaml:"cookie_domain"`
 	AccessTTL        durationValue    `yaml:"access_ttl"`
 	RefreshTTL       durationValue    `yaml:"refresh_ttl"`
 	VerificationTTL  durationValue    `yaml:"verification_ttl"`
@@ -45,7 +43,6 @@ func (env *environment) authConfig(mode Mode, values fileAuthConfig) AuthConfig 
 		VerificationTTL:  time.Duration(values.VerificationTTL),
 		PasswordResetTTL: time.Duration(values.PasswordResetTTL),
 		WebBaseURL:       strings.TrimRight(strings.TrimSpace(values.WebBaseURL), "/"),
-		CookieDomain:     strings.TrimSpace(values.CookieDomain),
 		GithubScope:      strings.TrimSpace(values.Github.Scope),
 	}
 	auth.GithubClientID, auth.GithubClientSecret = env.credentialPair("API_GITHUB_CLIENT_ID", "API_GITHUB_CLIENT_SECRET", false)

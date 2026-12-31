@@ -227,7 +227,7 @@ test('deployment commands report all invalid inputs before reading bundles or co
       script: 'deploy-cf.mjs',
       env: {
         CLOUDFLARE_ACCOUNT_ID: 'private/value',
-        EDGE_JWKS_URL: 'https://127.0.0.1:10206/.well-known/heyblog-edge-jwks.json',
+        EDGE_JWKS_URL: 'https://127.0.0.1:8443/.well-known/heyblog-edge-jwks.json',
       },
       fields: [
         'CLOUDFLARE_ACCOUNT_ID',

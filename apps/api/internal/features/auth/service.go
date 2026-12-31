@@ -19,7 +19,7 @@ import (
 type Config struct {
 	AccessSecret, RefreshSecret                              string
 	AccessTTL, RefreshTTL, VerificationTTL, PasswordResetTTL time.Duration
-	WebBaseURL, CookieDomain                                 string
+	WebBaseURL                                               string
 	GithubClientID, GithubClientSecret, GithubScope          string
 	BlogsClubClientID, BlogsClubClientSecret                 string
 	MailFrom                                                 string
@@ -45,6 +45,8 @@ type Service struct {
 }
 
 type sessionRecord struct {
+	Audience       string `json:"audience,omitempty"`
+	Family         string `json:"family,omitempty"`
 	UserID         string `json:"user_id"`
 	AuthVersion    int32  `json:"auth_version"`
 	SessionVersion string `json:"session_version,omitempty"`

@@ -17,7 +17,7 @@ type siteIconOutput struct {
 }
 
 func registerSiteIconRoute(api huma.API, webToken string, reader Reader) {
-	httpapi.Register(api, huma.Operation{
+	httpapi.RegisterWeb(api, huma.Operation{
 		OperationID: "get-site-icon", Method: http.MethodGet, Path: "/api/web/public/sites/id/{identifier}/icon",
 		Summary: "Get a cached site icon as PNG", Tags: []string{"public views"},
 		Security: []map[string][]string{{"webToken": {}}}, Middlewares: huma.Middlewares{httpapi.HumaWebAuthorization(webToken)},

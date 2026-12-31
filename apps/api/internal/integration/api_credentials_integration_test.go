@@ -32,35 +32,35 @@ func TestAPICredentials(t *testing.T) {
 						t.Fatalf("%s: status %d", method, response.Code)
 					}
 				}
-				importPolicy := apikey.AccessPolicy{Audiences: []apikey.Audience{apikey.AudienceInternal}, Scope: apikey.ScopeDataImportWrite}
-				if _, err := fixture.service.Authenticate(t.Context(), credential.Token, importPolicy); !errors.Is(err, apikey.ErrInsufficientScope) {
-					t.Fatalf("example-only key imported: %v", err)
+				checkPolicy := apikey.AccessPolicy{Audiences: []apikey.Audience{apikey.AudienceInternal}, Scope: apikey.ScopeSiteCheckWrite}
+				if _, err := fixture.service.Authenticate(t.Context(), credential.Token, checkPolicy); !errors.Is(err, apikey.ErrInsufficientScope) {
+					t.Fatalf("example-only key allowed site writes: %v", err)
 				}
 			})
 		}
 	})
-	t.Run("external scopes reject data import", func(t *testing.T) {
+	t.Run("external scopes reject site check writes", func(t *testing.T) {
 		credential := fixture.create(t, apikey.AudienceExternal)
-		_, err := fixture.service.UpdateClient(t.Context(), apikey.UpdateClientRecord{ID: credential.Client.ID, Name: credential.Client.Name, Enabled: true, Scopes: []apikey.Scope{apikey.ScopeDataImportWrite}})
+		_, err := fixture.service.UpdateClient(t.Context(), apikey.UpdateClientRecord{ID: credential.Client.ID, Name: credential.Client.Name, Enabled: true, Scopes: []apikey.Scope{apikey.ScopeSiteCheckWrite}})
 		if !errors.Is(err, apikey.ErrInvalidScope) {
 			t.Fatalf("external update: %v", err)
 		}
 	})
 	t.Run("internal scopes control operations", func(t *testing.T) {
-		// Given an INTERNAL client granted only data import after an update.
+		// Given an INTERNAL client granted only site check writes after an update.
 		credential := fixture.create(t, apikey.AudienceInternal)
-		if _, err := fixture.service.UpdateClient(t.Context(), apikey.UpdateClientRecord{ID: credential.Client.ID, Name: credential.Client.Name, Enabled: true, Scopes: []apikey.Scope{apikey.ScopeDataImportWrite}}); err != nil {
+		if _, err := fixture.service.UpdateClient(t.Context(), apikey.UpdateClientRecord{ID: credential.Client.ID, Name: credential.Client.Name, Enabled: true, Scopes: []apikey.Scope{apikey.ScopeSiteCheckWrite}}); err != nil {
 			t.Fatal(err)
 		}
 		// When the key authenticates against each operation's policy.
-		_, importErr := fixture.service.Authenticate(t.Context(), credential.Token, apikey.AccessPolicy{Audiences: []apikey.Audience{apikey.AudienceInternal}, Scope: apikey.ScopeDataImportWrite})
+		_, checkErr := fixture.service.Authenticate(t.Context(), credential.Token, apikey.AccessPolicy{Audiences: []apikey.Audience{apikey.AudienceInternal}, Scope: apikey.ScopeSiteCheckWrite})
 		request := httptest.NewRequest(http.MethodGet, exampleapi.Path, nil)
 		request.Header.Set("Authorization", "Bearer "+credential.Token)
 		response := httptest.NewRecorder()
 		fixture.router.ServeHTTP(response, request)
 		// Then scope changes take effect immediately without replacing the key.
-		if importErr != nil {
-			t.Fatal(importErr)
+		if checkErr != nil {
+			t.Fatal(checkErr)
 		}
 		if response.Code != 403 || !strings.Contains(response.Body.String(), `"insufficient_scope"`) {
 			t.Fatalf("scope removal status %d", response.Code)

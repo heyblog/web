@@ -36,19 +36,19 @@ type exportOutput struct {
 }
 
 func registerHistoryRoutes(api huma.API, r Routes) {
-	httpapi.Register(api, r.operation("list-task-attempts", "GET", "tasks/runs/{id}/attempts"), func(ctx context.Context, in *runQuery) (*output[Page[Attempt]], error) {
+	httpapi.RegisterWeb(api, r.operation("list-task-attempts", "GET", "tasks/runs/{id}/attempts"), func(ctx context.Context, in *runQuery) (*output[Page[Attempt]], error) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}
 		return response(r.Repository.Attempts(ctx, in.ID, in.Query))
 	})
-	httpapi.Register(api, r.operation("list-task-events", "GET", "tasks/runs/{id}/events"), func(ctx context.Context, in *runQuery) (*output[Page[TaskEvent]], error) {
+	httpapi.RegisterWeb(api, r.operation("list-task-events", "GET", "tasks/runs/{id}/events"), func(ctx context.Context, in *runQuery) (*output[Page[TaskEvent]], error) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}
 		return response(r.Repository.Events(ctx, in.ID, in.Query))
 	})
-	httpapi.Register(api, r.operation("batch-task-control", "POST", "tasks/runs/batch"), func(ctx context.Context, in *bodyInput[Batch]) (*output[[]BatchItem], error) {
+	httpapi.RegisterWeb(api, r.operation("batch-task-control", "POST", "tasks/runs/batch"), func(ctx context.Context, in *bodyInput[Batch]) (*output[[]BatchItem], error) {
 		return mutationResponse(ctx, r, in.Key, "runs:batch", in.Body, func(repo *Repository, a Actor) ([]BatchItem, error) {
 			if len(in.Body.IDs) == 0 || len(in.Body.IDs) > 100 {
 				return nil, invalid(errors.New("invalid batch size"))
@@ -73,7 +73,7 @@ func registerHistoryRoutes(api huma.API, r Routes) {
 			return items, nil
 		})
 	})
-	httpapi.Register(api, r.operation("cleanup-task-run", "POST", "tasks/runs/{id}/cleanup"), func(ctx context.Context, in *idBodyInput[cleanupInput]) (*output[Run], error) {
+	httpapi.RegisterWeb(api, r.operation("cleanup-task-run", "POST", "tasks/runs/{id}/cleanup"), func(ctx context.Context, in *idBodyInput[cleanupInput]) (*output[Run], error) {
 		if _, err := r.authorize(ctx, true); err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func registerHistoryRoutes(api huma.API, r Routes) {
 			return repo.Cleanup(ctx, a, in.ID, in.Body.Confirmation)
 		})
 	})
-	httpapi.Register(api, r.operation("export-task-run", "GET", "tasks/runs/{id}/export"), func(ctx context.Context, in *exportInput) (*exportOutput, error) {
+	httpapi.RegisterWeb(api, r.operation("export-task-run", "GET", "tasks/runs/{id}/export"), func(ctx context.Context, in *exportInput) (*exportOutput, error) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}

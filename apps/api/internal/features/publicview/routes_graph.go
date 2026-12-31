@@ -35,7 +35,7 @@ func registerGraphRoutes(api huma.API, webToken string, reader Reader) {
 	global.Responses = map[string]*huma.Response{"200": {Content: map[string]*huma.MediaType{
 		"application/json": {Schema: api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[FriendGraph](), true, "")},
 	}}}
-	httpapi.Register(api, global,
+	httpapi.RegisterWeb(api, global,
 		func(ctx context.Context, input *graphInput) (*graphOutput, error) {
 			graph, err := reader.Graph(ctx)
 			if err != nil {
@@ -61,7 +61,7 @@ func registerGraphRoutes(api huma.API, webToken string, reader Reader) {
 			}
 			return &graphOutput{CacheControl: "no-store", ContentType: "application/json", ContentEncoding: encoding, Vary: "Accept-Encoding", Body: body}, nil
 		})
-	httpapi.Register(api, operation("get-site-friend-graph", "/api/web/public/sites/id/{identifier}/graph", "Get a site's direct friend-link graph"),
+	httpapi.RegisterWeb(api, operation("get-site-friend-graph", "/api/web/public/sites/id/{identifier}/graph", "Get a site's direct friend-link graph"),
 		func(ctx context.Context, input *siteIdentifierInput) (*publicViewOutput[FriendGraph], error) {
 			identifier, err := parseSiteIdentifier(input.Identifier)
 			if err != nil {

@@ -27,7 +27,7 @@ func TestLoadAllowsExplicitSESInDevelopmentWithoutSMTPBinding(t *testing.T) {
 func TestLoadRejectsSMTPInProduction(t *testing.T) {
 	t.Parallel()
 
-	paths := writeConfigPair(t, testDefaultYAML, "mode: production\nmail:\n  transport: smtp\nauth:\n  web_base_url: https://www.heyblog.net\n")
+	paths := writeConfigPair(t, testDefaultYAML, "mode: production\nmail:\n  transport: smtp\nauth:\n  web_base_url: https://auth.heyblog.net\n")
 	_, err := load(paths, serviceEnvironment)
 	if err == nil || !strings.Contains(err.Error(), "mail.transport") {
 		t.Fatalf("load() error = %v, want production SMTP policy error", err)

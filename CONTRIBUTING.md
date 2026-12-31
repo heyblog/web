@@ -53,8 +53,9 @@ cp .env.development.example .env.development
 | --- | --- |
 | API → PostgreSQL | `API_MIGRATION_DATABASE_URL` 使用迁移角色，`API_DATABASE_URL` 使用运行时角色 |
 | API → Redis、Mailpit | `API_REDIS_URL` 和 `API_MAIL_SMTP_URL` 分别指向对应服务 |
-| Web → API | `WEB_API_BASE_URL` 填 API 源地址，两端共用 `API_WEB_TOKEN` |
-| Worker → API | `TASK_WORKER_API_URL` 填 API 源地址，两端共用 `API_TASK_WORKER_TOKEN` |
+| 主站 → API | `WEB_API_BASE_URL=http://127.0.0.1:10106`，两端共用 `API_WEB_TOKEN` |
+| 认证站 → API | `AUTH_API_BASE_URL=http://127.0.0.1:10006`，两端共用 `API_AUTH_WEB_TOKEN`，必须与主站密钥不同 |
+| Worker → API | `TASK_WORKER_API_URL=http://127.0.0.1:10206`，两端共用 `API_TASK_WORKER_TOKEN` |
 | API 健康检查 | 单独设置 `API_HEALTHCHECK_TOKEN` |
 
 如需自定义 API 监听端口或邮件传输方式，将 [API 配置示例](./apps/api/config/conf.development.example.yaml)复制为同目录下的 `conf.yaml` 并修改。省略该文件时使用开发模式和默认配置。
@@ -63,7 +64,7 @@ cp .env.development.example .env.development
 
 ### 启动与停止
 
-联调 Edge 时需要支持 `req -addext` 的 OpenSSL。以下命令检查六个端口，启动并等待 PostgreSQL、Redis 和 Mailpit 就绪，然后启动本地 HTTPS 网关、两个执行器、API、Worker 和 Web。
+联调 Edge 时需要支持 `req -addext` 的 OpenSSL。以下命令检查应用与网关的监听端口，启动并等待 PostgreSQL、Redis 和 Mailpit 就绪，然后启动本地 HTTPS 网关、两个执行器、API、Worker 和 Web。
 
 ```bash
 mise run //:app:dev:full
@@ -93,12 +94,14 @@ docker compose -f infra/docker/docker-compose.env.yaml down
 
 | 服务 | 默认入口 | 单独启动 |
 | --- | --- | --- |
-| [API](./apps/api/README.md) | [Swagger UI](http://127.0.0.1:10201/swagger/) | `mise run //apps/api:dev` |
-| [Web](./apps/web/README.md) | [本地网站](http://127.0.0.1:10101) | `mise run //apps/web:dev` |
+| [API](./apps/api/README.md) | [Swagger UI](http://127.0.0.1:10206/swagger/) | `mise run //apps/api:dev` |
+| [Web](./apps/web/README.md) | [主站](http://127.0.0.1:10101) 和[认证站](http://127.0.0.1:10001) | `mise run //apps/web:dev` |
 | [Worker](./apps/worker/README.md) | [就绪检查](http://127.0.0.1:10301/health/ready) | `mise run //apps/worker:dev` |
-| [API HTTPS](./apps/edge/README.md#本地配对) | `https://127.0.0.1:10206` | `mise run //apps/edge:dev` 同时启动下列两个执行器 |
+| [API HTTPS](./apps/edge/README.md#本地配对) | `https://127.0.0.1:8443` | `mise run //apps/edge:dev` 同时启动下列两个执行器 |
 | Cloudflare | `https://127.0.0.1:10401/v1/execute` | 随 API HTTPS 启动 |
 | EdgeOne | `https://127.0.0.1:10406/v1/execute` | 随 API HTTPS 启动 |
+
+API 进程还在 `127.0.0.1:10201` 提供对外接口和站点签名公钥。巡检、Edge 和 Worker 使用 `127.0.0.1:10206`。
 
 分开启动时，先启动 Edge，看到三个 HTTPS 地址后再启动 API 和 Worker。重启 Edge 会更换开发证书，需要同时重启 API 和 Worker。
 
@@ -120,10 +123,10 @@ mise run //apps/api:seed:demo
 
 | 平台 | 环境变量 | Web 回调地址 |
 | --- | --- | --- |
-| GitHub | `API_GITHUB_CLIENT_ID`、`API_GITHUB_CLIENT_SECRET` | `http://127.0.0.1:10101/auth/github/callback` |
-| BlogsClub | `API_BLOGSCLUB_CLIENT_ID`、`API_BLOGSCLUB_CLIENT_SECRET` | `http://127.0.0.1:10101/auth/blogsclub/callback` |
+| GitHub | `API_GITHUB_CLIENT_ID`、`API_GITHUB_CLIENT_SECRET` | `http://127.0.0.1:10001/auth/github/callback` |
+| BlogsClub | `API_BLOGSCLUB_CLIENT_ID`、`API_BLOGSCLUB_CLIENT_SECRET` | `http://127.0.0.1:10001/auth/blogsclub/callback` |
 
-回调先到达 Web，再由服务端交给 API 完成授权。自定义 Web 地址时，同步调整 API 的 `auth.web_base_url` 和平台登记的回调地址。
+回调先到达认证站，由服务端交给认证 API 完成授权。生产环境将 `auth.web_base_url` 设为 `https://auth.heyblog.net`，并在第三方平台登记该域名下的对应回调地址。
 
 ## 开发规范
 
@@ -220,7 +223,7 @@ mise run verify
 ```
 
 > [!NOTE]
-> 需要竞态检测、集成测试、安全扫描和容器验证时，准备好 Docker 和网络连接，再运行 `mise run verify:full`。这项扩展检查不包含 Edge 测试，涉及 Edge 时另运行 `mise run //apps/edge:test`。
+> 需要竞态检测、集成测试、安全扫描和容器验证时，准备好 Docker 和网络连接，再运行 `mise run verify:full`。扩展检查包含 Edge 测试和构建。单独运行 `mise run container:verify` 可校验 Compose、构建并扫描三个镜像，同时检查 API 和 Worker 运行文件及 Web 的两个入口。
 
 ### 处理安全扫描结果
 

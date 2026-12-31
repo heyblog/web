@@ -13,13 +13,13 @@ mise run //apps/edge:build
 
 ### 本地配对
 
-安装 OpenSSL 后运行 `mise run //:app:dev:full`。已有开发依赖时也可以先运行 `mise run //apps/edge:dev`，等三个 HTTPS 地址出现后，再在另一终端运行 `mise run //:app:dev`。API HTTP 入口使用 `127.0.0.1:10201`。开发脚本将本次联调的 `API_PUBLIC_ORIGIN` 指向本地网关。三个 HTTPS 端口可在开发配置中通过 `EDGE_DEV_API_PORT`、`EDGE_DEV_CF_PORT`、`EDGE_DEV_EO_PORT` 调整。
+安装 OpenSSL 后运行 `mise run //:app:dev:full`。已有开发依赖时也可以先运行 `mise run //apps/edge:dev`，等三个 HTTPS 地址出现后，再在另一终端运行 `mise run //:app:dev`。本地 HTTPS 网关将站点签名公钥请求转发到 `127.0.0.1:10201`，将 Edge 公钥和授权请求转发到 `127.0.0.1:10206`。开发脚本将本次联调的 `API_PUBLIC_ORIGIN` 指向本地网关。三个 HTTPS 端口可在开发配置中通过 `EDGE_DEV_API_PORT`、`EDGE_DEV_CF_PORT`、`EDGE_DEV_EO_PORT` 调整。
 
 1. 系统管理员打开 [Edge 节点](http://127.0.0.1:10101/tasks/edge)，检查签名状态，分别生成平台服务密钥。已有连接时，先确认是否需要更换，首次联调可使用独立开发数据库。
 2. 为 CF 填写 `https://127.0.0.1:10401/v1/execute`，为 EO 填写 `https://127.0.0.1:10406/v1/execute`。每个平台都要点击「验证连接并刷新 JWKS」，等待 5 秒，再启用新密钥。
 3. 检查 [Worker 就绪状态](http://127.0.0.1:10301/health/ready)是否返回 204。在任务工作区确认两个平台已配对并有双路 Worker，然后在[试请求](http://127.0.0.1:10101/tasks/probes)中选择演示站点。
 
-网关只转发 `https://127.0.0.1:10206/.well-known/heyblog-edge-jwks.json`、`https://127.0.0.1:10206/.well-known/heyblog-proof-jwks.json` 和三个 POST 接口 `/api/edge/challenge`、`/api/edge/consume`、`/api/edge/advance`。两个执行器独立缓存公钥，照常校验 JWT 并通过 Redis 核销。证书仅供本次开发进程使用，有效期 7 天，私钥只保存在内存中。浏览器可能提示证书不受信任，请用管理页检查 JWKS。无需修改系统信任设置。遇到证书过期或连接失败时，核对端口并重启整组应用。
+网关只转发 `https://127.0.0.1:8443/.well-known/heyblog-edge-jwks.json`、`https://127.0.0.1:8443/.well-known/heyblog-proof-jwks.json` 和三个 POST 接口 `/api/edge/challenge`、`/api/edge/consume`、`/api/edge/advance`。两个执行器独立缓存公钥，照常校验 JWT 并通过 Redis 核销。证书仅供本次开发进程使用，有效期 7 天，私钥只保存在内存中。浏览器可能提示证书不受信任，请用管理页检查 JWKS。无需修改系统信任设置。遇到证书过期或连接失败时，核对端口并重启整组应用。
 
 ### 演示站点与公网模式
 
@@ -40,7 +40,7 @@ mise run //apps/edge:build
 
 ### 首次部署前
 
-1. 按 [API 部署说明](../api/README.md)配置签名主密钥、公开 HTTPS 源和共享 Redis。对照 [Nginx 配置](../../infra/nginx/heyblog.conf)放行两套 JWKS 的 GET 请求，以及下文的挑战、核销和换签接口。保留 API 返回的 ETag。
+1. 按 [API 部署说明](../api/README.md)配置签名主密钥、公开 HTTPS 源和共享 Redis。核对 [Nginx 配置](../../infra/nginx/heyblog.conf)是否将站点签名公钥转发到 `127.0.0.1:10201`，将 Edge 请求转发到 `127.0.0.1:10206`。验证两套 JWKS 的 GET 请求和下文的挑战、核销及换签接口，保留 API 返回的 ETag。
 2. 将仓库根目录的 [`.env.edge.example`](../../.env.edge.example) 复制为 `.env.edge`，仅允许部署用户读写。也可以从部署环境注入同名变量，已设置的进程变量优先。填写共用的 `EDGE_JWKS_URL` 和本次部署的平台配置。不要把 API 签名主密钥或 Worker 令牌填入此文件。
 3. 将 `EDGE_JWKS_URL` 中的 `api.example.com` 换成 API 的公开 HTTPS 域名。保留完整路径 `/.well-known/heyblog-edge-jwks.json`，去掉凭据、查询参数和片段。站点验签使用另一套 Proof JWKS。
 

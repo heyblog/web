@@ -4,7 +4,7 @@ import test from 'node:test';
 import { forwardSiteSubmission } from '../src/api/site-submission/proxy.server.ts';
 
 const configuration = {
-  apiBaseUrl: 'http://api.internal:10201',
+  apiBaseUrl: 'http://api.internal:10106',
   apiWebToken: 'test-web-service-token-0123456789abcdef',
 };
 
@@ -25,7 +25,7 @@ test('forwards a same-origin JSON mutation through the authenticated service bou
 
   assert.equal(response.status, 201);
   assert.deepEqual(await response.json(), { audit_id: 'audit-id' });
-  assert.equal(upstreamRequest?.url, 'http://api.internal:10201/api/web/submissions');
+  assert.equal(upstreamRequest?.url, 'http://api.internal:10106/api/web/submissions');
   const headers = new Headers(upstreamRequest?.init?.headers);
   assert.equal(headers.get('X-HeyBlog-Web-Token'), configuration.apiWebToken);
   assert.equal(headers.get('Content-Type'), 'application/json');

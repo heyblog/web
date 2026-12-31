@@ -26,7 +26,7 @@ func probeReadiness(ctx context.Context, configuration config.Config, client htt
 			host = "127.0.0.1"
 		}
 	}
-	endpoint := "http://" + net.JoinHostPort(host, strconv.Itoa(configuration.Server.Port)) + "/health/ready"
+	endpoint := "http://" + net.JoinHostPort(host, strconv.Itoa(configuration.Server.InternalPort)) + "/health/ready"
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return fmt.Errorf("create readiness probe: %w", err)

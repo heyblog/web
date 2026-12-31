@@ -35,8 +35,7 @@ RUN apt-get update \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 ENV NODE_ENV=production \
-    HOST=0.0.0.0 \
-    PORT=10101
+    HOST=0.0.0.0
 
 LABEL org.opencontainers.image.title="HeyBlog Web"
 
@@ -44,10 +43,10 @@ COPY --from=builder --chown=node:node /workspace/apps/web/dist ./dist
 
 USER node
 
-EXPOSE 10101
+EXPOSE 10001 10101
 
 HEALTHCHECK --interval=15s --timeout=5s --retries=6 \
-  CMD node -e "fetch('http://127.0.0.1:' + process.env.PORT).then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+  CMD node -e "Promise.all([10001,10101].map(port=>fetch('http://127.0.0.1:'+port+'/healthz'))).then(responses=>process.exit(responses.every(r=>r.ok)?0:1)).catch(()=>process.exit(1))"
 
 STOPSIGNAL SIGTERM
 

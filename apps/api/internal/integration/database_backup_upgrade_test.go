@@ -21,6 +21,12 @@ func TestDatabaseBackupSchemaElevenUpgradeAndRestore(t *testing.T) {
 	require.NoError(t, source.pool.QueryRow(ctx, `INSERT INTO directory.sites(short_id,name,normalized_host,blog_status)
  VALUES('Upgrade11','Upgrade','upgrade.example.test','BLOG') RETURNING id::text`).Scan(&site))
 	_, err = source.admin.Exec(ctx, `
+ WITH clients AS (
+  INSERT INTO identity.api_clients(name,audience,created_by)
+  SELECT n,'INTERNAL',id FROM identity.users CROSS JOIN unnest(ARRAY['sole','mixed']) n WHERE username='upgrade_admin' RETURNING id,name
+ )
+ INSERT INTO identity.api_client_scopes(client_id,scope)
+ SELECT id,'data_import.write' FROM clients UNION ALL SELECT id,'example.call' FROM clients WHERE name='mixed';
  WITH u AS (
   INSERT INTO identity.users(email,username,display_name) VALUES ('member@example.test','upgrade_member','Member') RETURNING id,email
  ), c AS (
@@ -47,7 +53,9 @@ func TestDatabaseBackupSchemaElevenUpgradeAndRestore(t *testing.T) {
 		t.Helper()
 		var valid bool
 		require.NoError(t, f.admin.QueryRow(ctx, `SELECT
-    (SELECT max(version_id)=46 FROM migration.goose_db_version)
+    (SELECT max(version_id)=48 FROM migration.goose_db_version)
+    AND EXISTS(SELECT FROM identity.api_clients WHERE name='sole' AND disabled_at IS NOT NULL)
+    AND EXISTS(SELECT FROM identity.api_clients c JOIN identity.api_client_scopes s ON c.id=s.client_id WHERE c.name='mixed' AND c.disabled_at IS NULL AND s.scope='example.call')
     AND NOT EXISTS(SELECT FROM pg_views WHERE schemaname='directory')
     AND NOT EXISTS(SELECT FROM pg_constraint WHERE contype='f' AND NOT convalidated)
     AND EXISTS(SELECT FROM identity.password_reset_tokens WHERE token_hash='legacy-reset' AND (consumed_at IS NOT NULL)=$3)

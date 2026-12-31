@@ -14,7 +14,9 @@ import { loadUsersPage } from '../src/application/management/users-page.server.t
 import { systemActor } from './fixtures/managed-users.ts';
 
 const authEnvironment = {
-  WEB_API_BASE_URL: 'http://api.internal:10201',
+  AUTH_API_BASE_URL: 'http://auth.internal:10006',
+  API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+  WEB_API_BASE_URL: 'http://api.internal:10106',
   API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
 };
 
@@ -62,7 +64,7 @@ test('auth API forwards only service credentials and browser cookies', async () 
     );
 
     // Then
-    assert.equal(upstreamRequest?.url, 'http://api.internal:10201/api/web/auth/me');
+    assert.equal(upstreamRequest?.url, 'http://auth.internal:10006/api/web/auth/me');
     assert.equal(upstreamRequest?.headers.get('Cookie'), 'heyblog_access_token=current');
     assert.equal(
       upstreamRequest?.headers.get('X-HeyBlog-Web-Token'),
@@ -323,7 +325,7 @@ test('refresh-only sessions resume pending confirmation and preserve the protect
   assert.deepEqual(headers.getSetCookie(), rotated);
   assert.deepEqual(
     calls.map((call) => call.url),
-    [authEnvironment.WEB_API_BASE_URL + '/api/web/auth/refresh'],
+    [authEnvironment.AUTH_API_BASE_URL + '/api/web/auth/refresh'],
   );
 });
 

@@ -21,7 +21,7 @@ import (
 
 func TestAccountSecurity(t *testing.T) {
 	fixture := newCredentialFixture(t)
-	require.NoError(t, auth.RegisterRoutes(fixture.router.API, fixture.auth, credentialWebToken))
+	require.NoError(t, auth.RegisterRoutes(fixture.router.API, fixture.auth, credentialWebToken, credentialAuthToken))
 
 	t.Run("only one concurrent refresh can replace a session", func(t *testing.T) {
 		ctx := t.Context()

@@ -11,7 +11,9 @@
   same-origin Referer and no conflicting Origin. Reject navigation, cross-origin requests
   and missing evidence. Forward a single validated trusted X-Real-IP in both address headers.
   Never extend browser-supplied forwarding chains.
-- Auth forwarding retains Web token, Cookie, Set-Cookie and manual redirects. Callers validate
+- Auth forwarding selects the service credential by browser audience and the upstream
+  origin by route. Preserve Cookie, Set-Cookie and manual redirects. Map Auth session
+  and OAuth cookies to a separate browser namespace, including refresh and deletion. Callers validate
   local destinations. Never relay arbitrary Location or transport headers. Browser adapters
   preserve methods, query order, body, signal, timeout, error codes and request counts.
   Never automatically retry mutations.

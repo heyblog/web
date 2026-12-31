@@ -5,8 +5,10 @@ import {
   type OAuthProvider,
   parseOAuthCompletion,
 } from '../../api/auth/oauth.types.ts';
+import { endpoints } from '../../shared/origins.server.ts';
 
 import { loginLocation, safeNext } from './auth-routing.ts';
+import { webSignIn } from './sso.server.ts';
 
 export async function startOAuth(request: Request, provider: OAuthProvider): Promise<Response> {
   const incoming = new URL(request.url);
@@ -115,9 +117,11 @@ export async function completeOAuth(
     };
   }
   const next =
-    result.intent === 'login' && result.outcome === 'error'
-      ? loginLocation(result.next)
-      : safeNext(result.next);
+    endpoints(incoming).isAuth && result.intent === 'login' && result.outcome === 'success'
+      ? webSignIn(result.next, 'continue')
+      : result.intent === 'login' && result.outcome === 'error'
+        ? loginLocation(result.next)
+        : safeNext(result.next);
   if (result.mode === 'redirect') {
     const target = new URL(next, incoming.origin);
     if (result.outcome === 'error')

@@ -32,7 +32,7 @@ func registerProbeRoutes(api huma.API, r Routes) {
 	create := r.operation("create-edge-probe", "POST", "tasks/probes")
 	create.DefaultStatus = http.StatusAccepted
 	create.Errors = append(create.Errors, 429)
-	httpapi.Register(api, create, func(ctx context.Context, in *bodyInput[probeInput]) (*output[accepted], error) {
+	httpapi.RegisterWeb(api, create, func(ctx context.Context, in *bodyInput[probeInput]) (*output[accepted], error) {
 		user, err := r.authorize(ctx, false)
 		if err != nil {
 			return nil, err
@@ -43,7 +43,7 @@ func registerProbeRoutes(api huma.API, r Routes) {
 		}
 		return out, err
 	})
-	httpapi.Register(api, r.operation("read-edge-probe", "GET", "tasks/probes/{id}"), func(ctx context.Context, in *IDInput) (*output[probeResult], error) {
+	httpapi.RegisterWeb(api, r.operation("read-edge-probe", "GET", "tasks/probes/{id}"), func(ctx context.Context, in *IDInput) (*output[probeResult], error) {
 		user, err := r.authorize(ctx, false)
 		if err != nil {
 			return nil, err
@@ -58,10 +58,10 @@ func registerProbeRoutes(api huma.API, r Routes) {
 			MaxBodyBytes: 32 << 10, Security: []map[string][]string{{"apiBearer": {}}},
 			Middlewares: huma.Middlewares{httpapi.HumaBearerAuthorization(r.WorkerToken, "task-worker")}, Errors: []int{401, 409, 422, 500}}
 	}
-	httpapi.Register(api, operation("claim-edge-probe", "claim"), func(ctx context.Context, in *workerBody[taskprotocol.WorkerInput]) (*output[*taskprotocol.ProbeWork], error) {
+	httpapi.RegisterPrivate(api, operation("claim-edge-probe", "claim"), func(ctx context.Context, in *workerBody[taskprotocol.WorkerInput]) (*output[*taskprotocol.ProbeWork], error) {
 		return response(r.Probes.claim(ctx, in.Body))
 	})
-	httpapi.Register(api, operation("authorize-edge-probe", "{id}/authorize"), func(ctx context.Context, in *workerTarget[taskprotocol.ProbeAuthorization]) (*output[taskprotocol.Permit], error) {
+	httpapi.RegisterPrivate(api, operation("authorize-edge-probe", "{id}/authorize"), func(ctx context.Context, in *workerTarget[taskprotocol.ProbeAuthorization]) (*output[taskprotocol.Permit], error) {
 		a := in.Body
 		permit, err := r.Probes.authorize(ctx, in.ID, a)
 		if err == nil && permit.EdgeToken != "" {
@@ -69,7 +69,7 @@ func registerProbeRoutes(api huma.API, r Routes) {
 		}
 		return response(permit, err)
 	})
-	httpapi.Register(api, operation("report-edge-probe", "{id}/report"), func(ctx context.Context, in *workerTarget[taskprotocol.ProbeReport]) (*output[accepted], error) {
+	httpapi.RegisterPrivate(api, operation("report-edge-probe", "{id}/report"), func(ctx context.Context, in *workerTarget[taskprotocol.ProbeReport]) (*output[accepted], error) {
 		return response(accepted{in.ID}, r.Probes.report(ctx, in.ID, in.Body))
 	})
 }

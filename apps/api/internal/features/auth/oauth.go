@@ -42,6 +42,9 @@ func (service *Service) OAuthStart(ctx context.Context, request *http.Request, p
 	if (options.Mode != "popup" && options.Mode != "redirect") || (options.Intent != "login" && options.Intent != "bind" && options.Intent != "site-claim" && options.Intent != "email-change") {
 		return OAuthStartResult{}, newAuthError("invalid_oauth_intent", 422, "OAuth mode or intent is invalid")
 	}
+	if !matchesOAuthAudience(ctx, options.Intent) {
+		return OAuthStartResult{}, newAuthError("invalid_oauth_intent", 403, "OAuth intent is unavailable for this service")
+	}
 	state := oauthState{OAuthStartOptions: options, Provider: provider, ExpiresAt: time.Now().Add(oauthStateTTL)}
 	state.Next = safeOAuthNext(options.Next)
 	if options.Intent != "login" {
@@ -70,6 +73,11 @@ func (service *Service) OAuthStart(ctx context.Context, request *http.Request, p
 	if err != nil {
 		return OAuthStartResult{}, err
 	}
+	if options.Intent != "login" {
+		token = "w_" + token
+	} else {
+		token = "a_" + token
+	}
 	target, err := adapter.authorizationURL(token)
 	if err != nil {
 		return OAuthStartResult{}, err
@@ -96,7 +104,7 @@ func (service *Service) OAuthCallback(ctx context.Context, request *http.Request
 		return OAuthCompletion{}, repositoryError("consume OAuth state", err)
 	}
 	var state oauthState
-	if err := json.Unmarshal([]byte(value), &state); err != nil || state.Provider != provider || !time.Now().Before(state.ExpiresAt) {
+	if err := json.Unmarshal([]byte(value), &state); err != nil || state.Provider != provider || !matchesOAuthAudience(ctx, state.Intent) || !time.Now().Before(state.ExpiresAt) {
 		return OAuthCompletion{}, newAuthError("invalid_oauth_state", 400, "OAuth state is invalid")
 	}
 	result := OAuthResult{Provider: provider.slug(), State: token, Intent: state.Intent, Mode: state.Mode, Next: state.Next, ClaimID: state.ClaimID, EmailChangeID: state.EmailChangeID, Outcome: "error"}

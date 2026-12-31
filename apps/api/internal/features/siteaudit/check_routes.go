@@ -107,27 +107,31 @@ func RegisterSiteChecks(api huma.API, repo *Repository, auth apikey.Authenticato
 	registerCheck(api, r, "GET", "sites", repo.checkSites)
 	registerCheck(api, r, "GET", "history", repo.checkHistory)
 	registerCheck(api, r, "POST", "authorize", r.authorize)
-	registerCheck(api, r, "POST", "preview", repo.previewCheck)
-	registerCheck(api, r, "POST", "apply", repo.applyCheck)
-	registerCheck(api, r, "POST", "calibration-preview", repo.previewCalibration)
-	registerCheck(api, r, "POST", "calibration-apply", repo.applyCalibration)
-	registerCheck(api, r, "POST", "resource-calibration-preview", repo.previewResourceCorrection)
-	registerCheck(api, r, "POST", "resource-calibration-apply", repo.applyResourceCorrection)
+	registerCheck(api, r, "GET", "sites/{id}", repo.editDetail)
+	registerCheck(api, r, "GET", "options", func(ctx context.Context, _ *struct{}) (SubmissionOptions, error) { return repo.Options(ctx) })
+	registerCheck(api, r, "POST", "preview", repo.previewChange)
+	registerCheck(api, r, "POST", "apply", repo.applyChange)
 }
 
 func registerCheck[I, O any](api huma.API, r checkRoutes, method, name string, fn func(context.Context, *I) (O, error)) {
 	scope := apikey.ScopeSiteCheckRead
-	if name == "apply" || name == "calibration-apply" || name == "resource-calibration-apply" {
+	description := ""
+	if name == "apply" {
 		scope = apikey.ScopeSiteCheckWrite
+		description = "Apply a previewed change. Manual profile edits also require site_check.edit."
 	}
-	httpapi.Register(api, huma.Operation{
+	operationID := "site-check-" + name
+	if name == "sites/{id}" {
+		operationID = "site-check-detail"
+	}
+	httpapi.RegisterInternal(api, huma.Operation{
 		Method: method, Path: "/api/internal/v1/site-checks/" + name,
-		OperationID: "site-check-" + name, Tags: []string{"site checks"},
-		Errors:   []int{400, 401, 403, 409, 422, 429, 503},
+		OperationID: operationID, Description: description, Tags: []string{"site checks"},
+		Errors:   []int{400, 401, 403, 404, 409, 422, 429, 503},
 		Security: []map[string][]string{{"apiBearer": {string(scope)}}},
 		Middlewares: huma.Middlewares{
 			apikey.HumaAuthorization(r.auth, apikey.AccessPolicy{Audiences: []apikey.Audience{apikey.AudienceInternal}, Scope: scope}),
-			httpapi.HumaRateLimit(ratelimit.New(r.cache), ratelimit.Policy{Name: "site_check_" + name, Capacity: 100, RefillTokens: 50, RefillInterval: time.Second}),
+			httpapi.HumaRateLimit(ratelimit.New(r.cache), ratelimit.Policy{Name: strings.ReplaceAll(operationID, "-", "_"), Capacity: 100, RefillTokens: 50, RefillInterval: time.Second}),
 		},
 	},
 		func(ctx context.Context, in *I) (*checkOutput[O], error) {
@@ -138,6 +142,10 @@ func registerCheck[I, O any](api huma.API, r checkRoutes, method, name string, f
 				var expected *apperror.Error
 				if errors.As(err, &expected) {
 					return nil, expected
+				}
+				var problem *ServiceError
+				if errors.As(err, &problem) || errors.Is(err, ErrSiteURLPurposeConflict) || errors.Is(err, ErrInvalidSubmission) {
+					return nil, mapServiceError(err, operationID)
 				}
 				return nil, apperror.Wrap(err, apperror.KindUnavailable, apperror.CodeServiceUnavailable, "site check is unavailable", "site check "+name)
 			}

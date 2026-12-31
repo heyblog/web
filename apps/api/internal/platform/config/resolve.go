@@ -36,6 +36,7 @@ func resolve(values fileConfig, getenv getenvFunc) (Config, error) {
 		return Config{}, err
 	}
 
+	values.Server.Host = host
 	configuration := Config{
 		Edge:                 env.edgeConfig(values.Mode),
 		Build:                env.buildConfig(),
@@ -43,7 +44,8 @@ func resolve(values fileConfig, getenv getenvFunc) (Config, error) {
 		MigrationDatabaseURL: env.externalURL("API_MIGRATION_DATABASE_URL", "postgres", "postgresql"),
 		HealthcheckToken:     env.bearerToken("API_HEALTHCHECK_TOKEN"),
 		WebToken:             env.bearerToken("API_WEB_TOKEN"),
-		Server:               ServerConfig{Host: host, Port: values.Server.Port},
+		AuthWebToken:         env.bearerToken("API_AUTH_WEB_TOKEN"),
+		Server:               values.Server,
 		Database: DatabaseConfig{
 			URL:                   env.externalURL("API_DATABASE_URL", "postgres", "postgresql"),
 			MaxConnections:        int32(values.Database.MaxConnections),
@@ -92,6 +94,9 @@ func resolve(values fileConfig, getenv getenvFunc) (Config, error) {
 		Auth:      env.authConfig(values.Mode, values.Auth),
 		BackupCOS: backupCOS,
 	}
+	if configuration.AuthWebToken != "" && configuration.AuthWebToken == configuration.WebToken {
+		env.issue("API_AUTH_WEB_TOKEN", "must differ from API_WEB_TOKEN")
+	}
 	if err := env.err(); err != nil {
 		return Config{}, err
 	}
@@ -105,11 +110,26 @@ func (configuration Config) validate() error {
 	if configuration.Mode != ModeDevelopment && configuration.Mode != ModeProduction {
 		return fmt.Errorf("mode must be development or production")
 	}
-	if configuration.Server.Port < 1 || configuration.Server.Port > 65535 {
-		return fmt.Errorf("server.port must be from 1 to 65535")
-	}
-	if configuration.Mode == ModeProduction && configuration.Server.Port != productionPort {
-		return fmt.Errorf("server.port must be %d in production", productionPort)
+	used := map[int]string{}
+	for _, binding := range []struct {
+		name             string
+		port, production int
+	}{
+		{"auth_port", configuration.Server.AuthPort, 10006},
+		{"web_port", configuration.Server.WebPort, 10106},
+		{"external_port", configuration.Server.ExternalPort, 10201},
+		{"internal_port", configuration.Server.InternalPort, 10206},
+	} {
+		if binding.port < 1 || binding.port > 65535 {
+			return fmt.Errorf("server.%s must be from 1 to 65535", binding.name)
+		}
+		if configuration.Mode == ModeProduction && binding.port != binding.production {
+			return fmt.Errorf("server.%s must be %d in production", binding.name, binding.production)
+		}
+		if other := used[binding.port]; other != "" {
+			return fmt.Errorf("server.%s must differ from server.%s", binding.name, other)
+		}
+		used[binding.port] = binding.name
 	}
 	if strings.ContainsAny(configuration.Server.Host, " \t\r\n") {
 		return fmt.Errorf("server.host must not contain whitespace")

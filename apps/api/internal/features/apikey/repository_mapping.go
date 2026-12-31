@@ -28,6 +28,9 @@ func rotatedExpiration(audience Audience, previous dbgen.IdentityApiKey, now tim
 }
 
 func mapClient(row dbgen.IdentityApiClient, scopes []Scope, keys []Key) Client {
+	if scopes == nil {
+		scopes = []Scope{}
+	}
 	return Client{
 		ID: row.ID.String(), Name: row.Name, Description: row.Description, Audience: Audience(row.Audience),
 		Scopes: scopes, DisabledAt: timeValue(row.DisabledAt), CreatedAt: row.CreatedAt.Time,

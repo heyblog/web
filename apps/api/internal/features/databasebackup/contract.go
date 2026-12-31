@@ -14,6 +14,7 @@ import (
 
 type document struct {
 	legacyOAuth map[string]bool
+	retiredOnly map[string]bool
 	header      Header
 	manifest    []Manifest
 	offsets     map[string]int64

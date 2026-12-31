@@ -31,8 +31,36 @@ func (doc *document) prepareConversion(ctx context.Context, file *os.File) error
 	return err
 }
 
+const retiredScope = "data_import.write"
+
+type archivedGrant struct {
+	ClientID string `json:"client_id"`
+	Scope    string `json:"scope"`
+}
+
 func (doc document) convertRow(name string, raw json.RawMessage) (json.RawMessage, error) {
 	name = legacyDataset(name)
+	// Apply the same permission retirement as migration 48 to verified archives.
+	switch name {
+	case "identity.api_client_scopes":
+		var grant archivedGrant
+		if err := json.Unmarshal(raw, &grant); err != nil {
+			return nil, ErrInvalid
+		}
+		if grant.Scope == retiredScope {
+			return nil, nil
+		}
+	case "identity.api_clients":
+		var row map[string]json.RawMessage
+		var id string
+		if json.Unmarshal(raw, &row) != nil || json.Unmarshal(row["id"], &id) != nil {
+			return nil, ErrInvalid
+		}
+		if doc.retiredOnly[id] && string(row["disabled_at"]) == "null" {
+			row["disabled_at"] = row["updated_at"]
+			return json.Marshal(row)
+		}
+	}
 	// Legacy task ledgers have no shared signing identity. Keep feeds, validate the
 	// original transfer, then use fresh disabled profiles at restore completion.
 	if doc.header.SchemaVersion < schemaVersion {

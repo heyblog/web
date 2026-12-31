@@ -218,7 +218,7 @@ func TestSiteChecks(t *testing.T) {
 	fifth := insertBlogSite(ctx, t, f.pool, "Check0005", "Peer", "peer.example.test")
 	link := func(id, host, status string) {
 		t.Helper()
-		if _, err := f.pool.Exec(ctx, `SELECT site_relations.record_import_friend_link($1,$2,$3,$4)`, id, "https://"+host+"/", host, status); err != nil {
+		if _, err := f.pool.Exec(ctx, `SELECT directory.upsert_registered_friend_link($1,$2,$3,$4)`, id, "https://"+host+"/", host, status); err != nil {
 			t.Fatal(err)
 		}
 	}

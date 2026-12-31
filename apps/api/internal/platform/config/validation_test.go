@@ -8,7 +8,7 @@ import (
 func TestLoadRejectsNonStandardProductionPort(t *testing.T) {
 	t.Parallel()
 
-	paths := writeConfigPair(t, testDefaultYAML, "mode: production\nserver:\n  port: 10300\n")
+	paths := writeConfigPair(t, testDefaultYAML, "mode: production\nserver:\n  external_port: 10300\n")
 	if _, err := load(paths, serviceEnvironment); err == nil || !strings.Contains(err.Error(), "10201") {
 		t.Fatalf("load() error = %v, want production port policy error", err)
 	}
@@ -26,7 +26,7 @@ func TestLoadRejectsInsecureProductionWebOrigin(t *testing.T) {
 func TestLoadRejectsWebOriginWithPath(t *testing.T) {
 	t.Parallel()
 
-	paths := writeConfigPair(t, testDefaultYAML, "mode: development\nauth:\n  web_base_url: http://127.0.0.1:10101/app\n")
+	paths := writeConfigPair(t, testDefaultYAML, "mode: development\nauth:\n  web_base_url: http://127.0.0.1:10001/app\n")
 	if _, err := load(paths, serviceEnvironment); err == nil || !strings.Contains(err.Error(), "auth.web_base_url") {
 		t.Fatalf("load() error = %v, want Web origin validation error", err)
 	}
@@ -35,7 +35,7 @@ func TestLoadRejectsWebOriginWithPath(t *testing.T) {
 func TestLoadRejectsDeprecatedGithubCallbackURL(t *testing.T) {
 	t.Parallel()
 
-	paths := writeConfigPair(t, testDefaultYAML, "mode: development\nauth:\n  web_base_url: http://127.0.0.1:10101\n  github:\n    callback_url: http://127.0.0.1:10101/api/web/auth/github/callback\n")
+	paths := writeConfigPair(t, testDefaultYAML, "mode: development\nauth:\n  web_base_url: http://127.0.0.1:10001\n  github:\n    callback_url: http://127.0.0.1:10001/api/web/auth/github/callback\n")
 	if _, err := load(paths, serviceEnvironment); err == nil || !strings.Contains(err.Error(), "callback_url") {
 		t.Fatalf("load() error = %v, want deprecated callback field error", err)
 	}
@@ -47,7 +47,7 @@ func TestLoadRejectsUnknownNullAndDuplicateFields(t *testing.T) {
 	tests := map[string]string{
 		"unknown":   testDevelopmentOverrideYAML + "server:\n  typo_port: 10300\n",
 		"null":      testDevelopmentOverrideYAML + "server:\n  host: null\n",
-		"duplicate": testDevelopmentOverrideYAML + "server:\n  port: 10201\n  port: 10300\n",
+		"duplicate": testDevelopmentOverrideYAML + "server:\n  external_port: 10201\n  external_port: 10300\n",
 	}
 	for name, override := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -171,5 +171,23 @@ func TestLoadDoesNotLeakMalformedExternalURL(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "super-secret") {
 		t.Fatalf("load() error leaked a secret: %v", err)
+	}
+}
+
+func TestLoadInternalPort(t *testing.T) {
+	t.Parallel()
+	for _, override := range []string{
+		"mode: production\nserver:\n  internal_port: 10306\n",
+		testDevelopmentOverrideYAML + "server:\n  internal_port: 0\n",
+		testDevelopmentOverrideYAML + "server:\n  internal_port: 65536\n",
+		testDevelopmentOverrideYAML + "server:\n  internal_port: 10201\n",
+	} {
+		if _, err := load(writeConfigPair(t, testDefaultYAML, override), serviceEnvironment); err == nil || !strings.Contains(err.Error(), "server.internal_port") {
+			t.Fatalf("load() error = %v, want internal port policy error", err)
+		}
+	}
+	got, err := load(writeConfigPair(t, testDefaultYAML, testDevelopmentOverrideYAML+"server:\n  internal_port: 10500\n"), serviceEnvironment)
+	if err != nil || got.InternalListenAddress() != "127.0.0.1:10500" {
+		t.Fatalf("development override = %q, err = %v", got.InternalListenAddress(), err)
 	}
 }

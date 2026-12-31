@@ -52,16 +52,16 @@ func registerEmailChangeRoutes(api huma.API, service *Service, limiter mailRateL
 			Errors: []int{400, 401, 403, 404, 409, 422, 429, 503}, MaxBodyBytes: 4096,
 		})
 	}
-	httpapi.Register(api, operation("get-email-change", http.MethodGet, "", "Read email change status"), func(ctx context.Context, _ *emptyInput) (*emailChangeOutput, error) {
+	httpapi.RegisterWeb(api, operation("get-email-change", http.MethodGet, "", "Read email change status"), func(ctx context.Context, _ *emptyInput) (*emailChangeOutput, error) {
 		return emailChangeResponse(service.EmailChange(ctx, httpapi.Request(ctx)))
 	})
-	httpapi.Register(api, operation("start-email-change", http.MethodPost, "", "Start an email change"), func(ctx context.Context, input *bodyInput[emailChangeAddressInput]) (*emailChangeOutput, error) {
+	httpapi.RegisterWeb(api, operation("start-email-change", http.MethodPost, "", "Start an email change"), func(ctx context.Context, input *bodyInput[emailChangeAddressInput]) (*emailChangeOutput, error) {
 		return emailChangeResponse(service.StartEmailChange(ctx, httpapi.Request(ctx), input.Body.Email))
 	})
-	httpapi.Register(api, operation("cancel-email-change", http.MethodDelete, "", "Cancel the email change"), func(ctx context.Context, input *emailChangeHeader) (*emailChangeOutput, error) {
+	httpapi.RegisterWeb(api, operation("cancel-email-change", http.MethodDelete, "", "Cancel the email change"), func(ctx context.Context, input *emailChangeHeader) (*emailChangeOutput, error) {
 		return emailChangeResponse(service.CancelEmailChange(ctx, httpapi.Request(ctx), input.RequestID))
 	})
-	httpapi.Register(api, operation("send-email-change-code", http.MethodPost, "/send-code", "Send an email change code"), func(ctx context.Context, input *emailChangeBody[emailChangeSideInput]) (*emailChangeOutput, error) {
+	httpapi.RegisterWeb(api, operation("send-email-change-code", http.MethodPost, "/send-code", "Send an email change code"), func(ctx context.Context, input *emailChangeBody[emailChangeSideInput]) (*emailChangeOutput, error) {
 		return emailChangeResponse(service.SendEmailChangeCode(ctx, httpapi.Request(ctx), input.RequestID, input.Body.Side, func(account, email string) error {
 			policy := ratelimit.Policy{Name: "auth-email-change-mail-account", Capacity: 6, RefillTokens: 6, RefillInterval: time.Hour}
 			if err := enforceAccountRate(ctx, limiter, account, policy); err != nil {
@@ -70,16 +70,16 @@ func registerEmailChangeRoutes(api huma.API, service *Service, limiter mailRateL
 			return enforceMailRequest(ctx, limiter, email)
 		}))
 	})
-	httpapi.Register(api, operation("verify-email-change-code", http.MethodPost, "/verify-code", "Verify an email change code"), func(ctx context.Context, input *emailChangeBody[emailChangeCodeInput]) (*emailChangeOutput, error) {
+	httpapi.RegisterWeb(api, operation("verify-email-change-code", http.MethodPost, "/verify-code", "Verify an email change code"), func(ctx context.Context, input *emailChangeBody[emailChangeCodeInput]) (*emailChangeOutput, error) {
 		return emailChangeResponse(service.VerifyEmailChangeCode(ctx, httpapi.Request(ctx), input.RequestID, input.Body.Side, input.Body.Code))
 	})
-	httpapi.Register(api, operation("verify-email-change-password", http.MethodPost, "/verify-password", "Confirm identity with the current password"), func(ctx context.Context, input *emailChangeBody[emailChangePasswordInput]) (*emailChangeOutput, error) {
+	httpapi.RegisterWeb(api, operation("verify-email-change-password", http.MethodPost, "/verify-password", "Confirm identity with the current password"), func(ctx context.Context, input *emailChangeBody[emailChangePasswordInput]) (*emailChangeOutput, error) {
 		policy := ratelimit.Policy{Name: "auth-email-change-password-account", Capacity: 5, RefillTokens: 5, RefillInterval: 10 * time.Minute}
 		return emailChangeResponse(service.VerifyEmailChangePassword(ctx, httpapi.Request(ctx), input.RequestID, input.Body.Password, func(account string) error {
 			return enforceAccountRate(ctx, limiter, account, policy)
 		}))
 	})
-	httpapi.Register(api, operation("complete-email-change", http.MethodPost, "/complete", "Complete the verified email change"), func(ctx context.Context, input *emailChangeBody[emptyInput]) (*userOutput, error) {
+	httpapi.RegisterWeb(api, operation("complete-email-change", http.MethodPost, "/complete", "Complete the verified email change"), func(ctx context.Context, input *emailChangeBody[emptyInput]) (*userOutput, error) {
 		user, cookies, err := service.CompleteEmailChange(ctx, httpapi.Request(ctx), input.RequestID)
 		if err != nil {
 			return nil, mapError(err)

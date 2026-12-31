@@ -114,7 +114,9 @@ test('site management navigation follows the dedicated permission', () => {
 
 test('site management page forwards normalized filters and enforces authorization', async () => {
   Object.assign(process.env, {
-    WEB_API_BASE_URL: 'http://api.internal:10201',
+    AUTH_API_BASE_URL: 'http://auth.internal:10006',
+    API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+    WEB_API_BASE_URL: 'http://api.internal:10106',
     API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
   });
   const previous = globalThis.fetch;
@@ -153,7 +155,9 @@ test('site management page forwards normalized filters and enforces authorizatio
 
 test('site management page treats malformed successful responses as unavailable', async () => {
   Object.assign(process.env, {
-    WEB_API_BASE_URL: 'http://api.internal:10201',
+    AUTH_API_BASE_URL: 'http://auth.internal:10006',
+    API_AUTH_WEB_TOKEN: 'auth-test-service-token-0123456789abcdef',
+    WEB_API_BASE_URL: 'http://api.internal:10106',
     API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
   });
   const previous = globalThis.fetch;

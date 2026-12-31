@@ -185,7 +185,7 @@ func validateExpiration(audience Audience, expiresAt *time.Time, neverExpires bo
 func scopeAllowed(audience Audience, scope Scope) bool {
 	switch audience {
 	case AudienceInternal:
-		return scope == ScopeSiteCheckRead || scope == ScopeSiteCheckWrite || scope == ScopeDataImportWrite || scope == ScopeExampleCall
+		return scope == ScopeSiteCheckRead || scope == ScopeSiteCheckWrite || scope == ScopeSiteCheckEdit || scope == ScopeExampleCall
 	case AudienceExternal:
 		return scope == ScopeExampleCall
 	default:

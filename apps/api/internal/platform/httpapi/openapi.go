@@ -17,11 +17,41 @@ import (
 )
 
 type Router struct {
+	// Engine hosts the combined contract for in-process tests only.
 	*gin.Engine
-	API huma.API
+	Auth, Web, External *gin.Engine
+	Internal            *InternalRouter
+	API                 huma.API
 }
 
-func newContractAPI(engine *gin.Engine, logger *slog.Logger) huma.API {
+// InternalRouter uses a separate, smaller route table for proxy traffic.
+// Nginx always overwrites the marker. Its presence can only reduce access.
+type InternalRouter struct {
+	Direct, Ingress *gin.Engine
+}
+
+func (r *InternalRouter) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	if req.Header.Values("X-HeyBlog-Ingress") != nil {
+		r.Ingress.ServeHTTP(w, req)
+		return
+	}
+	r.Direct.ServeHTTP(w, req)
+}
+
+type routeAdapter struct {
+	huma.Adapter
+	listeners map[listenerKind][]huma.Adapter
+}
+
+func (a routeAdapter) Handle(op *huma.Operation, handler func(huma.Context)) {
+	a.Adapter.Handle(op, handler)
+	target, _ := op.Metadata[exposureKey].(listenerKind)
+	for _, listener := range a.listeners[target] {
+		listener.Handle(op, handler)
+	}
+}
+
+func newContractAPI(router *Router, logger *slog.Logger, middleware ...gin.HandlerFunc) huma.API {
 	jsonFormat := huma.Format{
 		Marshal: func(writer io.Writer, value any) error {
 			body, err := json.Marshal(value)
@@ -63,13 +93,27 @@ func newContractAPI(engine *gin.Engine, logger *slog.Logger) huma.API {
 		DefaultFormat:                "application/json",
 		RejectUnknownQueryParameters: false,
 	}
-	api := humagin.New(engine, contract)
+	adapter := func(engine *gin.Engine) huma.Adapter {
+		return humagin.NewWithGroup(engine, engine.Group("", middleware...), huma.Config{}).Adapter()
+	}
+	direct := adapter(router.Internal.Direct)
+	api := huma.NewAPI(contract, routeAdapter{
+		Adapter: humagin.New(router.Engine, huma.Config{}).Adapter(),
+		listeners: map[listenerKind][]huma.Adapter{
+			authListener:     {adapter(router.Auth)},
+			webListener:      {adapter(router.Web)},
+			externalListener: {adapter(router.External)},
+			internalListener: {direct, adapter(router.Internal.Ingress)},
+			privateListener:  {direct},
+		},
+	})
 	api.UseMiddleware(attachRequestContext(logger))
 	return api
 }
 
 func securitySchemes() map[string]*huma.SecurityScheme {
 	return map[string]*huma.SecurityScheme{
+		"authWebToken": {Type: "apiKey", Name: WebTokenHeader, In: "header"},
 		"webToken": {
 			Type: "apiKey",
 			Name: WebTokenHeader,
@@ -101,29 +145,31 @@ func registerOpenAPIRoutes(router *Router, mode config.Mode) {
 	if mode != config.ModeDevelopment {
 		return
 	}
-	router.GET("/openapi.json", func(ctx *gin.Context) {
-		body, err := json.Marshal(router.API.OpenAPI())
-		if err != nil {
-			_ = ctx.Error(err)
-			ctx.Abort()
-			return
+	for _, engine := range []*gin.Engine{router.Engine, router.Internal.Direct} {
+		engine.GET("/openapi.json", func(ctx *gin.Context) {
+			body, err := json.Marshal(router.API.OpenAPI())
+			if err != nil {
+				_ = ctx.Error(err)
+				ctx.Abort()
+				return
+			}
+			ctx.Data(http.StatusOK, "application/openapi+json", body)
+		})
+		engine.GET("/openapi.yaml", func(ctx *gin.Context) {
+			body, err := router.API.OpenAPI().YAML()
+			if err != nil {
+				_ = ctx.Error(err)
+				ctx.Abort()
+				return
+			}
+			ctx.Data(http.StatusOK, "application/openapi+yaml", body)
+		})
+		swaggerUI := v5emb.New("HeyBlog API", "/openapi.json", "/swagger/")
+		serveSwaggerUI := func(ctx *gin.Context) {
+			ctx.Header("Content-Security-Policy", "default-src 'none'; base-uri 'none'; connect-src 'self'; font-src 'self'; form-action 'none'; frame-ancestors 'none'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
+			swaggerUI.ServeHTTP(ctx.Writer, ctx.Request)
 		}
-		ctx.Data(http.StatusOK, "application/openapi+json", body)
-	})
-	router.GET("/openapi.yaml", func(ctx *gin.Context) {
-		body, err := router.API.OpenAPI().YAML()
-		if err != nil {
-			_ = ctx.Error(err)
-			ctx.Abort()
-			return
-		}
-		ctx.Data(http.StatusOK, "application/openapi+yaml", body)
-	})
-	swaggerUI := v5emb.New("HeyBlog API", "/openapi.json", "/swagger/")
-	serveSwaggerUI := func(ctx *gin.Context) {
-		ctx.Header("Content-Security-Policy", "default-src 'none'; base-uri 'none'; connect-src 'self'; font-src 'self'; form-action 'none'; frame-ancestors 'none'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
-		swaggerUI.ServeHTTP(ctx.Writer, ctx.Request)
+		engine.GET("/swagger", serveSwaggerUI)
+		engine.GET("/swagger/*asset", serveSwaggerUI)
 	}
-	router.GET("/swagger", serveSwaggerUI)
-	router.GET("/swagger/*asset", serveSwaggerUI)
 }

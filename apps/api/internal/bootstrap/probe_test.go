@@ -14,7 +14,7 @@ func TestProbeReadinessUsesResolvedServerPort(t *testing.T) {
 
 	configuration := applicationTestConfig()
 	configuration.Server.Host = "0.0.0.0"
-	configuration.Server.Port = 9432
+	configuration.Server.InternalPort = 9432
 	var requestedURL string
 	var authorization string
 	client := httpDoerFunc(func(request *http.Request) (*http.Response, error) {

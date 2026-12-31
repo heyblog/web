@@ -71,7 +71,7 @@ func TestPasswordResetOutcomesPreserveAnonymousResponseAndPrivateLogs(t *testing
 			fixture.logs.Reset()
 			request := httptest.NewRequest(http.MethodPost, "/api/web/auth/password/forgot", strings.NewReader(fmt.Sprintf(`{"email":%q}`, email)))
 			request.RemoteAddr = fmt.Sprintf("192.0.2.%d:12345", i+1)
-			request.Header.Set(httpapi.WebTokenHeader, credentialWebToken)
+			request.Header.Set(httpapi.WebTokenHeader, credentialAuthToken)
 			request.Header.Set("Content-Type", "application/json")
 			requestID := "reset-request-" + test.name
 			request.Header.Set(httpapi.RequestIDHeader, requestID)
@@ -93,7 +93,7 @@ func TestPasswordResetOutcomesPreserveAnonymousResponseAndPrivateLogs(t *testing
 			rawLogs := fixture.logs.String()
 			require.NotContains(t, rawLogs, email)
 			require.NotContains(t, rawLogs, fixture.actor)
-			require.NotContains(t, rawLogs, credentialWebToken)
+			require.NotContains(t, rawLogs, credentialAuthToken)
 			if test.outcome == auth.PasswordResetSent {
 				match := regexp.MustCompile(`token=([^\s]+)`).FindStringSubmatch(fixture.sender.messages[len(fixture.sender.messages)-1].Text)
 				require.Len(t, match, 2)

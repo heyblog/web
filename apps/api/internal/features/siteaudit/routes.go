@@ -60,7 +60,7 @@ func submissionOperation(id, method, path, summary string, middleware huma.Middl
 func registerSubmissionRoutes(api huma.API, service *Service, mutation, read huma.Middlewares) {
 	createOperation := submissionOperation("create-site-submission", http.MethodPost, "/api/web/submissions", "Create a site submission", mutation)
 	createOperation.DefaultStatus = http.StatusCreated
-	httpapi.Register(api, createOperation, createSubmitHandler(service))
+	httpapi.RegisterWeb(api, createOperation, createSubmitHandler(service))
 
 	for _, route := range []struct {
 		id      string
@@ -74,14 +74,14 @@ func registerSubmissionRoutes(api huma.API, service *Service, mutation, read hum
 	} {
 		operation := submissionOperation(route.id, http.MethodPost, route.path, route.summary, mutation)
 		operation.DefaultStatus = http.StatusCreated
-		httpapi.Register(api, operation, submitHandler(service, route.action))
+		httpapi.RegisterWeb(api, operation, submitHandler(service, route.action))
 	}
 
-	httpapi.Register(api, submissionOperation("query-site-submission", http.MethodPost, "/api/web/submissions/query", "Query a site submission", read), queryHandler(service))
-	httpapi.Register(api, submissionOperation("get-site-submission-options", http.MethodGet, "/api/web/submissions/options", "Get site submission options", read), optionsHandler(service))
-	httpapi.Register(api, submissionOperation("check-site-availability", http.MethodGet, "/api/web/submissions/site-availability", "Check site availability", read), availabilityHandler(service))
-	httpapi.Register(api, submissionOperation("search-submission-sites", http.MethodGet, "/api/web/submissions/sites", "Search sites for a submission", read), searchHandler(service))
-	httpapi.Register(api, submissionOperation("resolve-submission-site", http.MethodGet, "/api/web/submissions/sites/{shortId}", "Resolve a site for a submission", read), resolveHandler(service))
+	httpapi.RegisterWeb(api, submissionOperation("query-site-submission", http.MethodPost, "/api/web/submissions/query", "Query a site submission", read), queryHandler(service))
+	httpapi.RegisterWeb(api, submissionOperation("get-site-submission-options", http.MethodGet, "/api/web/submissions/options", "Get site submission options", read), optionsHandler(service))
+	httpapi.RegisterWeb(api, submissionOperation("check-site-availability", http.MethodGet, "/api/web/submissions/site-availability", "Check site availability", read), availabilityHandler(service))
+	httpapi.RegisterWeb(api, submissionOperation("search-submission-sites", http.MethodGet, "/api/web/submissions/sites", "Search sites for a submission", read), searchHandler(service))
+	httpapi.RegisterWeb(api, submissionOperation("resolve-submission-site", http.MethodGet, "/api/web/submissions/sites/{shortId}", "Resolve a site for a submission", read), resolveHandler(service))
 }
 
 func registerAuditManagementRoutes(api huma.API, service *Service, middleware huma.Middlewares) {
@@ -94,10 +94,10 @@ func registerAuditManagementRoutes(api huma.API, service *Service, middleware hu
 	registerDirectManagement(api, service, operation)
 	siteListOperation := operation("list-managed-sites", http.MethodGet, "/api/web/management/sites", "List managed sites")
 	siteListOperation.Tags = []string{"site management"}
-	httpapi.Register(api, siteListOperation, managementSiteListHandler(service))
-	httpapi.Register(api, operation("list-site-audits", http.MethodGet, "/api/web/management/site-audits", "List site audits"), managementListHandler(service))
-	httpapi.Register(api, operation("get-site-audit", http.MethodGet, "/api/web/management/site-audits/{auditId}", "Get a site audit"), managementDetailHandler(service))
-	httpapi.Register(api, operation("save-site-audit-review-draft", http.MethodPut, "/api/web/management/site-audits/{auditId}/review-draft", "Save a site audit review draft"), managementSaveReviewDraftHandler(service))
-	httpapi.Register(api, operation("discard-site-audit-review-draft", http.MethodDelete, "/api/web/management/site-audits/{auditId}/review-draft", "Discard a site audit review draft"), managementDiscardReviewDraftHandler(service))
-	httpapi.Register(api, operation("review-site-audit", http.MethodPost, "/api/web/management/site-audits/{auditId}/review", "Review a site audit"), managementReviewHandler(service))
+	httpapi.RegisterWeb(api, siteListOperation, managementSiteListHandler(service))
+	httpapi.RegisterWeb(api, operation("list-site-audits", http.MethodGet, "/api/web/management/site-audits", "List site audits"), managementListHandler(service))
+	httpapi.RegisterWeb(api, operation("get-site-audit", http.MethodGet, "/api/web/management/site-audits/{auditId}", "Get a site audit"), managementDetailHandler(service))
+	httpapi.RegisterWeb(api, operation("save-site-audit-review-draft", http.MethodPut, "/api/web/management/site-audits/{auditId}/review-draft", "Save a site audit review draft"), managementSaveReviewDraftHandler(service))
+	httpapi.RegisterWeb(api, operation("discard-site-audit-review-draft", http.MethodDelete, "/api/web/management/site-audits/{auditId}/review-draft", "Discard a site audit review draft"), managementDiscardReviewDraftHandler(service))
+	httpapi.RegisterWeb(api, operation("review-site-audit", http.MethodPost, "/api/web/management/site-audits/{auditId}/review", "Review a site audit"), managementReviewHandler(service))
 }

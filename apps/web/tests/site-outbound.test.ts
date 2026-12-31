@@ -10,7 +10,7 @@ import {
 
 const unsafeScheme = 'javascript';
 const unsafeUrl = `${unsafeScheme}:alert(1)`;
-const loadConfig = () => ({ apiBaseUrl: 'http://api.test:10201', apiWebToken: 'test-token' });
+const loadConfig = () => ({ apiBaseUrl: 'http://api.test:10106', apiWebToken: 'test-token' });
 const navigationHeaders = {
   'Sec-Fetch-Site': 'same-origin',
   'Sec-Fetch-Mode': 'navigate',
@@ -100,7 +100,7 @@ for (const scenario of navigationScenarios) {
         calls++;
         assert.equal(
           String(input),
-          'http://api.test:10201/api/web/public/sites/id/A1b2C3d4E/outbound',
+          'http://api.test:10106/api/web/public/sites/id/A1b2C3d4E/outbound',
         );
         assert.equal(init?.method, 'POST');
         assert.equal(init?.redirect, 'error');
@@ -166,7 +166,7 @@ test('impression forwarding preserves identity and throttling without exposing d
   const response = await handleImpressions(request, {
     loadConfig,
     fetch: async (input, init) => {
-      assert.equal(String(input), 'http://api.test:10201/api/web/public/site-metrics/impressions');
+      assert.equal(String(input), 'http://api.test:10106/api/web/public/site-metrics/impressions');
       assert.deepEqual(JSON.parse(String(init?.body)), { events: [event] });
       const headers = new Headers(init?.headers);
       assert.equal(headers.get('X-HeyBlog-Web-Token'), 'test-token');

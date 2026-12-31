@@ -10,7 +10,10 @@ import (
 const testDefaultYAML = `version: 1
 server:
   host: auto
-  port: 10201
+  auth_port: 10006
+  web_port: 10106
+  external_port: 10201
+  internal_port: 10206
 database:
   max_connections: 20
   min_connections: 2
@@ -58,8 +61,7 @@ health:
   readiness_timeout: 2s
   drain_delay: 5s
 auth:
-  web_base_url: http://127.0.0.1:10101
-  cookie_domain: ""
+  web_base_url: http://127.0.0.1:10001
   access_ttl: 6h
   refresh_ttl: 168h
   verification_ttl: 10m
@@ -69,7 +71,7 @@ auth:
 
 const testHealthcheckToken = "test-healthcheck-token-0123456789abcdef"
 const testWebToken = "test-web-service-token-0123456789abcdef"
-const testDevelopmentOverrideYAML = "mode: development\nauth:\n  web_base_url: http://127.0.0.1:10101\n"
+const testDevelopmentOverrideYAML = "mode: development\nauth:\n  web_base_url: http://127.0.0.1:10001\n"
 
 func TestLoadMergesRequiredOverrideAndExternalBindings(t *testing.T) {
 	t.Parallel()
@@ -84,15 +86,21 @@ http:
     allow_origins:
       - https://example.test
 auth:
-  web_base_url: https://www.heyblog.net
+  web_base_url: https://auth.heyblog.net
 `)
 	got, err := load(paths, serviceEnvironment)
 	if err != nil {
 		t.Fatalf("load() error = %v", err)
 	}
 
-	if got.Mode != ModeProduction || got.ListenAddress() != "0.0.0.0:10201" {
-		t.Fatalf("runtime = (%q, %q), want production on 0.0.0.0:10201", got.Mode, got.ListenAddress())
+	if got.Mode != ModeProduction || got.ExternalListenAddress() != "0.0.0.0:10201" {
+		t.Fatalf("runtime = (%q, %q), want production on 0.0.0.0:10201", got.Mode, got.ExternalListenAddress())
+	}
+	if got.AuthListenAddress() != "0.0.0.0:10006" || got.WebListenAddress() != "0.0.0.0:10106" {
+		t.Fatal("unexpected production service ports")
+	}
+	if got.InternalListenAddress() != "0.0.0.0:10206" {
+		t.Fatalf("production internal address = %q", got.InternalListenAddress())
 	}
 	if got.Logging.ConsoleFormat != LogFormatJSON || got.Logging.File.Enabled {
 		t.Fatalf("production logging = (%q, %t), want (json, false)", got.Logging.ConsoleFormat, got.Logging.File.Enabled)
@@ -104,10 +112,11 @@ auth:
 		got.Database.URL != serviceEnvironment("API_DATABASE_URL") ||
 		got.Redis.URL != serviceEnvironment("API_REDIS_URL") ||
 		got.HealthcheckToken != serviceEnvironment("API_HEALTHCHECK_TOKEN") ||
+		got.AuthWebToken != serviceEnvironment("API_AUTH_WEB_TOKEN") ||
 		got.WebToken != serviceEnvironment("API_WEB_TOKEN") {
 		t.Fatal("external service bindings were not loaded from the process environment source")
 	}
-	if got.Auth.WebBaseURL != "https://www.heyblog.net" {
+	if got.Auth.WebBaseURL != "https://auth.heyblog.net" {
 		t.Fatalf("Auth.WebBaseURL = %q, want production public Web origin", got.Auth.WebBaseURL)
 	}
 	if got.Mail.Transport != MailTransportSES {
@@ -118,16 +127,19 @@ auth:
 func TestLoadUsesDevelopmentModeAndAllowsPortOverride(t *testing.T) {
 	t.Parallel()
 
-	paths := writeConfigPair(t, testDefaultYAML, "mode: development\nserver:\n  port: 10300\nauth:\n  web_base_url: http://127.0.0.1:10101\n")
+	paths := writeConfigPair(t, testDefaultYAML, "mode: development\nserver:\n  external_port: 10300\nauth:\n  web_base_url: http://127.0.0.1:10001\n")
 	got, err := load(paths, serviceEnvironment)
 	if err != nil {
 		t.Fatalf("load() error = %v", err)
 	}
 
-	if got.ListenAddress() != "127.0.0.1:10300" {
-		t.Fatalf("ListenAddress() = %q, want 127.0.0.1:10300", got.ListenAddress())
+	if got.InternalListenAddress() != "127.0.0.1:10206" {
+		t.Fatalf("development internal address = %q", got.InternalListenAddress())
 	}
-	if got.Auth.WebBaseURL != "http://127.0.0.1:10101" {
+	if got.ExternalListenAddress() != "127.0.0.1:10300" {
+		t.Fatalf("ListenAddress() = %q, want 127.0.0.1:10300", got.ExternalListenAddress())
+	}
+	if got.Auth.WebBaseURL != "http://127.0.0.1:10001" {
 		t.Fatalf("Auth.WebBaseURL = %q, want local Astro origin", got.Auth.WebBaseURL)
 	}
 	if got.Logging.ConsoleFormat != LogFormatText || got.Logging.File.Enabled {
@@ -188,7 +200,7 @@ func TestLoadUsesDevelopmentDefaultsWhenOverrideIsMissing(t *testing.T) {
 	if got.Mode != ModeDevelopment {
 		t.Fatalf("Mode = %q, want %q", got.Mode, ModeDevelopment)
 	}
-	if got.Auth.WebBaseURL != "http://127.0.0.1:10101" {
+	if got.Auth.WebBaseURL != "http://127.0.0.1:10001" {
 		t.Fatalf("Auth.WebBaseURL = %q, want local Astro origin", got.Auth.WebBaseURL)
 	}
 }
@@ -200,7 +212,7 @@ func TestLoadRequiresExplicitModeWhenOverrideExists(t *testing.T) {
 		defaultYAML  string
 		overrideYAML *string
 	}{
-		"missing mode":    {defaultYAML: testDefaultYAML, overrideYAML: stringPointer("server:\n  port: 10300\n")},
+		"missing mode":    {defaultYAML: testDefaultYAML, overrideYAML: stringPointer("server:\n  external_port: 10300\n")},
 		"invalid mode":    {defaultYAML: testDefaultYAML, overrideYAML: stringPointer("mode: staging\n")},
 		"mode in default": {defaultYAML: "mode: development\n" + testDefaultYAML, overrideYAML: stringPointer("mode: development\n")},
 	}
@@ -254,6 +266,7 @@ func serviceEnvironment(key string) string {
 		"API_MAIL_SMTP_URL":              "smtp://example.test:1025",
 		"API_HEALTHCHECK_TOKEN":          testHealthcheckToken,
 		"API_WEB_TOKEN":                  testWebToken,
+		"API_AUTH_WEB_TOKEN":             "test-auth-service-token-0123456789abcdef",
 		"API_AUTH_ACCESS_SECRET":         "test-auth-access-secret-0123456789abcdef",
 		"API_AUTH_REFRESH_SECRET":        "test-auth-refresh-secret-0123456789abcdef",
 		"API_GITHUB_CLIENT_ID":           "github-client-id",

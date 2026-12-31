@@ -28,9 +28,13 @@ func TestSiteAnnotationWorkflow(t *testing.T) {
 	const host = "annotation.example.test"
 	const root = "/api/web/management/site-annotations"
 	const detailPath = root + "/" + shortID
-	id := insertSite(ctx, t, fixture.pool, shortID, "Unpublished site name", host)
+	id := insertBlogSite(ctx, t, fixture.pool, shortID, "Unpublished site name", host)
 	source := insertBlogSite(ctx, t, fixture.pool, "Annot0002", "Incoming source", "incoming.example.test")
-	if _, err := fixture.pool.Exec(ctx, `SELECT site_relations.record_import_friend_link($1,$2,$3,'ACTIVE')`, source, "https://"+host+"/", host); err != nil {
+	if _, err := fixture.pool.Exec(ctx, `SELECT directory.upsert_registered_friend_link($1,$2,$3,'ACTIVE')`, source, "https://"+host+"/", host); err != nil {
+		t.Fatal(err)
+	}
+	// Moving the target back to review archives its incoming link as evidence.
+	if _, err := fixture.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='UNREVIEWED' WHERE id=$1`, id); err != nil {
 		t.Fatal(err)
 	}
 	if res := fixture.request(http.MethodGet, root, ""); res.Code != 200 || !strings.Contains(res.Body.String(), shortID) {

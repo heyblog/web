@@ -15,7 +15,7 @@ type managedUserIDInput struct {
 }
 
 func registerManagedAccountRoutes(api huma.API, service *Service, operation func(string, string, string, string) huma.Operation) {
-	httpapi.Register(api, operation("get-managed-user", http.MethodGet, "/api/web/management/users/{id}", "Read managed user details"), func(ctx context.Context, input *managedUserIDInput) (*userOutput, error) {
+	httpapi.RegisterWeb(api, operation("get-managed-user", http.MethodGet, "/api/web/management/users/{id}", "Read managed user details"), func(ctx context.Context, input *managedUserIDInput) (*userOutput, error) {
 		actor, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, mapError(err)
@@ -26,7 +26,7 @@ func registerManagedAccountRoutes(api huma.API, service *Service, operation func
 		}
 		return &userOutput{Body: userResponseBody{User: user}}, nil
 	})
-	httpapi.Register(api, operation("create-managed-user", http.MethodPost, "/api/web/management/users", "Create an account and send a password setup link"), func(ctx context.Context, input *bodyInput[ManagedCreate]) (*managedMailOutput, error) {
+	httpapi.RegisterWeb(api, operation("create-managed-user", http.MethodPost, "/api/web/management/users", "Create an account and send a password setup link"), func(ctx context.Context, input *bodyInput[ManagedCreate]) (*managedMailOutput, error) {
 		actor, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, mapError(err)
@@ -37,7 +37,7 @@ func registerManagedAccountRoutes(api huma.API, service *Service, operation func
 		}
 		return &managedMailOutput{Body: result}, nil
 	})
-	httpapi.Register(api, operation("update-managed-profile", http.MethodPatch, "/api/web/management/users/{id}/profile", "Update account display name and email"), func(ctx context.Context, input *userPathInput[ManagedProfile]) (*userOutput, error) {
+	httpapi.RegisterWeb(api, operation("update-managed-profile", http.MethodPatch, "/api/web/management/users/{id}/profile", "Update account display name and email"), func(ctx context.Context, input *userPathInput[ManagedProfile]) (*userOutput, error) {
 		actor, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, mapError(err)
@@ -48,7 +48,7 @@ func registerManagedAccountRoutes(api huma.API, service *Service, operation func
 		}
 		return &userOutput{Body: userResponseBody{User: user}}, nil
 	})
-	httpapi.Register(api, operation("update-managed-status", http.MethodPatch, "/api/web/management/users/{id}/status", "Activate or suspend an account"), func(ctx context.Context, input *userPathInput[ManagedStatus]) (*userOutput, error) {
+	httpapi.RegisterWeb(api, operation("update-managed-status", http.MethodPatch, "/api/web/management/users/{id}/status", "Activate or suspend an account"), func(ctx context.Context, input *userPathInput[ManagedStatus]) (*userOutput, error) {
 		actor, err := service.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, mapError(err)
@@ -64,7 +64,7 @@ func registerManagedAccountRoutes(api huma.API, service *Service, operation func
 		{"send-user-password-link", "password-reset", "Send a password setup or reset link"},
 		{"send-user-verification", "verification", "Send an email verification code"},
 	} {
-		httpapi.Register(api, operation(action.id, http.MethodPost, "/api/web/management/users/{id}/"+action.path, action.summary), func(ctx context.Context, input *userPathInput[ManagedRevision]) (*managedMailOutput, error) {
+		httpapi.RegisterWeb(api, operation(action.id, http.MethodPost, "/api/web/management/users/{id}/"+action.path, action.summary), func(ctx context.Context, input *userPathInput[ManagedRevision]) (*managedMailOutput, error) {
 			actor, err := service.Current(ctx, httpapi.Request(ctx))
 			if err != nil {
 				return nil, mapError(err)

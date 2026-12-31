@@ -30,7 +30,7 @@ func latestCheckAnnotation(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (chec
  WHERE c.site_id=h.site_id AND c.kind='ANNOTATION' AND c.site_revision=h.site_revision)
  UNION ALL
  SELECT c.after_state->'profile'->>'blog_status',c.site_revision,c.created_at
- FROM site_review.site_changes c WHERE c.site_id=$1 AND c.kind='ANNOTATION'
+ FROM site_review.site_changes c WHERE c.site_id=$1 AND c.kind IN ('ANNOTATION','CHECK_EDIT')
  AND c.after_state->'profile'->>'blog_status' IS DISTINCT FROM c.before_state->'profile'->>'blog_status'
  AND NOT EXISTS(SELECT FROM site_review.site_changes u WHERE u.reverts=c.id)
  ) evidence ORDER BY revision DESC,created_at DESC LIMIT 1`, id).Scan(&out.Status, &out.Revision, &out.CreatedAt)
@@ -40,10 +40,10 @@ func latestCheckAnnotation(ctx context.Context, tx pgx.Tx, id pgtype.UUID) (chec
 	return out, err
 }
 
-type calibrationRequest struct {
+type CalibrationRequest struct {
 	Key string `json:"key" format:"uuid"`
 }
-type calibrationDecision struct {
+type CalibrationDecision struct {
 	Key      string `json:"key" format:"uuid"`
 	Revision string `json:"revision" minLength:"1"`
 }
@@ -117,7 +117,7 @@ func prepareCalibration(ctx context.Context, tx pgx.Tx, key string, write bool) 
 	return p, nil
 }
 
-func (r *Repository) previewCalibration(ctx context.Context, in *checkInput[calibrationRequest]) (calibrationPreview, error) {
+func (r *Repository) previewCalibration(ctx context.Context, in *checkInput[CalibrationRequest]) (calibrationPreview, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return calibrationPreview{}, err
@@ -127,7 +127,7 @@ func (r *Repository) previewCalibration(ctx context.Context, in *checkInput[cali
 	return p.preview, err
 }
 
-func (r *Repository) applyCalibration(ctx context.Context, in *checkInput[calibrationDecision]) (checkReceipt, error) {
+func (r *Repository) applyCalibration(ctx context.Context, in *checkInput[CalibrationDecision]) (checkReceipt, error) {
 	var rec checkReceipt
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		principal := apikey.CurrentPrincipal(ctx)

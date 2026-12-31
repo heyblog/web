@@ -66,19 +66,19 @@ func TestSiteCheckHistoricalClassificationCalibration(t *testing.T) {
  VALUES($1,$2,1,'ANNOTATION','{"blog_status":"UNREVIEWED"}','{"blog_status":"BLOG"}',now()-interval '1 hour')`, source, f.actor); err != nil {
 		t.Fatal(err)
 	}
-	inspect := call("calibration-preview", map[string]any{"key": merge["key"]}, 200)
+	inspect := call("preview", map[string]any{"action": "calibrate_classification", "key": merge["key"]}, 200)
 	if inspect["status"] != "ready" || inspect["targetId"] != target.String() || inspect["revision"] == "" {
 		t.Fatalf("calibration preview = %#v", inspect)
 	}
-	call("calibration-preview", map[string]any{"key": uuid.NewString()}, 409)
-	call("calibration-apply", map[string]any{"key": merge["key"], "revision": "stale"}, 409)
+	call("preview", map[string]any{"action": "calibrate_classification", "key": uuid.NewString()}, 409)
+	call("apply", map[string]any{"action": "calibrate_classification", "key": merge["key"], "revision": "stale"}, 409)
 	// A newer manual classification on the source supersedes its old BLOG.
 	if _, err := f.pool.Exec(ctx, `INSERT INTO site_review.site_annotation_history
  (site_id,actor_id,site_revision,source,before_snapshot,after_snapshot,created_at)
  VALUES($1,$2,2,'ANNOTATION','{"blog_status":"BLOG"}','{"blog_status":"NON_BLOG"}',now()-interval '30 minutes')`, source, f.actor); err != nil {
 		t.Fatal(err)
 	}
-	if out := call("calibration-preview", map[string]any{"key": merge["key"]}, 200); out["status"] != "no_blog_annotation" {
+	if out := call("preview", map[string]any{"action": "calibrate_classification", "key": merge["key"]}, 200); out["status"] != "no_blog_annotation" {
 		t.Fatalf("stale manual BLOG was used: %#v", out)
 	}
 	// An effective BLOG on the destination is also sufficient, provided it
@@ -88,13 +88,13 @@ func TestSiteCheckHistoricalClassificationCalibration(t *testing.T) {
  VALUES($1,$2,1,'ANNOTATION','{"blog_status":"UNREVIEWED"}','{"blog_status":"BLOG"}',now()-interval '1 hour')`, target, f.actor); err != nil {
 		t.Fatal(err)
 	}
-	inspect = call("calibration-preview", map[string]any{"key": merge["key"]}, 200)
+	inspect = call("preview", map[string]any{"action": "calibrate_classification", "key": merge["key"]}, 200)
 	if inspect["status"] != "ready" {
 		t.Fatalf("destination manual BLOG was missed: %#v", inspect)
 	}
-	decision := map[string]any{"key": merge["key"], "revision": inspect["revision"]}
-	corrected := call("calibration-apply", decision, 200)
-	retry := call("calibration-apply", decision, 200)
+	decision := map[string]any{"action": "calibrate_classification", "key": merge["key"], "revision": inspect["revision"]}
+	corrected := call("apply", decision, 200)
+	retry := call("apply", decision, 200)
 	if corrected["key"] != merge["key"] || corrected["targetId"] != target.String() || corrected["createdAt"] != retry["createdAt"] {
 		t.Fatalf("correction retry changed receipt: first=%#v retry=%#v", corrected, retry)
 	}
@@ -109,7 +109,7 @@ func TestSiteCheckHistoricalClassificationCalibration(t *testing.T) {
 	if status != "BLOG" || name != "Same profile" || feeds != 1 || receipts != 1 {
 		t.Fatalf("calibrated target lost selected data: status=%s name=%q feeds=%d receipts=%d", status, name, feeds, receipts)
 	}
-	if out := call("calibration-preview", map[string]any{"key": merge["key"]}, 200); out["status"] != "already_blog" {
+	if out := call("preview", map[string]any{"action": "calibrate_classification", "key": merge["key"]}, 200); out["status"] != "already_blog" {
 		t.Fatalf("completed correction not recognized: %#v", out)
 	}
 	if _, err := f.pool.Exec(ctx, `UPDATE site_registry.sites SET blog_status='NON_BLOG',revision=revision+1 WHERE id=$1`, target); err != nil {
@@ -120,10 +120,10 @@ func TestSiteCheckHistoricalClassificationCalibration(t *testing.T) {
  SELECT id,$2,revision,'ANNOTATION','{"blog_status":"BLOG"}','{"blog_status":"NON_BLOG"}' FROM site_registry.sites WHERE id=$1`, target, f.actor); err != nil {
 		t.Fatal(err)
 	}
-	if out := call("calibration-preview", map[string]any{"key": merge["key"]}, 200); out["status"] != "later_annotation" {
+	if out := call("preview", map[string]any{"action": "calibrate_classification", "key": merge["key"]}, 200); out["status"] != "later_annotation" {
 		t.Fatalf("later manual decision not preserved: %#v", out)
 	}
-	call("calibration-apply", decision, 200)
+	call("apply", decision, 200)
 	if err := f.pool.QueryRow(ctx, "SELECT blog_status FROM site_registry.sites WHERE id=$1", target).Scan(&status); err != nil || status != "NON_BLOG" {
 		t.Fatalf("retry overwrote later annotation: %s %v", status, err)
 	}
@@ -144,7 +144,7 @@ func TestSiteCheckHistoricalClassificationCalibration(t *testing.T) {
  VALUES($1,$2,1,'ANNOTATION','{"blog_status":"UNREVIEWED"}','{"blog_status":"BLOG"}')`, id, f.actor); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.pool.Exec(ctx, `SELECT site_relations.record_import_friend_link($1,'https://peer.example.test/','peer.example.test','ACTIVE')`, id); err != nil {
+		if _, err := f.pool.Exec(ctx, `SELECT directory.upsert_registered_friend_link($1,'https://peer.example.test/','peer.example.test','ACTIVE')`, id); err != nil {
 			t.Fatal(err)
 		}
 		in := map[string]any{"id": id.String(), "version": "1", "action": "redirect", "targetUrl": "https://" + destHost + "/"}
@@ -167,5 +167,5 @@ func TestSiteCheckHistoricalClassificationCalibration(t *testing.T) {
 	if _, err := f.service.UpdateClient(ctx, apikey.UpdateClientRecord{ID: key.Client.ID, Name: key.Client.Name, Enabled: true, Scopes: []apikey.Scope{apikey.ScopeSiteCheckRead}}); err != nil {
 		t.Fatal(err)
 	}
-	call("calibration-apply", decision, 403)
+	call("apply", decision, 403)
 }

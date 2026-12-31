@@ -67,7 +67,7 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 		return operation
 	}
 
-	httpapi.Register(api, register(huma.Operation{
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID: "get-home",
 		Method:      http.MethodGet,
 		Path:        "/api/web/public/home",
@@ -81,7 +81,7 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 		return &publicViewOutput[Home]{CacheControl: "no-store", Body: view}, nil
 	})
 
-	httpapi.Register(api, register(huma.Operation{
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID:        "list-sites",
 		Method:             http.MethodGet,
 		Path:               "/api/web/public/sites",
@@ -100,7 +100,7 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 		return &publicViewOutput[DirectoryView]{CacheControl: "no-store", Body: view}, nil
 	})
 
-	httpapi.Register(api, register(huma.Operation{
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID:        "get-site-options",
 		Method:             http.MethodGet,
 		Path:               "/api/web/public/sites/options",
@@ -118,7 +118,7 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 		return &publicViewOutput[DirectoryOptions]{CacheControl: "no-store", Body: view}, nil
 	})
 
-	httpapi.Register(api, register(huma.Operation{
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID:        "get-random-site",
 		Method:             http.MethodGet,
 		Path:               "/api/web/public/sites/random",
@@ -137,7 +137,7 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 		return &publicViewOutput[RandomSiteView]{CacheControl: "no-store", Body: view}, nil
 	})
 
-	httpapi.Register(api, register(huma.Operation{
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID: "get-site-by-identifier",
 		Method:      http.MethodGet,
 		Path:        "/api/web/public/sites/id/{identifier}",
@@ -155,7 +155,7 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 		return &publicViewOutput[SiteProfile]{CacheControl: "no-store", Body: view}, nil
 	})
 
-	httpapi.Register(api, register(huma.Operation{
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID: "get-site-checks", Method: http.MethodGet,
 		Path: "/api/web/public/sites/id/{identifier}/checks", Summary: "Get the ten latest monitoring samples for a site",
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusInternalServerError},
@@ -171,7 +171,7 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 		return &publicViewOutput[SiteChecks]{CacheControl: "no-store", Body: view}, nil
 	})
 
-	httpapi.Register(api, register(huma.Operation{
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID: "get-site-metadata", Method: http.MethodGet,
 		Path: "/api/web/public/sites/id/{identifier}/metadata", Summary: "Get site metadata for image generation",
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusServiceUnavailable},
@@ -187,7 +187,7 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 		return &publicViewOutput[SiteProfile]{CacheControl: "no-store", Body: view}, nil
 	})
 
-	httpapi.Register(api, register(huma.Operation{
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID: "get-site-by-custom-id",
 		Method:      http.MethodGet,
 		Path:        "/api/web/public/sites/custom/{customId}",

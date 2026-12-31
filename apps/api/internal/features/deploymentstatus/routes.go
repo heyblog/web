@@ -36,7 +36,7 @@ func RegisterRoutes(api huma.API, service *Service, authentication Authenticator
 		Security:    []map[string][]string{{"webToken": {}, "accessCookie": {}}},
 		Middlewares: huma.Middlewares{httpapi.HumaWebAuthorization(webToken)},
 	}
-	httpapi.Register(api, operation, func(ctx context.Context, _ *emptyInput) (*output, error) {
+	httpapi.RegisterWeb(api, operation, func(ctx context.Context, _ *emptyInput) (*output, error) {
 		user, err := authentication.Current(ctx, httpapi.Request(ctx))
 		if err != nil {
 			return nil, authenticationError(err)

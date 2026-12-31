@@ -7,18 +7,19 @@ import { parseEnv } from 'node:util';
 
 const root = join(import.meta.dirname, '..');
 const host = '127.0.0.1';
+const applicationPorts = [10001, 10006, 10101, 10106, 10201, 10206, 10301];
 const session = join(root, 'apps/edge/.dev/session.json');
 
 export function developmentPorts(env) {
   const ports = ['api', 'cf', 'eo'].map((name, i) => {
     const key = `EDGE_DEV_${name.toUpperCase()}_PORT`;
-    const raw = env[key] || ['10206', '10401', '10406'][i];
+    const raw = env[key] || ['8443', '10401', '10406'][i];
     if (!/^\d{4,5}$/u.test(raw) || Number(raw) < 1024 || Number(raw) > 65535)
       throw new Error(`${key} must be a port from 1024 to 65535.`);
     return Number(raw);
   });
-  if (new Set([...ports, 10101, 10201, 10301]).size !== 6)
-    throw new Error('Use distinct development ports for all six listeners.');
+  if (new Set([...ports, ...applicationPorts]).size !== ports.length + applicationPorts.length)
+    throw new Error('Use distinct development ports for all listeners.');
   return ports;
 }
 
@@ -34,8 +35,13 @@ export function applicationEnvironment(app, env, local) {
           );
         case 'web':
           return (
-            ['WEB_API_BASE_URL', 'API_WEB_TOKEN', 'GITHUB_TOKEN'].includes(key) ||
-            key.startsWith('WEB_BUILD_')
+            [
+              'WEB_API_BASE_URL',
+              'AUTH_API_BASE_URL',
+              'API_AUTH_WEB_TOKEN',
+              'API_WEB_TOKEN',
+              'GITHUB_TOKEN',
+            ].includes(key) || key.startsWith('WEB_BUILD_')
           );
         case 'compose':
           return /^(POSTGRES_|REDIS_HOST_PORT$|MAILPIT_|DOCKER_)/u.test(key);
@@ -146,7 +152,7 @@ async function run() {
   let local;
   if (edge) {
     const ports = developmentPorts(env);
-    for (const port of full ? [10101, 10201, 10301, ...ports] : ports) await checkPort(port);
+    for (const port of full ? [...applicationPorts, ...ports] : ports) await checkPort(port);
     if (full) {
       execFileSync(
         'docker',

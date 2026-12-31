@@ -26,6 +26,7 @@ test('development keeps page scripts and QR images working after graph workers l
   };
   let sessionStatus = 401;
   const oauthCallbacks: string[] = [];
+  let forwardedCookie: string | undefined;
   const passwordRequests: unknown[] = [];
   const api = createServer((request, response) => {
     response.setHeader('Content-Type', 'application/json');
@@ -68,6 +69,7 @@ test('development keeps page scripts and QR images working after graph workers l
       request.url?.startsWith('/api/web/auth/github/callback?') ||
       request.url?.startsWith('/api/web/auth/blogsclub/callback?')
     ) {
+      forwardedCookie = request.headers.cookie;
       oauthCallbacks.push(request.url);
       const callback = new URL(request.url, 'http://api.test');
       const provider = callback.pathname.includes('/github/') ? 'github' : 'blogsclub';
@@ -80,7 +82,7 @@ test('development keeps page scripts and QR images working after graph workers l
       } else {
         response.setHeader('Set-Cookie', [
           'oauth-state=; Path=/; Max-Age=0; HttpOnly; Secure',
-          'session=renewed; Path=/; HttpOnly; Secure',
+          'heyblog_access_token=renewed; Path=/; HttpOnly; Secure',
         ]);
         response.end(
           JSON.stringify({
@@ -154,6 +156,8 @@ test('development keeps page scripts and QR images working after graph workers l
     await once(api, 'listening');
     const address = api.address();
     assert.ok(address && typeof address === 'object');
+    process.env.AUTH_API_BASE_URL = `http://127.0.0.1:${address.port}`;
+    process.env.API_AUTH_WEB_TOKEN = 'auth-test-service-token-0123456789abcdef';
     process.env.WEB_API_BASE_URL = `http://127.0.0.1:${address.port}`;
     process.env.API_WEB_TOKEN = 'test-web-service-token-0123456789abcdef';
     process.env.WEB_BUILD_VERSION = '0.0.0';
@@ -161,13 +165,42 @@ test('development keeps page scripts and QR images working after graph workers l
     server = await dev({
       root: fileURLToPath(new URL('../', import.meta.url)),
       logLevel: 'silent',
-      server: { host: '127.0.0.1', port: 0 },
+      server: { host: '127.0.0.1', port: 10101 },
       vite: { cacheDir: join(directory, 'vite') },
     });
     assert.ok(typeof server.address === 'object');
     const origin = `http://127.0.0.1:${server.address.port}`;
+    const auth = 'http://127.0.0.1:10001';
     const get = (path: string) => fetch(origin + path, { signal: AbortSignal.timeout(120_000) });
 
+    const legacy = await fetch(origin + '/login?next=%2Fdashboard', { redirect: 'manual' });
+    assert.equal(legacy.headers.get('location'), auth + '/login?next=%2Fdashboard');
+    const begin = await fetch(auth + '/login?next=%2Fdashboard', { redirect: 'manual' });
+    const cookie = begin.headers.getSetCookie()[0].split(';')[0];
+    assert.match(cookie, /^heyblog_sso_auth_/u);
+    const authorize = await fetch(begin.headers.get('location') ?? '', { redirect: 'manual' });
+    const location = authorize.headers.get('location') ?? '';
+    assert.ok(location.startsWith(auth + '/auth/sso/callback?'));
+    assert.equal((await fetch(location, { redirect: 'manual' })).status, 400);
+    const resume = await fetch(location, { headers: { Cookie: cookie }, redirect: 'manual' });
+    assert.equal(resume.headers.get('location'), auth + '/login?next=%2Fdashboard&sso=checked');
+    assert.match(resume.headers.getSetCookie()[0], /Max-Age=0/u);
+    const bindQuery = '?state=w_' + 'A'.repeat(32) + '&code=private';
+    const bind = await fetch(auth + '/auth/github/callback' + bindQuery, { redirect: 'manual' });
+    assert.equal(bind.headers.get('location'), origin + '/auth/github/callback' + bindQuery);
+    assert.equal(bind.headers.get('referrer-policy'), 'no-referrer');
+    for (const path of [
+      '/auth/github/callback?state=a_' + 'A'.repeat(32),
+      '/api/web/auth/github/start?intent=login',
+    ])
+      assert.equal((await fetch(origin + path, { redirect: 'manual' })).status, 404);
+    for (const path of [
+      '/management',
+      '/api/web/auth/github/start?intent=bind',
+      '/api/web/public/site-directory',
+      '/privacy',
+    ])
+      assert.equal((await fetch(auth + path, { redirect: 'manual' })).status, 404);
     const waiting = await get('/auth/popup');
     assert.equal(waiting.status, 200);
     assert.equal(waiting.headers.get('Cache-Control'), 'private, no-store');
@@ -178,25 +211,25 @@ test('development keeps page scripts and QR images working after graph workers l
     assert.ok(waitingHTML.includes('关闭窗口，返回原页面'));
 
     // Auth failures return native redirects with immutable headers.
-    const failedLogin = await fetch(origin + '/api/web/auth/login', {
+    const failedLogin = await fetch(auth + '/api/web/auth/login', {
       method: 'POST',
-      headers: { Origin: origin },
+      headers: { Origin: auth },
       body: new URLSearchParams({ identifier: 'synthetic', password: 'invalid' }),
       redirect: 'manual',
     });
-    const failedOAuth = await fetch(origin + '/api/web/auth/github/start', { redirect: 'manual' });
+    const failedOAuth = await fetch(auth + '/api/web/auth/github/start', { redirect: 'manual' });
     for (const [response, status] of [
       [failedLogin, 303],
       [failedOAuth, 302],
     ] as const) {
       assert.equal(response.status, status);
-      assert.equal(response.headers.get('Location'), origin + '/login?error=unauthorized');
+      assert.equal(response.headers.get('Location'), auth + '/login?error=unauthorized');
       assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, follow');
       assert.equal(await response.text(), '');
     }
-    const mismatch = await fetch(origin + '/api/web/auth/password/reset', {
+    const mismatch = await fetch(auth + '/api/web/auth/password/reset', {
       method: 'POST',
-      headers: { Origin: origin },
+      headers: { Origin: auth },
       body: new URLSearchParams({
         token: 'synthetic-reset-token',
         password: 'new-password',
@@ -218,7 +251,7 @@ test('development keeps page scripts and QR images working after graph workers l
       redirect: 'manual',
     });
     assert.equal(logout.status, 303);
-    assert.equal(logout.headers.get('Location'), '/login');
+    assert.equal(logout.headers.get('Location'), '/auth/sso/continue?logout=1');
     assert.equal(logout.headers.get('Cache-Control'), 'private, no-store');
     assert.deepEqual(logout.headers.getSetCookie(), [
       'heyblog_access_token=; Max-Age=0; Path=/; HttpOnly; Secure',
@@ -228,10 +261,21 @@ test('development keeps page scripts and QR images working after graph workers l
     // Both public callbacks use the shared page and forward to their internal API endpoint.
     for (const provider of ['github', 'blogsclub']) {
       for (const code of ['oauth-test-secret-code', 'redirect', 'invalid']) {
-        const query = new URLSearchParams({ code, state: `${provider}-state` });
-        const response = await fetch(`${origin}/auth/${provider}/callback?${query}`, {
-          redirect: 'manual',
+        const query = new URLSearchParams({
+          code,
+          state: 'a_' + (provider === 'github' ? 'A' : 'B').repeat(32),
         });
+        const response = await fetch(`${auth}/auth/${provider}/callback?${query}`, {
+          redirect: 'manual',
+          headers: {
+            Cookie:
+              'heyblog_auth_access_token=local; heyblog_access_token=other; heyblog_auth_oauth_github_attempt=state; heyblog_oauth_github_other=wrong',
+          },
+        });
+        assert.equal(
+          forwardedCookie,
+          'heyblog_access_token=local; heyblog_oauth_github_attempt=state',
+        );
         assert.equal(response.status, code === 'redirect' ? 303 : 200);
         assert.equal(oauthCallbacks.at(-1), `/api/web/auth/${provider}/callback?${query}`);
         assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
@@ -239,10 +283,15 @@ test('development keeps page scripts and QR images working after graph workers l
         assert.match(response.headers.get('X-Robots-Tag') ?? '', /noindex/u);
         assert.deepEqual(response.headers.getSetCookie(), [
           'oauth-state=; Path=/; Max-Age=0; HttpOnly; Secure',
-          ...(code === 'invalid' ? [] : ['session=renewed; Path=/; HttpOnly; Secure']),
+          ...(code === 'invalid'
+            ? []
+            : ['heyblog_auth_access_token=renewed; Path=/; HttpOnly; Secure']),
         ]);
         if (code === 'redirect') {
-          assert.equal(response.headers.get('Location'), origin + '/dashboard/security');
+          assert.equal(
+            response.headers.get('Location'),
+            auth + '/auth/sso/continue?next=%2Fdashboard%2Fsecurity',
+          );
         } else {
           const html = await response.text();
           assert.match(html, /data-oauth-result=/u);
@@ -334,7 +383,7 @@ test('development keeps page scripts and QR images working after graph workers l
       '/docs',
       '/docs/request-signing',
       '/',
-      '/login',
+      '/login?sso=checked',
       '/request-signing',
     ]) {
       const response = await get(path);
@@ -465,15 +514,21 @@ test('development keeps page scripts and QR images working after graph workers l
       await response.text();
     }
     emptyLists = false;
-    const login = await get('/login');
+    const login = await get('/login?sso=checked');
     const loginHtml = await login.text();
+    assert.ok(loginHtml.includes('href="' + origin + '/"'));
     assert.match(login.headers.get('X-Robots-Tag') ?? '', /noindex/);
     assert.match(loginHtml, /name="robots" content="noindex/);
     assert.doesNotMatch(loginHtml, /application\/ld\+json/);
     sessionStatus = 503;
     for (const path of ['/management/database-backup', '/dashboard', '/login']) {
-      const response = await fetch(origin + path, {
-        headers: { Cookie: 'heyblog_access_token=current' },
+      const response = await fetch((path === '/login' ? auth : origin) + path, {
+        headers: {
+          Cookie:
+            path === '/login'
+              ? 'heyblog_auth_access_token=current'
+              : 'heyblog_access_token=current',
+        },
         redirect: 'manual',
       });
       assert.equal(response.status, 503, path);
