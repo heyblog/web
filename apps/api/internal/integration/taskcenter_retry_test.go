@@ -303,7 +303,7 @@ func TestScheduledConfirmationWaitsForActiveRun(t *testing.T) {
 	s, err := h.repo.Save(ctx, taskAdministrator, h.schedule.ID, h.schedule.ScheduleInput)
 	require.NoError(t, err)
 	tick := func(at time.Time) {
-		h.now = at
+		h.now = at.UTC()
 		_, err := h.repo.Register(ctx, taskprotocol.Instance{Platforms: h.worker.Platforms, InstanceID: h.worker.InstanceID, Protocol: h.worker.Protocol, Version: "integration"})
 		require.NoError(t, err)
 		require.NoError(t, h.repo.Tick(ctx))
