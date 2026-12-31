@@ -14,24 +14,25 @@ var ErrSchedule = errors.New("invalid schedule")
 
 type Configuration struct {
 	RetryOptions
-	Mode              string            `json:"mode" enum:"interval,cron"`
-	IntervalSeconds   int               `json:"interval_seconds"`
-	Cron              string            `json:"cron"`
-	Timezone          string            `json:"timezone"`
-	Scope             string            `json:"scope" enum:"all,selected"`
-	ForceDual         bool              `json:"force_dual,omitempty"`
-	ExcludeSample     bool              `json:"exclude_sample,omitempty"`
-	IncludeHidden     bool              `json:"include_hidden,omitempty"`
-	SiteIDs           []string          `json:"site_ids"`
-	RequestConfigID   string            `json:"request_config_id"`
-	FeedMode          string            `json:"feed_mode" enum:"default,all"`
-	Headers           map[string]string `json:"headers"`
-	TimeoutSeconds    int               `json:"timeout_seconds"`
-	IntervalMS        int               `json:"interval_ms"`
-	Concurrency       int               `json:"concurrency"`
-	Retries           int               `json:"retries"`
-	MaxRedirects      int               `json:"max_redirects"`
-	RunTimeoutSeconds int               `json:"run_timeout_seconds"`
+	Mode                      string            `json:"mode" enum:"interval,cron"`
+	IntervalSeconds           int               `json:"interval_seconds"`
+	Cron                      string            `json:"cron"`
+	Timezone                  string            `json:"timezone"`
+	Scope                     string            `json:"scope" enum:"all,selected"`
+	ForceDual                 bool              `json:"force_dual,omitempty"`
+	ExcludeSample             bool              `json:"exclude_sample,omitempty"`
+	IncludeHidden             bool              `json:"include_hidden,omitempty"`
+	SiteIDs                   []string          `json:"site_ids"`
+	RequestConfigID           string            `json:"request_config_id"`
+	FeedMode                  string            `json:"feed_mode" enum:"default,all"`
+	Headers                   map[string]string `json:"headers"`
+	TransportAllowanceSeconds *int              `json:"transport_allowance_seconds,omitempty" minimum:"1" maximum:"15"`
+	TimeoutSeconds            int               `json:"timeout_seconds"`
+	IntervalMS                int               `json:"interval_ms"`
+	Concurrency               int               `json:"concurrency"`
+	Retries                   int               `json:"retries"`
+	MaxRedirects              int               `json:"max_redirects"`
+	RunTimeoutSeconds         int               `json:"run_timeout_seconds"`
 }
 
 func (c Configuration) Next(now time.Time) (time.Time, error) {

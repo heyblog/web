@@ -24,7 +24,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	// When the remaining migrations are applied.
 	results, err := upgraded.provider.Up(t.Context())
 	require.NoError(t, err)
-	require.Len(t, results, 25)
+	require.Len(t, results, 26)
 	var name string
 	var scope, status *string
 	var isAIOperated bool
@@ -54,7 +54,7 @@ func TestMonitoringUpgradeFromDeployedBaseline(t *testing.T) {
 	require.Empty(t, results)
 	version, err := upgraded.provider.GetDBVersion(t.Context())
 	require.NoError(t, err)
-	require.EqualValues(t, 45, version)
+	require.EqualValues(t, 46, version)
 }
 
 func monitoringSchemaSnapshot(t *testing.T, fixture auditMigrationFixture) string {
@@ -103,7 +103,7 @@ func TestTaskAndGraphUpgradeFrom39(t *testing.T) {
 	require.NoError(t, err)
 	results, err := f.provider.Up(ctx)
 	require.NoError(t, err)
-	require.Len(t, results, 6)
+	require.Len(t, results, 7)
 	results, err = f.provider.Up(ctx)
 	require.NoError(t, err)
 	require.Empty(t, results)
@@ -131,4 +131,33 @@ func TestTaskAndGraphUpgradeFrom39(t *testing.T) {
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT jsonb_array_length(non_blog_reference->'outgoing'),
 		jsonb_array_length(non_blog_reference->'incoming') FROM site_registry.sites WHERE short_id='Graph0000'`).Scan(&out, &in))
 	require.Equal(t, []int{11, 11}, []int{out, in})
+}
+
+func TestMonitorSeedDefaults(t *testing.T) {
+	ctx := t.Context()
+	f := newAuditMigrationFixture(t)
+	_, err := f.provider.Up(ctx)
+	require.NoError(t, err)
+	var retries, timeout, allowance int
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT (parameters->>'retries')::int,(parameters->>'timeout_seconds')::int,(parameters->>'transport_allowance_seconds')::int
+ FROM operations.request_configs c JOIN operations.schedules s ON s.request_config_id=c.id WHERE s.builtin`).Scan(&retries, &timeout, &allowance))
+	require.Equal(t, 1, retries)
+	require.Equal(t, 8, timeout)
+	require.Equal(t, 6, allowance)
+}
+
+func TestMonitorUpgradeKeepsConfiguredRetries(t *testing.T) {
+	ctx := t.Context()
+	f := newAuditMigrationFixture(t)
+	_, err := f.provider.UpTo(ctx, 45)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `UPDATE operations.request_configs SET parameters=parameters||'{"retries":0}'::jsonb WHERE purpose='monitor';
+ INSERT INTO operations.request_configs(name,purpose,parameters)
+ SELECT 'Custom',purpose,parameters||'{"retries":2}'::jsonb FROM operations.request_configs WHERE purpose='monitor'`)
+	require.NoError(t, err)
+	_, err = f.provider.Up(ctx)
+	require.NoError(t, err)
+	var retries []int32
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT array_agg((parameters->>'retries')::int ORDER BY name='Custom') FROM operations.request_configs WHERE purpose='monitor'`).Scan(&retries))
+	require.Equal(t, []int32{0, 2}, retries)
 }

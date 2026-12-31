@@ -119,11 +119,29 @@ export function parseRun(value: unknown) {
   };
 }
 export type Run = ReturnType<typeof parseRun>;
+export function parseDiagnostics(v: Record<string, unknown>) {
+  const d = record(v.diagnostics ?? {});
+  return {
+    consumed: bool(v.consumed ?? false),
+    cooldown_until: nullable(v.cooldown_until ?? null),
+    retry_at: nullable(v.retry_at ?? null),
+    stage: text(d.stage ?? ''),
+    transport: text(d.transport_stage ?? ''),
+    dns: text(d.dns_stage ?? ''),
+    challenge: text(d.challenge ?? ''),
+    confidence: text(d.confidence ?? ''),
+    authMS: number(d.auth_ms ?? 0),
+    dnsMS: number(d.dns_ms ?? 0),
+    fetchMS: number(d.fetch_ms ?? 0),
+    transportMS: number(d.transport_ms ?? 0),
+  };
+}
 export function parsePath(value: unknown) {
   const v = record(value);
   return {
     platform: choice(v.platform, ['CF', 'EO']),
     outcome: choice(v.outcome, ['OK', 'FAIL', 'UNKNOWN']),
+    diagnostics: parseDiagnostics(v),
     http_status: number(v.http_status),
     platform_status: number(v.platform_status ?? 0),
     error_kind: v.error_kind === undefined ? '' : text(v.error_kind),
@@ -131,6 +149,7 @@ export function parsePath(value: unknown) {
     duration_ms: number(v.duration_ms),
     user_agent: maskedUserAgent(v.user_agent),
     redirects: v.redirects === null ? [] : list(v.redirects, text),
+    ignored_redirects: list(v.ignored_redirects ?? [], number),
     node: v.node === null ? {} : strings(v.node),
     observed_at: v.observed_at == null ? null : text(v.observed_at),
   };

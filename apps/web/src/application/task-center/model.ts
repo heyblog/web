@@ -6,9 +6,20 @@ import {
 import type { EdgeConnection } from '../../api/task-center/edge-management.types.ts';
 import type { ProofCheck } from '../../api/task-center/signing.types.ts';
 import { TaskTransportError } from '../../api/task-center/task-center.browser.ts';
-import type { Configuration, Run, ScheduleInput } from '../../api/task-center/tasks.types.ts';
+import type {
+  Configuration,
+  parsePath,
+  Run,
+  ScheduleInput,
+} from '../../api/task-center/tasks.types.ts';
 
 import { retrySummary } from './retry.ts';
+
+export function visibleRedirects(path: ReturnType<typeof parsePath>) {
+  return path.outcome === 'OK' && Math.floor(path.http_status / 100) === 2
+    ? path.redirects.filter((_, i) => !path.ignored_redirects.includes(i))
+    : path.redirects;
+}
 
 export function newSchedule(): ScheduleInput {
   return {
@@ -31,9 +42,10 @@ export function newSchedule(): ScheduleInput {
       exclude_sample: false,
       headers: {},
       timeout_seconds: 8,
+      transport_allowance_seconds: 6,
       interval_ms: 1000,
       concurrency: 2,
-      retries: 0,
+      retries: 1,
       ...retryParameters({}),
       max_redirects: 3,
       run_timeout_seconds: 86400,
@@ -46,6 +58,7 @@ export function applyRequestConfig(draft: Configuration, config: RequestConfig):
     request_config_id: config.id,
     headers: config.parameters.headers,
     timeout_seconds: config.parameters.timeout_seconds,
+    transport_allowance_seconds: config.parameters.transport_allowance_seconds,
     retries: config.parameters.retries,
     ...retryParameters(config.parameters),
     interval_ms: config.parameters.interval_ms,
@@ -140,7 +153,7 @@ export function state(value: string): string {
     skipped: '已跳过',
     retry_wait: '等待自动重试',
     authorized: '已授权',
-    sent: '已报告发送',
+    sent: 'Worker 已准备发送',
     received: '已收到结果',
     unknown: '发送情况未知',
     cancelled: '已取消',
@@ -182,7 +195,8 @@ export function configurationRows(
           ['正式采样', c.exclude_sample ? '不计入' : '计入'],
         ] as const)
       : []),
-    ['超时', `${c.timeout_seconds} 秒`],
+    ['平台传输余量', `${c.transport_allowance_seconds} 秒`],
+    ['检测时限', `${c.timeout_seconds} 秒`],
     ['请求间隔', `${c.interval_ms} 毫秒`],
     ['并发', String(c.concurrency)],
     ['自动重试', retrySummary(c)],
@@ -231,6 +245,11 @@ export const errorLabels: Readonly<Record<string, string>> = {
   security: '目标安全检查未通过',
   signature: '签名不可用',
   backoff: '平台退避中',
+  challenge: '检测到安全验证页，无法确认页面可用性',
+  target_rate_limited: '目标限制了请求频率',
+  platform_unavailable: '平台暂不可用，未执行检测',
+  dns_timeout: 'DNS 查询超时',
+  dns_not_found: 'DNS 未找到目标地址',
   resolver: 'DNS 暂时不可用',
   cancelled: '已取消',
   invalid_feed: 'RSS 内容无效',

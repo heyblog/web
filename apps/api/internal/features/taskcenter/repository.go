@@ -12,10 +12,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"heyblog.local/edgerequest"
 )
 
+func (r *Repository) WithDeliveryCache(cache *redis.Client) *Repository {
+	copy := *r
+	copy.delivery = cache
+	return &copy
+}
+
 type Repository struct {
+	delivery       *redis.Client
 	lastClaimSweep *atomic.Int64
 	edgeKeys       *edgeKeyCache
 	edgeTransport  http.RoundTripper

@@ -3,15 +3,21 @@ package taskcenter
 import (
 	"context"
 	"time"
+
+	"heyblog.local/taskprotocol"
 )
 
 type AttemptDetails struct {
-	Status         int               `json:"status"`
-	PlatformStatus int               `json:"platform_status"`
-	ErrorKind      string            `json:"error_kind"`
-	Reason         string            `json:"reason"`
-	DurationMS     int64             `json:"duration_ms"`
-	Node           map[string]string `json:"node"`
+	Diagnostics    *taskprotocol.Diagnostics `json:"diagnostics,omitempty"`
+	Consumed       bool                      `json:"consumed,omitempty"`
+	CooldownUntil  *time.Time                `json:"cooldown_until,omitempty"`
+	RetryAt        *time.Time                `json:"retry_at,omitempty"`
+	Status         int                       `json:"status"`
+	PlatformStatus int                       `json:"platform_status"`
+	ErrorKind      string                    `json:"error_kind"`
+	Reason         string                    `json:"reason"`
+	DurationMS     int64                     `json:"duration_ms"`
+	Node           map[string]string         `json:"node"`
 }
 type Attempt struct {
 	RetryWaitMS    *int64          `json:"retry_wait_ms"`
@@ -71,7 +77,9 @@ func (r *Repository) Attempts(ctx context.Context, runID string, input Query) (P
    AND prev.logical_retry=a.logical_retry-1 AND prev.accepted
  ) END,
 		CASE WHEN a.response_meta IS NOT NULL THEN jsonb_build_object(
-		'status',a.response_meta->'status','platform_status',a.response_meta->'platform_status',
+		'diagnostics',a.response_meta->'diagnostics','consumed',coalesce(a.response_meta->'consumed','false'::jsonb),
+        'cooldown_until',a.response_meta->'cooldown_until','retry_at',a.response_meta->'evaluation'->'progress'->'retry_at',
+        'status',a.response_meta->'status','platform_status',a.response_meta->'platform_status',
 		'error_kind',a.response_meta->'error_kind','reason',a.response_meta->'evaluation'->'reason',
 		'duration_ms',a.response_meta->'duration_ms','node',a.response_meta->'node') END`+where+
 		` ORDER BY a.created_at,a.id LIMIT $7 OFFSET $8`, args...)
@@ -87,6 +95,31 @@ func (r *Repository) Attempts(ctx context.Context, runID string, input Query) (P
 		}
 		a.URL = safeAddress(a.URL)
 		page.Items = append(page.Items, a)
+	}
+	if rows.Err() == nil && r.delivery != nil {
+		// A receipt may arrive after an ambiguous transport failure. Read all
+		// pending receipts together so history never needs one lookup per row.
+		var keys []string
+		var indices []int
+		for i, a := range page.Items {
+			if a.Meta == nil || !a.Meta.Consumed {
+				keys = append(keys, replayPrefix+"received:"+a.ID)
+				indices = append(indices, i)
+			}
+		}
+		if len(keys) > 0 {
+			receipts, _ := r.delivery.MGet(ctx, keys...).Result()
+			for i, v := range receipts {
+				if v == nil {
+					continue
+				}
+				a := &page.Items[indices[i]]
+				if a.Meta == nil {
+					a.Meta = &AttemptDetails{Node: map[string]string{}}
+				}
+				a.Meta.Consumed = true
+			}
+		}
 	}
 	return page, rows.Err()
 }

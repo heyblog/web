@@ -24,6 +24,9 @@ func (r *Repository) Tick(ctx context.Context) error {
 		if err := r.sweep(ctx, tx); err != nil {
 			return err
 		}
+		if err := r.scoped(tx).rechecks(ctx, tx); err != nil {
+			return err
+		}
 		return r.scoped(tx).addressCheck(ctx, tx)
 	}); err != nil {
 		return err

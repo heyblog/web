@@ -12,7 +12,9 @@ import (
 )
 
 func (w *Worker) execute(parent context.Context, work taskprotocol.Work) {
-	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
+	// Per-dispatch deadlines belong to edgerequest. Keep the heartbeat active
+	// across retries until the API stops renewing the lease or the run ends.
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	fence := taskprotocol.Fence{WorkerInput: w.identity(), Token: work.Token}
 	done := make(chan struct{})
@@ -104,7 +106,7 @@ func (w *Worker) executeRoute(ctx context.Context, work taskprotocol.Work, fence
 			continue
 		}
 		session := &requestSession{worker: w, work: work, fence: fence, platform: platform, progress: progress}
-		for !session.progress.Done && (session.progress.Pending != nil || session.progress.Attempts <= work.Configuration.Retries) {
+		for !session.progress.Done && (session.progress.Pending != nil || session.progress.Attempts <= session.progress.Retries(work.Configuration.Retries)) {
 			if session.progress.RetryAt != nil {
 				if wait := time.Until(*session.progress.RetryAt); wait > 0 && wait <= 5*time.Second {
 					timer := time.NewTimer(wait)
@@ -126,7 +128,7 @@ func (w *Worker) executeRoute(ctx context.Context, work taskprotocol.Work, fence
 				session.retry, session.hop, session.parentID = pending.Retry, pending.Hop, pending.ParentID
 				redirects -= pending.Hop
 			}
-			client := w.edgeClient(edgerequest.Config{EndpointResolver: func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
+			client := w.edgeClient(edgerequest.Config{TransportAllowance: transportAllowance(work.Configuration.TransportAllowanceSeconds), EndpointResolver: func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
 				if p == edgerequest.Provider(platform) && session.endpoint.URL != "" && session.endpoint.Token != "" {
 					return session.endpoint, true
 				}
@@ -137,6 +139,9 @@ func (w *Worker) executeRoute(ctx context.Context, work taskprotocol.Work, fence
 				Platform:   edgerequest.Provider(platform),
 				StatusOnly: work.Kind == "monitor", MaxBytes: work.MaxBytes, Timeout: time.Duration(work.Configuration.TimeoutSeconds) * time.Second,
 				MaxRedirects: redirects, SameOrigin: work.SameOrigin})
+			if session.deferred {
+				break
+			}
 			if session.released {
 				released = true
 				break

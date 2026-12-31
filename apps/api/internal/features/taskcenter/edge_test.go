@@ -41,3 +41,14 @@ func TestRedirectWaitKeepsActiveEdgeGrant(t *testing.T) {
 	require.Equal(t, "request_interval", permit.Reason)
 	require.Equal(t, later, *permit.RetryAt)
 }
+
+func TestProbeSlashHopStillConsumesRedirectBudget(t *testing.T) {
+	r := probeRoute{Work: taskprotocol.ProbeWork{URL: "https://blog.example/blog", MaxRedirects: 1, SameOrigin: true}}
+	r.redirect("/blog/")
+	require.Equal(t, "https://blog.example/blog/", r.Work.URL)
+	require.Equal(t, []int{0}, r.Path.IgnoredRedirects)
+	require.Equal(t, []string{"https://blog.example"}, r.Path.Redirects)
+	r.redirect("/blog")
+	require.Equal(t, "incomplete_redirect", r.Path.ErrorKind)
+	require.Equal(t, "FAIL", r.Path.Outcome)
+}

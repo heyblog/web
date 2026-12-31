@@ -7,6 +7,10 @@ import { safeTarget, targetHeaders } from './target.ts';
 
 type Hop = {
   url: string;
+  stage: 'preflight' | 'dns' | 'fetch' | 'response' | 'redirect_auth';
+  authMs: number;
+  dnsMs: number;
+  fetchMs: number;
   status: number;
   durationMs: number;
   location?: string;
@@ -50,6 +54,7 @@ export async function executeChain(
   aud: string,
   initialKey: string,
   signal?: AbortSignal,
+  authMs = 0,
 ) {
   const auth = adapter.auth;
   const seen = new Set<string>();
@@ -64,7 +69,15 @@ export async function executeChain(
   for (;;) {
     const start = Date.now();
     const url = new URL(current.url);
-    const hop: Hop = { url: current.url, status: 0, durationMs: 0 };
+    const hop: Hop = {
+      url: current.url,
+      status: 0,
+      durationMs: 0,
+      stage: 'preflight',
+      authMs,
+      dnsMs: 0,
+      fetchMs: 0,
+    };
     hops.push(hop);
     const stop = (reason: NonNullable<EdgeResult['error']>) => {
       hop.error = reason;
@@ -81,30 +94,37 @@ export async function executeChain(
     )
       return stop('unsafe_target');
     seen.add(current.url);
+    hop.stage = 'dns';
     const dns = new Deadline();
     const resolution = await dns
-      .run(expires - start, signal, () =>
+      .run(Math.min(3000, expires - start), signal, () =>
         (adapter.resolve ?? resolveTarget)(url.hostname, adapter.platform, dns.signal ?? signal),
       )
       .catch(() => ({ error: dns.aborted ? ('dns_timeout' as const) : ('resolver' as const) }));
 
+    hop.dnsMs = Math.max(0, Date.now() - start);
+    if (signal?.aborted) return stop('platform');
     if ('error' in resolution) {
       const result = stop(resolution.error);
       return 'dnsStage' in resolution ? { ...result, dnsStage: resolution.dnsStage } : result;
     }
-    const remaining = expires - Date.now();
-    if (remaining <= 0 || signal?.aborted) return stop('dns_timeout');
+    const fetchStart = Date.now();
+    const remaining = expires - fetchStart;
+    if (remaining <= 0) return stop('dns_timeout');
+    hop.stage = 'fetch';
     const result = await execute(
       { ...current, resolvedIP: resolution.ip, timeoutMs: remaining },
       adapter,
       signal,
     );
     hop.durationMs = Date.now() - start;
+    hop.fetchMs = Math.min(remaining, Math.max(0, Date.now() - fetchStart));
     hop.status = result.status;
+    if (hop.status > 0) hop.stage = 'response';
     if (result.error) hop.error = result.error;
     const location = result.headers['location'];
     if (location) hop.location = location;
-    if (result.headers['cf-mitigated'] === 'challenge') hop.challenge = true;
+    if (result.mitigation || result.headers['cf-mitigated'] === 'challenge') hop.challenge = true;
     const retry = result.headers['retry-after'];
     if (retry) hop.retryAfter = retry;
     if (
@@ -117,7 +137,9 @@ export async function executeChain(
     const next = redirectLocation(result, url, !!input.sameOrigin, seen);
     if (!location || hops.length > max) return stop('incomplete_redirect');
     if (!next) return stop('redirect');
+    hop.stage = 'redirect_auth';
     if (!key || Date.now() >= expires || signal?.aborted) return stop('platform');
+    const authStart = Date.now();
     try {
       const budget = new Deadline();
       const granted = await budget.run(expires - Date.now(), signal, async () => {
@@ -129,6 +151,9 @@ export async function executeChain(
             status: result.status,
             location,
             durationMs: hop.durationMs,
+            authMs: hop.authMs,
+            dnsMs: hop.dnsMs,
+            fetchMs: hop.fetchMs,
           },
           nextSignal,
         );
@@ -156,11 +181,17 @@ export async function executeChain(
           return null;
         return { request, nextKey, attempt: permit.attempt };
       });
-      if (!granted) return stop('platform');
+      authMs = Math.max(0, Date.now() - authStart);
+      if (!granted) {
+        hop.authMs = Math.min(60000, hop.authMs + authMs);
+        return stop('platform');
+      }
+      hop.stage = 'response';
       key = granted.nextKey;
       attempt = granted.attempt;
       current = granted.request;
     } catch {
+      hop.authMs = Math.min(60000, hop.authMs + Math.max(0, Date.now() - authStart));
       return stop('platform');
     }
   }

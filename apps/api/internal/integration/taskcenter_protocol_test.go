@@ -53,7 +53,8 @@ func taskHarnessWithFixture(t *testing.T, fixture auditMigrationFixture, kind st
 	configs, err := h.repo.Configurations(t.Context())
 	require.NoError(t, err)
 	for _, c := range configs {
-
+		// Keep single-attempt fixtures deterministic. Retry scenarios opt in explicitly.
+		c.Parameters.Retries = 0
 		c.Parameters.IntervalMS = 0
 		_, err = h.repo.SaveConfiguration(t.Context(), taskAdministrator, c.ID, c.RequestConfigInput)
 		require.NoError(t, err)

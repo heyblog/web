@@ -6,6 +6,7 @@ import (
 	"time"
 
 	edgeclient "heyblog.local/edgerequest"
+	"heyblog.local/taskprotocol/retry"
 
 	"github.com/google/uuid"
 )
@@ -23,7 +24,7 @@ func (input ScheduleInput) Validate(now time.Time) (time.Time, error) {
 			return time.Time{}, fmt.Errorf("invalid site identifier")
 		}
 	}
-	if c.TimeoutSeconds < 1 || c.TimeoutSeconds > 30 || c.IntervalMS < 0 || c.IntervalMS > 60000 || c.Concurrency < 1 || c.Concurrency > 16 || c.Retries < 0 || c.Retries > 2 || !c.RetryPolicy().Valid() {
+	if c.TimeoutSeconds < 1 || c.TimeoutSeconds > 60 || c.TransportAllowanceSeconds != nil && (*c.TransportAllowanceSeconds < 1 || *c.TransportAllowanceSeconds > 15) || c.IntervalMS < 0 || c.IntervalMS > 60000 || c.Concurrency < 1 || c.Concurrency > 16 || c.Retries < 0 || c.Retries > retry.MaxRetries || !c.RetryPolicy().Valid() {
 		return time.Time{}, fmt.Errorf("request limits are invalid")
 	}
 	if input.Kind != "monitor" && (c.ForceDual || c.ExcludeSample) {

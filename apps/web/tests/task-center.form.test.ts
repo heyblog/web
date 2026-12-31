@@ -22,7 +22,9 @@ test('form accepts request limits at the API boundary', () => {
     ...input,
     configuration: {
       ...input.configuration,
-      timeout_seconds: 30,
+      timeout_seconds: 60,
+      transport_allowance_seconds: 15,
+      retries: 5,
       concurrency: 16,
     },
   };
@@ -33,7 +35,9 @@ test('form accepts request limits at the API boundary', () => {
 });
 test('form rejects values that exceed the API limits', () => {
   for (const [field, value] of [
-    ['timeout_seconds', 31],
+    ['timeout_seconds', 61],
+    ['transport_allowance_seconds', 16],
+    ['retries', 6],
     ['concurrency', 17],
   ] as const) {
     // Given a value formerly accepted by the HTML control but rejected by Go.
@@ -77,6 +81,10 @@ test('request config copies reset lifecycle and preserve request settings withou
 
 test('legacy retry timing defaults differ from an explicit zero wait', () => {
   const old = { headers: {}, timeout_seconds: 8, interval_ms: 50, retries: 2 };
+  assert.equal(input.configuration.retries, 1);
+  assert.equal(parseConfiguration(old).transport_allowance_seconds, 6);
+  assert.equal(parseConfiguration({ ...old, retries: 0 }).retries, 0);
+  assert.match(retryPreview(parseConfiguration({ ...old, retries: 5 })), /第 5 次 10000 毫秒/u);
   assert.equal(retryPreview(parseConfiguration(old)), '第 1 次 1000 毫秒 · 第 2 次 2000 毫秒');
   const immediate = parseConfiguration({ ...old, retry_base_delay_ms: 0, retry_max_delay_ms: 0 });
   assert.equal(retryPreview(immediate), '第 1 次 0 毫秒 · 第 2 次 0 毫秒');

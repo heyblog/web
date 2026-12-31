@@ -130,7 +130,7 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 	// The run keeps the full selection for history and retry. A lease only needs its own target.
 	err := tx.QueryRow(ctx, `SELECT t.id::text,t.run_id::text,COALESCE(t.site_id::text,''),t.feed_id::text,t.claim_id::text,t.kind,
 		t.address,t.generation,t.access_scope,t.state,t.lease_token::text,t.lease_until,t.round_id::text,t.sample_started_at,
-		t.worker_id::text,t.route_reason,COALESCE(c.configuration,r.snapshot-'site_ids'),r.started_at,t.progress-'route',COALESCE(t.progress->'route','[]')
+		t.worker_id::text,t.route_reason,COALESCE(c.configuration,r.snapshot-'site_ids'),r.started_at,r.started_at+r.timeout_seconds*interval '1 second'+r.paused_ms*interval '1 millisecond',t.progress-'route',COALESCE(t.progress->'route','[]')
 		FROM operations.targets t JOIN operations.runs r ON r.id=t.run_id
 		LEFT JOIN runtime_cache.run_configurations c ON c.run_id=r.id
 		WHERE t.id=$1 AND t.worker_id=$2 AND t.lease_token=$3 AND t.state='running' AND t.lease_until>$4
@@ -139,7 +139,7 @@ func (r *Repository) loadLease(ctx context.Context, tx pgx.Tx, id string, f task
 		FOR UPDATE OF r,t`,
 		id, f.InstanceID, f.Token, r.now()).Scan(&t.ID, &t.RunID, &t.SiteID, &t.FeedID, &t.ClaimID, &t.Kind,
 		&t.Address, &t.Generation, &t.AccessScope, &t.State, &t.LeaseToken, &t.LeaseUntil, &t.RoundID, &t.SampleStartedAt,
-		&t.WorkerID, &t.RouteReason, &l.Configuration, &l.StartedAt, &l.Progress, &l.Route)
+		&t.WorkerID, &t.RouteReason, &l.Configuration, &l.StartedAt, &l.Deadline, &l.Progress, &l.Route)
 	if err != nil {
 		return l, taskLookup(err)
 	}

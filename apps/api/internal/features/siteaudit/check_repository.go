@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"heyblog.local/edgerequest"
 )
 
 type checkSite struct {
@@ -175,10 +176,14 @@ func prepareCheck(ctx context.Context, tx pgx.Tx, in CheckRequest, write bool) (
 	case host == s.row.NormalizedHost:
 		plan.kind = "SITE_ADDRESS"
 		p.Merged.URL = plan.address.CanonicalURL()
-		p.Skip = p.Source.URL == p.Merged.URL
+		p.Skip = p.Source.URL == p.Merged.URL || edgerequest.TrailingSlashOnly(p.Source.URL, p.Merged.URL)
 		p.TargetExists = true
 		p.Target = p.Source
-		p.moveLocations(plan.address, choices)
+		if p.Skip {
+			p.Merged.URL = p.Source.URL
+		} else {
+			p.moveLocations(plan.address, choices)
+		}
 	default:
 		plan.kind = "SITE_REDIRECT"
 		target, e := q.GetRegistrySiteByHost(ctx, host)

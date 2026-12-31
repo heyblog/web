@@ -21,6 +21,9 @@ export type EdgeAuth = {
       continuation: string;
       location: string;
       durationMs: number;
+      dnsMs?: number;
+      fetchMs?: number;
+      authMs?: number;
       status: number;
     },
     signal?: AbortSignal,

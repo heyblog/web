@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"heyblog.local/edgerequest"
 	"heyblog.local/taskprotocol"
@@ -15,14 +16,17 @@ import (
 )
 
 type attemptMeta struct {
-	PlatformStatus int                     `json:"platform_status"`
-	Outcome        string                  `json:"outcome"`
-	Status         int                     `json:"status"`
-	Location       string                  `json:"location,omitempty"`
-	ErrorKind      string                  `json:"error_kind"`
-	Evaluation     taskprotocol.Evaluation `json:"evaluation"`
-	DurationMS     int64                   `json:"duration_ms"`
-	Node           map[string]string       `json:"node"`
+	Diagnostics    *taskprotocol.Diagnostics `json:"diagnostics,omitempty"`
+	Consumed       bool                      `json:"consumed,omitempty"`
+	CooldownUntil  *time.Time                `json:"cooldown_until,omitempty"`
+	PlatformStatus int                       `json:"platform_status"`
+	Outcome        string                    `json:"outcome"`
+	Status         int                       `json:"status"`
+	Location       string                    `json:"location,omitempty"`
+	ErrorKind      string                    `json:"error_kind"`
+	Evaluation     taskprotocol.Evaluation   `json:"evaluation"`
+	DurationMS     int64                     `json:"duration_ms"`
+	Node           map[string]string         `json:"node"`
 }
 
 func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Report) (taskprotocol.Evaluation, error) {
@@ -77,7 +81,29 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 			}
 		}
 		outcome, reason, valid := "UNKNOWN", in.ErrorKind, false
-		redirect := in.ErrorKind == "" && isRedirect(in.Status) && hop < l.Configuration.MaxRedirects && headers.Get("Location") != ""
+		now := r.now()
+		var cooldown *time.Time
+		monitor := l.Target.Kind == "monitor"
+		used := l.Progress[platform].PriorAttempts + retry
+		challenge := monitor && in.Diagnostics != nil && in.Diagnostics.Challenge != ""
+		if in.ErrorKind == "" && in.PlatformStatus != 0 && in.PlatformStatus != 200 {
+			return invalid(errors.New("invalid target status source"))
+		}
+		if monitor && in.ErrorKind == "" {
+			if wait := delay.Cooldown(in.Status, headers.Get("Retry-After"), now, used+1); wait > 0 {
+				cooldown, err = limitHost(ctx, tx, address, now.Add(wait))
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if in.ErrorKind == "platform" {
+			if wait := delay.Cooldown(in.PlatformStatus, headers.Get("Retry-After"), now, used+1); wait > 0 {
+				at := now.Add(wait).UTC()
+				cooldown = &at
+			}
+		}
+		redirect := !challenge && in.ErrorKind == "" && isRedirect(in.Status) && hop < l.Configuration.MaxRedirects && headers.Get("Location") != ""
 		var next *url.URL
 		if redirect {
 			base, parseErr := url.Parse(address)
@@ -96,6 +122,10 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 		}
 		if !redirect {
 			switch {
+			case challenge:
+				reason = "challenge"
+			case in.ErrorKind == "" && cooldown != nil:
+				reason = "target_rate_limited"
 			case in.ErrorKind == "target":
 				outcome = "FAIL"
 			case in.ErrorKind != "":
@@ -135,7 +165,7 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 			}
 		}
 		evaluation = taskprotocol.Evaluation{Valid: valid, Continue: redirect, Reason: reason}
-		resultMeta := attemptMeta{PlatformStatus: in.PlatformStatus, Outcome: outcome, Status: in.Status, Location: headers.Get("Location"), ErrorKind: in.ErrorKind,
+		resultMeta := attemptMeta{Diagnostics: in.Diagnostics, Consumed: r.consumed(ctx, in.AttemptID, in.Diagnostics), CooldownUntil: cooldown, PlatformStatus: in.PlatformStatus, Outcome: outcome, Status: in.Status, Location: headers.Get("Location"), ErrorKind: in.ErrorKind,
 			Evaluation: evaluation, DurationMS: in.DurationMS, Node: map[string]string{}}
 		if transport := in.Node["transport"]; r.local != nil && (transport == "mock" || transport == "live") {
 			resultMeta.Node["transport"] = transport
@@ -150,9 +180,12 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 		progress.Path.PlatformStatus = in.PlatformStatus
 		progress.Path.Requests++
 		progress.Path.DurationMS += in.DurationMS
-		now := r.now()
+		progress.Path.Diagnostics, progress.Path.Consumed, progress.Path.CooldownUntil = in.Diagnostics, resultMeta.Consumed, cooldown
 		progress.Path.ObservedAt = &now
 		if redirect {
+			if monitor && edgerequest.TrailingSlashOnly(address, next.String()) {
+				progress.Path.IgnoredRedirects = append(progress.Path.IgnoredRedirects, len(progress.Path.Redirects))
+			}
 			progress.Path.Redirects = append(progress.Path.Redirects, safeAddress(headers.Get("Location")))
 			progress.Pending = &taskprotocol.PendingHop{URL: next.String(), Retry: retry, Hop: hop + 1, ParentID: in.AttemptID}
 		} else {
@@ -160,11 +193,20 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 			progress.Valid = valid
 			// Business-invalid RSS can use a backup route, never a network retry.
 			retryable := outcome == "FAIL" || in.ErrorKind == "platform" && reason == "platform"
-			progress.Done = !retryable || retry >= l.Configuration.Retries
+			if monitor {
+				retryable = retryMonitor(in, reason, used)
+			}
+			progress.Done = !retryable || retry >= progress.Retries(l.Configuration.Retries)
 			if !progress.Done {
-				wait := max(l.Configuration.RetryPolicy().Delay(progress.Attempts), delay.After(headers.Get("Retry-After"), now))
+				wait := max(l.Configuration.RetryPolicy().Delay(progress.PriorAttempts+progress.Attempts), delay.After(headers.Get("Retry-After"), now))
 				at := now.Add(wait).UTC()
+				if cooldown != nil && at.Before(*cooldown) {
+					at = *cooldown
+				}
 				progress.RetryAt = &at
+				if err := deferConfirmation(ctx, tx, l, &progress); err != nil {
+					return err
+				}
 			}
 		}
 		evaluation.Progress = &progress
@@ -184,11 +226,11 @@ func (e *Execution) Report(ctx context.Context, id string, in taskprotocol.Repor
 			return err
 		}
 		platformReason := ""
-		if in.ErrorKind == "platform" && (in.PlatformStatus == 429 || in.PlatformStatus == 402) {
+		if in.ErrorKind == "platform" && (in.PlatformStatus == 429 || in.PlatformStatus == 402 || cooldown != nil) {
 			platformReason = "platform_rate_limited"
 		}
 		if in.PlatformStatus == 200 || in.ErrorKind == "" || platformReason != "" {
-			return updatePlatform(ctx, tx, platform, in.AttemptID, platformReason, now)
+			return updatePlatform(ctx, tx, platform, in.AttemptID, platformReason, now, cooldown)
 		}
 		return nil
 	})

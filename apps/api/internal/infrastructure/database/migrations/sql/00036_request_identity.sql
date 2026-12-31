@@ -126,6 +126,7 @@ CREATE FUNCTION directory.seed_request_tasks() RETURNS void LANGUAGE plpgsql SET
 BEGIN
  INSERT INTO operations.request_configs(name,purpose,enabled,parameters)
  SELECT name,kind,true,'{"headers":{},"timeout_seconds":8,"interval_ms":1000,"retries":0,"max_redirects":3}'::jsonb
+ || CASE WHEN kind='monitor' THEN '{"retries":1,"transport_allowance_seconds":6}'::jsonb ELSE '{}'::jsonb END
  FROM (VALUES ('站点检测','monitor'),('RSS 抓取','rss'),('HTTP 认证','verification')) defaults(name,kind);
  INSERT INTO operations.task_settings SELECT 1,id FROM operations.request_configs WHERE purpose='verification';
  INSERT INTO operations.schedules(name,kind,request_config_id,configuration,builtin,enabled)

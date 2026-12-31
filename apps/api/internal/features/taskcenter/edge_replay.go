@@ -34,6 +34,13 @@ if ARGV[1] ~= '' and redis.call('GET',KEYS[2]) ~= ARGV[1] then return 0 end
 if not redis.call('SET',KEYS[1],ARGV[2],'EX',65,'NX') then return 0 end
 if ARGV[1] ~= '' then redis.call('DEL',KEYS[2]) end
 if redis.call('EXISTS',KEYS[3])==1 then
+ local chain=cjson.decode(redis.call('GET',KEYS[3]))
+ if chain.Attempt and chain.Attempt~='' then
+  redis.call('SET',ARGV[3]..chain.Attempt,'1','EX',300)
+  if chain.Kind=='site' and chain.RootAttempt and chain.HostDigest then
+    redis.call('SET',ARGV[3]..chain.RootAttempt,chain.HostDigest,'EX',300)
+  end
+ end
  redis.call('RENAME',KEYS[3],KEYS[4])
  redis.call('EXPIRE',KEYS[4],65)
  return 2
@@ -113,7 +120,7 @@ func (r *Repository) consumeEdge(ctx context.Context, cache *redis.Client, token
 	}
 	started = time.Now()
 	key := uuid.NewString()
-	used, err := consumeOnce.Run(ctx, cache, []string{replayPrefix + "jti:" + claims.JTI, replayPrefix + "nonce:" + claims.Binding, chainKey(token), activeChain + key}, expected, claims.Binding).Int()
+	used, err := consumeOnce.Run(ctx, cache, []string{replayPrefix + "jti:" + claims.JTI, replayPrefix + "nonce:" + claims.Binding, chainKey(token), activeChain + key}, expected, claims.Binding, replayPrefix+"received:").Int()
 	sample.redis = time.Since(started)
 	if err != nil {
 		return consumeUnavailable("redis")

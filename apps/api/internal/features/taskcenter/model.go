@@ -85,6 +85,7 @@ type Target struct {
 	Result          json.RawMessage `json:"result"`
 }
 type Lease struct {
+	Deadline      time.Time
 	Target        Target
 	Configuration Configuration
 	StartedAt     time.Time

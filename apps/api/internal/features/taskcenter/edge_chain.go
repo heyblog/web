@@ -26,6 +26,7 @@ import (
 const activeChain = replayPrefix + "next:"
 
 type edgeChain struct {
+	RootAttempt, HostDigest, ClientScope                  string
 	Headers                                               http.Header `json:",omitempty"`
 	UpgradeKey                                            string
 	Kind, ID, Version, Attempt, Platform, Method, Address string
@@ -50,6 +51,10 @@ func rememberChain(ctx context.Context, cache *redis.Client, token string, c edg
 	if cache == nil {
 		return consumeUnavailable("redis")
 	}
+	if c.RootAttempt == "" {
+		c.RootAttempt = c.Attempt
+	}
+	c.HostDigest = hostDigest(c.Address)
 	c.Address = addressDigest(c.Address)
 	raw, err := json.Marshal(c)
 	if err != nil {
@@ -72,9 +77,18 @@ type advanceInput struct {
 		Continuation string `json:"continuation" format:"uuid"`
 		Status       int    `json:"status" enum:"301,302,303,307,308"`
 		Location     string `json:"location" minLength:"1" maxLength:"8192"`
+		DNSMS        int64  `json:"dnsMs,omitempty" minimum:"0" maximum:"60000"`
+		AuthMS       int64  `json:"authMs,omitempty" minimum:"0" maximum:"60000"`
+		FetchMS      int64  `json:"fetchMs,omitempty" minimum:"0" maximum:"60000"`
 		Duration     int64  `json:"durationMs" minimum:"0" maximum:"90000"`
 	}
 }
+
+func (in *advanceInput) diagnostics() *taskprotocol.Diagnostics {
+	b := in.Body
+	return &taskprotocol.Diagnostics{Stage: "response", DNSMS: b.DNSMS, AuthMS: b.AuthMS, FetchMS: b.FetchMS}
+}
+
 type nextPermit struct {
 	URL     string            `json:"url"`
 	Token   string            `json:"token"`
@@ -120,7 +134,7 @@ func (r Routes) advance(ctx context.Context, in *advanceInput) (nextPermit, erro
 	switch c.Kind {
 	case "site":
 		p.ID = uuid.NewString()
-		endpoint, headers, e := r.Signing.SignSiteCheck(ctx, nil, c.ID, c.Version, p.ID, c.Platform, next, "", c.Headers)
+		endpoint, headers, e := r.Signing.SignSiteCheck(ctx, r.Redis, c.ID, c.Version, p.ID, c.Platform, next, "", c.ClientScope, false, c.Headers)
 		if e != nil {
 			return out, e
 		}
@@ -133,7 +147,7 @@ func (r Routes) advance(ctx context.Context, in *advanceInput) (nextPermit, erro
 		if r.Probes == nil || r.WorkerToken == "" || len(b.Location) > 4096 {
 			return out, edgeDenied()
 		}
-		err = r.Probes.report(ctx, c.ID, taskprotocol.ProbeReport{Fence: c.Fence, Platform: c.Platform, AttemptID: c.Attempt, Status: b.Status, Location: b.Location, PlatformStatus: 200, DurationMS: b.Duration})
+		err = r.Probes.report(ctx, c.ID, taskprotocol.ProbeReport{Fence: c.Fence, Platform: c.Platform, AttemptID: c.Attempt, Status: b.Status, Location: b.Location, PlatformStatus: 200, Diagnostics: in.diagnostics(), DurationMS: b.Duration})
 		if err != nil {
 			return out, err
 		}
@@ -177,7 +191,7 @@ func (r Routes) advance(ctx context.Context, in *advanceInput) (nextPermit, erro
 func (r Routes) redirectTask(ctx context.Context, c edgeChain, next string, in *advanceInput) (taskprotocol.Permit, error) {
 	var p taskprotocol.Permit
 	b := in.Body
-	evaluation, err := r.Execution.Report(ctx, c.ID, taskprotocol.Report{Fence: c.Fence, AttemptID: c.Attempt, PlatformStatus: 200, Status: b.Status, Headers: map[string][]byte{"Location": []byte(b.Location)}, DurationMS: b.Duration})
+	evaluation, err := r.Execution.Report(ctx, c.ID, taskprotocol.Report{Fence: c.Fence, AttemptID: c.Attempt, PlatformStatus: 200, Diagnostics: in.diagnostics(), Status: b.Status, Headers: map[string][]byte{"Location": []byte(b.Location)}, DurationMS: b.Duration})
 	if err != nil {
 		return p, err
 	}
@@ -192,6 +206,9 @@ func (r Routes) redirectTask(ctx context.Context, c edgeChain, next string, in *
 		}
 		if p.Reason != "request_interval" || p.RetryAt == nil {
 			break
+		}
+		if deadline, ok := ctx.Deadline(); ok && !p.RetryAt.Before(deadline) {
+			return p, conflict()
 		}
 		select {
 		case <-ctx.Done():

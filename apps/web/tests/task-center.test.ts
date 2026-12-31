@@ -17,7 +17,7 @@ import {
   TaskTransportError,
 } from '../src/api/task-center/task-center.browser.ts';
 import { forwardTask } from '../src/api/task-center/task-center.proxy.server.ts';
-import { parseTarget } from '../src/api/task-center/tasks.types.ts';
+import { parsePath, parseTarget } from '../src/api/task-center/tasks.types.ts';
 import {
   edgeActivation,
   edgeClockOffset,
@@ -28,7 +28,28 @@ import {
   proofVerdict,
   reason,
   signingGuidance,
+  visibleRedirects,
 } from '../src/application/task-center/model.ts';
+
+test('only confirmed successful slash hops disappear from summaries', () => {
+  const raw = {
+    platform: 'EO',
+    outcome: 'OK',
+    http_status: 200,
+    requests: 3,
+    duration_ms: 30,
+    node: null,
+    redirects: ['/blog/', '/post'],
+  };
+  const path = parsePath({ ...raw, ignored_redirects: [0] });
+  assert.deepEqual(visibleRedirects(path), ['/post']);
+  assert.deepEqual(path.redirects, raw.redirects);
+  assert.deepEqual(visibleRedirects(parsePath(raw)), raw.redirects);
+  assert.deepEqual(visibleRedirects({ ...path, redirects: ['/blog/'] }), []);
+  assert.deepEqual(visibleRedirects({ ...path, outcome: 'FAIL', http_status: 503 }), raw.redirects);
+  assert.deepEqual(visibleRedirects({ ...path, outcome: 'UNKNOWN' }), raw.redirects);
+  assert.throws(() => parsePath({ ...raw, ignored_redirects: ['0'] }), ProtocolError);
+});
 
 const id = '11111111-1111-4111-8111-111111111111';
 test('schedule edits serialize only writable fields while preserving revision', async (t) => {

@@ -80,3 +80,29 @@ func TestExecute_when_PathWouldChangeUnderFetch(t *testing.T) {
 		})
 	}
 }
+
+func TestTrailingSlashOnly(t *testing.T) {
+	for _, tc := range []struct {
+		from, to string
+		want     bool
+	}{
+		{"https://a.example", "https://a.example/", true},
+		{"https://a.example/blog", "https://A.example:443/blog/", true},
+		{"https://a.example/blog/?x=1", "https://a.example/blog?x=1", true},
+		{"https://a.example/blog", "https://a.example/blog", false},
+		{"https://a.example/blog", "https://a.example/blog//", false},
+		{"https://a.example/blog/", "https://a.example/blog//", false},
+		{"https://a.example/blog", "https://b.example/blog/", false},
+		{"https://a.example/blog", "http://a.example/blog/", false},
+		{"https://a.example/blog", "https://a.example:80/blog/", false},
+		{"https://a.example/blog", "https://a.example/Blog/", false},
+		{"https://a.example/blog%2F", "https://a.example/blog/", false},
+		{"https://a.example/blog", "https://a.example/blog/?", false},
+		{"https://a.example/blog?a=1&b=2", "https://a.example/blog/?b=2&a=1", false},
+		{"https://a.example/blog?q='", "https://a.example/blog/?q=%27", false},
+		{"https://a.example/blog", "https://a.example/other/../blog/", false},
+	} {
+		require.Equal(t, tc.want, TrailingSlashOnly(tc.from, tc.to), tc.from, tc.to)
+		require.Equal(t, tc.want, TrailingSlashOnly(tc.to, tc.from), tc.to, tc.from)
+	}
+}

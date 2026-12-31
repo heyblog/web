@@ -281,6 +281,7 @@ test('unavailable keys and exhausted authorization budgets never dispatch', asyn
       body: JSON.stringify(request),
     });
     assert.equal(response.status, 503);
+    assert.equal(response.headers.get('X-HeyBlog-Execution'), 'preflight');
     unavailable = false;
     t.mock.timers.tick(1000);
   }

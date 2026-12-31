@@ -111,7 +111,16 @@ func TestSiteChecks(t *testing.T) {
 		t.Helper()
 		return edgeCall("consume", object{"token": token}, 204).Header().Get("X-HeyBlog-Continuation")
 	}
+	receiptPath := "delivery?attempt=" + first["attempt"].(string)
+	if call(receiptPath, nil, 200)["consumed"] != false {
+		t.Fatal("authorization was counted as delivery")
+	}
+	reportLimit := object{"attempt": first["attempt"], "platformStatus": 200, "status": 429, "retry": 0, "retryAfter": "30"}
+	call("cooldown", reportLimit, 409)
 	advance := object{"url": original, "continuation": consume(first["token"]), "status": 301, "location": dest, "durationMs": 1}
+	if call(receiptPath, nil, 200)["consumed"] != true {
+		t.Fatal("missing consumption receipt")
+	}
 	var second object
 	if err := json.Unmarshal(edgeCall("advance", advance, 200).Body.Bytes(), &second); err != nil || second["url"] != dest || second["token"] == first["token"] || second["attempt"] == first["attempt"] {
 		t.Fatal("expected a new bound permit")
@@ -122,6 +131,10 @@ func TestSiteChecks(t *testing.T) {
 	edgeCall("advance", advance, 401)
 	advance["url"], advance["location"], advance["continuation"] = dest, original, consume(second["token"])
 	edgeCall("advance", advance, 401)
+	if at := call("cooldown", reportLimit, 200)["retryAt"]; at == nil || call("cooldown", reportLimit, 200)["retryAt"] != at {
+		t.Fatal("missing cooldown deadline")
+	}
+	// The final consumed URL was on a different host. The original is still available.
 	delete(permit, "parent")
 	permit["url"] = original
 	advance["url"], advance["location"], advance["continuation"] = original, dest, consume(call("authorize", permit, 200)["token"])
@@ -412,6 +425,13 @@ func TestSiteChecks(t *testing.T) {
  VALUES($1,'LINK_PAGE','EXTERNAL','http://links.example/friends?q=1','http://links.example/friends?q=1')`, id); err != nil {
 			t.Fatal(err)
 		}
+		same := object{"id": id.String(), "version": "2", "action": "redirect", "targetUrl": "http://external.example.test/old"}
+		unchanged := call("preview", same, 200)
+		if unchanged["skip"] != true || unchanged["source"].(object)["url"] != unchanged["merged"].(object)["url"] {
+			t.Fatal("slash-only change must keep the stored address")
+		}
+		same["mode"], same["key"], same["revision"] = "manual", uuid.NewString(), unchanged["revision"]
+		call("apply", same, 409)
 		change := object{"id": id.String(), "version": "2", "action": "redirect", "targetUrl": "https://external.example.test/new/"}
 		p := call("preview", change, 200)
 		merged := p["merged"].(object)

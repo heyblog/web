@@ -23,7 +23,13 @@ func TestScheduleNextHandlesCronTimezoneAndRejectsInvalidInputs(t *testing.T) {
 		{"unknown zone", func(s *ScheduleInput) { s.Configuration.Timezone = "Asia/Invalid" }, false, time.Time{}},
 		{"unknown strategy", func(s *ScheduleInput) { s.Configuration.RetryStrategy = "manual" }, false, time.Time{}},
 		{"invalid wait cap", func(s *ScheduleInput) { s.Configuration.RetryMaxDelayMS = new(5) }, false, time.Time{}},
-		{"excess retries", func(s *ScheduleInput) { s.Configuration.Retries = 3 }, false, time.Time{}},
+		{"limits", func(s *ScheduleInput) {
+			s.Configuration.TimeoutSeconds = 60
+			s.Configuration.TransportAllowanceSeconds = new(15)
+			s.Configuration.Retries = 5
+		}, true, now.Add(time.Hour)},
+		{"invalid allowance", func(s *ScheduleInput) { s.Configuration.TransportAllowanceSeconds = new(0) }, false, time.Time{}},
+		{"excess retries", func(s *ScheduleInput) { s.Configuration.Retries = 6 }, false, time.Time{}},
 		{"empty selected", func(s *ScheduleInput) { s.Configuration.Scope = "selected" }, false, time.Time{}},
 		{"header injection", func(s *ScheduleInput) { s.Configuration.Headers["Accept"] = "x\r\nAuthorization: secret" }, false, time.Time{}},
 		{"UA override", func(s *ScheduleInput) { s.Configuration.Headers["uSer-Agent"] = "custom" }, false, time.Time{}},

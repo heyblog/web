@@ -11,20 +11,31 @@ import (
 	"heyblog.local/taskprotocol"
 )
 
+func transportAllowance(value *int) time.Duration {
+	if value == nil {
+		return 6 * time.Second
+	}
+	return time.Duration(*value) * time.Second
+}
+func diagnostics(o edgerequest.Observation) *taskprotocol.Diagnostics {
+	d := o.Result.Diagnostics
+	return &taskprotocol.Diagnostics{Stage: d.Stage, Challenge: d.Challenge, Confidence: d.Confidence, TransportStage: d.TransportStage, DNSStage: o.Result.DNSStage, DNSMS: d.DNSMS, AuthMS: d.AuthMS, FetchMS: d.FetchMS, TransportMS: d.TransportMS}
+}
+
 var errDeferred = errors.New("target deferred by API")
 
 type requestSession struct {
-	worker               *Worker
-	work                 taskprotocol.Work
-	fence                taskprotocol.Fence
-	platform             string
-	authorizationFailure string
-	retry, hop           int
-	parentID             string
-	permit               taskprotocol.Permit
-	progress             taskprotocol.PathProgress
-	released, reported   bool
-	endpoint             edgerequest.Endpoint
+	worker                       *Worker
+	work                         taskprotocol.Work
+	fence                        taskprotocol.Fence
+	platform                     string
+	authorizationFailure         string
+	retry, hop                   int
+	parentID                     string
+	permit                       taskprotocol.Permit
+	progress                     taskprotocol.PathProgress
+	released, reported, deferred bool
+	endpoint                     edgerequest.Endpoint
 }
 
 func (s *requestSession) Authorize(ctx context.Context, _ edgerequest.Provider, method, address string, _ http.Header) (http.Header, error) {
@@ -35,6 +46,12 @@ func (s *requestSession) Authorize(ctx context.Context, _ edgerequest.Provider, 
 			URL: address, Method: method, Retry: s.retry, Hop: s.hop, ParentID: s.parentID})
 		if err != nil {
 			return nil, s.authorizationError(err)
+		}
+		// The API queued only this route in another round. Keep the lease
+		// until its sibling has reported and finish the current sample.
+		if permit.Reason == "cooldown_deferred" {
+			s.deferred = true
+			return nil, errDeferred
 		}
 		if permit.Reason == "blocked" {
 			s.released = true
@@ -108,12 +125,20 @@ func (s *requestSession) record(ctx context.Context, observation edgerequest.Obs
 		observation.Result.Node = map[string]string{}
 	}
 	if observation.Error == edgerequest.DNS {
-		observation.Reason = ""
+		observation.Reason = observation.Result.Diagnostic
 	}
-	evaluation, err := call[taskprotocol.Evaluation](ctx, s.worker, "targets/"+s.work.ID+"/report", taskprotocol.Report{
+	input := taskprotocol.Report{Diagnostics: diagnostics(observation),
 		Fence: s.fence, AttemptID: s.permit.ID, PlatformStatus: observation.Result.PlatformStatus, Reason: observation.Reason, Status: observation.Result.Status, Headers: headers, Body: observation.Result.Body,
-		ErrorKind: string(observation.Error), DurationMS: observation.Result.Duration.Milliseconds(), Node: observation.Result.Node})
+		ErrorKind: string(observation.Error), DurationMS: observation.Result.Duration.Milliseconds(), Node: observation.Result.Node}
+	path := "targets/" + s.work.ID + "/report"
+	evaluation, err := call[taskprotocol.Evaluation](ctx, s.worker, path, input)
+	// Only repeat the exact idempotent report, never the authorized request.
+	var api *APIError
+	if err != nil && ctx.Err() == nil && (!errors.As(err, &api) || api.Status >= 500) {
+		evaluation, err = call[taskprotocol.Evaluation](ctx, s.worker, path, input)
+	}
 	if err != nil {
+		s.authorizationFailure = "unknown_delivery"
 		return err
 	}
 	s.reported = true

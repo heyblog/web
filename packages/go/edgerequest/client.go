@@ -107,10 +107,17 @@ func (c *Client) Execute(ctx context.Context, request Request) (result Result, e
 	}
 	result.Requests++
 	sent := time.Now()
-	response, err := c.dispatch(network, wire)
+	traced, stage := traceTransport(network)
+	response, err := c.dispatch(traced, wire)
+	elapsed := time.Since(sent)
+	result.Diagnostics.TransportMS = elapsed.Milliseconds()
+	result.Diagnostics.TransportStage = stage()
+	if response.PlatformStatus > 0 {
+		result.Diagnostics.TransportStage = "response"
+	}
 	result.PlatformStatus = response.PlatformStatus
 	finish()
-	return c.receive(ctx, request, target, response, result, err, time.Since(sent))
+	return c.receive(ctx, request, target, response, result, err, elapsed)
 }
 
 // Validate the evidence before exposing any of it. Edge already authorized,
@@ -128,12 +135,13 @@ func (c *Client) receive(ctx context.Context, req Request, origin *url.URL, w wi
 	observations := make([]Observation, 0, len(hops))
 	for i, h := range hops {
 		last := i == len(hops)-1
-		if h.URL != expected || seen[h.URL] || h.DurationMS < 0 || h.DurationMS > 90000 {
+		diagnostics, ok := h.diagnostics()
+		if !ok || h.URL != expected || seen[h.URL] || h.DurationMS < 0 || h.DurationMS > 90000 {
 			return result, &Error{Kind: Security}
 		}
 		seen[h.URL] = true
 		o := Observation{URL: h.URL, Platform: req.Platform, Method: req.Method, Intermediate: !last,
-			Result: Result{Platform: req.Platform, FinalURL: h.URL, Status: h.Status, Headers: make(http.Header), Node: w.Node, PlatformStatus: w.PlatformStatus, Duration: time.Duration(h.DurationMS) * time.Millisecond}}
+			Result: Result{Diagnostics: diagnostics, Platform: req.Platform, FinalURL: h.URL, Status: h.Status, Headers: make(http.Header), Node: w.Node, PlatformStatus: w.PlatformStatus, Duration: time.Duration(h.DurationMS) * time.Millisecond}}
 		if !last {
 			if h.Error != "" || h.Challenge || h.Location == "" || !isRedirect(h.Status) {
 				return result, &Error{Kind: Security}
@@ -173,7 +181,18 @@ func (c *Client) receive(ctx context.Context, req Request, origin *url.URL, w wi
 			for name, value := range w.Headers {
 				o.Result.Headers.Set(name, value)
 			}
-			if dispatchErr == nil && isRedirect(w.Status) {
+			d := &o.Result.Diagnostics
+			d.TransportMS, d.TransportStage = result.Diagnostics.TransportMS, result.Diagnostics.TransportStage
+			if w.Preflight {
+				d.Stage = "preflight"
+			}
+			if !d.setMitigation(w.Mitigation) || w.Mitigation != nil && (dispatchErr != nil || !req.StatusOnly || !h.Challenge) {
+				return result, &Error{Kind: Platform}
+			}
+			if d.Challenge == "" && d.Stage == "response" && o.Result.Headers.Get("Cf-Mitigated") == "challenge" {
+				d.Challenge, d.Confidence = "cloudflare", "confirmed"
+			}
+			if dispatchErr == nil && isRedirect(w.Status) && (!req.StatusOnly || d.Challenge == "") {
 				// An incomplete or legacy redirect must never be followed by the caller.
 				dispatchErr = &Error{Kind: Security}
 			}
@@ -183,6 +202,16 @@ func (c *Client) receive(ctx context.Context, req Request, origin *url.URL, w wi
 				o.Reason = observationReason(w, failure)
 				if failure.Kind == DNS {
 					o.Reason = string(DNS)
+					o.Result.Diagnostic = w.Error
+					if w.Error == "resolver" {
+						switch w.DNSStage {
+						case "request", "read", "format", "http", "answer":
+							o.Result.DNSStage = w.DNSStage
+						}
+					}
+				}
+				if w.Error == "redirect" || w.Error == "incomplete_redirect" {
+					o.Result.Diagnostic = "redirect"
 				}
 				if w.Error == "redirect" {
 					o.Reason = "security"
@@ -195,24 +224,14 @@ func (c *Client) receive(ctx context.Context, req Request, origin *url.URL, w wi
 				}
 			}
 			result.Status, result.Body, result.Node, result.FinalURL, result.Headers = w.Status, w.Body, w.Node, h.URL, o.Result.Headers
+			result.Diagnostics = *d
+			result.Diagnostic, result.DNSStage = o.Result.Diagnostic, o.Result.DNSStage
 		}
 		observations = append(observations, o)
 	}
 	result.Requests = len(hops)
 	if c.config.Record != nil {
 		for _, o := range observations {
-			if !o.Intermediate && (o.Error == DNS || w.Error == "redirect") {
-				o.Result.Diagnostic = w.Error
-				if w.Error == "resolver" {
-					switch w.DNSStage {
-					case "request", "read", "format", "http", "answer":
-						o.Result.DNSStage = w.DNSStage
-					}
-				}
-			}
-			if !o.Intermediate && w.Error == "incomplete_redirect" {
-				o.Result.Diagnostic = "redirect"
-			}
 			if err := c.config.Record(ctx, o); err != nil {
 				return result, &Error{Kind: Platform, Cause: err}
 			}

@@ -48,6 +48,7 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 	defer func() { _ = upstream.Body.Close() }()
 	response.PlatformStatus = upstream.StatusCode
 	if upstream.StatusCode != http.StatusOK {
+		response.Preflight = upstream.StatusCode == http.StatusServiceUnavailable && upstream.Header.Get("X-HeyBlog-Execution") == "preflight"
 		response.Headers = map[string]string{"Retry-After": upstream.Header.Get("Retry-After")}
 		return response, &Error{Kind: Platform, Cause: errors.New("edge service rejected request")}
 	}
@@ -92,6 +93,12 @@ func (c *Client) dispatch(ctx context.Context, wire wireRequest) (wireResponse, 
 }
 
 func observationReason(response wireResponse, failure *Error) string {
+	if response.Preflight {
+		return "platform_unavailable"
+	}
+	if response.Error == "platform" && len(response.Hops) > 0 && response.Hops[len(response.Hops)-1].Stage == "redirect_auth" {
+		return "unknown_delivery"
+	}
 	switch response.Error {
 	case "target_network", "target_timeout", "incomplete_redirect", "response_limit", "platform":
 		return response.Error
@@ -99,8 +106,6 @@ func observationReason(response wireResponse, failure *Error) string {
 		return "security"
 	}
 	switch response.PlatformStatus {
-	case 502, 503, 504:
-		return "unknown_delivery"
 	case 401, 403:
 		return "platform_auth"
 	case 429, 402:
@@ -109,7 +114,7 @@ func observationReason(response wireResponse, failure *Error) string {
 	if errors.Is(failure, context.DeadlineExceeded) {
 		return "platform_timeout"
 	}
-	if response.PlatformStatus == 0 || response.PlatformStatus == 200 {
+	if response.PlatformStatus == 0 || response.PlatformStatus == 200 || response.PlatformStatus >= 500 {
 		return "unknown_delivery"
 	}
 	return "platform"

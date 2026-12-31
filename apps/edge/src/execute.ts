@@ -1,3 +1,4 @@
+import { headerChallenge, sampleChallenge } from './challenge.ts';
 import { Deadline, nativeTimeout } from './deadline.ts';
 import { type Adapter, type EdgeRequest, type EdgeResult, failure } from './protocol.ts';
 import { chunkBytes } from './response.ts';
@@ -14,6 +15,8 @@ export async function execute(
   if (request.platform !== adapter.platform || !safeTarget(request) || !headers)
     return failure('unsafe_target', adapter.node);
   const deadline = new Deadline();
+  const expires = Date.now() + request.timeoutMs;
+  let observed: EdgeResult | undefined;
   try {
     return await deadline.run<EdgeResult>(request.timeoutMs, signal, async () => {
       const response = await adapter.fetch(request, {
@@ -31,18 +34,31 @@ export async function execute(
       // Forward only the documented challenge marker, never arbitrary security headers.
       if (response.headers.get('cf-mitigated') === 'challenge')
         outgoing['cf-mitigated'] = 'challenge';
+      if (request.statusOnly) {
+        observed = { status: response.status, headers: outgoing, node: adapter.node, body: '' };
+        try {
+          const mitigation =
+            headerChallenge(response) ??
+            (request.method === 'GET' &&
+              (await sampleChallenge(response, expires - Date.now(), deadline.signal ?? signal)));
+          if (mitigation) {
+            delete outgoing['location'];
+            return { ...observed, mitigation };
+          }
+          return observed;
+        } finally {
+          if (!response.body?.locked) void response.body?.cancel().catch(() => {});
+        }
+      }
       const reader = deadline.getReader(response);
       const chunks: Uint8Array[] = [];
       let length = 0;
       if (reader) {
         try {
-          while (
-            !request.statusOnly &&
-            !(
-              request.maxRedirects !== undefined &&
-              [301, 302, 303, 307, 308].includes(response.status)
-            )
-          ) {
+          while (!(
+            request.maxRedirects !== undefined &&
+            [301, 302, 303, 307, 308].includes(response.status)
+          )) {
             const chunk = await reader.read();
             if (chunk.done) break;
             const data = chunkBytes(chunk.value);
@@ -73,6 +89,8 @@ export async function execute(
       };
     });
   } catch (error) {
+    if (observed) return observed;
+    if (signal?.aborted) return failure('platform', adapter.node);
     if (deadline.aborted || nativeTimeout(error)) return failure('target_timeout', adapter.node);
     if (error instanceof Error) return failure('target_network', adapter.node);
     throw error;

@@ -43,8 +43,8 @@
               </span>{/if}
           </div>
           <p class="text-sm text-fg-muted">
-            {kindLabels[config.purpose]} · 超时 {config.parameters.timeout_seconds} 秒 · 间隔 {config
-              .parameters.interval_ms} 毫秒{#if !detail}
+            {kindLabels[config.purpose]} · 检测 {config.parameters.timeout_seconds} 秒 · 传输余量 {config
+              .parameters.transport_allowance_seconds} 秒 · 间隔 {config.parameters.interval_ms} 毫秒{#if !detail}
               · {retrySummary(config.parameters, true)}{/if}
           </p>
         </div>

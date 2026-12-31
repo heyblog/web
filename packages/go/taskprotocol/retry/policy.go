@@ -3,9 +3,7 @@ package retry
 
 import (
 	"math/rand/v2"
-	"net/http"
-	"strconv"
-	"strings"
+
 	"time"
 )
 
@@ -48,15 +46,6 @@ func (p Policy) Delay(attempt int) time.Duration {
 // After parses both HTTP Retry-After formats. The caller's execution
 // deadline still applies when the server asks for a longer delay.
 func After(value string, now time.Time) time.Duration {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return 0
-	}
-	if seconds, err := strconv.ParseUint(value, 10, 32); err == nil {
-		return time.Duration(seconds) * time.Second
-	}
-	if at, err := http.ParseTime(value); err == nil {
-		return max(0, at.Sub(now))
-	}
-	return 0
+	wait, _ := after(value, now)
+	return wait
 }

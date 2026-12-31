@@ -31,7 +31,7 @@ func (w *Worker) pollProbe(ctx context.Context) {
 	defer cancel()
 	session := &probeSession{worker: w, path: "probes/" + work.ID, report: taskprotocol.ProbeReport{
 		Fence: taskprotocol.Fence{WorkerInput: w.identity(), Token: work.Token}, Platform: work.Platform}}
-	client := w.edgeClient(edgerequest.Config{EndpointResolver: func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
+	client := w.edgeClient(edgerequest.Config{TransportAllowance: transportAllowance(work.TransportAllowanceSeconds), EndpointResolver: func(p edgerequest.Provider) (edgerequest.Endpoint, bool) {
 		if p == edgerequest.Provider(work.Platform) && session.endpoint.URL != "" && session.endpoint.Token != "" {
 			return session.endpoint, true
 		}
@@ -83,11 +83,16 @@ func (s *probeSession) record(ctx context.Context, o edgerequest.Observation) er
 		return nil
 	}
 	report := s.report
+	report.Diagnostics = diagnostics(o)
+	report.RetryAfter = o.Result.Headers.Get("Retry-After")
 	if o.Attempt != "" {
 		report.AttemptID = o.Attempt
 	}
 	report.Status, report.PlatformStatus = o.Result.Status, o.Result.PlatformStatus
 	report.Reason, report.DurationMS = o.Reason, o.Result.Duration.Milliseconds()
+	if o.Error == edgerequest.DNS && o.Result.Diagnostic != "" {
+		report.Reason = o.Result.Diagnostic
+	}
 	if o.Error != "" && report.Reason == "" {
 		report.Reason = "unknown_delivery"
 	}
@@ -97,7 +102,7 @@ func (s *probeSession) record(ctx context.Context, o edgerequest.Observation) er
 	if colo := o.Result.Node["colo"]; probeColo.MatchString(colo) {
 		report.Colo = colo
 	}
-	if o.Error == "" && report.Status >= 300 && report.Status < 400 {
+	if report.Diagnostics.Challenge == "" && o.Error == "" && report.Status >= 300 && report.Status < 400 {
 		if location := o.Result.Headers.Get("Location"); len(location) <= 4096 {
 			report.Location = location
 		}

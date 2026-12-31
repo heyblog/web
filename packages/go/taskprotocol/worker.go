@@ -37,18 +37,37 @@ type Fence struct {
 	Token string `json:"token" format:"uuid"`
 }
 
+// Diagnostics contains observations only. It carries no request data, addresses or provider payloads.
+type Diagnostics struct {
+	Stage          string `json:"stage,omitempty" enum:"preflight,dns,fetch,response,redirect_auth"`
+	Challenge      string `json:"challenge,omitempty" enum:"cloudflare,aws,edgeone,aliyun,vercel,generic"`
+	Confidence     string `json:"confidence,omitempty" enum:"confirmed,suspected"`
+	TransportStage string `json:"transport_stage,omitempty" enum:"dns,connect,tls,connected,wrote_request,first_byte,response"`
+	DNSStage       string `json:"dns_stage,omitempty" enum:"request,http,read,format,answer"`
+	DNSMS          int64  `json:"dns_ms,omitempty" minimum:"0" maximum:"90000"`
+	AuthMS         int64  `json:"auth_ms,omitempty" minimum:"0" maximum:"90000"`
+	FetchMS        int64  `json:"fetch_ms,omitempty" minimum:"0" maximum:"90000"`
+	TransportMS    int64  `json:"transport_ms,omitempty" minimum:"0" maximum:"90000"`
+}
+
 type PathResult struct {
-	UserAgent      string            `json:"user_agent,omitempty"`
-	Platform       string            `json:"platform"`
-	Outcome        string            `json:"outcome"`
-	PlatformStatus int               `json:"platform_status,omitempty"`
-	HTTPStatus     int               `json:"http_status"`
-	ErrorKind      string            `json:"error_kind,omitempty"`
-	Requests       int               `json:"requests"`
-	DurationMS     int64             `json:"duration_ms"`
-	Redirects      []string          `json:"redirects"`
-	Node           map[string]string `json:"node"`
-	ObservedAt     *time.Time        `json:"observed_at"`
+	Diagnostics   *Diagnostics `json:"diagnostics,omitempty"`
+	Consumed      bool         `json:"consumed,omitempty"`
+	CooldownUntil *time.Time   `json:"cooldown_until,omitempty"`
+
+	UserAgent      string `json:"user_agent,omitempty"`
+	Platform       string `json:"platform"`
+	Outcome        string `json:"outcome"`
+	PlatformStatus int    `json:"platform_status,omitempty"`
+	HTTPStatus     int    `json:"http_status"`
+	ErrorKind      string `json:"error_kind,omitempty"`
+	Requests       int    `json:"requests"`
+	DurationMS     int64  `json:"duration_ms"`
+	// IgnoredRedirects holds zero-based indices in the unfiltered hop list.
+	IgnoredRedirects []int             `json:"ignored_redirects,omitempty"`
+	Redirects        []string          `json:"redirects"`
+	Node             map[string]string `json:"node"`
+	ObservedAt       *time.Time        `json:"observed_at"`
 }
 
 type ExecutionResult struct {
@@ -58,12 +77,23 @@ type ExecutionResult struct {
 }
 
 type PathProgress struct {
-	RetryAt  *time.Time  `json:"retry_at,omitempty"`
-	Attempts int         `json:"attempts"`
-	Done     bool        `json:"done"`
-	Valid    bool        `json:"valid"`
-	Path     PathResult  `json:"path"`
-	Pending  *PendingHop `json:"pending,omitempty"`
+	// PriorAttempts carries backoff across a rate limit that required a fresh sample.
+	PriorAttempts int         `json:"prior_attempts,omitempty"`
+	RetryLimit    *int        `json:"retry_limit,omitempty" minimum:"0" maximum:"5"`
+	RetryAt       *time.Time  `json:"retry_at,omitempty"`
+	Attempts      int         `json:"attempts"`
+	Done          bool        `json:"done"`
+	Valid         bool        `json:"valid"`
+	Path          PathResult  `json:"path"`
+	Pending       *PendingHop `json:"pending,omitempty"`
+}
+
+// Retries bounds one route within the shared run configuration.
+func (p PathProgress) Retries(configured int) int {
+	if p.RetryLimit != nil {
+		return min(configured, *p.RetryLimit)
+	}
+	return configured
 }
 
 type PendingHop struct {
@@ -115,7 +145,7 @@ type Authorization struct {
 	Platform   string `json:"platform" enum:"CF,EO"`
 	URL        string `json:"url" maxLength:"16384"`
 	Method     string `json:"method" enum:"GET,HEAD"`
-	Retry      int    `json:"retry" minimum:"0" maximum:"2"`
+	Retry      int    `json:"retry" minimum:"0" maximum:"5"`
 	Hop        int    `json:"hop" minimum:"0" maximum:"3"`
 	ParentID   string `json:"parent_id"`
 }
@@ -131,10 +161,11 @@ type Permit struct {
 }
 
 type Report struct {
+	Diagnostics *Diagnostics `json:"diagnostics,omitempty"`
 	Fence
 	AttemptID      string            `json:"attempt_id" format:"uuid"`
 	PlatformStatus int               `json:"platform_status,omitempty" minimum:"0" maximum:"599"`
-	Reason         string            `json:"reason,omitempty" enum:"target_network,target_timeout,incomplete_redirect,response_limit,platform,platform_auth,platform_rate_limited,platform_timeout,security,unknown_delivery"`
+	Reason         string            `json:"reason,omitempty" enum:"resolver,target_network,target_timeout,incomplete_redirect,response_limit,platform,platform_auth,platform_unavailable,dns_timeout,dns_nonpublic,dns_not_found,platform_rate_limited,platform_timeout,security,unknown_delivery"`
 	Status         int               `json:"status" minimum:"0" maximum:"599"`
 	Headers        map[string][]byte `json:"headers"`
 	Body           []byte            `json:"body"`

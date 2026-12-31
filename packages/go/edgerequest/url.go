@@ -68,3 +68,29 @@ func escapeSpecialQuery(query string) string {
 	}
 	return result.String()
 }
+
+// TrailingSlashOnly compares resolved addresses for reporting. It must never
+// be used for authorization, redirect validation or loop detection.
+func TrailingSlashOnly(from, to string) bool {
+	left, query, hasQuery := strings.Cut(from, "?")
+	right, otherQuery, otherHasQuery := strings.Cut(to, "?")
+	if hasQuery != otherHasQuery || query != otherQuery || strings.HasSuffix(left, "/") == strings.HasSuffix(right, "/") {
+		return false
+	}
+	a, err := canonicalTarget(from)
+	if err != nil {
+		return false
+	}
+	b, err := canonicalTarget(to)
+	if err != nil || a.Scheme != b.Scheme || a.Host != b.Host {
+		return false
+	}
+	x, y := a.EscapedPath(), b.EscapedPath()
+	if x == "/" && y == "/" {
+		return true
+	}
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	return !strings.HasSuffix(x, "/") && y == x+"/"
+}

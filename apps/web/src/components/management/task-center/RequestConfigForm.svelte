@@ -102,15 +102,30 @@
       ></textarea>
     </label>
     <label class={fieldClass}>
-      网络超时（秒）<input
+      检测时限（秒）<input
         class={inputClass}
         type="number"
         min="1"
-        max="30"
+        max="60"
         required
         bind:value={draft.parameters.timeout_seconds}
       />
     </label>
+    <label class={fieldClass}>
+      平台传输余量（秒）<input
+        class={inputClass}
+        type="number"
+        min="1"
+        max="15"
+        required
+        bind:value={draft.parameters.transport_allowance_seconds}
+      />
+    </label>
+    <p class="text-sm text-fg-muted sm:col-span-2">
+      单次平台请求最多等待 {(draft.parameters.timeout_seconds || 0) +
+        (draft.parameters.transport_allowance_seconds || 0)} 秒，另计重试间隔和限流等待。{#if draft.purpose === 'verification'}正式
+        HTTP 认证的检测时限最多为 8 秒。{/if}{#if draft.purpose === 'monitor'}网络异常和异常响应码共用重试次数。遇到安全验证页或送达情况不明时停止重试。{/if}
+    </p>
     <label class={fieldClass}>
       请求间隔（毫秒）<input
         class={inputClass}
@@ -120,12 +135,19 @@
         required
         bind:value={draft.parameters.interval_ms}
       />
+      {#if draft.purpose === 'monitor'}
+        <span class="text-sm text-fg-muted">
+          间隔仅适用于首次请求和重试。重定向时仍遵守站点和平台的限流要求。
+        </span>
+      {/if}
     </label>
     <label class={fieldClass}>
       自动重试<select class={inputClass} bind:value={draft.parameters.retries}>
-        <option value={0}>关闭</option><option value={1}>1 次</option><option value={2}>
-          2 次
-        </option>
+        <option value={0}>关闭</option>{#each [1, 2, 3, 4, 5] as count (count)}<option
+            value={count}
+          >
+            {count} 次
+          </option>{/each}
       </select>
     </label>
     <label class={fieldClass}>

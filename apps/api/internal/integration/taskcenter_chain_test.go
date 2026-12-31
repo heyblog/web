@@ -45,7 +45,7 @@ func TestEdgeChainWorkerHTTP(t *testing.T) {
 	var empty *taskprotocol.Work
 	post("claim", h.worker, &empty)
 	require.Nil(t, empty)
-	h.now = h.now.Add(time.Second)
+	h.now = time.Now().UTC().Add(time.Second)
 	run, err := h.repo.Manual(ctx, taskAdministrator, h.schedule.ID)
 	require.NoError(t, err)
 	var work taskprotocol.Work
@@ -61,6 +61,7 @@ func TestEdgeChainWorkerHTTP(t *testing.T) {
 		post(path+"sent", taskcenter.Send{Fence: h.fence(&work), AttemptID: permit.ID}, nil)
 		report := taskprotocol.Report{Fence: h.fence(&work), AttemptID: permit.ID, Status: 200, PlatformStatus: 200, Body: []byte{}, Headers: map[string][]byte{}, Node: map[string]string{}}
 		if p == "CF" {
+			report.Diagnostics = &taskprotocol.Diagnostics{TransportStage: "response", TransportMS: 50}
 			report.Status = 0
 			report.PlatformStatus = 429
 			report.ErrorKind = "platform"
@@ -85,6 +86,9 @@ func TestEdgeChainWorkerHTTP(t *testing.T) {
 	require.Contains(t, attempts.Items[0].UserAgent, "HeyBlog-Proof/<redacted>")
 	require.Equal(t, 429, attempts.Items[0].Meta.PlatformStatus)
 	require.Zero(t, attempts.Items[0].Meta.Status)
+	require.Equal(t, "response", attempts.Items[0].Meta.Diagnostics.TransportStage)
+	require.False(t, attempts.Items[0].Meta.Consumed)
+	require.NotNil(t, attempts.Items[0].Meta.CooldownUntil)
 	targets, err := h.repo.Targets(ctx, run, filter)
 	require.NoError(t, err)
 	require.Len(t, targets.Items, 1)

@@ -1,5 +1,5 @@
 import { bool, list, maskedUserAgent, nullable, number, record, strings, text } from './parse.ts';
-import { parseRun } from './tasks.types.ts';
+import { parseDiagnostics, parseRun } from './tasks.types.ts';
 
 export function parseWorker(value: unknown) {
   const v = record(value);
@@ -60,6 +60,7 @@ export type Statistics = ReturnType<typeof parseStatistics>;
 function parseAttemptMeta(value: unknown) {
   const v = record(value);
   return {
+    diagnostics: parseDiagnostics(v),
     status: number(v.status),
     platform_status: number(v.platform_status ?? 0),
     error_kind: text(v.error_kind ?? ''),

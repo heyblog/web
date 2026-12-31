@@ -74,7 +74,22 @@ type Request struct {
 	MaxRedirects int
 	SameOrigin   bool
 }
+
+// Diagnostics records observed milestones only. A transport write cannot prove
+// that a provider, CDN or origin received the request.
+type Diagnostics struct {
+	Stage          string `json:"stage,omitempty"`
+	Challenge      string `json:"challenge,omitempty"`
+	Confidence     string `json:"confidence,omitempty"`
+	TransportStage string `json:"transport_stage,omitempty"`
+	DNSMS          int64  `json:"dns_ms,omitempty"`
+	AuthMS         int64  `json:"auth_ms,omitempty"`
+	FetchMS        int64  `json:"fetch_ms,omitempty"`
+	TransportMS    int64  `json:"transport_ms,omitempty"`
+}
+
 type Result struct {
+	Diagnostics    Diagnostics
 	DNSStage       string
 	Diagnostic     string
 	PlatformStatus int
@@ -101,6 +116,10 @@ type wireRequest struct {
 	SameOrigin     bool              `json:"sameOrigin"`
 }
 type wireHop struct {
+	Stage      string `json:"stage,omitempty"`
+	DNSMS      int64  `json:"dnsMs,omitempty"`
+	AuthMS     int64  `json:"authMs,omitempty"`
+	FetchMS    int64  `json:"fetchMs,omitempty"`
 	URL        string `json:"url"`
 	Status     int    `json:"status"`
 	Location   string `json:"location,omitempty"`
@@ -110,6 +129,8 @@ type wireHop struct {
 	RetryAfter string `json:"retryAfter,omitempty"`
 }
 type wireResponse struct {
+	Preflight      bool              `json:"-"`
+	Mitigation     *wireMitigation   `json:"mitigation,omitempty"`
 	DNSStage       string            `json:"dnsStage,omitempty"`
 	Hops           []wireHop         `json:"hops,omitempty"`
 	Attempt        string            `json:"attempt,omitempty"`
@@ -120,4 +141,9 @@ type wireResponse struct {
 	Body           []byte            `json:"body"`
 	Node           map[string]string `json:"node"`
 	Error          string            `json:"error,omitempty"`
+}
+
+type wireMitigation struct {
+	Provider   string `json:"provider"`
+	Confidence string `json:"confidence"`
 }

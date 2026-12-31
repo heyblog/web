@@ -68,6 +68,10 @@ flowchart TD
 
 执行成功时，从 `Result.Status` 读取目标 HTTP 状态码。目标返回 `404` 也可能表示传输正常。`FinalURL`、`Redirects` 和 `Requests` 可用于还原请求路径。字段定义见 [types.go](./types.go)。
 
+`PlatformStatus` 表示执行器接口的响应码。`Diagnostics.TransportStage` 和 `TransportMS` 记录调用方到 Edge 的传输进度及总耗时。`wrote_request` 仅说明客户端已写出请求。`Stage` 表示 Edge 报告的执行阶段，`AuthMS`、`DNSMS` 和 `FetchMS` 是对应跳的耗时，已包含在总传输耗时中。旧执行器可能缺少阶段信息。
+
+`StatusOnly` 检测到安全验证时，查看 `Diagnostics.Challenge` 和 `Confidence`，保留原始目标状态码。即使目标返回 302，检测也会停止跳转。收到执行器明确标记的授权阶段 503 时，`Observation.Reason` 为 `platform_unavailable`。其他平台 5xx、传输超时或换签结果不明时，无法确认目标是否收到请求，不应自动重放。
+
 ## 验证
 
 在仓库根目录运行以下命令。测试使用隔离的 HTTP 服务，覆盖重定向、逐跳授权、响应限制、超时和请求头字节传输。

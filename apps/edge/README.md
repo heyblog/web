@@ -182,6 +182,7 @@ apps/edge/
 │   ├── protocol.ts        # 请求与响应结构
 │   ├── target.ts          # 地址和请求头校验
 │   ├── execute.ts         # 单次请求与正文读取
+│   ├── challenge.ts       # 识别安全验证页
 │   ├── cloudflare.ts      # Cloudflare 入口
 │   ├── edgeone.ts         # Makers onRequest 入口
 │   └── edgeone-fetch.ts   # EdgeOne 请求适配
@@ -214,7 +215,11 @@ Edge 使用 DNS over HTTPS 并发查询 A 和 AAAA。CF 使用 `cloudflare-dns.c
 
 [协议](./src/protocol.ts)允许的最大超时为 60 秒。`maxBytes` 限制目标响应在 Base64 编码前的正文大小，上限为 4 MiB。Go 客户端使用 `headerEncoding: "latin1"` 保留请求头的原始字节。
 
-正式检测和后台试请求会发送 `statusOnly: true`。执行器收到响应头后取消正文读取，保留状态码、重定向地址和节点信息。RSS 和 HTTP 认证仍读取受限正文。升级时先更新两端 Edge，再更新 API 和 Worker；旧执行器会拒绝含新字段的请求。
+站点检测和后台试请求使用 `statusOnly: true`。Edge 优先检查响应头中的安全验证标记。GET 请求缺少明确标记时，还会检查 HTML 开头最多 16 KiB，最多等待 1 秒且不超过本次剩余时间。采样失败仍保留已收到的状态码。执行器不运行页面脚本，不保存或返回样本。HEAD 不读取正文。RSS 和 HTTP 认证继续读取受限正文。
+
+检测到安全验证时，执行器保留目标状态码并停止跳转。`mitigation.provider` 标识识别出的服务商或 `generic`。`mitigation.confidence` 为 `confirmed` 时表示收到明确的挑战响应头，`suspected` 表示根据页面、脚本或跳转特征推断。自定义页面可能漏检，普通页面也可能包含相似特征。验证页无法证明源站是否正常。
+
+每跳的 `stage` 记录执行到了哪一步，`authMs`、`dnsMs`、`fetchMs` 分别记录授权、解析、访问耗时。每跳 DNS 等待上限为 3 秒。所有跳转、授权、解析和采样共享 `timeoutMs`。换签时也会提交这三项耗时，升级时先让 API 接受这些可选字段。
 
 先检查执行器的 HTTP 状态，再读取 JSON。
 
@@ -228,6 +233,8 @@ Edge 使用 DNS over HTTPS 并发查询 A 和 AAAA。CF 使用 `cloudflare-dns.c
 | `500`         | 执行器内部异常，JSON 中只有 `error` 字段                         |
 
 目标站点有响应时，`status` 是目标 HTTP 状态码，`headers` 包含选定的响应头，`body` 是 Base64 正文。目标返回 `304` 且正文为空是有效结果。请求执行失败时，`status` 为 `0`，`error` 说明原因。平台错误本身无法说明目标站点是否可用。
+
+执行器返回 `503` 且带有 `X-HeyBlog-Execution: preflight` 时，目标请求尚未执行。缺少标记的网关错误无法确认送达。执行器返回 `200` 且结果中 `status` 为 `503` 时，目标访问收到了 HTTP 响应，响应可能来自 CDN 或安全网关。
 
 ## 测试与构建
 

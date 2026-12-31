@@ -110,7 +110,7 @@ func (p *Probes) prepare(ctx context.Context, owner Actor, id string, input prob
 			continue
 		}
 		work := taskprotocol.ProbeWork{ID: id, Platform: provider.Platform, Method: input.Method, URL: address, Deadline: now.Add(probeLifetime),
-			TimeoutSeconds: cfg.Parameters.TimeoutSeconds, MaxRedirects: cfg.Parameters.MaxRedirects, SameOrigin: !owner.System}
+			TimeoutSeconds: cfg.Parameters.TimeoutSeconds, TransportAllowanceSeconds: cfg.Parameters.TransportAllowanceSeconds, MaxRedirects: cfg.Parameters.MaxRedirects, SameOrigin: !owner.System}
 		path := taskprotocol.PathResult{Platform: provider.Platform}
 		switch {
 		case !p.repo.local.Allows(address):
@@ -124,6 +124,7 @@ func (p *Probes) prepare(ctx context.Context, owner Actor, id string, input prob
 		case !provider.SigningReady:
 			path.ErrorKind = "signature"
 		case provider.RetryAt != nil && provider.RetryAt.After(now):
+			path.CooldownUntil = provider.RetryAt
 			path.ErrorKind = "backoff"
 		}
 		if path.ErrorKind != "" {
@@ -172,6 +173,14 @@ func (p *Probes) authorize(ctx context.Context, id string, in taskprotocol.Probe
 				return err
 			}
 			now := p.repo.now()
+			at, err := hostDeadline(ctx, tx, in.URL, now)
+			if err != nil {
+				return err
+			}
+			if at != nil {
+				route.Path.CooldownUntil = at
+				return deny("target_rate_limited")
+			}
 			var blocked bool
 			if err := tx.QueryRow(ctx, `SELECT COALESCE(retry_at>$2,false) OR COALESCE(probe_until>$2,false)
                 FROM operations.platform_backoff WHERE platform=$1 FOR SHARE`, in.Platform, now).Scan(&blocked); err != nil {
@@ -191,6 +200,9 @@ func (p *Probes) authorize(ctx context.Context, id string, in taskprotocol.Probe
 			if err != nil {
 				return deny("signature")
 			}
+			route.Path.HTTPStatus, route.Path.PlatformStatus = 0, 0
+			route.Path.Diagnostics, route.Path.ObservedAt, route.Path.Node = nil, nil, nil
+			route.Path.Consumed = false
 			route.Path.UserAgent = maskedUserAgent(headers)
 			route.AttemptID = attempt
 			permit.ID, permit.ExpiresAt = attempt, now.Add(time.Minute)

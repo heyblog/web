@@ -27,6 +27,7 @@ export function parseConfiguration(value: unknown) {
     exclude_sample: bool(v.exclude_sample ?? false),
     headers: v.headers === null ? {} : strings(v.headers),
     timeout_seconds: number(v.timeout_seconds),
+    transport_allowance_seconds: number(v.transport_allowance_seconds ?? 6),
     interval_ms: number(v.interval_ms),
     concurrency: number(v.concurrency ?? 1),
     retries: number(v.retries),

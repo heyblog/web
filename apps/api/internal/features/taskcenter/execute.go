@@ -90,15 +90,28 @@ func (e *Execution) Finish(ctx context.Context, id string, in taskprotocol.Finis
 				break
 			}
 			if !p.Done {
+				if r.delivery != nil && p.Attempts > 0 && !p.Path.Consumed {
+					var attempt string
+					err := tx.QueryRow(ctx, `SELECT id::text FROM operations.request_attempts WHERE target_id=$1 AND platform=$2 AND logical_retry=$3 ORDER BY hop DESC LIMIT 1`, id, platform, p.Attempts-1).Scan(&attempt)
+					if err != nil && !noRows(err) {
+						return err
+					}
+					p.Path.Consumed = attempt != "" && r.consumed(ctx, attempt, nil)
+				}
 				if p.Path.ErrorKind == "interrupted" && p.Attempts > 0 && in.Reason == "" {
 					p.Path.ErrorKind = "unknown_delivery"
-				} else if expired || in.Reason == "interrupted" || p.Attempts > l.Configuration.Retries {
+				} else if expired || in.Reason == "interrupted" || p.Attempts > p.Retries(l.Configuration.Retries) {
 					p.Done = true
 					p.Path.Platform, p.Path.Outcome, p.Path.ErrorKind = platform, "UNKNOWN", "interrupted"
 					for _, failure := range in.Failures {
 						if failure.Platform == platform {
 							p.Path.ErrorKind = failure.Failure
 						}
+					}
+					// The parent response was received. Issuing the next permit
+					// clears Pending atomically, so this hop has not been sent.
+					if l.Target.Kind == "monitor" && p.Pending != nil && (p.Path.ErrorKind == "unknown_delivery" || p.Path.ErrorKind == "interrupted") {
+						p.Path.ErrorKind = "incomplete_redirect"
 					}
 					if expired {
 						p.Path.ErrorKind = "round_expired"

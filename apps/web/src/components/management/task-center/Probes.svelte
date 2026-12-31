@@ -166,7 +166,8 @@
       <label class={fieldClass}>
         请求配置<select class={inputClass} required bind:value={config}>
           {#each configs as c (c.id)}<option value={c.id}>
-              {c.name}
+              {c.name} · 检测 {c.parameters.timeout_seconds} 秒 · 传输余量 {c.parameters
+                .transport_allowance_seconds} 秒
             </option>{:else}<option value="">暂无可用配置</option>{/each}
         </select>
       </label>

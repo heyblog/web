@@ -212,3 +212,76 @@ func TestRecoveredRetryWaitsForDeadlineAndHonorsLeaseRelease(t *testing.T) {
 		t.Fatalf("authorization attempts=%d, want 1", requests.Load())
 	}
 }
+
+func TestMonitorRetriesOnlyLostReport(t *testing.T) {
+	var requests, reports atomic.Int32
+	edge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		_, _ = io.WriteString(w, `{"status":503,"headers":{},"body":""}`)
+	}))
+	defer edge.Close()
+	var first string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var out any = struct{}{}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/authorize"):
+			out = taskprotocol.Permit{ID: "attempt", EdgeURL: edge.URL, EdgeToken: "test", ExpiresAt: time.Now().Add(time.Minute)}
+		case strings.HasSuffix(r.URL.Path, "/report"):
+			body, _ := io.ReadAll(r.Body)
+			if reports.Add(1) == 1 {
+				first = string(body)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			if first != string(body) {
+				t.Error("report changed after ambiguous acknowledgement")
+			}
+			out = taskprotocol.Evaluation{Progress: &taskprotocol.PathProgress{Done: true}}
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	}))
+	defer api.Close()
+	worker := New(config.Config{APIURL: api.URL}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer worker.client.CloseIdleConnections()
+	worker.execute(t.Context(), taskprotocol.Work{ID: "target", Kind: "monitor", Address: "https://1.1.1.1/", Route: []string{"CF"}, MaxBytes: 512, Configuration: taskprotocol.Configuration{TimeoutSeconds: 60, TransportAllowanceSeconds: new(15)}})
+	if reports.Load() != 2 || requests.Load() != 1 {
+		t.Fatalf("reports=%d requests=%d", reports.Load(), requests.Load())
+	}
+}
+
+func TestDeferredRouteFinishesWithoutDispatch(t *testing.T) {
+	var authorized, finished atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/authorize"):
+			var in taskprotocol.Authorization
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Platform != "CF" || in.Retry != 0 {
+				t.Error("unexpected authorization")
+			}
+			authorized.Add(1)
+			if err := json.NewEncoder(w).Encode(taskprotocol.Permit{Reason: "cooldown_deferred", RetryAt: new(time.Now().Add(time.Hour))}); err != nil {
+				t.Error(err)
+			}
+		case strings.HasSuffix(r.URL.Path, "/finish"):
+			var f taskprotocol.Finish
+			if err := json.NewDecoder(r.Body).Decode(&f); err != nil || f.Reason != "" || len(f.Failures) != 0 {
+				t.Error("deferred route reported as an error")
+			}
+			finished.Add(1)
+			if err := json.NewEncoder(w).Encode(taskprotocol.ExecutionResult{}); err != nil {
+				t.Error(err)
+			}
+		default:
+			t.Error("unexpected dispatch", r.URL.Path)
+		}
+	}))
+	defer api.Close()
+	w := New(config.Config{APIURL: api.URL}, slog.Default())
+	defer w.client.CloseIdleConnections()
+	w.execute(t.Context(), taskprotocol.Work{ID: "target", Kind: "monitor", Address: "https://1.1.1.1/", MaxBytes: 512,
+		Configuration: taskprotocol.Configuration{TimeoutSeconds: 8, Retries: 3}, Route: []string{"CF", "EO"},
+		Progress: map[string]taskprotocol.PathProgress{"EO": {Attempts: 1, RetryLimit: new(0)}}})
+	if authorized.Load() != 1 || finished.Load() != 1 {
+		t.Fatal("unexpected route replay or lease release")
+	}
+}

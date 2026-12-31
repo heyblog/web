@@ -17,7 +17,9 @@ export function retryPreview(c: Configuration) {
   const base = c.retry_base_delay_ms;
   const limit = c.retry_max_delay_ms;
   if (
-    (c.retries !== 1 && c.retries !== 2) ||
+    !Number.isInteger(c.retries) ||
+    c.retries < 1 ||
+    c.retries > 5 ||
     ![base, limit, factor, c.jitter_ratio].every(Number.isInteger) ||
     base < 0 ||
     limit < base ||

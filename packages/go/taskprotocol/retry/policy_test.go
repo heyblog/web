@@ -45,3 +45,38 @@ func TestRetryAfter(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPConfirmation(t *testing.T) {
+	for _, s := range []int{401, 407, 451, 501, 505, 200, 302} {
+		if HTTPRetry(s, 0) {
+			t.Fatal(s)
+		}
+	}
+	for _, s := range []int{400, 403, 404, 405, 410, 526} {
+		if !HTTPRetry(s, 0) || HTTPRetry(s, 1) {
+			t.Fatal(s)
+		}
+	}
+	for _, s := range []int{408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524} {
+		if !HTTPRetry(s, 4) {
+			t.Fatal(s)
+		}
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, s := range []int{429, 503} {
+		for value, want := range map[string]time.Duration{"0": 2, "10": 12, "60": 66, "3600": 3630, now.Add(30 * time.Second).Format(http.TimeFormat): 33} {
+			if got := Cooldown(s, value, now, 1); got != want*time.Second {
+				t.Fatal(value, got)
+			}
+		}
+	}
+	for i, seconds := range []time.Duration{30, 60, 120, 240, 480} {
+		wait := Cooldown(429, "invalid", now, i+1)
+		if wait < seconds*time.Second || wait > seconds*time.Second*105/100 {
+			t.Fatal(i, wait)
+		}
+	}
+	if Cooldown(503, "", now, 1) != 0 || Cooldown(200, "60", now, 1) != 0 || Cooldown(429, "99999999999999999999999", now, 1) < time.Hour {
+		t.Fatal("invalid cooldown")
+	}
+}

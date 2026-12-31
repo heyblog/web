@@ -26,6 +26,7 @@
     unarchive: '取消归档',
     cleanup: '清理详情',
   };
+  import Diagnostics from './Diagnostics.svelte';
 </script>
 
 <div class="grid gap-4 border-t border-line pt-6">
@@ -44,6 +45,7 @@
           · {attempt.accepted ? '结果已接受' : '尚未接受结果'}
         </p>
         {#if attempt.meta}
+          <Diagnostics info={attempt.meta.diagnostics} />
           <p>
             目标 HTTP {attempt.meta.status || '—'} · 平台 HTTP {attempt.meta.platform_status || '—'} ·
             {attempt.meta.duration_ms} 毫秒{#if nodeLabel(attempt.meta.node)}
@@ -75,7 +77,7 @@
             <dd>{date(attempt.created_at)}</dd>
           </div>
           <div>
-            <dt>发送 / 接收</dt>
+            <dt>准备发送 / 接收</dt>
             <dd>{date(attempt.sent_at)} / {date(attempt.received_at)}</dd>
           </div>
         </dl>

@@ -170,6 +170,7 @@ func loadConfigurationRevision(ctx context.Context, tx pgx.Tx, id, kind string, 
 
 func bindParameters(c, p Configuration) Configuration {
 	c.Headers = p.Headers
+	c.TransportAllowanceSeconds = p.TransportAllowanceSeconds
 	c.TimeoutSeconds, c.IntervalMS, c.Retries = p.TimeoutSeconds, p.IntervalMS, p.Retries
 	c.MaxRedirects = p.MaxRedirects
 	c.RetryOptions = p.RetryOptions

@@ -22,7 +22,7 @@ import (
 )
 
 type CheckSigner interface {
-	SignSiteCheck(context.Context, *redis.Client, string, string, string, string, string, string, http.Header) (edgerequest.Endpoint, http.Header, error)
+	SignSiteCheck(context.Context, *redis.Client, string, string, string, string, string, string, string, bool, http.Header) (edgerequest.Endpoint, http.Header, error)
 }
 
 type checkRoutes struct {
@@ -102,6 +102,8 @@ type checkInput[T any] struct{ Body T }
 
 func RegisterSiteChecks(api huma.API, repo *Repository, auth apikey.Authenticator, cache *redis.Client, signer CheckSigner) {
 	r := checkRoutes{repo, signer, cache, auth}
+	registerCheck(api, r, "GET", "delivery", r.delivery)
+	registerCheck(api, r, "POST", "cooldown", r.cooldown)
 	registerCheck(api, r, "GET", "sites", repo.checkSites)
 	registerCheck(api, r, "GET", "history", repo.checkHistory)
 	registerCheck(api, r, "POST", "authorize", r.authorize)
@@ -181,41 +183,47 @@ func (r checkRoutes) authorize(ctx context.Context, input *checkInput[checkPermi
 		return out, checkInvalid()
 	}
 	upgradePrefix := "site-check:upgrade:" + binding + ":"
+	var parentKey, expected string
 	if in.HTTPSUpgrade {
 		if in.HTTPFallback || uuid.Validate(in.Parent) != nil || !strings.HasPrefix(original, "http://") || !strings.HasPrefix(current, "https://") {
 			return out, checkInvalid()
 		}
-		prior, err := r.cache.GetDel(ctx, upgradePrefix+in.Parent).Result()
-		expected := "http://" + strings.TrimPrefix(current, "https://")
-		if err != nil || prior != fmt.Sprintf("%x", sha256.Sum256([]byte(expected))) {
-			return out, checkConflict()
-		}
+		parentKey = upgradePrefix + in.Parent
+		expected = fmt.Sprintf("%x", sha256.Sum256([]byte("http://"+strings.TrimPrefix(current, "https://"))))
 	} else if in.HTTPFallback {
 		// Only the original HTTPS address can grant a single HTTP retry.
 		if uuid.Validate(in.Parent) != nil || !strings.HasPrefix(original, "https://") ||
 			current != "http://"+strings.TrimPrefix(original, "https://") {
 			return out, checkInvalid()
 		}
-		prior, err := r.cache.GetDel(ctx, prefix+in.Parent).Result()
-		if err != nil || prior != binding {
-			return out, checkConflict()
-		}
+		parentKey, expected = prefix+in.Parent, binding
 	} else if in.Parent != "" || current != original {
 		return out, checkInvalid()
+	}
+	if parentKey != "" && r.cache.Get(ctx, parentKey).Val() != expected {
+		return out, checkConflict()
 	}
 	out.Attempt = uuid.NewString()
 	upgradeKey := ""
 	if in.Parent == "" && strings.HasPrefix(original, "http://") {
 		upgradeKey = upgradePrefix + out.Attempt
 	}
-	endpoint, headers, err := r.signer.SignSiteCheck(ctx, r.cache, in.ID, in.Version, out.Attempt, in.Platform, current, upgradeKey, custom)
+	endpoint, headers, err := r.signer.SignSiteCheck(ctx, r.cache, in.ID, in.Version, out.Attempt, in.Platform, current, upgradeKey, checkScope(ctx), true, custom)
 	if err != nil {
 		return out, err
+	}
+	// Only spend a fallback grant after checking cooldowns. Concurrent
+	// signers must still win the one-use claim before returning credentials.
+	if parentKey != "" && r.cache.GetDel(ctx, parentKey).Val() != expected {
+		return out, checkConflict()
 	}
 	if in.Parent == "" && strings.HasPrefix(current, "https://") {
 		if err = r.cache.Set(ctx, prefix+out.Attempt, binding, time.Minute).Err(); err != nil {
 			return out, err
 		}
+	}
+	if err = r.cache.Set(ctx, checkScope(ctx)+"owner:"+out.Attempt, in.Platform, 5*time.Minute).Err(); err != nil {
+		return out, err
 	}
 	out.Endpoint, out.Token, out.Headers = endpoint.URL, endpoint.Token, map[string]string{}
 	for key := range headers {

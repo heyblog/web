@@ -51,6 +51,9 @@ func (s *Signing) Permit(ctx context.Context, id string, in taskprotocol.Authori
 			oldWorker != in.InstanceID || oldToken != in.Token || now.Sub(issued) >= 60*time.Second) {
 			return conflict()
 		}
+		// Monitor redirects share the dispatch slot of the initial request.
+		// Host cooldowns and platform reservations still apply on every hop.
+		paced := l.Target.Kind != "monitor" || in.Hop == 0
 		if !existing {
 			if l.Target.SampleStartedAt == nil {
 				blocked, err := r.scoped(tx).checkTargets(ctx, l.Target.RunID, id)
@@ -65,21 +68,33 @@ func (s *Signing) Permit(ctx context.Context, id string, in taskprotocol.Authori
 			if err := validateHop(ctx, tx, l, in); err != nil {
 				return err
 			}
-			if err := tx.QueryRow(ctx, `SELECT next_dispatch_at FROM operations.runs WHERE id=$1`, l.Target.RunID).Scan(&permit.RetryAt); err != nil {
-				return err
-			}
-			paired := l.Target.Kind == "monitor" && len(l.Route) == 2
-			if paired && permit.RetryAt != nil {
-				var sibling bool
-				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM operations.request_attempts WHERE target_id=$1 AND platform<>$2 AND logical_retry=$3 AND hop=$4)`, id, in.Platform, in.Retry, in.Hop).Scan(&sibling); err != nil {
+			if paced {
+				if err := tx.QueryRow(ctx, `SELECT next_dispatch_at FROM operations.runs WHERE id=$1`, l.Target.RunID).Scan(&permit.RetryAt); err != nil {
 					return err
 				}
-				if sibling {
-					permit.RetryAt = nil
+				paired := l.Target.Kind == "monitor" && len(l.Route) == 2
+				if paired && permit.RetryAt != nil {
+					var sibling bool
+					if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM operations.request_attempts WHERE target_id=$1 AND platform<>$2 AND logical_retry=$3 AND hop=$4)`, id, in.Platform, in.Retry, in.Hop).Scan(&sibling); err != nil {
+						return err
+					}
+					if sibling {
+						permit.RetryAt = nil
+					}
 				}
 			}
 			if at := l.Progress[in.Platform].RetryAt; in.Hop == 0 && at != nil && (permit.RetryAt == nil || at.After(*permit.RetryAt)) {
 				permit.RetryAt = at
+			}
+			until, err := hostDeadline(ctx, tx, in.URL, now)
+			if err != nil {
+				return err
+			}
+			if until != nil && in.Hop == 0 && l.Target.Kind == "monitor" && !until.Before(confirmationDeadline(l)) {
+				return deferDispatch(ctx, tx, l, in, &permit, *until, "target_rate_limited")
+			}
+			if until != nil && (permit.RetryAt == nil || until.After(*permit.RetryAt)) {
+				permit.RetryAt = until
 			}
 			if permit.RetryAt != nil && now.Before(*permit.RetryAt) {
 				return waitForDispatch(ctx, tx, l, in, &permit, now)
@@ -96,9 +111,11 @@ func (s *Signing) Permit(ctx context.Context, id string, in taskprotocol.Authori
 				permit.Reason = "request_interval"
 				return nil
 			}
+			if !existing && l.Target.Kind == "monitor" && !retryAt.Before(confirmationDeadline(l)) {
+				return deferDispatch(ctx, tx, l, in, &permit, *retryAt, "platform_rate_limited")
+			}
 			if l.Target.Kind == "monitor" && len(l.Route) == 2 && len(l.Progress) != 0 {
-				permit.Reason = "paired_backoff"
-				return nil
+				return waitForDispatch(ctx, tx, l, in, &permit, now)
 			}
 			_, err := tx.Exec(ctx, `UPDATE operations.targets SET available_at=$2,state='retry_wait',
 				lease_token=NULL,lease_until=NULL,worker_id=NULL,reason='platform_backoff' WHERE id=$1`, id, *retryAt)
@@ -139,11 +156,20 @@ func (s *Signing) Permit(ctx context.Context, id string, in taskprotocol.Authori
 				l.Target.Kind != "monitor" && len(l.Route) > 0 && in.Platform != l.Route[0]); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE operations.runs SET next_dispatch_at=$2 WHERE id=$1`, l.Target.RunID,
-				now.Add(time.Duration(l.Configuration.IntervalMS)*time.Millisecond)); err != nil {
-				return err
+			if paced {
+				if _, err := tx.Exec(ctx, `UPDATE operations.runs SET next_dispatch_at=$2 WHERE id=$1`, l.Target.RunID,
+					now.Add(time.Duration(l.Configuration.IntervalMS)*time.Millisecond)); err != nil {
+					return err
+				}
 			}
 			progress := l.Progress[in.Platform]
+			progress.Path.HTTPStatus, progress.Path.PlatformStatus = 0, 0
+			progress.Path.Node, progress.Path.ObservedAt, progress.Path.Diagnostics, progress.Path.CooldownUntil = nil, nil, nil, nil
+			progress.Path.Consumed = false
+			if in.Hop == 0 {
+				progress.Path.Redirects = nil
+				progress.Path.IgnoredRedirects = nil
+			}
 			progress.Path.UserAgent = maskedUserAgent(headers)
 			progress.Pending = nil
 			progress.RetryAt = nil
@@ -189,6 +215,18 @@ func waitForDispatch(ctx context.Context, tx pgx.Tx, l Lease, in taskprotocol.Au
 			if platform == in.Platform || sibling.Done {
 				continue
 			}
+			// A route waiting to retry is also gated by the original host.
+			// Do not keep a lease alive polling an already elapsed shorter retry.
+			if sibling.Attempts == 0 || sibling.RetryAt != nil {
+				if until, e := hostDeadline(ctx, tx, l.Target.Address, now); e != nil {
+					return e
+				} else if until != nil && until.Sub(now) > shortWait {
+					if until.Before(at) {
+						at = *until
+					}
+					continue
+				}
+			}
 			if sibling.RetryAt == nil || sibling.RetryAt.Sub(now) <= shortWait {
 				// Recheck after the sibling has had a chance to finish.
 				recheck := now.Add(shortWait)
@@ -213,7 +251,7 @@ func waitForDispatch(ctx context.Context, tx pgx.Tx, l Lease, in taskprotocol.Au
 }
 
 func validateHop(ctx context.Context, tx pgx.Tx, l Lease, in taskprotocol.Authorization) error {
-	if in.Retry < 0 || in.Retry > l.Configuration.Retries || in.Hop < 0 || in.Hop > l.Configuration.MaxRedirects ||
+	if in.Retry < 0 || in.Retry > l.Progress[in.Platform].Retries(l.Configuration.Retries) || in.Hop < 0 || in.Hop > l.Configuration.MaxRedirects ||
 		!slices.Contains(l.Route, in.Platform) || in.Method != "GET" {
 		return conflict()
 	}

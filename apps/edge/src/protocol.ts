@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { Challenge } from './challenge.ts';
+
 export const requestSchema = z
   .strictObject({
     url: z.string().url().max(8192),
@@ -26,6 +28,7 @@ export type ChainRequest = z.infer<typeof requestSchema>;
 export type EdgeRequest = ChainRequest & { resolvedIP: string };
 export type Platform = EdgeRequest['platform'];
 export type EdgeResult = {
+  readonly mitigation?: Challenge;
   readonly status: number;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string;

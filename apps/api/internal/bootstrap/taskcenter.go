@@ -15,7 +15,7 @@ import (
 )
 
 func registerTaskCenter(api huma.API, pool *pgxpool.Pool, client *redis.Client, authentication *auth.Service, configuration config.Config, logger *slog.Logger) *taskcenter.Repository {
-	repository := taskcenter.NewRepository(pool, time.Now).WithRuntime(configuration.Edge.MasterKey, configuration.Edge.WorkerToken != "").WithWebBaseURL(configuration.Auth.WebBaseURL).WithEdgeRuntime(configuration.Edge.Local, configuration.Edge.RestoreMaster)
+	repository := taskcenter.NewRepository(pool, time.Now).WithDeliveryCache(client).WithRuntime(configuration.Edge.MasterKey, configuration.Edge.WorkerToken != "").WithWebBaseURL(configuration.Auth.WebBaseURL).WithEdgeRuntime(configuration.Edge.Local, configuration.Edge.RestoreMaster)
 	signing := taskcenter.NewSigning(repository, configuration.Edge.MasterKey)
 	taskcenter.RegisterRoutes(api, taskcenter.Routes{Logger: logger, Redis: client, PublicOrigin: configuration.Edge.PublicOrigin, Probes: taskcenter.NewProbes(repository, signing, client), Repository: repository, Signing: signing, Execution: taskcenter.NewExecution(repository), Auth: authentication, WebToken: configuration.WebToken, WorkerToken: configuration.Edge.WorkerToken})
 	return repository

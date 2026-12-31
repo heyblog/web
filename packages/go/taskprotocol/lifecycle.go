@@ -2,7 +2,7 @@ package taskprotocol
 
 import "time"
 
-const ProtocolVersion = 5
+const ProtocolVersion = 6
 
 type RunState string
 

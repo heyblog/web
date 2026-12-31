@@ -4,7 +4,10 @@ import (
 	"context"
 	"net/url"
 
+	"github.com/jackc/pgx/v5"
+	"heyblog.local/edgerequest"
 	"heyblog.local/taskprotocol"
+	"heyblog.local/taskprotocol/retry"
 )
 
 func (p *Probes) report(ctx context.Context, id string, in taskprotocol.ProbeReport) error {
@@ -23,6 +26,8 @@ func (p *Probes) report(ctx context.Context, id string, in taskprotocol.ProbeRep
 		r.AttemptID = ""
 		now := p.repo.now()
 		path.ObservedAt = &now
+		path.Diagnostics = in.Diagnostics
+		path.Consumed = p.repo.consumed(ctx, in.AttemptID, in.Diagnostics)
 		path.Requests++
 		path.HTTPStatus, path.PlatformStatus = in.Status, in.PlatformStatus
 		path.DurationMS += in.DurationMS
@@ -32,7 +37,29 @@ func (p *Probes) report(ctx context.Context, id string, in taskprotocol.ProbeRep
 		if in.Platform == "CF" && in.Colo != "" {
 			path.Node = map[string]string{"colo": in.Colo}
 		}
+		status := in.Status
+		if in.PlatformStatus != 200 {
+			status = in.PlatformStatus
+		}
+		if wait := retry.Cooldown(status, in.RetryAfter, now, 1); wait > 0 {
+			until := now.Add(wait).UTC()
+			path.CooldownUntil = &until
+			if err := p.repo.transaction(ctx, func(tx pgx.Tx) error {
+				if in.PlatformStatus != 200 {
+					return updatePlatform(ctx, tx, in.Platform, in.AttemptID, "platform_rate_limited", now, &until)
+				}
+				var err error
+				path.CooldownUntil, err = limitHost(ctx, tx, r.Work.URL, until)
+				return err
+			}); err != nil {
+				return err
+			}
+		}
 		switch {
+		case in.Diagnostics != nil && in.Diagnostics.Challenge != "":
+			path.Outcome, path.ErrorKind = "UNKNOWN", "challenge"
+		case path.CooldownUntil != nil && in.PlatformStatus == 200:
+			path.Outcome, path.ErrorKind = "UNKNOWN", "target_rate_limited"
 		case in.Reason == "incomplete_redirect" || in.Reason == "target" || in.Reason == "target_network" || in.Reason == "target_timeout":
 			path.Outcome, path.ErrorKind = "FAIL", in.Reason
 		case in.Reason != "":
@@ -72,6 +99,9 @@ func (r *probeRoute) redirect(location string) {
 	next, err := url.Parse(address)
 	if err != nil || r.Work.SameOrigin && (current.Scheme != next.Scheme || current.Host != next.Host) {
 		return
+	}
+	if edgerequest.TrailingSlashOnly(r.Work.URL, address) {
+		r.Path.IgnoredRedirects = append(r.Path.IgnoredRedirects, len(r.Path.Redirects))
 	}
 	r.Work.URL = address
 	r.Path.Redirects = append(r.Path.Redirects, next.Scheme+"://"+next.Host)

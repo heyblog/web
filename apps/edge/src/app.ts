@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import { executeChain } from './chain.ts';
+import { Deadline } from './deadline.ts';
 import { resolveTarget } from './dns.ts';
 import { canonicalAudience, KeysUnavailable, requestBinding, verifyJWT } from './jwt.ts';
 import { type Adapter, requestSchema } from './protocol.ts';
@@ -27,9 +28,9 @@ async function authorization(request: Request, adapter: Adapter, purpose: 'execu
     signal: request.signal,
   });
   if (!claims) return null;
-  const consume = async (setContinuation?: (key: string) => void) => {
+  const consume = async (setContinuation?: (key: string) => void, signal = request.signal) => {
     if (claims.exp <= Date.now() / 1000) return 401;
-    const status = await auth.consume(token, request.signal, setContinuation);
+    const status = await auth.consume(token, signal, setContinuation);
     return status === 204 && claims.exp <= Date.now() / 1000 ? 401 : status;
   };
   return { ...claims, started, consume };
@@ -39,7 +40,14 @@ function rejection(status: 401 | 429 | 503) {
     JSON.stringify({
       error: status === 401 ? 'unauthorized' : status === 429 ? 'rate_limited' : 'unavailable',
     }),
-    { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } },
+    {
+      status,
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        ...(status === 503 && { 'X-HeyBlog-Execution': 'preflight' }),
+      },
+    },
   );
 }
 type Auth = { Variables: { claims: NonNullable<Awaited<ReturnType<typeof authorization>>> } };
@@ -109,14 +117,29 @@ export function createApp(adapter: Adapter) {
       )
         return c.json({ error: 'unauthorized' }, 401);
       let continuation = '';
-      const status = await claims.consume((key) => {
-        continuation = key;
-      });
+      const remaining = parsed.data.timeoutMs - Math.max(0, Date.now() - claims.started);
+      if (remaining <= 0) return rejection(503);
+      const budget = new Deadline();
+      const status = await budget
+        .run(remaining, c.req.raw.signal, () =>
+          claims.consume((key) => {
+            continuation = key;
+          }, budget.signal ?? c.req.raw.signal),
+        )
+        .catch(() => 503 as const);
       if (status !== 204) return rejection(status);
-      parsed.data.timeoutMs -= Math.max(0, Date.now() - claims.started);
+      const authMs = Math.max(0, Date.now() - claims.started);
+      parsed.data.timeoutMs -= authMs;
       if (parsed.data.timeoutMs <= 0 || c.req.raw.signal?.aborted) return rejection(503);
       return c.json(
-        await executeChain(parsed.data, adapter, claims.aud, continuation, c.req.raw.signal),
+        await executeChain(
+          parsed.data,
+          adapter,
+          claims.aud,
+          continuation,
+          c.req.raw.signal,
+          authMs,
+        ),
       );
     },
   );
