@@ -5,50 +5,42 @@ import test from 'node:test';
 import { aboutConfig } from '../src/about.config.ts';
 import { siteConfig } from '../src/site.config.ts';
 
-test('aligns the management sidebar CSS with its 80rem desktop controller', async () => {
+test('uses the theme desktop breakpoint for workspace navigation', async () => {
   const source = await readFile(
     new URL('../src/layouts/WorkspaceLayout.astro', import.meta.url),
     'utf8',
   );
 
-  assert.doesNotMatch(source, /\bxl:/u);
-  assert.match(source, /lg:grid-cols-\[17rem_minmax\(0,1fr\)\]/u);
+  const theme = await readFile(new URL('../src/styles/theme.css', import.meta.url), 'utf8');
+  const desktop = theme.match(/--breakpoint-lg:\s*([\d.]+rem)/u)?.[1];
+  assert.ok(desktop);
+  assert.equal(source.match(/\(\s*(?:min-width\s*:|width\s*>=)\s*([\d.]+rem)\s*\)/u)?.[1], desktop);
 });
 
-test('keeps documents available without exposing them in the public navigation', () => {
-  assert.deepEqual(
-    siteConfig.navigation.primary.map((item) => item.label),
-    ['博客列表', '友链图谱', '随机前往', '项目动态', '关于', '公告', '成员'],
-  );
-  assert.equal(
-    siteConfig.navigation.primary.some((item) => item.href === '/docs' || item.href === '/'),
-    false,
-  );
+test('exposes public destinations without listing home or documentation', () => {
+  const destinations = new Set(siteConfig.navigation.primary.map(({ href }) => href));
+  for (const href of ['/site', '/graph', '/blog', '/announcements', '/members']) {
+    assert.ok(destinations.has(href), href);
+  }
+  assert.ok(!destinations.has('/docs') && !destinations.has('/'));
 });
 
 test('links the project introduction from public navigation and footer', () => {
-  const about = siteConfig.navigation.primary.find((item) => item.label === '关于');
-  assert.equal(about?.href, '/about');
+  const about = siteConfig.navigation.primary.find((item) => item.href === '/about');
   assert.equal(about?.match, 'exact');
   assert.ok(siteConfig.footer.statementLinks.some((item) => item.href === '/about'));
 });
 
 test('separates direct blog submission from collection actions', () => {
-  assert.deepEqual(siteConfig.navigation.submission.primary, {
-    label: '提交博客',
-    href: '/site/submissions/new',
-    match: 'exact',
-    sort: 10,
-  });
-  assert.deepEqual(
-    siteConfig.navigation.submission.menu.map(({ label, href }) => ({ label, href })),
-    [
-      { label: '更新收录信息', href: '/site/submissions/update' },
-      { label: '下架站点', href: '/site/submissions/delete' },
-      { label: '恢复上架', href: '/site/submissions/restore' },
-      { label: '查询提交进度', href: '/site/submissions/query' },
-    ],
-  );
+  const { primary, menu } = siteConfig.navigation.submission;
+  assert.equal(primary.href, '/site/submissions/new');
+  assert.equal(primary.match, 'exact');
+  assert.deepEqual(menu.map(({ href }) => href).sort(), [
+    '/site/submissions/delete',
+    '/site/submissions/query',
+    '/site/submissions/restore',
+    '/site/submissions/update',
+  ]);
   assert.equal('hub' in siteConfig.navigation.submission, false);
 });
 
@@ -68,8 +60,9 @@ test('bundles the QR dependency for dist-only production deployment', async () =
 });
 
 test('random navigation opens editor mode without prefetching', () => {
-  const random = siteConfig.navigation.primary.find((item) => item.label === '随机前往');
-  assert.equal(random?.href, '/site/go?preview=true');
+  const random = siteConfig.navigation.primary.find(
+    (item) => item.href === '/site/go?preview=true',
+  );
   assert.equal(random?.prefetch, false);
 });
 

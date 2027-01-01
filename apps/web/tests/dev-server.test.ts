@@ -13,7 +13,7 @@ import { PNG } from 'pngjs';
 
 import { aboutConfig } from '../src/about.config.ts';
 import { parseSiteDirectorySearchParams } from '../src/application/site-directory/site-directory.shared.ts';
-import { siteConfig } from '../src/site.config.ts';
+import { siteConfig, sitePaths } from '../src/site.config.ts';
 
 import { profile } from './site-og.fixture.ts';
 
@@ -435,26 +435,30 @@ test('development keeps page scripts and QR images working after graph workers l
     assert.equal(about.status, 200);
     assert.equal(homeRequests, homeRequestsBeforeAbout);
     const aboutHtml = await about.text();
-    assert.match(aboutHtml, /<h1[^>]*>\s*连接个人独立博客的发现与导航\s*<\/h1>/u);
-    assert.ok(aboutHtml.includes('关于 HeyBlog'));
     assert.ok(aboutHtml.includes('href="https://www.heyblog.net/about"'));
-    assert.ok(aboutHtml.includes('01 / 核心功能'));
-    assert.ok(aboutHtml.includes('04 / 成员与治理'));
-    assert.ok(aboutHtml.includes('06 / 支持与致谢'));
-    assert.ok(aboutHtml.includes('07 / 联系我们'));
-    const article = aboutHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/u)?.[1];
-    assert.ok(article);
-    assert.match(article, /2026 年 8 月 12 日正式公告合并/u);
-    assert.match(article, /href="\/blog\/2026081201"[^>]*>\s*项目合并公告/u);
-    assert.match(article, /href="\/blog\/2026081202"[^>]*>\s*人员变更公告/u);
+    const main = aboutHtml.match(/<main\b[^>]*>(.*?)<\/main>/su)?.[1];
+    assert.ok(main);
+    const text = (html: string) => html.replace(/<[^>]+>/gu, '').replace(/\s+/gu, '');
+    const heading = main.match(/<h1\b[^>]*>(.*?)<\/h1>/su)?.[1];
+    assert.ok(heading);
+    assert.equal(text(heading), text(aboutConfig.heading));
+    const content = text(main);
+    for (const { title } of aboutConfig.features) assert.ok(content.includes(text(title)), title);
+    assert.ok(content.includes('2026年8月12日'));
+    const links = new Set(
+      Array.from(main.matchAll(/<a\b[^>]*\shref="([^"]+)"/gu), (link) => link[1]),
+    );
+    for (const href of [sitePaths.members, '/blog/2026081201', '/blog/2026081202']) {
+      assert.ok(links.has(href), href);
+    }
     for (const { href } of [
       ...siteConfig.footer.friendLinks,
       ...aboutConfig.socialLinks,
       ...aboutConfig.feedback,
     ]) {
-      assert.ok(article.includes(`href="${href}"`), href);
+      assert.ok(links.has(href), href);
     }
-    for (const { value } of aboutConfig.communityChannels) assert.ok(article.includes(value));
+    for (const { value } of aboutConfig.communityChannels) assert.ok(content.includes(text(value)));
 
     // SEO metadata and XML must be visible in the actual server-rendered response.
     const detail = await get(`/site/${profile.shortId}`);

@@ -5,6 +5,27 @@ description: Use for HeyBlog UI and UX implementation or review, including layou
 
 # Aria Design System
 
+## HeyBlog pages
+
+HeyBlog helps readers find independent blogs and the people behind them. Let the
+site names, authors' descriptions and links give the public pages their character.
+
+- On the home page, give readers a blog to explore in the first view. In the directory,
+  align names, descriptions and tags for scanning. Keep filters and the way back to
+  results easy to find. On a detail page, distinguish the author's own site and feed
+  from HeyBlog's checks and collection metadata.
+- On About, tell the story of HeyBlog and 集博栈 through the two projects' milestones
+  and original announcements. In the member directory, distinguish current members,
+  alumni and contributors through the grouping of names. Link to governance details
+  where readers need the distinction.
+- For announcements and documentation, keep dates, headings and source links close
+  to the passage they describe. Allow a narrower reading column than the directory.
+- In the link graph, reserve room for the selected blog and its neighbors as filters
+  open. Keep the selected path legible when the viewport changes.
+- In workspaces, keep the active site or task, its status and relevant operations
+  together. Make the scope of a change clear before confirmation, especially when
+  approval publishes a site or revocation changes who can manage it.
+
 ## Visual hierarchy
 
 - Give each view one focal point. Reserve solid primary color for its main action.
