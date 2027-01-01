@@ -1,5 +1,8 @@
+import type { GithubContributor } from '../../integrations/github-contributors/github-contributors.ts';
 import type { MemberStatusKey } from '../../shared/content/member-status.ts';
 import { memberStatusOrder } from '../../shared/content/member-status.ts';
+
+import type { HistoricalContributor } from './historical-contributors.ts';
 
 export interface ContentEditorLink {
   id: string;
@@ -107,6 +110,24 @@ export function compareMemberSummaries(left: MemberSummary, right: MemberSummary
 
 export function sortMemberSummaries(items: MemberSummary[]): MemberSummary[] {
   return items.toSorted(compareMemberSummaries);
+}
+
+export function selectContributors(
+  members: readonly MemberSummary[],
+  historical: readonly HistoricalContributor[],
+  external: readonly GithubContributor[] = [],
+) {
+  const seen = new Set(members.map((member) => member.id.toLowerCase()));
+  const includeOnce = (login: string) => {
+    const key = login.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+
+  const historicalContributors = historical.filter(({ name }) => includeOnce(name));
+  const githubContributors = external.filter(({ login }) => includeOnce(login));
+  return { historicalContributors, githubContributors };
 }
 
 export function formatContentDate(value: Date | string | undefined): string {

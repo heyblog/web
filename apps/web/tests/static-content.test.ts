@@ -7,6 +7,7 @@ import type {
 } from '../src/application/static-content/static-content.models.ts';
 import {
   getDocRoutePath,
+  selectContributors,
   shouldSuppressLeadingContentTitle,
   sortBlogSummaries,
   sortMemberSummaries,
@@ -98,6 +99,46 @@ test('sorts members with same status and sort by missing joinTime first then ear
     items.map((item) => item.id),
     ['MYXXTS', 'ligeaaa', 'stcheng', 'GeonasZ'],
   );
+});
+
+test('reserves logins for all members before historical and external contributors', () => {
+  const members = [
+    member({ id: 'Current', displayName: '昵称' }),
+    member({ id: 'Away', status: 'INACTIVE' }),
+    member({ id: 'Past', status: 'ALUMNI' }),
+  ];
+  const historical = ['current', 'AWAY', 'First', 'past', 'Second'].map((name) => ({
+    name,
+    github: `https://github.com/${name}`,
+  }));
+  const external = ['CURRENT', 'Away', 'Past', 'first', 'Other', 'other'].map((login) => ({
+    login,
+    htmlUrl: `https://github.com/${login}`,
+    avatarUrl: '',
+    contributions: 1,
+    repositoryCount: 1,
+  }));
+  const result = selectContributors(members, historical, external);
+  assert.deepEqual(
+    result.historicalContributors.map(({ name }) => name),
+    ['First', 'Second'],
+  );
+  assert.deepEqual(
+    result.githubContributors.map(({ login }) => login),
+    ['Other'],
+  );
+});
+
+test('filters the frozen history even when GitHub is unavailable', () => {
+  const historical = [{ name: 'Former', github: 'https://github.com/Former' }];
+  const members = [member({ id: 'former', status: 'ALUMNI' })];
+  assert.deepEqual(selectContributors(members, historical), {
+    historicalContributors: [],
+    githubContributors: [],
+  });
+  assert.deepEqual(selectContributors([], historical).historicalContributors, [
+    { name: 'Former', github: 'https://github.com/Former' },
+  ]);
 });
 
 test('maps the docs index to its canonical route', () => {
