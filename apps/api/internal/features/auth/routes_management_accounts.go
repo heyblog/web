@@ -8,7 +8,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-type managedUsersOutput struct{ Body ManagedUsersPage }
+type managedUsersOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         ManagedUsersPage
+}
 type managedMailOutput struct{ Body ManagedMailResult }
 type managedUserIDInput struct {
 	ID string `path:"id" format:"uuid"`

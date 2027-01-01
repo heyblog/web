@@ -5,8 +5,25 @@ import { isAccountPage, profileRedirect } from './application/auth/profile-routi
 import { sso } from './application/auth/sso.server';
 import { isIndexablePath, listingSeo } from './shared/indexing';
 import { endpoints } from './shared/origins.server';
+import { stripPrivateUserSearch } from './shared/user-search';
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  if (
+    context.url.search &&
+    (context.request.method === 'GET' || context.request.method === 'HEAD')
+  ) {
+    const clean = new URL(context.url);
+    if (stripPrivateUserSearch(clean)) {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: clean.href,
+          'Cache-Control': 'private, no-store',
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
+  }
   const sessionPage =
     isAccountPage(context.url.pathname) ||
     /^\/(?:complete-profile|login)\/?$/u.test(context.url.pathname);

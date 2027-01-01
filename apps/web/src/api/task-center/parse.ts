@@ -35,6 +35,12 @@ export function choice<const T extends readonly string[]>(value: unknown, choice
   return found;
 }
 
+export function parseEventActor(value: unknown) {
+  if (value == null) return null;
+  const v = record(value);
+  return { displayName: text(v.display_name), username: text(v.username) };
+}
+
 export function maskedUserAgent(value: unknown): string {
   const ua = text(value ?? '');
   // Never render a live proof from a diagnostic or preview.

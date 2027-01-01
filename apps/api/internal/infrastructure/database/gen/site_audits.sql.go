@@ -345,19 +345,79 @@ func (q *Queries) GetSiteAuditByLookupHash(ctx context.Context, lookupSecretHash
 	return i, err
 }
 
+const getSiteAuditForManagement = `-- name: GetSiteAuditForManagement :one
+SELECT a.id, a.lookup_secret_hash, a.action, a.status, a.site_id, a.base_revision, a.base_snapshot, a.proposed_snapshot, a.review_draft_snapshot, a.review_draft_revision, a.review_draft_updated_by, a.review_draft_updated_at, a.final_snapshot, a.request_reason, a.submitter_name, a.submitter_email, a.notify_by_email, a.reviewer_comment, a.reviewed_by, a.reviewed_at, a.created_at, a.updated_at, a.submitter_user_id, a.source_channel, a.source_site_id, a.ownership_id, a.removal_cycle,
+       u.username AS submitter_username, u.display_name AS submitter_display_name,
+       b.name AS source_site_name, s.normalized_host AS source_site_host
+  FROM site_review.site_audits a
+  LEFT JOIN identity.users u ON u.id = a.submitter_user_id AND u.deleted_at IS NULL
+  LEFT JOIN site_registry.sites s ON s.id = a.source_site_id
+  LEFT JOIN blog.blogs b ON b.id = s.id
+ WHERE a.id = $1
+`
+
+type GetSiteAuditForManagementRow struct {
+	SiteReviewSiteAudit  SiteReviewSiteAudit
+	SubmitterUsername    *string
+	SubmitterDisplayName *string
+	SourceSiteName       *string
+	SourceSiteHost       *string
+}
+
+func (q *Queries) GetSiteAuditForManagement(ctx context.Context, id pgtype.UUID) (GetSiteAuditForManagementRow, error) {
+	row := q.db.QueryRow(ctx, getSiteAuditForManagement, id)
+	var i GetSiteAuditForManagementRow
+	err := row.Scan(
+		&i.SiteReviewSiteAudit.ID,
+		&i.SiteReviewSiteAudit.LookupSecretHash,
+		&i.SiteReviewSiteAudit.Action,
+		&i.SiteReviewSiteAudit.Status,
+		&i.SiteReviewSiteAudit.SiteID,
+		&i.SiteReviewSiteAudit.BaseRevision,
+		&i.SiteReviewSiteAudit.BaseSnapshot,
+		&i.SiteReviewSiteAudit.ProposedSnapshot,
+		&i.SiteReviewSiteAudit.ReviewDraftSnapshot,
+		&i.SiteReviewSiteAudit.ReviewDraftRevision,
+		&i.SiteReviewSiteAudit.ReviewDraftUpdatedBy,
+		&i.SiteReviewSiteAudit.ReviewDraftUpdatedAt,
+		&i.SiteReviewSiteAudit.FinalSnapshot,
+		&i.SiteReviewSiteAudit.RequestReason,
+		&i.SiteReviewSiteAudit.SubmitterName,
+		&i.SiteReviewSiteAudit.SubmitterEmail,
+		&i.SiteReviewSiteAudit.NotifyByEmail,
+		&i.SiteReviewSiteAudit.ReviewerComment,
+		&i.SiteReviewSiteAudit.ReviewedBy,
+		&i.SiteReviewSiteAudit.ReviewedAt,
+		&i.SiteReviewSiteAudit.CreatedAt,
+		&i.SiteReviewSiteAudit.UpdatedAt,
+		&i.SiteReviewSiteAudit.SubmitterUserID,
+		&i.SiteReviewSiteAudit.SourceChannel,
+		&i.SiteReviewSiteAudit.SourceSiteID,
+		&i.SiteReviewSiteAudit.OwnershipID,
+		&i.SiteReviewSiteAudit.RemovalCycle,
+		&i.SubmitterUsername,
+		&i.SubmitterDisplayName,
+		&i.SourceSiteName,
+		&i.SourceSiteHost,
+	)
+	return i, err
+}
+
 const listSiteAuditsForManagement = `-- name: ListSiteAuditsForManagement :many
-SELECT id, action, status, site_id, intent, submitter_name, submitter_email,
+SELECT a.id, action, status, site_id, intent, submitter_name, submitter_email,
        submitter_user_id, source_channel, source_site_id,
+       u.username AS submitter_username, u.display_name AS submitter_display_name,
        proposed_snapshot,
-       reviewed_by, reviewed_at, created_at, updated_at
-  FROM site_review.site_audits
+       reviewed_by, reviewed_at, a.created_at, a.updated_at
+  FROM site_review.site_audits a
+  LEFT JOIN identity.users u ON u.id = a.submitter_user_id AND u.deleted_at IS NULL
  CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE action END)::text AS intent) AS request
  WHERE ($1::text = '' OR request.intent = $1)
    AND ($2::text IS NULL OR status = $2)
    AND ($3::text IS NULL OR action = $3)
- ORDER BY (status='PENDING' AND source_channel IN ('OWNER_UPDATE','OWNER_DELETE','FORMER_OWNER_RESTORE')) DESC, created_at DESC, id DESC
+ ORDER BY (status='PENDING' AND source_channel IN ('OWNER_UPDATE','OWNER_DELETE','FORMER_OWNER_RESTORE')) DESC, a.created_at DESC, a.id DESC
  LIMIT $5 OFFSET $4
 `
 
@@ -370,21 +430,23 @@ type ListSiteAuditsForManagementParams struct {
 }
 
 type ListSiteAuditsForManagementRow struct {
-	ID               pgtype.UUID
-	Action           string
-	Status           string
-	SiteID           pgtype.UUID
-	Intent           string
-	SubmitterName    *string
-	SubmitterEmail   *string
-	SubmitterUserID  pgtype.UUID
-	SourceChannel    string
-	SourceSiteID     pgtype.UUID
-	ProposedSnapshot []byte
-	ReviewedBy       pgtype.UUID
-	ReviewedAt       pgtype.Timestamptz
-	CreatedAt        pgtype.Timestamptz
-	UpdatedAt        pgtype.Timestamptz
+	ID                   pgtype.UUID
+	Action               string
+	Status               string
+	SiteID               pgtype.UUID
+	Intent               string
+	SubmitterName        *string
+	SubmitterEmail       *string
+	SubmitterUserID      pgtype.UUID
+	SourceChannel        string
+	SourceSiteID         pgtype.UUID
+	SubmitterUsername    *string
+	SubmitterDisplayName *string
+	ProposedSnapshot     []byte
+	ReviewedBy           pgtype.UUID
+	ReviewedAt           pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
 }
 
 func (q *Queries) ListSiteAuditsForManagement(ctx context.Context, arg ListSiteAuditsForManagementParams) ([]ListSiteAuditsForManagementRow, error) {
@@ -413,6 +475,8 @@ func (q *Queries) ListSiteAuditsForManagement(ctx context.Context, arg ListSiteA
 			&i.SubmitterUserID,
 			&i.SourceChannel,
 			&i.SourceSiteID,
+			&i.SubmitterUsername,
+			&i.SubmitterDisplayName,
 			&i.ProposedSnapshot,
 			&i.ReviewedBy,
 			&i.ReviewedAt,

@@ -57,6 +57,7 @@ export function parseSchedule(value: unknown) {
     revision: number(v.revision),
     configuration: parseConfiguration(v.configuration),
     next_at: nullable(v.next_at),
+    ...(v.site_names == null ? {} : { site_names: strings(v.site_names) }),
     builtin: bool(v.builtin ?? false),
     blocked_count: number(v.blocked_count ?? 0),
     blocked_reason: text(v.blocked_reason ?? ''),

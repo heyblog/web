@@ -35,14 +35,14 @@ func (r *Repository) run(ctx context.Context, id string) (Run, error) {
 	if err != nil {
 		return item, err
 	}
-	if err := readRunCounts(ctx, r.db, &item); err != nil {
-		return item, err
-	}
 	if item.Source == "manual" || item.Source == "retry" || item.Source == "rerun" {
 		item.Origin, err = r.runOrigin(ctx, id)
 		if err != nil {
 			return item, err
 		}
+	}
+	if err := readRunCounts(ctx, r.db, &item); err != nil {
+		return item, err
 	}
 	if item.State.Terminal() {
 		err = r.db.QueryRow(ctx, `SELECT ARRAY(SELECT id::text FROM operations.runs
@@ -57,8 +57,13 @@ func (r *Repository) run(ctx context.Context, id string) (Run, error) {
 
 func readRunCounts(ctx context.Context, db taskDatabase, item *Run) error {
 	c := &item.Counts
-	return db.QueryRow(ctx, `SELECT `+countColumns+` FROM operations.targets WHERE run_id=$1`, item.ID).
-		Scan(&c.Total, &c.Succeeded, &c.Failed, &c.Skipped, &c.Cancelled, &c.Pending, &c.Usable)
+	scheduleID := item.ScheduleID
+	if item.Origin != nil && item.Origin.Type == "schedule" {
+		scheduleID = &item.Origin.ID
+	}
+	return db.QueryRow(ctx, `SELECT `+countColumns+`,COALESCE((SELECT name FROM operations.schedules WHERE id=$2),'')
+        FROM operations.targets WHERE run_id=$1`, item.ID, scheduleID).
+		Scan(&c.Total, &c.Succeeded, &c.Failed, &c.Skipped, &c.Cancelled, &c.Pending, &c.Usable, &item.ScheduleName)
 }
 
 func (r *Repository) describeRun(item *Run) {

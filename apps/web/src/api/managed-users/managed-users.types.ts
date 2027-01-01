@@ -39,7 +39,7 @@ export type ManagedUserMutation =
   | {
       readonly operation: 'profile';
       readonly display_name: string;
-      readonly email: string;
+      readonly email?: string;
       readonly updated_at: string;
     }
   | {

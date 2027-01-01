@@ -318,10 +318,31 @@ test('origin links require valid source IDs and only scheduled snapshots include
   assert.ok(labels('retry').includes('来源配置范围'));
 });
 
+test('editing or copying preserves names of selected sites outside the search page', async (t) => {
+  const siteNames = { [receipt]: '示例博客' };
+  const configuration = { ...run.snapshot, scope: 'selected', site_ids: [receipt] };
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('schedules?resolve_sites=' + receipt))
+      return Response.json([
+        { ...newSchedule(), configuration, id: receipt, next_at: null, site_names: siteNames },
+      ]);
+    if (url.endsWith(receipt + '?resolve_sites=true'))
+      return Response.json({ ...run, snapshot: configuration, site_names: siteNames });
+    return Response.json([]);
+  });
+  for (const section of ['schedules', 'runs'] as const) {
+    const editor = new TaskEditorController({ section, id: 'new' });
+    editor.readQuery(new URLSearchParams('copy=' + receipt));
+    assert.ok(await editor.refresh());
+    assert.deepEqual(editor.siteNames, siteNames);
+    assert.deepEqual(editor.scheduleDraft?.configuration.site_ids, [receipt]);
+  }
+});
+
 test('copy links reject candidate checks, verification and cleaned snapshots', async (t) => {
   let input: unknown;
   t.mock.method(globalThis, 'fetch', async (url: string) =>
-    Response.json(url.endsWith(receipt) ? input : []),
+    Response.json(url.endsWith(receipt + '?resolve_sites=true') ? input : []),
   );
   for (const change of [
     { source: 'event', snapshot: { ...run.snapshot, exclude_sample: true } },

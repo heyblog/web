@@ -20,7 +20,7 @@ type EmailChangeStatus struct {
 
 type EmailChangeRequest struct {
 	ID          string    `json:"id"`
-	NewEmail    string    `json:"new_email"`
+	NewEmail    string    `json:"new_email" doc:"Masked destination for display only"`
 	ExpiresAt   time.Time `json:"expires_at"`
 	OldVerified bool      `json:"old_verified"`
 	NewVerified bool      `json:"new_verified"`

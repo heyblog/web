@@ -99,6 +99,8 @@ test('management pages render taxonomy DTOs privately and enforce role permissio
     const html = await tags.text();
     assert.match(html, /中文标签/u);
     assert.match(html, /新建标签/u);
+    assert.ok(html.includes('a***@example.test'));
+    assert.ok(!html.includes('admin@example.test'));
     assert.doesNotMatch(html, /test-web-service-token|tokenhub\.tencentmaas|API_TOKENHUB_API_KEY/u);
     assert.equal(
       (await get('/management/tags', false)).headers.get('Location'),

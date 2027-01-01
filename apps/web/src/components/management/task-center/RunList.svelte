@@ -81,7 +81,7 @@
         </option>{#if schedule && !controller.schedules.some((s) => s.id === schedule)}<option
             value={schedule}
           >
-            {schedule}
+            调度计划不可用
           </option>{/if}{#each controller.schedules as item (item.id)}<option value={item.id}>
             {item.name}
           </option>{/each}

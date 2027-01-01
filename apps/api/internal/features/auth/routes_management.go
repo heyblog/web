@@ -39,7 +39,19 @@ func registerManagementRoutes(api huma.API, service *Service, build authOperatio
 		if err != nil {
 			return nil, mapError(err)
 		}
-		return &managedUsersOutput{Body: users}, nil
+		return &managedUsersOutput{CacheControl: "private, no-store", Body: users}, nil
+	})
+
+	httpapi.RegisterWeb(api, operation("search-managed-users", http.MethodPost, "/api/web/management/users/search", "Find a user by exact email address"), func(ctx context.Context, input *bodyInput[ManagedEmailSearch]) (*managedUsersOutput, error) {
+		actor, err := service.Current(ctx, httpapi.Request(ctx))
+		if err != nil {
+			return nil, mapError(err)
+		}
+		users, err := service.SearchManagedUsers(ctx, actor, input.Body)
+		if err != nil {
+			return nil, mapError(err)
+		}
+		return &managedUsersOutput{CacheControl: "private, no-store", Body: users}, nil
 	})
 
 	httpapi.RegisterWeb(api, operation("update-user-role", http.MethodPatch, "/api/web/management/users/{id}/role", "Update a user's role"), func(ctx context.Context, input *userPathInput[roleRequest]) (*userOutput, error) {

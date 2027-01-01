@@ -11,13 +11,22 @@ const { q, role, status } = Astro.props;
 ---
 
 <form
-  method="get"
+  method="post"
+  action="/management/users"
   class="mb-6 grid items-end gap-4 sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_10rem_9rem_auto]"
   aria-label="筛选用户"
 >
   <label class="grid gap-2 text-sm font-medium">
     搜索用户
-    <input class={inputClass} type="search" name="q" value={q} placeholder="姓名、用户名或邮箱" />
+    <input
+      class={inputClass}
+      type="search"
+      name="q"
+      value={q}
+      maxlength="320"
+      autocomplete="off"
+      placeholder="姓名、用户名或完整邮箱"
+    />
   </label>
   <label class="grid gap-2 text-sm font-medium">
     角色

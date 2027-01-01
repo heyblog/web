@@ -37,7 +37,7 @@ export function applySnapshot(
           (option) =>
             option.id === tag.id && (option.role === tag.role || option.level === tag.level),
         )?.name ||
-        tag.id,
+        '标签不可用',
       role: tag.role,
       level: tag.level,
       parent_id: tag.parent_id,
@@ -62,7 +62,7 @@ export function applySnapshot(
         item.name ||
         item.suggested_name ||
         options.components.find((candidate) => candidate.id === item.id)?.name ||
-        item.id,
+        '组件不可用',
       role: item.role === 'FRAMEWORK' ? ('FRAMEWORK' as const) : ('LANGUAGE' as const),
       isOpenSource: item.is_open_source,
       homepageURL: item.homepage_url,
@@ -83,7 +83,9 @@ export function applySnapshot(
     kind: 'existing',
     id: program.id,
     name:
-      program.name || options.components.find((item) => item.id === program.id)?.name || program.id,
+      program.name ||
+      options.components.find((item) => item.id === program.id)?.name ||
+      '程序不可用',
     dependencies,
   };
 }

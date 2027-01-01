@@ -36,7 +36,8 @@ func TestEmailChangeCredentials(t *testing.T) {
 	require.Equal(t, http.StatusOK, start.Code, start.Body.String())
 	require.NoError(t, json.Unmarshal(start.Body.Bytes(), &status))
 	require.NotNil(t, status.Request)
-	require.Equal(t, newEmail, status.Request.NewEmail)
+	require.Equal(t, "u***@example.test", status.Request.NewEmail)
+	require.NotContains(t, start.Body.String(), newEmail)
 	require.Len(t, fixture.sender.messages, 1, "starting a change should not send verification codes")
 	id := status.Request.ID
 	requireEmailChangeProblem(t, request(http.MethodPost, "/complete", id, `{}`), http.StatusConflict, "email_change_verification_required")
@@ -66,7 +67,9 @@ func TestEmailChangeCredentials(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(current.Body.Bytes(), &account))
 	require.NotNil(t, account.User.Email)
-	require.Equal(t, newEmail, *account.User.Email)
+	require.Equal(t, "u***@example.test", *account.User.Email)
+	require.NotContains(t, completed.Body.String(), newEmail)
+	require.NotContains(t, current.Body.String(), newEmail)
 	require.True(t, account.User.EmailVerified)
 	require.Equal(t, oldEmail, fixture.sender.messages[len(fixture.sender.messages)-1].To)
 	oldAccess := emailChangeRequest(fixture, http.MethodGet, "/api/web/auth/me", "", "", &http.Cookie{Name: "heyblog_access_token", Value: otherSession[0]})

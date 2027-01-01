@@ -2,6 +2,7 @@ package siteaudit
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -49,7 +50,7 @@ func appendScalarDiff(items *[]DiffItem, field, before, after string) {
 }
 
 func appendCollectionDiff(items *[]DiffItem, field string, before, after map[string]string) {
-	item := DiffItem{Field: field}
+	item := DiffItem{Field: field, afterByKey: after}
 	for key, beforeValue := range before {
 		afterValue, exists := after[key]
 		if !exists {
@@ -93,16 +94,12 @@ func conflictingDiffs(requested, drift []DiffItem) []DiffItem {
 			continue
 		}
 		driftItem, exists := driftByField[requestedItem.Field]
-		if !exists || diffOutcome(requestedItem) == diffOutcome(driftItem) {
+		if !exists || (requestedItem.After == driftItem.After && maps.Equal(requestedItem.afterByKey, driftItem.afterByKey)) {
 			continue
 		}
 		conflicts = append(conflicts, driftItem)
 	}
 	return conflicts
-}
-
-func diffOutcome(item DiffItem) string {
-	return fmt.Sprintf("%s|%v|%v|%v", item.After, item.Added, item.Removed, item.Changed)
 }
 
 func snapshotAddress(snapshot Snapshot) string {
@@ -147,7 +144,7 @@ func tagValues(tags []TagSnapshot) map[string]string {
 		if tag.Role == "PRIMARY" {
 			role = "主标签"
 		}
-		values[key] = role + " · " + firstNonEmpty(tag.Name, tag.SuggestedName, tag.ID)
+		values[key] = role + " · " + firstNonEmpty(tag.Name, tag.SuggestedName, "名称不可用")
 	}
 	return values
 }
@@ -176,7 +173,7 @@ func componentValues(components []ComponentSnapshot) map[string]string {
 		case "LANGUAGE":
 			role = "语言"
 		}
-		values[key] = fmt.Sprintf("%s · %s\n官网：%s\n仓库：%s\n开源状态：%s", role, firstNonEmpty(component.Name, component.SuggestedName, component.ID), firstNonEmpty(component.HomepageURL, "—"), firstNonEmpty(component.RepositoryURL, "—"), openSource)
+		values[key] = fmt.Sprintf("%s · %s\n官网：%s\n仓库：%s\n开源状态：%s", role, firstNonEmpty(component.Name, component.SuggestedName, "名称不可用"), firstNonEmpty(component.HomepageURL, "—"), firstNonEmpty(component.RepositoryURL, "—"), openSource)
 	}
 	return values
 }

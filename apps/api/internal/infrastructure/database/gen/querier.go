@@ -125,6 +125,7 @@ type Querier interface {
 	GetSessionVersion(ctx context.Context, userID pgtype.UUID) (string, error)
 	GetSiteAuditByID(ctx context.Context, id pgtype.UUID) (SiteReviewSiteAudit, error)
 	GetSiteAuditByLookupHash(ctx context.Context, lookupSecretHash []byte) (SiteReviewSiteAudit, error)
+	GetSiteAuditForManagement(ctx context.Context, id pgtype.UUID) (GetSiteAuditForManagementRow, error)
 	GetSiteByCustomID(ctx context.Context, customID *string) (GetSiteByCustomIDRow, error)
 	GetSiteByHost(ctx context.Context, normalizedHost string) (GetSiteByHostRow, error)
 	GetSiteByID(ctx context.Context, id pgtype.UUID) (GetSiteByIDRow, error)

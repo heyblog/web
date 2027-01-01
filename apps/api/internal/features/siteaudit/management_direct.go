@@ -32,18 +32,21 @@ type ManagedDetail struct {
 }
 
 type Change struct {
-	ID        string    `json:"id"`
-	Actor     string    `json:"actor,omitempty"`
-	Kind      string    `json:"kind"`
-	Reason    string    `json:"reason"`
-	Revision  int64     `json:"revision"`
-	At        time.Time `json:"at"`
-	AuditID   string    `json:"audit_id,omitempty"`
-	BatchID   string    `json:"batch_id,omitempty"`
-	Reverts   string    `json:"reverts,omitempty"`
-	CanRevert bool      `json:"can_revert"`
-	Before    string    `json:"before"`
-	After     string    `json:"after"`
+	ID               string    `json:"id"`
+	Actor            string    `json:"actor,omitempty"`
+	ActorName        string    `json:"actor_name,omitempty"`
+	ActorUsername    string    `json:"actor_username,omitempty"`
+	OriginalRevision int64     `json:"original_revision,omitempty"`
+	Kind             string    `json:"kind"`
+	Reason           string    `json:"reason"`
+	Revision         int64     `json:"revision"`
+	At               time.Time `json:"at"`
+	AuditID          string    `json:"audit_id,omitempty"`
+	BatchID          string    `json:"batch_id,omitempty"`
+	Reverts          string    `json:"reverts,omitempty"`
+	CanRevert        bool      `json:"can_revert"`
+	Before           string    `json:"before"`
+	After            string    `json:"after"`
 }
 type History struct {
 	Items    []Change `json:"items"`
@@ -155,7 +158,12 @@ func (r *Repository) SiteHistory(ctx context.Context, user auth.User, short stri
 		if (v.Kind == "REVOKE" || v.RestoresOwner) && !canReview(user) {
 			continue
 		}
-		change := Change{ID: uuidText(v.ID), Kind: v.Kind, Actor: uuidText(v.ActorID), Reason: v.Reason, Revision: v.SiteRevision, At: v.CreatedAt.Time, BatchID: uuidText(v.BatchID), Reverts: uuidText(v.Reverts), Before: v.PriorName, After: v.ResultName}
+		change := Change{
+			ID: uuidText(v.ID), Kind: v.Kind, Actor: uuidText(v.ActorID),
+			ActorName: v.ActorName, ActorUsername: v.ActorUsername,
+			Reason: v.Reason, Revision: v.SiteRevision, At: v.CreatedAt.Time, BatchID: uuidText(v.BatchID),
+			Reverts: uuidText(v.Reverts), OriginalRevision: v.OriginalRevision, Before: v.PriorName, After: v.ResultName,
+		}
 		if !canReview(user) && v.AuditID.Valid {
 			change.Reason = ""
 		}

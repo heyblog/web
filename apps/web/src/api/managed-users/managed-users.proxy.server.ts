@@ -63,14 +63,19 @@ export async function forwardManagedUserMutation(
     if (
       typeof value.display_name !== 'string' ||
       !value.display_name.trim() ||
-      value.display_name.trim().length > 128 ||
-      typeof value.email !== 'string' ||
-      value.email.length > 320 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value.email.trim())
+      value.display_name.trim().length > 128
     )
       return fail(422, 'validation_failed');
     body.display_name = value.display_name.trim();
-    body.email = value.email.trim();
+    if (operation === 'create' || value.email !== undefined) {
+      if (
+        typeof value.email !== 'string' ||
+        value.email.length > 320 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value.email.trim())
+      )
+        return fail(422, 'validation_failed');
+      body.email = value.email.trim();
+    }
   }
   if (operation === 'create') {
     if (typeof value.username !== 'string' || !/^[a-z0-9_]{3,32}$/u.test(value.username))

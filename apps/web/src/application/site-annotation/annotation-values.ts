@@ -40,7 +40,7 @@ function classification(values: Readonly<Record<string, unknown>>): string {
   const tags = rows(values.tags, (tag) =>
     tag.role === 'PRIMARY' || tag.role === 'SECONDARY' ? string(tag.name) : '',
   );
-  return tags.join(' / ') || string(values.tag_cascade_id);
+  return tags.join(' / ') || (string(values.tag_cascade_id) ? '分类路径不可用' : '');
 }
 
 const fields = [
@@ -64,7 +64,7 @@ const fields = [
     '标签',
     (value) =>
       rows(value, (tag) =>
-        joined([string(tag.name) || string(tag.id), label(tag.role, tagRoleLabels)]),
+        joined([string(tag.name) || '标签不可用', label(tag.role, tagRoleLabels)]),
       ),
   ],
   [
@@ -73,7 +73,7 @@ const fields = [
     (value) =>
       rows(value, (component) =>
         joined([
-          string(component.name) || string(component.id),
+          string(component.name) || '组件不可用',
           label(component.role, componentRoleLabels),
         ]),
       ),

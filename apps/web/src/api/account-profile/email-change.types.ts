@@ -1,3 +1,4 @@
+import { displayEmail } from '../auth/display-email.ts';
 const emailChangeIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 const siteStatuses = ['required', 'pending', 'verified', 'rejected'] as const;
 
@@ -44,7 +45,7 @@ function parseRequest(value: unknown): EmailChangeRequest | null {
     return null;
   return {
     id: value.id,
-    new_email: value.new_email,
+    new_email: displayEmail(value.new_email),
     expires_at: value.expires_at,
     old_verified: value.old_verified,
     new_verified: value.new_verified,

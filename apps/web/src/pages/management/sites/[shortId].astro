@@ -191,9 +191,27 @@ const linkClass = 'text-sm text-tint-fg underline underline-offset-4';
               </p>
             )}
             <p>{item.reason}</p>
-            {item.actor && <p class="text-xs text-fg-muted">操作账号：{item.actor}</p>}
-            {item.batch_id && <p>批次：{item.batch_id}</p>}
-            {item.reverts && <p>原记录：{item.reverts}</p>}
+            <p class="text-xs text-fg-muted">
+              操作账号：
+              {item.actor_username
+                ? `${item.actor_name || ''} @${item.actor_username}`
+                : item.actor
+                  ? '账号不可用'
+                  : '系统或已注销账号'}
+            </p>
+            {item.batch_id && (
+              <details>
+                <summary class="min-h-11 cursor-pointer py-3 sm:min-h-10">查看批次编号</summary>
+                <p class="break-all">{item.batch_id}</p>
+              </details>
+            )}
+            {item.reverts && (
+              <p>
+                {item.original_revision
+                  ? `已撤销修订 ${item.original_revision}`
+                  : '原修订记录不可用'}
+              </p>
+            )}
             {review && item.audit_id && (
               <a class={linkClass} href={'/management/site-submissions/' + item.audit_id}>
                 查看审核记录

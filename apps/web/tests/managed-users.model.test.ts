@@ -213,3 +213,18 @@ test('user queries stay within API search and page bounds', () => {
   assert.equal(query.get('q')?.length, 128);
   assert.equal(query.get('page'), '1000000');
 });
+
+test('legacy email filters cannot enter list or return links', () => {
+  for (const address of [
+    'editor@example.test',
+    'editor%40example.test',
+    'editor%2540example.test',
+  ]) {
+    const query = new URLSearchParams({ q: address, role: 'ADMIN', status: 'ACTIVE' });
+    assert.equal(usersQuery(query).has('q'), false);
+    assert.equal(
+      usersReturnPath(`/management/users?${query}`),
+      '/management/users?role=ADMIN&status=ACTIVE',
+    );
+  }
+});

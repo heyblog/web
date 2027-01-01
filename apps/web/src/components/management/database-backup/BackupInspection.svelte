@@ -11,10 +11,12 @@
   import { dangerClass } from '../api-keys/api-keys.styles.ts';
 
   let {
+    currentUsername,
     inspection,
     disabled,
     confirm,
   }: {
+    currentUsername: string;
     inspection: BackupInspection;
     disabled: boolean;
     confirm: (admin: BackupSourceAdmin) => void;
@@ -149,7 +151,8 @@
       所选管理员的历史操作和关联将转到当前账号。其余管理员随备份恢复，ID 相同的账号保留本库资料。
     </p>
     <p class="mt-2 break-all text-fg-muted">
-      当前账号 ID <span class="font-mono text-xs">{inspection.retained_system_admin_id}</span>
+      当前账号 @{currentUsername} · ID
+      <span class="font-mono text-xs">{inspection.retained_system_admin_id}</span>
     </p>
     {#each inspection.source_admins as admin (admin.id)}
       <label class="mt-2 flex min-h-11 items-center gap-3 sm:min-h-10">

@@ -12,9 +12,14 @@
   import BackupUpload from './BackupUpload.svelte';
 
   let {
+    currentUsername,
     initialError = null,
     initialUploads = null,
-  }: { initialError?: string | null; initialUploads?: CurrentBackupUpload | null } = $props();
+  }: {
+    currentUsername: string;
+    initialError?: string | null;
+    initialUploads?: CurrentBackupUpload | null;
+  } = $props();
   const controller = untrack(() => createBackupController(undefined, initialUploads));
   let hydrated = $state(false);
   let dialog = $state<HTMLDialogElement>();
@@ -139,7 +144,11 @@
       >
         <p class="font-medium">恢复完成。请重新配对 Edge 并检查 Worker 注册状态。</p>
         <p class="break-all">
-          当前账号已接替管理员 {controller.restoration.admin_mapping.source_id}。
+          当前账号已接替备份管理员{#if sourceAdmin?.id === controller.restoration.admin_mapping.source_id && sourceAdmin.username}
+            @{sourceAdmin.username}{/if}。
+          <span class="text-xs text-fg-muted">
+            原账号 ID {controller.restoration.admin_mapping.source_id}
+          </span>
         </p>
         <a
           href="/dashboard"
@@ -171,6 +180,7 @@
     {:else if controller.upload.inspection && !controller.active}
       {#key controller.upload.inspection}
         <BackupInspection
+          {currentUsername}
           inspection={controller.upload.inspection}
           disabled={controller.blocked}
           confirm={(admin) => openConfirmation('restore', admin)}
@@ -195,7 +205,7 @@
     {#if confirmation === 'restore'}
       覆盖后，原有业务数据将被替换。当前账号将接替
       <strong class="break-all text-fg">
-        {sourceAdmin?.username || sourceAdmin?.id}
+        {sourceAdmin?.username || '所选备份管理员'}
       </strong>，本库所有系统管理员及其登录资料将保留。
     {:else if confirmation === 'initialize'}
       这会清空任务历史、执行目标、请求记录、统计、幂等记录、签名密钥和签名事件，并重置 Worker 注册。

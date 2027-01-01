@@ -1,5 +1,15 @@
 import { parseJwk, parseJwksUrl, type PublicJWK } from './jwks.types.ts';
-import { bool, choice, list, nullable, number, ProtocolError, record, text } from './parse.ts';
+import {
+  bool,
+  choice,
+  list,
+  nullable,
+  number,
+  parseEventActor,
+  ProtocolError,
+  record,
+  text,
+} from './parse.ts';
 
 export const edgePlatforms = ['CF', 'EO'] as const;
 export type EdgePlatform = (typeof edgePlatforms)[number];
@@ -39,6 +49,7 @@ export type EdgeEvent = {
   readonly platform: EdgePlatform;
   readonly action: EdgeAction;
   readonly actorId: string;
+  readonly actor: ReturnType<typeof parseEventActor>;
   readonly at: string;
   readonly success: boolean;
 };
@@ -82,6 +93,7 @@ export function parseEdgeEvent(value: unknown): EdgeEvent {
   const v = record(value);
   return {
     platform: choice(v.platform, edgePlatforms),
+    actor: parseEventActor(v.actor),
     action: choice(v.action, edgeActions),
     actorId: text(v.actor_id),
     at: text(v.at),

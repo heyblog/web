@@ -11,6 +11,7 @@
   import { buttonClass, fieldClass, inputClass, primaryClass } from './styles';
   let {
     initial,
+    siteNames,
     configs,
     busy,
     manual = false,
@@ -19,6 +20,7 @@
     ondirty,
   }: {
     initial: ScheduleInput;
+    siteNames: Record<string, string>;
     configs: readonly RequestConfig[];
     busy: boolean;
     manual?: boolean;
@@ -27,6 +29,7 @@
     ondirty: () => void;
   } = $props();
   let draft = $state(untrack(() => $state.snapshot(initial)));
+  let known = $state(untrack(() => ({ ...siteNames })));
   let error = $state('');
   const choices = $derived(
     configs.filter((c) => c.purpose === draft.kind && c.enabled && !c.archived),
@@ -146,6 +149,7 @@
         {#key draft.configuration.include_hidden}
           <SitePicker
             includeHidden={draft.configuration.include_hidden}
+            bind:known
             bind:ids={draft.configuration.site_ids}
             {ondirty}
           />

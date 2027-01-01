@@ -48,16 +48,21 @@ func (repository *Repository) AuditDetail(ctx context.Context, auditID string) (
 	if err != nil {
 		return Audit{}, newServiceError("audit_not_found", 404, "the audit was not found")
 	}
-	row, err := repository.queries.GetSiteAuditByID(ctx, id)
+	detail, err := repository.queries.GetSiteAuditForManagement(ctx, id)
 	if err != nil {
 		if isNotFound(err) {
 			return Audit{}, newServiceError("audit_not_found", 404, "the audit was not found")
 		}
 		return Audit{}, fmt.Errorf("get site audit: %w", err)
 	}
+	row := detail.SiteReviewSiteAudit
 	audit, err := auditFromRow(row)
 	if err != nil {
 		return Audit{}, err
+	}
+	audit.Submitter = auditSubmitter(detail.SubmitterUsername, detail.SubmitterDisplayName)
+	if detail.SourceSiteHost != nil {
+		audit.SourceSite = &AuditSourceSite{Name: stringValue(detail.SourceSiteName), Host: *detail.SourceSiteHost}
 	}
 	current := audit.BaseSnapshot
 	if row.SiteID.Valid {

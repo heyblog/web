@@ -85,6 +85,7 @@ func TestSigningMutationsReplayReceiptsWithoutRepeatingChanges(t *testing.T) {
 	events, err := h.signing.Events(t.Context())
 	require.NoError(t, err)
 	require.Len(t, events, len(initial)+5)
+	require.Equal(t, &taskcenter.EventActor{DisplayName: "Signing", Username: "signing_admin"}, events[0].Actor)
 	require.Equal(t, 90, events[0].Details.Before.RotationDays)
 	require.Equal(t, 30, events[0].Details.After.RotationDays)
 	require.Equal(t, http.StatusConflict, request("PUT", "policy", strings.Replace(string(body), "30,", "45,", 1), "policy").Code)

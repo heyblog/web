@@ -8,12 +8,14 @@
 
   let {
     includeHidden,
+    known = $bindable({}),
     ids = $bindable([]),
     onpick,
     ondirty,
     selected,
   }: {
     includeHidden: boolean;
+    known?: Record<string, string>;
     ids?: string[];
     ondirty?: () => void;
     onpick?: (site: TaskSite) => void;
@@ -22,7 +24,6 @@
   let search = $state('');
   let page = $state(1);
   let result = $state.raw<Page<TaskSite> | null>(null);
-  let known = $state<Record<string, TaskSite>>({});
   let failed = $state(false);
   let retry = $state(0);
 
@@ -40,7 +41,7 @@
         .then((data) => {
           if (stale) return;
           result = data;
-          for (const item of data.items) known[item.id] = item;
+          for (const item of data.items) known[item.id] = item.name;
         })
         .catch(() => {
           if (!stale) failed = true;
@@ -79,14 +80,14 @@
       已选 {ids.length} 个
       {#each ids as id (id)}
         <button
-          class={buttonClass}
+          class="{buttonClass} wrap-anywhere"
           type="button"
           onclick={() => {
             ondirty?.();
             ids = ids.filter((x) => x !== id);
           }}
         >
-          移除 {known[id]?.name || id}
+          移除 {known[id] || '不可用的博客'}
         </button>
       {/each}
     </div>

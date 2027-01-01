@@ -106,10 +106,6 @@ export async function submitAuthForm(request: Request, path: string): Promise<Re
     if (error) url.searchParams.set('error', error);
     if (form.has('next') && path !== 'logout' && url.pathname !== '/dashboard/security')
       url.searchParams.set('next', next);
-    if (url.pathname === '/verify-email') {
-      const email = field(form, path === 'login' ? 'identifier' : 'email').trim();
-      if (email.includes('@')) url.searchParams.set('email', email);
-    }
     if (url.pathname === '/reset-password') {
       const token = field(form, 'token').trim();
       if (token) url.searchParams.set('token', token);

@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { date, nodeLabel, reason, state as stateLabel } from '@/application/task-center/model';
+  import {
+    actorLabel,
+    date,
+    nodeLabel,
+    reason,
+    state as stateLabel,
+  } from '@/application/task-center/model';
   import type { RunsController } from '@/application/task-center/runs.controller.svelte';
 
   import Pagination from './Pagination.svelte';
@@ -104,7 +110,7 @@
             {date(event.created_at)}
           </time>
           <p class="text-xs break-all text-fg-muted">
-            {event.actor_id ? `操作者 ${event.actor_id}` : '系统'}
+            操作人 {actorLabel(event.actor_id, event.actor)}
           </p>
         </li>
       {:else}<li class="text-sm text-fg-muted">暂无事件。</li>{/each}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
+	"heyblog-api/internal/platform/privacy"
 )
 
 func auditFromRow(row dbgen.SiteReviewSiteAudit) (Audit, error) {
@@ -55,6 +56,7 @@ func auditFromRow(row dbgen.SiteReviewSiteAudit) (Audit, error) {
 	}
 	audit.SubmitterName = stringValue(row.SubmitterName)
 	audit.SubmitterEmail = stringValue(row.SubmitterEmail)
+	audit.MaskedSubmitterEmail = privacy.MaskEmail(audit.SubmitterEmail)
 	audit.ReviewerComment = stringValue(row.ReviewerComment)
 	if row.ReviewedBy.Valid {
 		audit.ReviewedBy, _ = uuidString(row.ReviewedBy)
@@ -77,8 +79,13 @@ func mapAuditListItem(row dbgen.ListSiteAuditsForManagementRow) (AuditListItem, 
 	if err := decodeSnapshot(row.ProposedSnapshot, &proposed); err != nil {
 		return AuditListItem{}, fmt.Errorf("decode audit list snapshot: %w", err)
 	}
-	item := AuditListItem{ID: id, Action: Action(row.Action), Intent: Intent(row.Intent), Status: Status(row.Status), SiteName: proposed.Name, SiteAddress: snapshotAddress(proposed), SubmitterName: stringValue(row.SubmitterName), SubmitterEmail: stringValue(row.SubmitterEmail), ReviewedAt: timestampPointer(row.ReviewedAt), CreatedAt: row.CreatedAt.Time}
-	item.SourceChannel = row.SourceChannel
+	item := AuditListItem{
+		ID: id, Action: Action(row.Action), Intent: Intent(row.Intent), Status: Status(row.Status),
+		SiteName: proposed.Name, SiteAddress: snapshotAddress(proposed), SourceChannel: row.SourceChannel,
+		SubmitterName: stringValue(row.SubmitterName), SubmitterEmail: privacy.MaskEmail(stringValue(row.SubmitterEmail)),
+		Submitter:  auditSubmitter(row.SubmitterUsername, row.SubmitterDisplayName),
+		ReviewedAt: timestampPointer(row.ReviewedAt), CreatedAt: row.CreatedAt.Time,
+	}
 	if row.SubmitterUserID.Valid {
 		item.SubmitterUserID, _ = uuidString(row.SubmitterUserID)
 	}
@@ -89,4 +96,11 @@ func mapAuditListItem(row dbgen.ListSiteAuditsForManagementRow) (AuditListItem, 
 		item.SiteID, err = uuidString(row.SiteID)
 	}
 	return item, err
+}
+
+func auditSubmitter(username, displayName *string) *AuditSubmitter {
+	if username == nil {
+		return nil
+	}
+	return &AuditSubmitter{Username: *username, DisplayName: stringValue(displayName)}
 }

@@ -17,14 +17,14 @@ type managedMutation struct {
 	Permissions                                     []Permission
 }
 
-func (repo *repository) managedUsers(ctx context.Context, filter ManagedUsersFilter) (ManagedUsersPage, error) {
-	total, err := repo.queries.CountManagedUsers(ctx, dbgen.CountManagedUsersParams{Search: filter.Search, Role: filter.Role, Status: filter.Status})
+func (repo *repository) managedUsers(ctx context.Context, filter ManagedUsersFilter, email string) (ManagedUsersPage, error) {
+	total, err := repo.queries.CountManagedUsers(ctx, dbgen.CountManagedUsersParams{Search: filter.Search, ExactEmail: email, Role: filter.Role, Status: filter.Status})
 	if err != nil {
 		return ManagedUsersPage{}, err
 	}
 	lastPage := max(int64(1), (total+int64(filter.PageSize)-1)/int64(filter.PageSize))
 	filter.Page = min(filter.Page, int32(min(lastPage, 1_000_000)))
-	rows, err := repo.queries.ListManagedUsersPage(ctx, dbgen.ListManagedUsersPageParams{Search: filter.Search, Role: filter.Role, Status: filter.Status, PageSize: filter.PageSize, PageOffset: (filter.Page - 1) * filter.PageSize})
+	rows, err := repo.queries.ListManagedUsersPage(ctx, dbgen.ListManagedUsersPageParams{Search: filter.Search, ExactEmail: email, Role: filter.Role, Status: filter.Status, PageSize: filter.PageSize, PageOffset: (filter.Page - 1) * filter.PageSize})
 	if err != nil {
 		return ManagedUsersPage{}, err
 	}
@@ -161,6 +161,9 @@ func applyManagedMutation(ctx context.Context, q *dbgen.Queries, row dbgen.Ident
 	var err error
 	switch change.Kind {
 	case "profile":
+		if change.Email == "" && row.Email != nil {
+			change.Email = *row.Email
+		}
 		if row.DisplayName == change.DisplayName && row.Email != nil && *row.Email == change.Email {
 			return row, nil
 		}

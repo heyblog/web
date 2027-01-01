@@ -99,6 +99,30 @@ func registerSiteRoutes(api huma.API, r Routes) {
 
 const blogFields = `id::text,short_id,name,scheme||'://'||normalized_host||base_path,visibility`
 
+// Only expand the selection being edited. Lists and polling reads keep their
+// original payload, even when a schedule contains thousands of sites.
+func (r *Repository) selectedSiteNames(ctx context.Context, c Configuration) (map[string]string, error) {
+	if c.Scope != "selected" || len(c.SiteIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.db.Query(ctx, `SELECT id::text,name FROM site_registry.sites JOIN blog.blogs USING(id)
+        WHERE id=ANY($1::uuid[]) AND blog_status='BLOG' AND NOT directory.is_redirected(id)
+        AND visibility IN ('VISIBLE','HIDDEN')`, c.SiteIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := make(map[string]string, len(c.SiteIDs))
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		names[id] = name
+	}
+	return names, rows.Err()
+}
+
 func (r *Repository) Blogs(ctx context.Context, in BlogQuery) (Page[Blog], error) {
 	q, err := normalizeQuery(Query{Page: in.Page, PageSize: in.PageSize})
 	page := Page[Blog]{Items: []Blog{}, Page: q.Page, PageSize: q.PageSize}

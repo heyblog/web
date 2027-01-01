@@ -16,6 +16,9 @@ interface Change {
   reason: string;
   revision: number;
   actor?: string;
+  actor_name?: string;
+  actor_username?: string;
+  original_revision?: number;
   at: string;
   audit_id?: string;
   batch_id?: string;
@@ -93,6 +96,11 @@ export function parseHistory(value: unknown): History {
         can_revert: bool(row.can_revert),
         before: text(row.before),
         after: text(row.after),
+        ...(row.actor_name === undefined ? {} : { actor_name: text(row.actor_name) }),
+        ...(row.actor_username === undefined ? {} : { actor_username: text(row.actor_username) }),
+        ...(row.original_revision === undefined
+          ? {}
+          : { original_revision: int(row.original_revision, 1) }),
         ...(row.actor === undefined ? {} : { actor: uuid(row.actor) }),
         ...(row.audit_id === undefined ? {} : { audit_id: uuid(row.audit_id) }),
         ...(row.batch_id === undefined ? {} : { batch_id: uuid(row.batch_id) }),

@@ -66,5 +66,11 @@ const canManageTaxonomy =
       <AuditDiffView diff={detail.diff} />
     </div>
   </details>
-  <AuditCorrectionEditor client:load {detail} {options} {returnPath} {canManageTaxonomy} />
+  <AuditCorrectionEditor
+    client:load
+    detail={{ ...detail, submitter_email: '' }}
+    {options}
+    {returnPath}
+    {canManageTaxonomy}
+  />
 </ManagementLayout>

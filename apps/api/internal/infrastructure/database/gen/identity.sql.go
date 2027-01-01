@@ -181,19 +181,26 @@ func (q *Queries) ConsumePasswordResetToken(ctx context.Context, id pgtype.UUID)
 const countManagedUsers = `-- name: CountManagedUsers :one
 SELECT count(*) FROM identity.users u
 WHERE u.deleted_at IS NULL
-  AND ($1::text = '' OR u.username ILIKE '%' || $1::text || '%' OR u.email ILIKE '%' || $1::text || '%' OR u.display_name ILIKE '%' || $1::text || '%')
-  AND ($2::text = '' OR u.role = $2::text)
-  AND ($3::text = '' OR u.access_status = $3::text)
+  AND ($1::text = '' OR u.username ILIKE '%' || $1::text || '%' OR u.display_name ILIKE '%' || $1::text || '%')
+  AND ($2::text = '' OR u.email = $2::text)
+  AND ($3::text = '' OR u.role = $3::text)
+  AND ($4::text = '' OR u.access_status = $4::text)
 `
 
 type CountManagedUsersParams struct {
-	Search string
-	Role   string
-	Status string
+	Search     string
+	ExactEmail string
+	Role       string
+	Status     string
 }
 
 func (q *Queries) CountManagedUsers(ctx context.Context, arg CountManagedUsersParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countManagedUsers, arg.Search, arg.Role, arg.Status)
+	row := q.db.QueryRow(ctx, countManagedUsers,
+		arg.Search,
+		arg.ExactEmail,
+		arg.Role,
+		arg.Status,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -733,15 +740,17 @@ SELECT u.id, u.email, u.username, u.display_name, u.password_hash, u.role, u.acc
        ARRAY(SELECT o.provider FROM identity.oauth_identities o WHERE o.user_id = u.id ORDER BY o.provider)::text[] AS oauth_providers
 FROM identity.users u
 WHERE u.deleted_at IS NULL
-  AND ($1::text = '' OR u.username ILIKE '%' || $1::text || '%' OR u.email ILIKE '%' || $1::text || '%' OR u.display_name ILIKE '%' || $1::text || '%')
-  AND ($2::text = '' OR u.role = $2::text)
-  AND ($3::text = '' OR u.access_status = $3::text)
+  AND ($1::text = '' OR u.username ILIKE '%' || $1::text || '%' OR u.display_name ILIKE '%' || $1::text || '%')
+  AND ($2::text = '' OR u.email = $2::text)
+  AND ($3::text = '' OR u.role = $3::text)
+  AND ($4::text = '' OR u.access_status = $4::text)
 ORDER BY u.created_at DESC, u.id DESC
-LIMIT $5::int OFFSET $4::int
+LIMIT $6::int OFFSET $5::int
 `
 
 type ListManagedUsersPageParams struct {
 	Search     string
+	ExactEmail string
 	Role       string
 	Status     string
 	PageOffset int32
@@ -757,6 +766,7 @@ type ListManagedUsersPageRow struct {
 func (q *Queries) ListManagedUsersPage(ctx context.Context, arg ListManagedUsersPageParams) ([]ListManagedUsersPageRow, error) {
 	rows, err := q.db.Query(ctx, listManagedUsersPage,
 		arg.Search,
+		arg.ExactEmail,
 		arg.Role,
 		arg.Status,
 		arg.PageOffset,

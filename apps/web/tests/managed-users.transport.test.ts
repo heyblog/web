@@ -46,6 +46,10 @@ test('boundary parsing rejects malformed successes and strips private account me
     managedUser,
   );
   assert.deepEqual(parseUsersResponse({ users: [] }), []);
+  assert.equal(
+    parseUserResponse({ user: { ...managedUser, email: 'editor@example.test' } })?.email,
+    'e***@example.test',
+  );
 });
 
 test('mutations preserve PATCH payloads, cookies, JSON errors and traditional redirects', async () => {
@@ -293,8 +297,71 @@ test('account proxy enforces origin and size then forwards only accepted account
     assert.equal(response.status, 200);
     assert.deepEqual(await calls[0]?.json(), body);
     assert.equal(calls[0]?.method, 'PATCH');
+    const rename = { display_name: '新名称', updated_at: managedUser.updated_at };
+    assert.equal(
+      (await forwardManagedUserMutation(mutation(rename), 'profile', 'target')).status,
+      200,
+    );
+    assert.deepEqual(await calls[1]?.json(), rename);
+    assert.equal(
+      (await forwardManagedUserMutation(mutation({ ...rename, email: '' }), 'profile', 'target'))
+        .status,
+      422,
+    );
     assert.deepEqual(response.headers.getSetCookie(), ['session=renewed; HttpOnly']);
     assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test('email lookup sends a single private POST and never returns the original query', async () => {
+  Object.assign(process.env, environment);
+  const previous = globalThis.fetch;
+  const origin = 'https://web.example.test';
+  const form = (q: string, source = origin) =>
+    new Request(origin + '/management/users', {
+      method: 'POST',
+      headers: { Cookie: 'session=test', Origin: source, 'Sec-Fetch-Site': 'same-origin' },
+      body: new URLSearchParams({ q, role: 'ADMIN', status: 'ACTIVE' }),
+    });
+  const email = 'editor+private@example.test';
+  const calls: Request[] = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push(new Request(input, init));
+    return Response.json({ users: [{ ...managedUser, email }], total: 1, page: 1, page_size: 20 });
+  };
+  try {
+    const normal = await loadUsersPage(form('editor'), systemActor);
+    assert.equal(normal.kind, 'redirect');
+    if (normal.kind === 'redirect')
+      assert.equal(normal.location, '/management/users?q=editor&role=ADMIN&status=ACTIVE&page=1');
+    const denied = await loadUsersPage(form(email, 'https://other.test'), systemActor);
+    assert.equal(denied.kind, 'redirect');
+    if (denied.kind === 'redirect') assert.equal(denied.location, '/forbidden');
+    assert.equal(calls.length, 0);
+    const result = await loadUsersPage(form(email), systemActor);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, environment.WEB_API_BASE_URL + '/api/web/management/users/search');
+    assert.equal(calls[0]?.method, 'POST');
+    assert.deepEqual(await calls[0]?.json(), { email, role: 'ADMIN', status: 'ACTIVE' });
+    assert.equal(result.kind, 'ready');
+    if (result.kind === 'ready') {
+      assert.equal(result.emailSearch, true);
+      assert.equal(result.users[0]?.email, 'e***@example.test');
+      assert.equal(result.filters.toString(), 'role=ADMIN&status=ACTIVE&page=1&page_size=20');
+      assert.equal(result.headers.get('Cache-Control'), 'private, no-store');
+      assert.ok(!JSON.stringify(result).includes(email));
+    }
+    for (const status of [401, 422, 503]) {
+      globalThis.fetch = async () =>
+        Response.json({ code: 'validation_failed', detail: email }, { status });
+      const failure = await loadUsersPage(form(email), systemActor);
+      assert.equal(failure.kind, status === 503 ? 'error' : 'redirect');
+      assert.doesNotMatch(JSON.stringify(failure), /editor/u);
+      if (status === 422 && failure.kind === 'redirect')
+        assert.match(failure.location, /error=invalid_email/u);
+    }
   } finally {
     globalThis.fetch = previous;
   }

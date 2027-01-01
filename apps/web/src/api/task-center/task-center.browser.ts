@@ -143,10 +143,18 @@ export const taskAPI = {
     request(`${tasks}/sites/${encodeURIComponent(shortId)}/monitoring`, parseMonitoring),
   readiness: () => request(`${tasks}/readiness`, parseReadiness),
   probe: (id: string) => request(`${tasks}/probes/${encodeURIComponent(id)}`, parseProbe),
-  schedules: () => request(`${tasks}/schedules`, (v) => list(v, parseSchedule)),
+  schedules: (resolveSites?: string) =>
+    request(
+      `${tasks}/schedules${resolveSites ? '?resolve_sites=' + encodeURIComponent(resolveSites) : ''}`,
+      (v) => list(v, parseSchedule),
+    ),
   runs: (query: TaskQuery = {}) =>
     request(`${tasks}/runs${taskQuery(query)}`, (v) => parsePage(v, parseRun)),
-  detail: (id: string) => request(`${tasks}/runs/${encodeURIComponent(id)}`, parseRun),
+  detail: (id: string, resolveSites = false) =>
+    request(
+      `${tasks}/runs/${encodeURIComponent(id)}${resolveSites ? '?resolve_sites=true' : ''}`,
+      parseRun,
+    ),
   targets: (id: string, query: TaskQuery = {}) =>
     request(`${tasks}/runs/${encodeURIComponent(id)}/targets${taskQuery(query)}`, (v) =>
       parsePage(v, parseTarget),

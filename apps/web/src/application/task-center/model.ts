@@ -4,6 +4,7 @@ import {
   retryParameters,
 } from '../../api/task-center/configuration.types.ts';
 import type { EdgeConnection } from '../../api/task-center/edge-management.types.ts';
+import type { parseEventActor } from '../../api/task-center/parse.ts';
 import type { ProofCheck } from '../../api/task-center/signing.types.ts';
 import { TaskTransportError } from '../../api/task-center/task-center.browser.ts';
 import type {
@@ -14,6 +15,11 @@ import type {
 } from '../../api/task-center/tasks.types.ts';
 
 import { retrySummary } from './retry.ts';
+
+export function actorLabel(id: string | null, actor: ReturnType<typeof parseEventActor>) {
+  if (!id) return '系统';
+  return actor ? `${actor.displayName} (@${actor.username})` : '账号已不可用';
+}
 
 export function visibleRedirects(path: ReturnType<typeof parsePath>) {
   return path.outcome === 'OK' && Math.floor(path.http_status / 100) === 2

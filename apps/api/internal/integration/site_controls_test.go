@@ -82,6 +82,8 @@ func TestSiteControls(t *testing.T) {
 	history, err := repo.SiteHistory(ctx, fx.reviewer, id)
 	require.NoError(t, err)
 	require.True(t, history.Items[0].CanRevert)
+	require.Equal(t, "Owner reviewer", history.Items[0].ActorName)
+	require.Equal(t, "owner_reviewer", history.Items[0].ActorUsername)
 	_, err = repo.Manage(ctx, fx.reviewer, id, "", history.Items[0].ID, command)
 	require.Error(t, err)
 	command.ExpectedRevision = detail.Site.Revision
@@ -89,6 +91,9 @@ func TestSiteControls(t *testing.T) {
 	require.NoError(t, err)
 	detail, err = repo.ManagedSite(ctx, fx.reviewer, id)
 	require.NoError(t, err)
+	reverted, err := repo.SiteHistory(ctx, fx.reviewer, id)
+	require.NoError(t, err)
+	require.Equal(t, history.Items[0].Revision, reverted.Items[0].OriginalRevision)
 	require.Equal(t, prior, detail.Site.Name)
 	require.False(t, *detail.Site.IsAIOperated)
 	require.Equal(t, "RSS", detail.Site.Feeds[0].Name)

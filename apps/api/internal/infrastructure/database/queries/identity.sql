@@ -302,7 +302,8 @@ SELECT sqlc.embed(u),
        ARRAY(SELECT o.provider FROM identity.oauth_identities o WHERE o.user_id = u.id ORDER BY o.provider)::text[] AS oauth_providers
 FROM identity.users u
 WHERE u.deleted_at IS NULL
-  AND (sqlc.arg(search)::text = '' OR u.username ILIKE '%' || sqlc.arg(search)::text || '%' OR u.email ILIKE '%' || sqlc.arg(search)::text || '%' OR u.display_name ILIKE '%' || sqlc.arg(search)::text || '%')
+  AND (sqlc.arg(search)::text = '' OR u.username ILIKE '%' || sqlc.arg(search)::text || '%' OR u.display_name ILIKE '%' || sqlc.arg(search)::text || '%')
+  AND (sqlc.arg(exact_email)::text = '' OR u.email = sqlc.arg(exact_email)::text)
   AND (sqlc.arg(role)::text = '' OR u.role = sqlc.arg(role)::text)
   AND (sqlc.arg(status)::text = '' OR u.access_status = sqlc.arg(status)::text)
 ORDER BY u.created_at DESC, u.id DESC
@@ -311,7 +312,8 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 -- name: CountManagedUsers :one
 SELECT count(*) FROM identity.users u
 WHERE u.deleted_at IS NULL
-  AND (sqlc.arg(search)::text = '' OR u.username ILIKE '%' || sqlc.arg(search)::text || '%' OR u.email ILIKE '%' || sqlc.arg(search)::text || '%' OR u.display_name ILIKE '%' || sqlc.arg(search)::text || '%')
+  AND (sqlc.arg(search)::text = '' OR u.username ILIKE '%' || sqlc.arg(search)::text || '%' OR u.display_name ILIKE '%' || sqlc.arg(search)::text || '%')
+  AND (sqlc.arg(exact_email)::text = '' OR u.email = sqlc.arg(exact_email)::text)
   AND (sqlc.arg(role)::text = '' OR u.role = sqlc.arg(role)::text)
   AND (sqlc.arg(status)::text = '' OR u.access_status = sqlc.arg(status)::text);
 

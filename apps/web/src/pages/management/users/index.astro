@@ -14,7 +14,7 @@ const result = await loadUsersPage(Astro.request, Astro.locals.sessionUser);
 if (result.kind === 'redirect') {
   const headers = new Headers(result.headers);
   headers.set('Location', result.location);
-  return new Response(null, { status: 302, headers });
+  return new Response(null, { status: Astro.request.method === 'POST' ? 303 : 302, headers });
 }
 for (const [name, value] of result.headers) {
   if (name !== 'set-cookie') Astro.response.headers.set(name, value);
@@ -23,7 +23,8 @@ for (const cookie of result.headers.getSetCookie())
   Astro.response.headers.append('Set-Cookie', cookie);
 if (result.kind === 'error') Astro.response.status = result.status;
 const actor = result.actor;
-const query = usersQuery(Astro.url.searchParams);
+const query = result.kind === 'ready' ? result.filters : usersQuery(Astro.url.searchParams);
+const emailSearch = result.kind === 'ready' && result.emailSearch;
 const list = {
   q: query.get('q') ?? '',
   role: query.get('role') ?? '',
@@ -33,6 +34,7 @@ const list = {
   page: result.kind === 'ready' ? result.page : 1,
   pages: result.kind === 'ready' ? Math.max(1, Math.ceil(result.total / result.page_size)) : 1,
 };
+const filtered = emailSearch || list.q || list.role || list.status;
 const listQuery = new URLSearchParams({
   q: list.q,
   role: list.role,
@@ -64,8 +66,8 @@ const error = Astro.url.searchParams.get('error');
     <section class="rounded-md border border-line bg-surface p-6">
       <h2 class="text-lg font-semibold">暂时无法加载用户</h2>
       <p class="mt-2 mb-5 text-sm text-fg-muted">授权服务暂时不可用，请稍后重试。</p>
-      <a class={buttonClass} href={Astro.url.pathname + Astro.url.search}>
-        重新加载
+      <a class={buttonClass} href={usersListPath(query)}>
+        {Astro.request.method === 'POST' ? '返回列表重新搜索' : '重新加载'}
       </a>
     </section>
   ) : (
@@ -83,9 +85,10 @@ const error = Astro.url.searchParams.get('error');
       <UsersFilters q={list.q} role={list.role} status={list.status} />
       <div class="mb-3 flex min-h-10 flex-wrap items-center justify-between gap-3 text-sm">
         <p class="text-fg-muted">
-          共 <span class="font-medium text-fg">{list.total}</span> 位用户
+          {emailSearch ? '按完整邮箱查询，' : ''}共{' '}
+          <span class="font-medium text-fg">{list.total}</span> 位用户
         </p>
-        {(list.q || list.role || list.status) && (
+        {filtered && (
           <a
             class="inline-flex min-h-11 items-center text-tint-fg hover:underline sm:min-h-10"
             href="/management/users"
@@ -98,12 +101,8 @@ const error = Astro.url.searchParams.get('error');
         <UsersList users={list.users} actorId={result.actor.id} {returnPath} />
       ) : (
         <section class="rounded-md border border-dashed border-line py-12 text-center">
-          <h2 class="text-sm font-semibold">
-            {list.q || list.role || list.status ? '没有符合条件的用户' : '暂无用户'}
-          </h2>
-          {(list.q || list.role || list.status) && (
-            <p class="mt-2 text-sm text-fg-muted">调整搜索内容或清除筛选后再试。</p>
-          )}
+          <h2 class="text-sm font-semibold">{filtered ? '没有符合条件的用户' : '暂无用户'}</h2>
+          {filtered && <p class="mt-2 text-sm text-fg-muted">调整搜索内容或清除筛选后再试。</p>}
         </section>
       )}
       {list.total > 20 && (

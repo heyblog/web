@@ -9,8 +9,13 @@ import {
   parseKeySets,
 } from '../src/api/task-center/edge-management.types.ts';
 import { parseProofConfig } from '../src/api/task-center/jwks.types.ts';
+import { parseTaskEvent } from '../src/api/task-center/observability.types.ts';
 import { ProtocolError } from '../src/api/task-center/parse.ts';
-import { parseProof, parseSigningStatus } from '../src/api/task-center/signing.types.ts';
+import {
+  parseEvent,
+  parseProof,
+  parseSigningStatus,
+} from '../src/api/task-center/signing.types.ts';
 import {
   createTaskMutations,
   taskAPI,
@@ -19,6 +24,7 @@ import {
 import { forwardTask } from '../src/api/task-center/task-center.proxy.server.ts';
 import { parsePath, parseTarget } from '../src/api/task-center/tasks.types.ts';
 import {
+  actorLabel,
   edgeActivation,
   edgeClockOffset,
   edgeSecondsLeft,
@@ -52,11 +58,39 @@ test('only confirmed successful slash hops disappear from summaries', () => {
 });
 
 const id = '11111111-1111-4111-8111-111111111111';
+test('event actors share a public label without exposing IDs or private account fields', () => {
+  const event = {
+    id,
+    action: 'activate',
+    actor_id: id,
+    actor: { display_name: '值班员', username: 'operator', email: 'operator@example.test' },
+    entity_id: null,
+    key_id: null,
+    created_at: '',
+    outcome: 'accepted',
+    platform: 'CF',
+    at: '',
+    success: true,
+  };
+  for (const { actor } of [parseTaskEvent(event), parseEvent(event), ...parseEdgeEvents([event])]) {
+    assert.deepEqual(actor, { displayName: '值班员', username: 'operator' });
+    assert.equal(actorLabel(id, actor), '值班员 (@operator)');
+  }
+  assert.equal(
+    actorLabel(id, parseTaskEvent({ ...event, actor: undefined }).actor),
+    '账号已不可用',
+  );
+  assert.equal(actorLabel(null, null), '系统');
+  assert.equal(actorLabel('', null), '系统');
+  assert.throws(() => parseEvent({ ...event, actor: { username: 'name' } }), ProtocolError);
+});
+
 test('schedule edits serialize only writable fields while preserving revision', async (t) => {
   const input = { ...newSchedule(), name: 'Check', revision: 3 };
   const schedule = {
     ...input,
     id,
+    site_names: { [id]: '示例博客' },
     next_at: null,
     builtin: false,
     blocked_count: 0,
@@ -295,6 +329,10 @@ test('the task proxy bounds blog scope and Edge filters to their operations', as
     );
     return (await forwardTask(request, 'tasks', path, async () => Response.json({}))).status;
   };
+  assert.equal(await get('schedules', '?resolve_sites=' + id), 200);
+  assert.equal(await get('schedules', '?resolve_sites=any'), 400);
+  assert.equal(await get('runs/' + id, '?resolve_sites=true'), 200);
+  assert.equal(await get('runs/' + id, '?resolve_sites=true&q=private'), 400);
   assert.equal(await get('sites', '?include_hidden=true&q=blog'), 200);
   assert.equal(await get('sites', '?include_hidden=removed'), 400);
   assert.equal(await get('sites/abc123456/monitoring'), 200);

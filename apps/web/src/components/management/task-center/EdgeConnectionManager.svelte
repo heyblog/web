@@ -14,6 +14,7 @@
   } from '@/api/task-center/task-center.browser';
   import { protectFormDraft } from '@/application/navigation/form-navigation.browser';
   import {
+    actorLabel,
     date,
     edgeActivation,
     edgeClockOffset,
@@ -360,7 +361,9 @@
     {#each events as event (event)}
       <article class="grid gap-2 border-b border-line py-4 text-sm wrap-anywhere">
         <p>{names[event.platform]} · {actions[event.action]} · {event.success ? '成功' : '失败'}</p>
-        <p class="text-fg-muted">{date(event.at)} · 操作人 {event.actorId || '系统'}</p>
+        <p class="text-fg-muted">
+          {date(event.at)} · 操作人 {actorLabel(event.actorId, event.actor)}
+        </p>
       </article>
     {:else}
       {#if !loading && !refreshError}<p class="text-sm text-fg-muted">暂无操作记录。</p>{/if}

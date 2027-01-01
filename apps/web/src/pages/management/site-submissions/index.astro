@@ -1,11 +1,13 @@
 ---
 import { requestAuthAPI } from '@/api/auth/auth.server';
+import { displayEmail } from '@/api/auth/display-email';
 import type { AuditPage } from '@/api/site-submission/site-submission.types';
 import { managementNavigation } from '@/application/management/navigation';
 import {
   auditIntentLabels,
   auditLabel,
   auditStatusLabels,
+  auditSubmitterLabel,
 } from '@/application/site-management/messages';
 import { listPageLimit } from '@/application/site-management/pagination';
 import { reviewListPath, reviewListQuery } from '@/application/site-submission/review-list-query';
@@ -108,11 +110,7 @@ const returnPath = `${Astro.url.pathname}${Astro.url.search}`;
               </div>
               <span class="font-medium">{item.site_name || '未命名站点'}</span>
               <span class="text-xs break-all text-fg-muted">{item.site_address}</span>
-              <span class="text-sm text-fg-muted">
-                {item.source_channel === 'FRIEND_ANNOTATION'
-                  ? '标注管理员'
-                  : item.submitter_name || '匿名提交者'}
-              </span>
+              <span class="text-sm wrap-anywhere text-fg-muted">{auditSubmitterLabel(item)}</span>
               <span class="text-xs text-fg-muted">
                 {item.source_channel === 'FRIEND_ANNOTATION'
                   ? '友链标注收录'
@@ -162,11 +160,11 @@ const returnPath = `${Astro.url.pathname}${Astro.url.search}`;
                   </td>
                   <td class="p-3">{auditLabel(item)}</td>
                   <td class="p-3">{auditStatusLabels[item.status]}</td>
-                  <td class="p-3">
-                    {item.source_channel === 'FRIEND_ANNOTATION'
-                      ? '标注管理员'
-                      : item.submitter_name || '匿名'}
-                    <span class="block text-xs text-fg-muted">{item.submitter_email}</span>
+                  <td class="p-3 wrap-anywhere">
+                    {auditSubmitterLabel(item)}
+                    <span class="block text-xs text-fg-muted">
+                      {displayEmail(item.submitter_email ?? '')}
+                    </span>
                     <span class="block text-xs text-fg-muted">
                       {item.source_channel === 'FRIEND_ANNOTATION'
                         ? '友链标注收录'

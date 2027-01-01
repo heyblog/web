@@ -8,6 +8,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
+type scheduleQuery struct {
+	ResolveSites string `query:"resolve_sites" format:"uuid" doc:"ID of the schedule whose selected blog names to include."`
+}
 type manualOverride struct {
 	ForceDual             *bool `json:"force_dual,omitempty"`
 	ExcludeSample         *bool `json:"exclude_sample,omitempty"`
@@ -22,11 +25,20 @@ func registerConfigurationRoutes(api huma.API, r Routes) {
 			return accepted{in.ID}, repo.BindVerification(ctx, a, in.ID)
 		})
 	})
-	httpapi.RegisterWeb(api, r.operation("list-task-schedules", "GET", "tasks/schedules"), func(ctx context.Context, _ *emptyInput) (*output[[]Schedule], error) {
+	httpapi.RegisterWeb(api, r.operation("list-task-schedules", "GET", "tasks/schedules"), func(ctx context.Context, in *scheduleQuery) (*output[[]Schedule], error) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}
-		return response(r.Repository.Schedules(ctx))
+		items, err := r.Repository.Schedules(ctx)
+		if err == nil && in.ResolveSites != "" {
+			for i := range items {
+				if items[i].ID == in.ResolveSites {
+					items[i].SiteNames, err = r.Repository.selectedSiteNames(ctx, items[i].Configuration)
+					break
+				}
+			}
+		}
+		return response(items, err)
 	})
 	httpapi.RegisterWeb(api, r.operation("create-task-schedule", "POST", "tasks/schedules"), func(ctx context.Context, in *bodyInput[ScheduleInput]) (*output[Schedule], error) {
 		return mutationResponse(ctx, r, in.Key, "schedule:create", in.Body, func(repo *Repository, a Actor) (Schedule, error) {

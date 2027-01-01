@@ -1,4 +1,8 @@
-import type { AuditAction, AuditIntent } from '../../api/site-submission/site-submission.types.ts';
+import type {
+  AuditAction,
+  AuditDetail,
+  AuditIntent,
+} from '../../api/site-submission/site-submission.types.ts';
 
 export const claimMethodLabels = {
   BLOGSCLUB: 'BlogsClub 快速认证',
@@ -33,6 +37,27 @@ export function auditLabel(request: {
   readonly intent?: AuditIntent;
 }): string {
   return auditIntentLabels[request.intent ?? request.action];
+}
+
+export function auditSubmitterLabel(
+  audit: Pick<AuditDetail, 'source_channel' | 'submitter' | 'submitter_user_id' | 'submitter_name'>,
+): string {
+  if (audit.source_channel === 'FRIEND_ANNOTATION') return '标注管理员';
+  if (audit.submitter) {
+    const { display_name, username } = audit.submitter;
+    return display_name ? `${display_name} (@${username})` : `@${username}`;
+  }
+  if (audit.submitter_user_id) return '账号不可用';
+  if (audit.source_channel && audit.source_channel !== 'ANONYMOUS') return '账号已注销';
+  return audit.submitter_name || '匿名';
+}
+
+export function auditSourceSiteLabel(
+  audit: Pick<AuditDetail, 'source_site' | 'source_site_id'>,
+): string {
+  const site = audit.source_site;
+  if (!site) return audit.source_site_id ? '站点不可用' : '无';
+  return site.name ? `${site.name} · ${site.host}` : site.host;
 }
 
 export class SiteManagementProblem extends Error {}

@@ -90,7 +90,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/web/auth/verify-email", "/api/web/auth/verify-email/resend", "/api/web/auth/password/forgot",
 		"/api/web/auth/password/reset", "/api/web/auth/password", "/api/web/auth/github/start", "/api/web/auth/github/callback",
 		"/api/web/auth/blogsclub/start", "/api/web/auth/blogsclub/callback", "/api/web/auth/blogsclub/unbind",
-		"/api/web/auth/github/unbind", "/api/web/management/users", "/api/web/management/users/{id}/role",
+		"/api/web/auth/github/unbind", "/api/web/management/users", "/api/web/management/users/search", "/api/web/management/users/{id}/role",
 		"/api/web/management/users/{id}/permissions", "/api/web/submissions",
 		"/api/web/submissions/{shortId}/updates", "/api/web/submissions/{shortId}/deletions",
 		"/api/web/submissions/{shortId}/restorations", "/api/web/submissions/query",
@@ -300,8 +300,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			operationIDs[operation.OperationID] = method + " " + path
 		}
 	}
-	if operationCount != 252 {
-		t.Fatalf("documented operation count = %d, want 252", operationCount)
+	if operationCount != 253 {
+		t.Fatalf("documented operation count = %d, want 253", operationCount)
 	}
 
 }

@@ -54,6 +54,7 @@
       uncertain = userMutationNeedsReload(result.code, result.status);
       return;
     }
+    email = '';
     created = result.user;
     mailSent = result.mailSent === true;
   }
@@ -143,7 +144,7 @@
   {#if error}<p class="mt-4 text-sm text-danger-fg" role="alert">{error}</p>{/if}
   {#if uncertain}<a
       class={`${buttonClass} mt-4`}
-      href={`/management/users?q=${encodeURIComponent(email)}`}
+      href={`/management/users?q=${encodeURIComponent(username.trim())}`}
     >
       在用户列表核实结果
     </a>{/if}

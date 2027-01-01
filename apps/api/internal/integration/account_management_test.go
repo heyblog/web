@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"heyblog-api/internal/features/auth"
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 	"heyblog-api/internal/infrastructure/mail"
@@ -49,10 +51,26 @@ func TestAccountManagementLifecycle(t *testing.T) {
 	if err := json.Unmarshal(listed.Body.Bytes(), &page); err != nil || len(page.Users) != 1 || page.Total != 1 || page.PageSize != 1 {
 		t.Fatalf("page %s / %v", listed.Body.String(), err)
 	}
+	verifyManagedEmailSearch(t, fixture, tokens[0])
 	path := "/api/web/management/users/" + user.ID
-	if detail := fixture.request("GET", path, ""); detail.Code != 200 {
-		t.Fatal(detail.Body.String())
+	detail := fixture.request("GET", path, "")
+	require.Equal(t, http.StatusOK, detail.Code)
+	for _, response := range []string{create.Body.String(), listed.Body.String(), detail.Body.String()} {
+		require.Contains(t, response, "m***@example.test")
+		require.NotContains(t, response, "managed@example.test")
 	}
+	renameJSON, _ := json.Marshal(map[string]string{"display_name": "Renamed", "updated_at": user.UpdatedAt})
+	renamed := fixture.request("PATCH", path+"/profile", string(renameJSON))
+	require.Equal(t, http.StatusOK, renamed.Code, renamed.Body.String())
+	require.NotContains(t, renamed.Body.String(), "managed@example.test")
+	user, err = service.Current(ctx, profileRequest(ctx, t, tokens))
+	require.NoError(t, err)
+	require.Equal(t, "Renamed", user.DisplayName)
+	require.True(t, user.EmailVerified)
+	require.NotNil(t, user.Email)
+	require.Equal(t, "managed@example.test", *user.Email)
+	maskedJSON, _ := json.Marshal(map[string]string{"display_name": "Renamed", "email": "m***@example.test", "updated_at": user.UpdatedAt})
+	require.Equal(t, http.StatusUnprocessableEntity, fixture.request("PATCH", path+"/profile", string(maskedJSON)).Code)
 	if _, err := service.ForgotPassword(ctx, "managed@example.test"); err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +194,45 @@ func TestAccountManagementLifecycle(t *testing.T) {
 	}
 	verifyOtherSystemRoleManagement(t, fixture)
 	verifySystemKeepsReservedFeedbackPermission(t, fixture)
+}
+
+func verifyManagedEmailSearch(t *testing.T, fixture credentialFixture, userAccess string) {
+	t.Helper()
+	const path = "/api/web/management/users/search"
+	const body = `{"email":"MANAGED@example.test","role":"USER","status":"ACTIVE"}`
+	found := fixture.request("POST", path, body)
+	require.Equal(t, http.StatusOK, found.Code, found.Body.String())
+	require.Equal(t, "private, no-store", found.Header().Get("Cache-Control"))
+	require.NotContains(t, found.Body.String(), "managed@example.test")
+	var page auth.ManagedUsersPage
+	require.NoError(t, json.Unmarshal(found.Body.Bytes(), &page))
+	require.EqualValues(t, 1, page.Total)
+	require.Len(t, page.Users, 1)
+	require.Equal(t, "m***@example.test", *page.Users[0].Email)
+
+	for _, query := range []string{
+		`{"email":"aged@example.test"}`,
+		`{"email":"%aged@example.test"}`,
+		`{"email":"managed@example.test","role":"ADMIN"}`,
+		`{"email":"managed@example.test","status":"SUSPENDED"}`,
+	} {
+		result := fixture.request("POST", path, query)
+		require.Equal(t, http.StatusOK, result.Code, result.Body.String())
+		require.NoError(t, json.Unmarshal(result.Body.Bytes(), &page))
+		require.Zero(t, page.Total)
+		require.Empty(t, page.Users)
+	}
+	list := fixture.request("GET", "/api/web/management/users?q=example.test", "")
+	require.Equal(t, http.StatusOK, list.Code)
+	require.NoError(t, json.Unmarshal(list.Body.Bytes(), &page))
+	require.Zero(t, page.Total)
+	require.Empty(t, page.Users)
+	legacy := fixture.request("GET", "/api/web/management/users?q=managed%40example.test", "")
+	require.Equal(t, http.StatusUnprocessableEntity, legacy.Code)
+	require.NotContains(t, legacy.Body.String(), "managed@example.test")
+	require.Equal(t, http.StatusUnprocessableEntity, fixture.request("POST", path, `{"email":""}`).Code)
+	fixture.access = userAccess
+	require.Equal(t, http.StatusForbidden, fixture.request("POST", path, body).Code)
 }
 
 func verifySystemKeepsReservedFeedbackPermission(t *testing.T, fixture credentialFixture) {

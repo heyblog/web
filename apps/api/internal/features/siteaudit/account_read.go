@@ -28,6 +28,7 @@ func (service *AccountService) Submission(ctx context.Context, user auth.User, a
 	if audit.SubmitterUserID != user.ID {
 		audit.SubmitterName = ""
 		audit.SubmitterEmail = ""
+		audit.MaskedSubmitterEmail = ""
 		audit.SubmitterUserID = ""
 		audit.RequestReason = ""
 	}
@@ -51,6 +52,8 @@ func (service *AccountService) Submission(ctx context.Context, user auth.User, a
 	audit.ReviewDraftUpdatedBy = ""
 	audit.ReviewedBy = ""
 	audit.SourceSiteID = ""
+	audit.SourceSite = nil
+	audit.Submitter = nil
 	audit.SubmitterUserID = ""
 	audit.BaseSnapshot.VisibilityReason = ""
 	audit.ProposedSnapshot.VisibilityReason = ""

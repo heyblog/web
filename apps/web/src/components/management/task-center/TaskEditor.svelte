@@ -133,6 +133,7 @@
       {/if}
       <ScheduleForm
         initial={controller.scheduleDraft}
+        siteNames={controller.siteNames}
         configs={controller.configs}
         busy={controller.busy}
         {manual}

@@ -178,7 +178,7 @@
 
   async function complete() {
     if (!request || !canComplete || disabled) return;
-    const requestedEmail = request.new_email;
+    const requestedId = request.id;
     busy = true;
     error = '';
     notice = '';
@@ -198,7 +198,7 @@
           return;
         }
         if (!signIn && uncertain) error = '暂时无法确认邮箱是否已更换，请刷新换绑状态。';
-        if (!signIn && !uncertain && status?.request?.new_email === requestedEmail)
+        if (!signIn && !uncertain && status?.request?.id === requestedId)
           error = '邮箱更换尚未完成，请重新提交。';
       } else if (
         [

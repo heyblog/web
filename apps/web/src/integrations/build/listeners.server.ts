@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 import { authPort, origins } from '../../shared/origins.server.ts';
+import { stripPrivateUserSearch } from '../../shared/user-search.ts';
 
 const authPage = /^\/(?:login|register|verify-email|forgot-password|reset-password)\/?$/u;
 const authForm =
@@ -65,7 +66,10 @@ export function acceptRequest(req: IncomingMessage, res: ServerResponse, dev = f
     return false;
   };
   if (auth && path === '/') return redirect('/login');
-  if (authPage.test(path) && !auth) return redirect(hosts.auth + path + url.search);
+  if (authPage.test(path) && !auth) {
+    stripPrivateUserSearch(url);
+    return redirect(hosts.auth + path + url.search);
+  }
   if (oauthCallback.test(path)) {
     const state = url.searchParams.getAll('state');
     if (state.length !== 1 || !/^[aw]_[A-Za-z0-9_-]{32}$/u.test(state[0])) return reject(400);

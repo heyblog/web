@@ -36,7 +36,7 @@
     onuncertain: (value: boolean) => void;
   } = $props();
   let displayName = $state(untrack(() => user.display_name));
-  let email = $state(untrack(() => user.email ?? ''));
+  let email = $state('');
   let busy = $state(false);
   let error = $state('');
   let formElement: HTMLFormElement;
@@ -44,9 +44,7 @@
   let reloadRequired = $state(false);
   let loginRequired = $state(false);
   let confirmation = $state<AccountOperation | null>(null);
-  const dirty = $derived(
-    displayName.trim() !== user.display_name || email.trim() !== (user.email ?? ''),
-  );
+  const dirty = $derived(displayName.trim() !== user.display_name || email.trim() !== '');
   const reason = $derived(accountManagementReason(actor, user));
   const locked = $derived(disabled || busy || reloadRequired || !!reason);
   $effect(() => onbusy(busy));
@@ -58,7 +56,7 @@
       !confirmed &&
       (operation === 'status' ||
         operation === 'sessions/revoke' ||
-        (operation === 'profile' && email.trim() !== (user.email ?? '')))
+        (operation === 'profile' && email.trim() !== ''))
     ) {
       confirmation = operation;
       return;
@@ -71,7 +69,12 @@
     const base = { updated_at: user.updated_at };
     const change: ManagedUserMutation =
       operation === 'profile'
-        ? { operation, ...base, display_name: displayName.trim(), email: email.trim() }
+        ? {
+            operation,
+            ...base,
+            display_name: displayName.trim(),
+            ...(email.trim() ? { email: email.trim() } : {}),
+          }
         : operation === 'status'
           ? { operation, ...base, status: user.access_status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' }
           : { operation, ...base };
@@ -95,7 +98,7 @@
       return;
     }
     displayName = result.user.display_name;
-    email = result.user.email ?? '';
+    email = '';
     onsaved(result.user);
     notice =
       result.mailSent === false
@@ -159,15 +162,18 @@
         </span>
       </label>
       <label class="grid gap-2 text-sm font-medium">
-        邮箱<input
+        新邮箱<input
           class={inputClass}
           bind:value={email}
           type="email"
-          required
+          aria-describedby="field-email-help"
           maxlength="320"
           autocomplete="off"
           name="email"
         />
+        <span id="field-email-help" class="text-xs/normal font-normal text-fg-muted">
+          留空保留当前邮箱。
+        </span>
       </label>
     </fieldset>
     <p class="text-xs text-fg-muted">更换邮箱后，用户需要验证新邮箱并重新登录。</p>
@@ -180,7 +186,7 @@
           disabled={busy}
           onclick={() => {
             displayName = user.display_name;
-            email = user.email ?? '';
+            email = '';
             confirmation = null;
           }}
         >

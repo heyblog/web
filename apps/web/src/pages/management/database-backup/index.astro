@@ -25,5 +25,10 @@ if (uploads.current?.settings.transport === 'cos')
   identity={{ displayName: actor.display_name, email: actor.email ?? '', roleLabel: actor.role }}
   navigation={[...managementNavigation(actor)]}
 >
-  <BackupManager client:load {initialError} initialUploads={uploads.current} />
+  <BackupManager
+    client:load
+    currentUsername={actor.username}
+    {initialError}
+    initialUploads={uploads.current}
+  />
 </ManagementLayout>

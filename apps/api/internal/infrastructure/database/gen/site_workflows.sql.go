@@ -262,30 +262,38 @@ func (q *Queries) ReversibleSiteChange(ctx context.Context, arg ReversibleSiteCh
 
 const siteChanges = `-- name: SiteChanges :many
 SELECT c.id,c.actor_id,c.kind,c.reason,c.site_revision,c.created_at,c.batch_id,c.audit_id,c.reverts,c.owner_id,
-       EXISTS(SELECT FROM site_review.site_changes original WHERE original.id=c.reverts AND original.kind='REVOKE')::boolean AS restores_owner,
+       COALESCE(original.kind='REVOKE',false)::boolean AS restores_owner,
+       COALESCE(original.site_revision,0)::bigint AS original_revision,
+       COALESCE(actor.display_name,'')::text AS actor_name, COALESCE(actor.username,'')::text AS actor_username,
        COALESCE(c.before_state->'profile'->>'name','')::text AS prior_name,COALESCE(c.after_state->'profile'->>'name','')::text AS result_name,
        (c.reverts IS NULL AND c.after_state=(SELECT directory.site_change_state($1))
         AND NOT EXISTS(SELECT FROM site_review.site_changes r WHERE r.reverts=c.id)
         AND NOT EXISTS (SELECT FROM site_review.site_changes n WHERE n.site_id=c.site_id AND n.id>c.id AND n.reverts IS NULL
         AND NOT EXISTS(SELECT FROM site_review.site_changes u WHERE u.reverts=n.id)))::boolean AS latest
- FROM site_review.site_changes c WHERE c.site_id=$1 ORDER BY c.id DESC LIMIT 100
+ FROM site_review.site_changes c
+ LEFT JOIN site_review.site_changes original ON original.id=c.reverts AND original.site_id=c.site_id
+ LEFT JOIN identity.users actor ON actor.id=c.actor_id AND actor.deleted_at IS NULL
+ WHERE c.site_id=$1 ORDER BY c.id DESC LIMIT 100
 `
 
 type SiteChangesRow struct {
-	ID            pgtype.UUID
-	ActorID       pgtype.UUID
-	Kind          string
-	Reason        string
-	SiteRevision  int64
-	CreatedAt     pgtype.Timestamptz
-	BatchID       pgtype.UUID
-	AuditID       pgtype.UUID
-	Reverts       pgtype.UUID
-	OwnerID       pgtype.UUID
-	RestoresOwner bool
-	PriorName     string
-	ResultName    string
-	Latest        bool
+	ID               pgtype.UUID
+	ActorID          pgtype.UUID
+	Kind             string
+	Reason           string
+	SiteRevision     int64
+	CreatedAt        pgtype.Timestamptz
+	BatchID          pgtype.UUID
+	AuditID          pgtype.UUID
+	Reverts          pgtype.UUID
+	OwnerID          pgtype.UUID
+	RestoresOwner    bool
+	OriginalRevision int64
+	ActorName        string
+	ActorUsername    string
+	PriorName        string
+	ResultName       string
+	Latest           bool
 }
 
 func (q *Queries) SiteChanges(ctx context.Context, pSite pgtype.UUID) ([]SiteChangesRow, error) {
@@ -309,6 +317,9 @@ func (q *Queries) SiteChanges(ctx context.Context, pSite pgtype.UUID) ([]SiteCha
 			&i.Reverts,
 			&i.OwnerID,
 			&i.RestoresOwner,
+			&i.OriginalRevision,
+			&i.ActorName,
+			&i.ActorUsername,
 			&i.PriorName,
 			&i.ResultName,
 			&i.Latest,

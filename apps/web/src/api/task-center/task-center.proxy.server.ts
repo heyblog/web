@@ -5,7 +5,7 @@ import { ProtocolError, record } from './parse.ts';
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export type TaskAudience = 'tasks' | 'request-signing' | 'public-signing';
 const scheduleEdit = new RegExp(`^schedules/${uuid}$`, 'iu');
-const siteID = new RegExp(`^${uuid}$`, 'iu');
+const uuidPattern = new RegExp(`^${uuid}$`, 'iu');
 const ordinaryLimit = 64 * 1024;
 // Allow the ordinary payload plus 10,000 quoted UUIDs and their separators.
 const selectionLimit = ordinaryLimit + 10000 * (36 + 3);
@@ -58,6 +58,10 @@ function methods(scope: TaskAudience, path: string): readonly string[] {
 }
 function acceptsQuery(path: string, query: URLSearchParams): boolean {
   if (!query.size) return true;
+  if (path === 'schedules')
+    return query.size === 1 && uuidPattern.test(query.get('resolve_sites') ?? '');
+  if (new RegExp(`^runs/${uuid}$`, 'iu').test(path))
+    return query.size === 1 && query.get('resolve_sites') === 'true';
   if (path === 'edge/jwks') return query.size === 1 && query.get('live') === 'true';
   if (!(
     path === 'sites' ||
@@ -181,7 +185,7 @@ export async function forwardTask(
         if (
           !Array.isArray(ids) ||
           ids.length > 10000 ||
-          !ids.every((id) => typeof id === 'string' && siteID.test(id)) ||
+          !ids.every((id) => typeof id === 'string' && uuidPattern.test(id)) ||
           bytes - JSON.stringify(ids).length + 2 > ordinaryLimit
         )
           return failure(413, 'request_too_large');

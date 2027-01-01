@@ -93,7 +93,7 @@
                   class="inline-flex min-h-11 items-center wrap-anywhere text-tint-fg underline-offset-4 hover:underline sm:min-h-10"
                   href={'/tasks/schedules/' + encodeURIComponent(id)}
                 >
-                  {controller.schedules.find((s) => s.id === id)?.name ?? id}
+                  {controller.schedules.find((s) => s.id === id)?.name ?? '调度计划不可用'}
                 </a>
               </li>
             {:else}<li class="text-fg-muted">暂无引用。</li>{/each}

@@ -101,10 +101,10 @@
         来源任务 · {run.origin.id.slice(0, 8)} →
       </a>
     {:else if scheduleId}<a
-        class="w-fit text-sm text-tint-fg hover:underline"
+        class="w-fit text-sm wrap-anywhere text-tint-fg hover:underline"
         href={'/tasks/schedules/' + encodeURIComponent(scheduleId)}
       >
-        来源调度 · {scheduleId.slice(0, 8)} →
+        来源调度 · {run.schedule_name || '计划不可用'} →
       </a>{/if}
     <dl class="grid gap-4 text-sm sm:grid-cols-2">
       {#each [['来源', sourceLabels[run.source]], ['创建时间', date(run.created_at)], ['首次执行', date(run.started_at)], ['结束时间', date(run.finished_at)], ['排队耗时', `${Math.round(run.queue_ms / 1000)} 秒`], ['执行耗时', `${Math.round(run.elapsed_ms / 1000)} / ${run.timeout_seconds} 秒`], ['完全暂停', `${Math.round(run.paused_ms / 1000)} 秒`], ['实际目标', counts.total + ' 个']] as [label, value] (label)}<div>
@@ -269,7 +269,7 @@
         <article class="grid min-w-0 gap-3 border-t border-line pt-4 text-sm">
           <div class="grid gap-1">
             <strong class="break-all">
-              {target.address || target.id}{#if target.short_id}
+              {target.address || '地址不可用'}{#if target.short_id}
                 · {target.short_id}{/if}
             </strong><span class="text-fg-muted">
               {stateLabel(target.state)}

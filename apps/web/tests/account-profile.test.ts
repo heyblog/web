@@ -6,6 +6,7 @@ import test from 'node:test';
 import { compileModule } from 'svelte/compiler';
 
 import { completeEmailChange } from '../src/api/account-profile/email-change.browser.ts';
+import { parseEmailChangeStatus } from '../src/api/account-profile/email-change.types.ts';
 import { saveProfile } from '../src/api/account-profile/profile.browser.ts';
 import { forwardProfile } from '../src/api/account-profile/profile.server.ts';
 import { parseSessionResponse } from '../src/api/auth/auth.responses.ts';
@@ -16,7 +17,7 @@ const user: SessionUser = {
   id: 'user-id',
   username: 'reader',
   display_name: 'Reader',
-  email: 'reader@example.test',
+  email: 'r***@example.test',
   avatar_url: null,
   role: 'USER',
   permissions: [],
@@ -273,7 +274,7 @@ test('email change completion forwards its request ID and both rotated cookies',
     WEB_API_BASE_URL: 'http://api.internal:10106',
     API_WEB_TOKEN: 'test-web-service-token-0123456789abcdef',
   });
-  const changedUser = { ...user, email: 'new@example.test' };
+  const changedUser = { ...user, email: 'n***@example.test' };
   const origin = 'https://web.example.test';
   const id = '019ded7f-4be3-7168-8953-b64109326083';
   const cookies = ['heyblog_access_token=new; HttpOnly', 'heyblog_refresh_token=new; HttpOnly'];
@@ -348,5 +349,40 @@ test('username conflicts produce field feedback without a generic form failure',
     assert.equal(controller.uncertain, false);
   } finally {
     globalThis.fetch = original;
+  }
+});
+
+test('session and pending change never hydrate full or malformed account email', () => {
+  for (const [input, expected] of [
+    ['reader@example.test', 'r***@example.test'],
+    ['r***@example.test', 'r***@example.test'],
+    ['x@example.test', '***@example.test'],
+    ['***@example.test', '***@example.test'],
+    ['invalid', '***'],
+    ['reader@example.test/private', '***'],
+    ['reader@example.test?token=abc', '***'],
+    ['reader@-example.test', '***'],
+    ['reader@example..test', '***'],
+    ['reader..name@example.test', '***'],
+    ['https://reader@example.test', '***'],
+    ['reader@example.test@other.test', '***'],
+    ['reader@example.test\n', '***'],
+    ['re\u0000ader@example.test', '***'],
+    ['陌生人@example.test', '陌***@example.test'],
+  ] as const) {
+    assert.equal(parseSessionResponse({ user: { ...user, email: input } })?.email, expected);
+    assert.equal(
+      parseEmailChangeStatus({
+        sites: [],
+        request: {
+          id: '019ded7f-4be3-7168-8953-b64109326083',
+          new_email: input,
+          expires_at: '2026-10-01T01:00:00Z',
+          old_verified: true,
+          new_verified: false,
+        },
+      })?.request?.new_email,
+      expected,
+    );
   }
 });

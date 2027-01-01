@@ -46,11 +46,12 @@ type EdgeConnection struct {
 	LastCheckOK         bool         `json:"last_check_ok"`
 }
 type EdgeEvent struct {
-	Platform string    `json:"platform"`
-	Action   string    `json:"action"`
-	ActorID  string    `json:"actor_id"`
-	At       time.Time `json:"at"`
-	Success  bool      `json:"success"`
+	Actor    *EventActor `json:"actor,omitempty"`
+	Platform string      `json:"platform"`
+	Action   string      `json:"action"`
+	ActorID  string      `json:"actor_id"`
+	At       time.Time   `json:"at"`
+	Success  bool        `json:"success"`
 }
 type edgeRow struct {
 	platform, url                      string
@@ -165,23 +166,14 @@ func (r *Repository) EdgeConnections(ctx context.Context) ([]EdgeConnection, err
 	return out, rows.Err()
 }
 func (r *Repository) EdgeEvents(ctx context.Context, platform string) ([]EdgeEvent, error) {
-	rows, err := r.db.Query(ctx, `SELECT platform,COALESCE(actor_id::text,''),action,at,success FROM operations.edge_connection_events WHERE platform=$1 ORDER BY at DESC LIMIT 100`, platform)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []EdgeEvent{}
-	for rows.Next() {
-		var x EdgeEvent
-		if err := rows.Scan(&x.Platform, &x.ActorID, &x.Action, &x.At, &x.Success); err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, rows.Err()
+	return r.edgeEvents(ctx, platform, 100)
 }
 func (r *Repository) EdgeEventsAll(ctx context.Context) ([]EdgeEvent, error) {
-	rows, err := r.db.Query(ctx, `SELECT platform,COALESCE(actor_id::text,''),action,at,success FROM operations.edge_connection_events ORDER BY at DESC LIMIT 200`)
+	return r.edgeEvents(ctx, "", 200)
+}
+func (r *Repository) edgeEvents(ctx context.Context, platform string, limit int) ([]EdgeEvent, error) {
+	rows, err := r.db.Query(ctx, `SELECT e.platform,COALESCE(e.actor_id::text,''),`+eventActorColumns+`,e.action,e.at,e.success
+        FROM operations.edge_connection_events e`+eventActorJoin+`WHERE ($1='' OR e.platform=$1) ORDER BY e.at DESC LIMIT $2`, platform, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +181,7 @@ func (r *Repository) EdgeEventsAll(ctx context.Context) ([]EdgeEvent, error) {
 	out := []EdgeEvent{}
 	for rows.Next() {
 		var x EdgeEvent
-		if err := rows.Scan(&x.Platform, &x.ActorID, &x.Action, &x.At, &x.Success); err != nil {
+		if err := rows.Scan(&x.Platform, &x.ActorID, &x.Actor, &x.Action, &x.At, &x.Success); err != nil {
 			return nil, err
 		}
 		out = append(out, x)

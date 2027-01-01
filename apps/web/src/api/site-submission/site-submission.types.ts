@@ -151,11 +151,17 @@ export interface DiffViews {
   readonly reviewer_correction: readonly DiffItem[];
   readonly conflicts: readonly DiffItem[];
 }
+export interface AuditSubmitter {
+  readonly username: string;
+  readonly display_name: string;
+}
 export interface AuditDetail {
+  readonly source_site?: { readonly name?: string; readonly host: string };
   readonly review_participant?: boolean;
   readonly taxonomy_drift?: boolean;
   readonly source_channel?: string;
   readonly submitter_user_id?: string;
+  readonly submitter?: AuditSubmitter;
   readonly source_site_id?: string;
   readonly id: string;
   readonly action: AuditAction;
@@ -184,6 +190,7 @@ export interface AuditDetail {
 export interface AuditListItem {
   readonly source_channel?: string;
   readonly submitter_user_id?: string;
+  readonly submitter?: AuditSubmitter;
   readonly source_site_id?: string;
   readonly id: string;
   readonly action: AuditAction;

@@ -1,6 +1,11 @@
 package auth
 
-import "net/http"
+import (
+	"encoding/json"
+	"net/http"
+
+	"heyblog-api/internal/platform/privacy"
+)
 
 type Role string
 
@@ -32,7 +37,7 @@ type User struct {
 	UsernameChangesRemaining    int32           `json:"username_changes_remaining"`
 	UpdatedAt                   string          `json:"updated_at"`
 	ID                          string          `json:"id"`
-	Email                       *string         `json:"email"`
+	Email                       *string         `json:"email" doc:"Masked address for display only"`
 	Username                    string          `json:"username"`
 	DisplayName                 string          `json:"display_name"`
 	AvatarURL                   *string         `json:"avatar_url"`
@@ -45,6 +50,17 @@ type User struct {
 	AuthVersion                 int32           `json:"auth_version"`
 	CreatedAt                   string          `json:"created_at"`
 	LastLoginAt                 *string         `json:"last_login_at"`
+}
+
+// MarshalJSON keeps account addresses available to internal mail and verification
+// operations while protecting session, management and mutation responses.
+func (user User) MarshalJSON() ([]byte, error) {
+	type displayUser User
+	if user.Email != nil {
+		masked := privacy.MaskEmail(*user.Email)
+		user.Email = &masked
+	}
+	return json.Marshal(displayUser(user))
 }
 
 type AuthError struct {

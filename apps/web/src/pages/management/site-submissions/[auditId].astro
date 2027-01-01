@@ -1,8 +1,14 @@
 ---
 import { requestAuthAPI } from '@/api/auth/auth.server';
+import { displayEmail } from '@/api/auth/display-email';
 import type { AuditDetail } from '@/api/site-submission/site-submission.types';
 import { managementNavigation } from '@/application/management/navigation';
-import { auditLabel, auditStatusLabels } from '@/application/site-management/messages';
+import {
+  auditLabel,
+  auditSourceSiteLabel,
+  auditStatusLabels,
+  auditSubmitterLabel,
+} from '@/application/site-management/messages';
 import AuditActionView from '@/components/management/site-submissions/AuditActionView.astro';
 import AuditReviewPanel from '@/components/management/site-submissions/AuditReviewPanel.svelte';
 import CandidateCheck from '@/components/management/task-center/CandidateCheck.svelte';
@@ -69,11 +75,7 @@ const canManageTaxonomy =
         </div>
         <div class="bg-surface p-4">
           <p class="text-xs text-fg-muted">提交者</p>
-          <p class="mt-1 text-sm">
-            {detail.source_channel === 'FRIEND_ANNOTATION'
-              ? '标注管理员'
-              : detail.submitter_name || '匿名'}
-          </p>
+          <p class="mt-1 text-sm wrap-anywhere">{auditSubmitterLabel(detail)}</p>
         </div>
         <div class="min-w-0 bg-surface p-4">
           <p class="text-xs text-fg-muted">审核编号</p>
@@ -102,16 +104,14 @@ const canManageTaxonomy =
           </dd>
         </div>
         <div>
-          <dt class="text-xs text-fg-muted">提交用户</dt>
-          <dd class="mt-1 font-mono text-sm break-all">
-            {detail.source_channel === 'FRIEND_ANNOTATION'
-              ? '无申请人'
-              : detail.submitter_user_id || '匿名'}
+          <dt class="text-xs text-fg-muted">联系邮箱</dt>
+          <dd class="mt-1 text-sm wrap-anywhere">
+            {displayEmail(detail.submitter_email ?? '') || '未提供'}
           </dd>
         </div>
         <div>
           <dt class="text-xs text-fg-muted">来源站点</dt>
-          <dd class="mt-1 font-mono text-sm break-all">{detail.source_site_id || '无'}</dd>
+          <dd class="mt-1 text-sm wrap-anywhere">{auditSourceSiteLabel(detail)}</dd>
         </div>
       </dl>
       <div
@@ -130,7 +130,12 @@ const canManageTaxonomy =
         (detail.review_participant || detail.submitter_user_id === actor.id) ? (
           <p>你参与了这条申请，请由其他审核员处理。</p>
         ) : detail.status === 'PENDING' ? (
-          <AuditReviewPanel client:load {detail} {returnPath} {canManageTaxonomy} />
+          <AuditReviewPanel
+            client:load
+            detail={{ ...detail, submitter_email: '' }}
+            {returnPath}
+            {canManageTaxonomy}
+          />
         ) : (
           <section class="rounded-md border border-line bg-surface p-5">
             <h2 class="text-lg font-bold">审核结果</h2>

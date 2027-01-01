@@ -92,6 +92,8 @@ export function parseRun(value: unknown) {
   return {
     id: text(v.id),
     schedule_id: nullable(v.schedule_id),
+    schedule_name: text(v.schedule_name ?? ''),
+    site_names: strings(v.site_names ?? {}),
     ...(v.origin == null ? {} : { origin: parseOrigin(v.origin) }),
     kind: choice(v.kind, ['monitor', 'rss', 'verification']),
     state: choice(v.state, runStates),

@@ -88,7 +88,7 @@
   const paths = $derived(
     data.cascades.filter((path) => path.scope === scope && !path.merged_into_id),
   );
-  const label = (id: string) => data.tags.find((tag) => tag.id === id)?.name ?? id;
+  const label = (id: string) => data.tags.find((tag) => tag.id === id)?.name || '标签不可用';
   function resetPreview(): void {
     preview = null;
     inspected = null;

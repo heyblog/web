@@ -54,6 +54,7 @@ export class TaskEditorController {
   readonly environment = new TaskEnvironment();
   schedules = $state<Schedule[]>([]);
   configs = $state<RequestConfig[]>([]);
+  siteNames = $state.raw<Record<string, string>>({});
   scheduleDraft = $state<ScheduleInput | null>(null);
   configDraft = $state<RequestConfigInput | null>(null);
   archived = $state(false);
@@ -135,9 +136,11 @@ export class TaskEditorController {
       return;
     }
     const [schedules, configs, run] = await Promise.all([
-      needSchedules ? taskAPI.schedules() : [],
+      needSchedules
+        ? taskAPI.schedules(section === 'schedules' && this.editing ? this.copy || id : undefined)
+        : [],
       needConfigs ? taskAPI.configs() : [],
-      copyingRun ? taskAPI.detail(this.copy) : null,
+      copyingRun ? taskAPI.detail(this.copy, true) : null,
     ]);
     if (this.disposed) return;
     this.schedules = schedules;
@@ -165,12 +168,14 @@ export class TaskEditorController {
             parameters: newSchedule().configuration,
           };
     } else if (run) {
+      this.siteNames = run.site_names;
       this.scheduleDraft = null;
       if (canCopyRun(run))
         this.scheduleDraft = { ...newSchedule(), kind: run.kind, configuration: run.snapshot };
     } else {
       const source = this.schedules.find((s) => s.id === (this.copy || id));
       if (source?.builtin || (!source && (edit || this.copy))) return;
+      this.siteNames = source?.site_names ?? {};
       this.scheduleDraft = source
         ? this.copy
           ? {

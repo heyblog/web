@@ -4,6 +4,7 @@ import {
   type UserRole,
   userRoles,
 } from '../auth/auth.types.ts';
+import { displayEmail } from '../auth/display-email.ts';
 import { isOAuthIdentityProvider } from '../auth/oauth.types.ts';
 
 import type { ManagedUser, ManagedUsersPage } from './managed-users.types.ts';
@@ -49,7 +50,7 @@ export function parseManagedUser(value: unknown): ManagedUser | null {
     id: value.id,
     username: value.username,
     display_name: value.display_name,
-    email: value.email,
+    email: value.email === null ? null : displayEmail(value.email),
     role: value.role,
     permissions: value.permissions,
     active: value.active,

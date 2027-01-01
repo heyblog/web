@@ -1,6 +1,7 @@
 import type { ManagementPermission, UserRole } from '../../api/auth/auth.types.ts';
 import { isRole } from '../../api/managed-users/managed-users.responses.ts';
 import type { ManagedUser } from '../../api/managed-users/managed-users.types.ts';
+import { containsEmailMarker } from '../../shared/user-search.ts';
 
 export const roleLabels: Readonly<Record<UserRole, string>> = {
   USER: '普通用户',
@@ -66,11 +67,11 @@ export function permissionSummary(user: ManagedUser): string {
 
 export function usersQuery(query: URLSearchParams): URLSearchParams {
   const result = new URLSearchParams();
-  const q = (query.get('q') ?? '').trim().slice(0, 128);
+  const q = (query.get('q') ?? '').trim();
   const role = query.get('role');
   const status = query.get('status');
   const page = Number(query.get('page') ?? 1);
-  if (q) result.set('q', q);
+  if (q && !containsEmailMarker(q)) result.set('q', q.slice(0, 128));
   if (isRole(role)) result.set('role', role);
   if (status === 'ACTIVE' || status === 'SUSPENDED') result.set('status', status);
   result.set(
@@ -98,7 +99,7 @@ export function usersListPath(query: URLSearchParams): string {
   const accepted = new URLSearchParams();
   for (const name of ['q', 'role', 'status', 'page']) {
     const value = query.get(name);
-    if (value) accepted.set(name, value);
+    if (value && !containsEmailMarker(value)) accepted.set(name, value);
   }
   return `/management/users${accepted.size ? `?${accepted}` : ''}`;
 }

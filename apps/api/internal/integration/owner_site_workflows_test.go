@@ -142,6 +142,24 @@ func verifyOwnerSiteWorkflows(ctx context.Context, t *testing.T, pool *pgxpool.P
 	if _, err := fixture.accounts.Submission(ctx, outsider, updated.AuditID); err == nil {
 		t.Fatal("another account read submission")
 	}
+	t.Run("review shows current account and source without disclosing the contact", func(t *testing.T) {
+		detail, err := fixture.audits.AuditDetail(ctx, updated.AuditID)
+		require.NoError(t, err)
+		require.Equal(t, &siteaudit.AuditSubmitter{Username: "owner_workflow", DisplayName: "Owner workflow"}, detail.Submitter)
+		require.Equal(t, &siteaudit.AuditSourceSite{Name: "Owner source", Host: "owner-source.example.test"}, detail.SourceSite)
+		require.Equal(t, "o***@example.test", detail.MaskedSubmitterEmail)
+		pending := siteaudit.StatusPending
+		page, err := fixture.audits.ListAudits(ctx, &pending, nil, "UPDATE", 1, 20)
+		require.NoError(t, err)
+		for _, item := range page.Items {
+			if item.ID == updated.AuditID {
+				require.Equal(t, detail.Submitter, item.Submitter)
+				require.Equal(t, detail.MaskedSubmitterEmail, item.SubmitterEmail)
+				return
+			}
+		}
+		t.Fatal("pending owner update is missing from the review queue")
+	})
 	approved, err := fixture.audits.Review(ctx, fixture.reviewer, siteaudit.ReviewInput{AuditID: updated.AuditID, Decision: siteaudit.DecisionApprove, ExpectedSiteRevision: before.Revision})
 	if err != nil || approved.FinalSnapshot.Name != input.Site.Name || approved.SourceChannel != "OWNER_UPDATE" {
 		t.Fatalf("approve owner edit = %#v / %v", approved, err)
@@ -268,7 +286,7 @@ func verifyOwnerFriendApproval(ctx context.Context, t *testing.T, pool *pgxpool.
 		require.True(t, found, "pending request was hidden by newer finished history")
 	})
 	detail, err := fixture.accounts.Submission(ctx, fixture.user, result.AuditID)
-	if err != nil || detail.SubmitterEmail != "" || detail.SubmitterName != "" {
+	if err != nil || detail.SubmitterEmail != "" || detail.MaskedSubmitterEmail != "" || detail.SubmitterName != "" || detail.Submitter != nil || detail.SourceSite != nil {
 		t.Fatalf("shared target leaked contact: %#v / %v", detail, err)
 	}
 	_, err = fixture.audits.Review(ctx, fixture.reviewer, siteaudit.ReviewInput{AuditID: result.AuditID, Decision: siteaudit.DecisionApprove})

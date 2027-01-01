@@ -46,6 +46,48 @@ func taskLaunchClient(t *testing.T, h *taskHarness) func(path, key string, body 
 	}
 }
 
+func TestTaskDisplayAssociations(t *testing.T) {
+	ctx := t.Context()
+	h := newTaskHarness(t, "monitor")
+	request := taskLaunchClient(t, h)
+	first := insertBlogSite(ctx, t, h.fixture.pool, "Select001", "First", "first.example.test")
+	second := insertBlogSite(ctx, t, h.fixture.pool, "Select002", "Second", "second.example.test")
+	cfg := h.schedule.ScheduleInput
+	cfg.Configuration.Scope = "selected"
+	cfg.Configuration.SiteIDs = []string{first.String(), second.String(), "11111111-1111-4111-8111-111111111111"}
+	s, err := h.repo.Save(ctx, taskAdministrator, h.schedule.ID, cfg)
+	require.NoError(t, err)
+	names := map[string]string{first.String(): "First", second.String(): "Second"}
+	var schedules []taskcenter.Schedule
+	request("schedules?resolve_sites="+s.ID, "", nil, 200, &schedules)
+	var resolved map[string]string
+	for _, schedule := range schedules {
+		if schedule.ID == s.ID {
+			resolved = schedule.SiteNames
+		} else {
+			require.Nil(t, schedule.SiteNames)
+		}
+	}
+	require.Equal(t, names, resolved)
+	var accepted struct{ ID string }
+	request("schedules/"+s.ID+"/run", "display", map[string]any{}, 200, &accepted)
+	var run taskcenter.Run
+	request("runs/"+accepted.ID, "", nil, 200, &run)
+	require.Nil(t, run.SiteNames)
+	require.Equal(t, s.Name, run.ScheduleName)
+	request("runs/"+accepted.ID+"?resolve_sites=true", "", nil, 200, &run)
+	require.Equal(t, names, run.SiteNames)
+	actor := &taskcenter.EventActor{DisplayName: "Signing", Username: "signing_admin"}
+	var events taskcenter.Page[taskcenter.TaskEvent]
+	request("runs/"+accepted.ID+"/events", "", nil, 200, &events)
+	require.NotEmpty(t, events.Items)
+	require.Equal(t, actor, events.Items[0].Actor)
+	edge, err := h.repo.EdgeEvents(ctx, "CF")
+	require.NoError(t, err)
+	require.NotEmpty(t, edge)
+	require.Equal(t, actor, edge[0].Actor)
+}
+
 func TestTaskManualScheduleLaunch(t *testing.T) {
 	ctx := t.Context()
 	h := newTaskHarness(t, "monitor")

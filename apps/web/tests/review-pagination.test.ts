@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { claimListQuery } from '../src/application/site-management/claims-query.ts';
-import { auditLabel } from '../src/application/site-management/messages.ts';
+import {
+  auditLabel,
+  auditSourceSiteLabel,
+  auditSubmitterLabel,
+} from '../src/application/site-management/messages.ts';
 import { listPageNumber } from '../src/application/site-management/pagination.ts';
 import {
   reviewListPath,
@@ -84,4 +88,18 @@ test('audit labels reflect the same relist on public and review receipts', () =>
   assert.equal(auditLabel({ action: 'UPDATE', intent: 'RECLASSIFY' }), '收录为博客');
   assert.equal(auditLabel({ action: 'UPDATE' }), '资料修改');
   assert.equal(auditLabel({ action: 'DELETE' }), '下架站点');
+});
+
+test('review shows related names and handles missing references without using IDs as labels', () => {
+  const user = { username: 'owner', display_name: '站长' };
+  assert.equal(auditSubmitterLabel({ submitter: user, submitter_name: '旧昵称' }), '站长 (@owner)');
+  assert.equal(auditSubmitterLabel({ submitter_user_id: 'user-id' }), '账号不可用');
+  assert.equal(auditSubmitterLabel({ source_channel: 'ACCOUNT_SUBMISSION' }), '账号已注销');
+  assert.equal(auditSubmitterLabel({ source_channel: 'ANONYMOUS' }), '匿名');
+  assert.equal(auditSubmitterLabel({ source_channel: 'FRIEND_ANNOTATION' }), '标注管理员');
+  const site = { host: 'example.test', name: '测试站' };
+  assert.equal(auditSourceSiteLabel({ source_site: site }), '测试站 · example.test');
+  assert.equal(auditSourceSiteLabel({ source_site: { host: site.host } }), site.host);
+  assert.equal(auditSourceSiteLabel({ source_site_id: 'site-id' }), '站点不可用');
+  assert.equal(auditSourceSiteLabel({}), '无');
 });

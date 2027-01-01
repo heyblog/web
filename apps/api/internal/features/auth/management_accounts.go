@@ -8,7 +8,7 @@ import (
 type ManagedUsersFilter struct {
 	Page     int32  `query:"page" default:"1" minimum:"1" maximum:"1000000"`
 	PageSize int32  `query:"page_size" default:"20" minimum:"1" maximum:"100"`
-	Search   string `query:"q" maxLength:"128"`
+	Search   string `query:"q" maxLength:"128" doc:"Search usernames and display names only"`
 	Role     string `query:"role" enum:",USER,ADMIN,SYS_ADMIN"`
 	Status   string `query:"status" enum:",ACTIVE,SUSPENDED"`
 }
@@ -31,8 +31,8 @@ type ManagedRevision struct {
 }
 type ManagedProfile struct {
 	ManagedRevision
-	DisplayName string `json:"display_name"`
-	Email       string `json:"email" format:"email"`
+	DisplayName string  `json:"display_name"`
+	Email       *string `json:"email,omitempty" format:"email" doc:"New address. Omit to keep the current address."`
 }
 type ManagedStatus struct {
 	ManagedRevision
@@ -48,6 +48,9 @@ func (service *Service) ManagedUsers(ctx context.Context, actor User, filter Man
 	if !canManageUsers(actor) {
 		return ManagedUsersPage{}, newAuthError("forbidden", 403, "user management permission is required")
 	}
+	if strings.Contains(filter.Search, "@") {
+		return ManagedUsersPage{}, newAuthError("invalid_search", 422, "use the email search endpoint for email addresses")
+	}
 	if filter.Page < 1 {
 		filter.Page = 1
 	}
@@ -57,7 +60,25 @@ func (service *Service) ManagedUsers(ctx context.Context, actor User, filter Man
 	if filter.PageSize > 100 {
 		filter.PageSize = 100
 	}
-	return service.repo.managedUsers(ctx, filter)
+	return service.repo.managedUsers(ctx, filter, "")
+}
+
+type ManagedEmailSearch struct {
+	Email  string `json:"email" format:"email" maxLength:"320"`
+	Role   string `json:"role,omitempty" enum:",USER,ADMIN,SYS_ADMIN"`
+	Status string `json:"status,omitempty" enum:",ACTIVE,SUSPENDED"`
+}
+
+func (service *Service) SearchManagedUsers(ctx context.Context, actor User, input ManagedEmailSearch) (ManagedUsersPage, error) {
+	if !canManageUsers(actor) {
+		return ManagedUsersPage{}, newAuthError("forbidden", 403, "user management permission is required")
+	}
+	email := normalizeEmail(input.Email)
+	if !validEmail(email) {
+		return ManagedUsersPage{}, newAuthError("invalid_email", 422, "email is invalid")
+	}
+	filter := ManagedUsersFilter{Page: 1, PageSize: 20, Role: input.Role, Status: input.Status}
+	return service.repo.managedUsers(ctx, filter, email)
 }
 
 func (service *Service) ManagedUser(ctx context.Context, actor User, id string) (User, error) {
@@ -104,11 +125,15 @@ func (service *Service) UpdateManagedProfile(ctx context.Context, actor User, id
 	if err != nil {
 		return User{}, err
 	}
-	input.Email = normalizeEmail(input.Email)
-	if !validEmail(input.Email) {
-		return User{}, newAuthError("invalid_email", 422, "email is invalid")
+	var email string
+	if input.Email != nil {
+		email = normalizeEmail(*input.Email)
+		local, _, _ := strings.Cut(email, "@")
+		if !validEmail(email) || strings.HasSuffix(local, "***") && len(local) <= 4 {
+			return User{}, newAuthError("invalid_email", 422, "email is invalid")
+		}
 	}
-	record, err := service.repo.mutateManagedUser(ctx, managedMutation{Actor: actor, ID: id, UpdatedAt: input.UpdatedAt, Kind: "profile", DisplayName: input.DisplayName, Email: input.Email})
+	record, err := service.repo.mutateManagedUser(ctx, managedMutation{Actor: actor, ID: id, UpdatedAt: input.UpdatedAt, Kind: "profile", DisplayName: input.DisplayName, Email: email})
 	if err != nil {
 		return User{}, err
 	}

@@ -9,6 +9,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
+type runDetailInput struct {
+	IDInput
+	ResolveSites bool `query:"resolve_sites" doc:"Include selected blog names when copying a run."`
+}
 type runQuery struct {
 	IDInput
 	Query
@@ -27,11 +31,15 @@ func registerRunRoutes(api huma.API, r Routes) {
 		}
 		return response(r.Repository.Runs(ctx, *in))
 	})
-	httpapi.RegisterWeb(api, r.operation("get-task-run", "GET", "tasks/runs/{id}"), func(ctx context.Context, in *IDInput) (*output[Run], error) {
+	httpapi.RegisterWeb(api, r.operation("get-task-run", "GET", "tasks/runs/{id}"), func(ctx context.Context, in *runDetailInput) (*output[Run], error) {
 		if _, err := r.authorize(ctx, false); err != nil {
 			return nil, err
 		}
-		return response(r.Repository.run(ctx, in.ID))
+		item, err := r.Repository.run(ctx, in.ID)
+		if err == nil && in.ResolveSites && item.CleanedAt == nil {
+			item.SiteNames, err = r.Repository.selectedSiteNames(ctx, item.Snapshot)
+		}
+		return response(item, err)
 	})
 	httpapi.RegisterWeb(api, r.operation("create-manual-task", "POST", "tasks/runs"), func(ctx context.Context, in *bodyInput[ManualInput]) (*output[accepted], error) {
 		return mutationResponse(ctx, r, in.Key, "run:create", in.Body, func(repo *Repository, a Actor) (accepted, error) {

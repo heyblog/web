@@ -4,6 +4,7 @@
   import type { Policy, SigningKey } from '@/api/task-center/signing.types';
   import { protectFormDraft } from '@/application/navigation/form-navigation.browser';
   import {
+    actorLabel,
     date,
     reason,
     signingGuidance,
@@ -233,7 +234,9 @@
         >
           <p>{actionLabels[event.action] ?? '密钥操作'} · {date(event.created_at)}</p>
           <p class="text-xs text-fg-muted">
-            操作人：{event.actor_id ?? '系统'}{event.key_id ? ' · 密钥：' + event.key_id : ''}
+            操作人：{actorLabel(event.actor_id, event.actor)}{event.key_id
+              ? ' · 密钥：' + event.key_id
+              : ''}
           </p>
           {#if event.details?.before && event.details.after}
             <p>变更前：{describe(event.details.before)}</p>

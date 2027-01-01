@@ -82,9 +82,7 @@
       .filter((item) => item.program_id === option.id)
       .map((item) => ({
         id: item.component_id,
-        name:
-          options.find((candidate) => candidate.id === item.component_id)?.name ??
-          item.component_id,
+        name: options.find((candidate) => candidate.id === item.component_id)?.name || '组件不可用',
         role: item.role,
       }));
     program = { kind: 'existing', id: option.id, name: option.name, dependencies };

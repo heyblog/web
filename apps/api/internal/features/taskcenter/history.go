@@ -40,13 +40,22 @@ type Attempt struct {
 	Accepted       bool            `json:"accepted"`
 	Meta           *AttemptDetails `json:"meta"`
 }
+type EventActor struct {
+	DisplayName string `json:"display_name"`
+	Username    string `json:"username"`
+}
+
+const eventActorColumns = `CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('display_name',u.display_name,'username',u.username) END`
+const eventActorJoin = ` LEFT JOIN identity.users u ON u.id=e.actor_id AND u.deleted_at IS NULL `
+
 type TaskEvent struct {
-	ID        string    `json:"id"`
-	ActorID   *string   `json:"actor_id"`
-	EntityID  *string   `json:"entity_id"`
-	Action    string    `json:"action"`
-	Outcome   string    `json:"outcome"`
-	CreatedAt time.Time `json:"created_at"`
+	Actor     *EventActor `json:"actor,omitempty"`
+	ID        string      `json:"id"`
+	ActorID   *string     `json:"actor_id"`
+	EntityID  *string     `json:"entity_id"`
+	Action    string      `json:"action"`
+	Outcome   string      `json:"outcome"`
+	CreatedAt time.Time   `json:"created_at"`
 }
 
 func (r *Repository) Attempts(ctx context.Context, runID string, input Query) (Page[Attempt], error) {
@@ -133,15 +142,15 @@ func (r *Repository) Events(ctx context.Context, id string, input Query) (Page[T
 	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM operations.task_events WHERE run_id=$1`, id).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	rows, err := r.db.Query(ctx, `SELECT id::text,actor_id::text,entity_id::text,action,outcome,created_at
-		FROM operations.task_events WHERE run_id=$1 ORDER BY created_at,id LIMIT $2 OFFSET $3`, id, q.PageSize, (q.Page-1)*q.PageSize)
+	rows, err := r.db.Query(ctx, `SELECT e.id::text,e.actor_id::text,`+eventActorColumns+`,e.entity_id::text,e.action,e.outcome,e.created_at
+		FROM operations.task_events e`+eventActorJoin+`WHERE e.run_id=$1 ORDER BY e.created_at,e.id LIMIT $2 OFFSET $3`, id, q.PageSize, (q.Page-1)*q.PageSize)
 	if err != nil {
 		return page, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e TaskEvent
-		if err := rows.Scan(&e.ID, &e.ActorID, &e.EntityID, &e.Action, &e.Outcome, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.ActorID, &e.Actor, &e.EntityID, &e.Action, &e.Outcome, &e.CreatedAt); err != nil {
 			return page, err
 		}
 		page.Items = append(page.Items, e)

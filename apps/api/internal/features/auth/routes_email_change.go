@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"heyblog-api/internal/platform/httpapi"
+	"heyblog-api/internal/platform/privacy"
 	"heyblog-api/internal/platform/ratelimit"
 )
 
@@ -96,6 +97,11 @@ func enforceAccountRate(ctx context.Context, limiter mailRateLimiter, account st
 func emailChangeResponse(status EmailChangeStatus, err error) (*emailChangeOutput, error) {
 	if err != nil {
 		return nil, mapError(err)
+	}
+	if status.Request != nil {
+		request := *status.Request
+		request.NewEmail = privacy.MaskEmail(request.NewEmail)
+		status.Request = &request
 	}
 	return &emailChangeOutput{CacheControl: "private, no-store", Body: status}, nil
 }

@@ -17,6 +17,7 @@ type SigningDetails struct {
 }
 
 type SigningEvent struct {
+	Actor     *EventActor     `json:"actor,omitempty"`
 	ID        string          `json:"id"`
 	KeyID     *string         `json:"key_id"`
 	ActorID   *string         `json:"actor_id"`
@@ -32,8 +33,8 @@ func signingEvent(ctx context.Context, tx pgx.Tx, actor, id, action string, deta
 }
 
 func (s *Signing) Events(ctx context.Context) ([]SigningEvent, error) {
-	rows, err := s.repository.db.Query(ctx, `SELECT id::text,key_id::text,actor_id::text,action,created_at,details
- FROM operations.signing_events ORDER BY created_at DESC,id DESC LIMIT 100`)
+	rows, err := s.repository.db.Query(ctx, `SELECT e.id::text,e.key_id::text,e.actor_id::text,`+eventActorColumns+`,e.action,e.created_at,e.details
+ FROM operations.signing_events e`+eventActorJoin+`ORDER BY e.created_at DESC,e.id DESC LIMIT 100`)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +42,7 @@ func (s *Signing) Events(ctx context.Context) ([]SigningEvent, error) {
 	result := []SigningEvent{}
 	for rows.Next() {
 		var e SigningEvent
-		if err := rows.Scan(&e.ID, &e.KeyID, &e.ActorID, &e.Action, &e.CreatedAt, &e.Details); err != nil {
+		if err := rows.Scan(&e.ID, &e.KeyID, &e.ActorID, &e.Actor, &e.Action, &e.CreatedAt, &e.Details); err != nil {
 			return nil, err
 		}
 		result = append(result, e)

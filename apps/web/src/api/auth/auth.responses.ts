@@ -5,6 +5,7 @@ import {
   type UserRole,
   userRoles,
 } from './auth.types.ts';
+import { displayEmail } from './display-email.ts';
 import { isOAuthIdentityProvider } from './oauth.types.ts';
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -54,7 +55,7 @@ export function parseSessionResponse(payload: unknown): SessionUser | null {
     id: value.id,
     username: value.username,
     display_name: value.display_name,
-    email: value.email,
+    email: value.email === null ? null : displayEmail(value.email),
     avatar_url: value.avatar_url,
     role: value.role,
     permissions: value.permissions,

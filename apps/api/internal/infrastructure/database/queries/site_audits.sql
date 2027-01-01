@@ -27,6 +27,16 @@ SELECT *
   FROM site_review.site_audits
  WHERE id = $1;
 
+-- name: GetSiteAuditForManagement :one
+SELECT sqlc.embed(a),
+       u.username AS submitter_username, u.display_name AS submitter_display_name,
+       b.name AS source_site_name, s.normalized_host AS source_site_host
+  FROM site_review.site_audits a
+  LEFT JOIN identity.users u ON u.id = a.submitter_user_id AND u.deleted_at IS NULL
+  LEFT JOIN site_registry.sites s ON s.id = a.source_site_id
+  LEFT JOIN blog.blogs b ON b.id = s.id
+ WHERE a.id = $1;
+
 -- name: LockSiteAuditByID :one
 SELECT *
   FROM site_review.site_audits
@@ -34,18 +44,20 @@ SELECT *
  FOR UPDATE;
 
 -- name: ListSiteAuditsForManagement :many
-SELECT id, action, status, site_id, intent, submitter_name, submitter_email,
+SELECT a.id, action, status, site_id, intent, submitter_name, submitter_email,
        submitter_user_id, source_channel, source_site_id,
+       u.username AS submitter_username, u.display_name AS submitter_display_name,
        proposed_snapshot,
-       reviewed_by, reviewed_at, created_at, updated_at
-  FROM site_review.site_audits
+       reviewed_by, reviewed_at, a.created_at, a.updated_at
+  FROM site_review.site_audits a
+  LEFT JOIN identity.users u ON u.id = a.submitter_user_id AND u.deleted_at IS NULL
  CROSS JOIN LATERAL (SELECT (CASE WHEN action = 'UPDATE' AND base_snapshot @> '{"resubmission":true}'::jsonb
             THEN CASE WHEN base_snapshot->>'visibility' = 'REMOVED' THEN 'RELIST' ELSE 'RECLASSIFY' END
             ELSE action END)::text AS intent) AS request
  WHERE (sqlc.arg(intent)::text = '' OR request.intent = sqlc.arg(intent))
    AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
    AND (sqlc.narg(action)::text IS NULL OR action = sqlc.narg(action))
- ORDER BY (status='PENDING' AND source_channel IN ('OWNER_UPDATE','OWNER_DELETE','FORMER_OWNER_RESTORE')) DESC, created_at DESC, id DESC
+ ORDER BY (status='PENDING' AND source_channel IN ('OWNER_UPDATE','OWNER_DELETE','FORMER_OWNER_RESTORE')) DESC, a.created_at DESC, a.id DESC
  LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset);
 
 -- name: CountSiteAuditsForManagement :one

@@ -1,4 +1,14 @@
-import { bool, list, maskedUserAgent, nullable, number, record, strings, text } from './parse.ts';
+import {
+  bool,
+  list,
+  maskedUserAgent,
+  nullable,
+  number,
+  parseEventActor,
+  record,
+  strings,
+  text,
+} from './parse.ts';
 import { parseDiagnostics, parseRun } from './tasks.types.ts';
 
 export function parseWorker(value: unknown) {
@@ -100,6 +110,7 @@ export function parseTaskEvent(value: unknown) {
     id: text(v.id),
     actor_id: nullable(v.actor_id),
     entity_id: nullable(v.entity_id),
+    actor: parseEventActor(v.actor),
     action: text(v.action),
     outcome: text(v.outcome),
     created_at: text(v.created_at),

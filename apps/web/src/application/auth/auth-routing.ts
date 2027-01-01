@@ -1,3 +1,5 @@
+import { stripPrivateUserSearch } from '../../shared/user-search.ts';
+
 export function safeNext(value: FormDataEntryValue | string | null | undefined): string {
   if (typeof value !== 'string') return '/dashboard';
   const path = value.trim();
@@ -9,6 +11,7 @@ export function safeNext(value: FormDataEntryValue | string | null | undefined):
   )
     return '/dashboard';
   const target = new URL(path, 'https://local.invalid');
+  stripPrivateUserSearch(target);
   return target.origin === 'https://local.invalid' && !target.pathname.startsWith('//')
     ? target.pathname + target.search + target.hash
     : '/dashboard';

@@ -62,7 +62,7 @@ const roleLabels: Readonly<Record<string, string>> = {
         .filter((tag) => tag.role === 'TERTIARY')
         .map((tag) => (
           <span class="rounded-sm border border-line bg-subtle px-2.5 py-1 text-sm">
-            {tag.name || tag.suggested_name || tag.id}
+            {tag.name || tag.suggested_name || '标签名称不可用'}
             <span class="ml-1 text-xs text-fg-muted">{roleLabels[tag.role] ?? tag.role}</span>
           </span>
         ))}
@@ -95,7 +95,7 @@ const roleLabels: Readonly<Record<string, string>> = {
         <ul class="mt-4 grid gap-2 border-t border-line pt-3 text-sm">
           {snapshot.program_dependencies.map((dependency) => (
             <li class="flex flex-wrap justify-between gap-2">
-              <span>{dependency.name || dependency.suggested_name || dependency.id}</span>
+              <span>{dependency.name || dependency.suggested_name || '组件名称不可用'}</span>
               <span class="text-xs text-fg-muted">
                 {roleLabels[dependency.role] ?? dependency.role}
               </span>

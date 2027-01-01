@@ -66,6 +66,18 @@ export async function readManagedUser(
   );
 }
 
+export async function searchManagedUsers(
+  request: Request,
+  email: string,
+  filters: URLSearchParams,
+): Promise<ReadResult<ManagedUsersPage>> {
+  const response = await requestAuthAPI(request, '/api/web/management/users/search', {
+    method: 'POST',
+    body: { email, role: filters.get('role') ?? '', status: filters.get('status') ?? '' },
+  });
+  return read(response, parseUsersPage);
+}
+
 export async function updateManagedUser(
   request: Request,
   target: { readonly id: string | undefined; readonly operation: AuthorizationOperation },

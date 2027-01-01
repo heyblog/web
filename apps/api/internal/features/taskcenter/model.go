@@ -19,11 +19,12 @@ type ScheduleInput struct {
 	Revision      int           `json:"revision"`
 }
 type Schedule struct {
-	Builtin       bool       `json:"builtin"`
-	BlockedCount  int        `json:"blocked_count"`
-	BlockedAt     *time.Time `json:"blocked_at"`
-	BlockedReason string     `json:"blocked_reason"`
-	ID            string     `json:"id"`
+	SiteNames     map[string]string `json:"site_names,omitempty"`
+	Builtin       bool              `json:"builtin"`
+	BlockedCount  int               `json:"blocked_count"`
+	BlockedAt     *time.Time        `json:"blocked_at"`
+	BlockedReason string            `json:"blocked_reason"`
+	ID            string            `json:"id"`
 	ScheduleInput
 	NextAt *time.Time `json:"next_at"`
 }
@@ -34,6 +35,8 @@ type RunOrigin struct {
 }
 
 type Run struct {
+	ScheduleName   string                  `json:"schedule_name,omitempty"`
+	SiteNames      map[string]string       `json:"site_names,omitempty"`
 	Origin         *RunOrigin              `json:"origin,omitempty" doc:"Source of a manually launched run. Only present on run details."`
 	RetryRunIDs    []string                `json:"retry_run_ids,omitempty" doc:"Legacy retry chain, newest first, on terminal run details."`
 	ID             string                  `json:"id"`

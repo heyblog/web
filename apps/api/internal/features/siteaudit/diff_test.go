@@ -1,6 +1,9 @@
 package siteaudit
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestBuildDiffViewsSeparatesRequestDriftAndReviewerCorrection(t *testing.T) {
 	t.Parallel()
@@ -88,6 +91,23 @@ func assertDiffFields(t *testing.T, items []DiffItem, want []string) {
 	for index, field := range want {
 		if items[index].Field != field {
 			t.Errorf("diff[%d].Field = %q, want %q", index, items[index].Field, field)
+		}
+	}
+}
+
+func TestUnnamedAuditReferencesRemainDistinctWithoutDisplayingIDs(t *testing.T) {
+	t.Parallel()
+	snapshot := func(id string) Snapshot {
+		return Snapshot{
+			Tags:                []TagSnapshot{{ID: id, Role: "TERTIARY"}},
+			ProgramDependencies: []ComponentSnapshot{{ID: id, Role: "FRAMEWORK"}},
+		}
+	}
+	views := BuildDiffViews(Snapshot{}, snapshot("requested-id"), snapshot("other-id"), nil)
+	assertDiffFields(t, views.Conflicts, []string{"tags", "program_dependencies"})
+	for _, item := range views.Requested {
+		if len(item.Added) != 1 || strings.Contains(item.Added[0], "requested-id") {
+			t.Fatalf("unexpected reference label: %#v", item.Added)
 		}
 	}
 }

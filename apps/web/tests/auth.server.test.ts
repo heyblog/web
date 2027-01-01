@@ -399,7 +399,7 @@ test('failed login, reauthentication and profile confirmation retain the actual 
   }
 });
 
-test('registration, verification and resend keep next and use the submitted address, not a previous query', async (t) => {
+test('registration, verification and resend retain next and keep email out of redirects', async (t) => {
   Object.assign(process.env, authEnvironment);
   const next = '/dashboard/sites?view=mine';
   const email = 'new@example.test';
@@ -419,7 +419,7 @@ test('registration, verification and resend keep next and use the submitted addr
   }
   const login = await submit('login', { identifier: email, password: 'local' });
   assert.equal(login.pathname, '/verify-email');
-  assert.equal(login.searchParams.get('email'), email);
+  assert.equal(login.searchParams.has('email'), false);
   const blank = await submit('resend-verification', { email: '' });
   assert.equal(blank.pathname, '/verify-email');
   assert.equal(blank.searchParams.get('error'), 'invalid_email');
@@ -433,14 +433,14 @@ test('registration, verification and resend keep next and use the submitted addr
     password: 'password',
   });
   assert.equal(registered.pathname, '/verify-email');
-  assert.equal(registered.searchParams.get('email'), 'prior@example.test');
+  assert.equal(registered.searchParams.has('email'), false);
   for (const failed of [true, false]) {
     reply = failed
       ? Response.json({ code: 'rate_limited' }, { status: 429 })
       : new Response(null, { status: 204 });
     const resent = await submit('resend-verification', { email, code: '123456' });
     assert.equal(resent.pathname, '/verify-email');
-    assert.equal(resent.searchParams.get('email'), email);
+    assert.equal(resent.searchParams.has('email'), false);
     assert.equal(
       resent.searchParams.get(failed ? 'error' : 'status'),
       failed ? 'rate_limited' : 'verification-sent',
@@ -451,7 +451,7 @@ test('registration, verification and resend keep next and use the submitted addr
       : new Response(null, { status: 204 });
     const verified = await submit('verify-email', { email, code: '123456' });
     assert.equal(verified.pathname, failed ? '/verify-email' : '/login');
-    assert.equal(verified.searchParams.get('email'), failed ? email : null);
+    assert.equal(verified.searchParams.has('email'), false);
   }
 });
 
@@ -500,4 +500,17 @@ test('user management routes share the guarded page loader', async () => {
     /import\s*\{[^}]*\bloadUsersPage\b[^}]*\}\s*from\s*['"]@\/application\/management\/users-page\.server['"]/u,
   );
   assert.match(source, /await loadUsersPage\(Astro.request, Astro.locals.sessionUser\)/u);
+});
+
+test('email searches are removed before login, profile confirmation and SSO redirects', () => {
+  const list = '/management/users?q=editor%40example.test&role=ADMIN';
+  const detail = '/management/users/target?returnTo=' + encodeURIComponent(list);
+  assert.equal(safeNext(list), '/management/users?role=ADMIN');
+  assert.equal(safeNext(detail), '/management/users/target');
+  for (const path of [list, detail, loginLocation(detail)]) {
+    assert.doesNotMatch(loginLocation(path), /editor/u);
+    assert.doesNotMatch(confirmationLocation(path), /editor/u);
+    assert.doesNotMatch(loginDestination(path), /editor/u);
+  }
+  assert.equal(safeNext('/site?q=user%40example.test'), '/site?q=user%40example.test');
 });

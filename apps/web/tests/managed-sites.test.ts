@@ -237,3 +237,21 @@ test('pending summaries preserve relist intent without requiring a review link',
     null,
   );
 });
+
+test('history retains operator names and original revision while rejecting malformed references', () => {
+  const row = {
+    id: site.pending_audit.id,
+    kind: 'REVERT',
+    reason: '',
+    revision: 3,
+    at: site.joined_at,
+    can_revert: false,
+    before: '',
+    after: '',
+    actor_name: '编辑',
+    actor_username: 'editor',
+    original_revision: 2,
+  };
+  assert.deepEqual(parseHistory({ revision: 3, items: [row] }).items, [row]);
+  assert.throws(() => parseHistory({ revision: 3, items: [{ ...row, original_revision: '2' }] }));
+});

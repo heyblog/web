@@ -716,3 +716,17 @@ test('friend lookup and admission constrain paths, origin and accepted fields', 
   );
   assert.equal(response.status, 403);
 });
+
+test('history hides missing taxonomy and component IDs while keeping resolved names', () => {
+  const values = annotationValues({
+    tag_cascade_id: 'missing-path',
+    tags: [
+      { id: 'missing-tag', role: 'TERTIARY' },
+      { id: 'resolved', name: '设计', role: 'TERTIARY' },
+    ],
+    components: [{ id: 'missing-component', role: 'SITE_PROGRAM' }],
+  });
+  const entries = values.flatMap((item) => item.entries).join(' ');
+  assert.doesNotMatch(entries, /missing-|resolved/u);
+  assert.match(entries, /分类路径不可用.*标签不可用.*设计.*组件不可用/u);
+});

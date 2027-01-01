@@ -10,7 +10,6 @@ import AuthLayout from '@/layouts/AuthLayout.astro';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const next = loginDestination(Astro.url.searchParams.get('next'));
-const email = Astro.url.searchParams.get('email')?.trim() ?? '';
 ---
 
 <AuthLayout
@@ -28,7 +27,7 @@ const email = Astro.url.searchParams.get('email')?.trim() ?? '';
   <AuthNotice message={authStatusMessage(Astro.url.searchParams.get('status'))} kind="success" />
   <form class="grid gap-4" method="post" action="/api/web/auth/verify-email">
     <input type="hidden" name="next" value={next} />
-    <AuthField name="email" label="邮箱" autocomplete="email" type="email" value={email} />
+    <AuthField name="email" label="邮箱" autocomplete="email" type="email" />
     <AuthField
       name="code"
       label="验证码"
