@@ -77,15 +77,10 @@ export function compareBlogSummaries(left: BlogSummary, right: BlogSummary): num
     return left.top ? -1 : 1;
   }
 
+  const dateOrder = right.createTime.getTime() - left.createTime.getTime();
   const explicitSort = optionalSortValue(left.sort) - optionalSortValue(right.sort);
 
-  if (explicitSort !== 0) {
-    return explicitSort;
-  }
-
-  const dateOrder = right.createTime.getTime() - left.createTime.getTime();
-
-  return dateOrder || idCollator.compare(left.id, right.id);
+  return dateOrder || explicitSort || idCollator.compare(left.id, right.id);
 }
 
 export function sortBlogSummaries(items: BlogSummary[]): BlogSummary[] {

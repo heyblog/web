@@ -7,6 +7,7 @@ import HistoricalContributorCard from '@/components/members/HistoricalContributo
 import MemberCard from '@/components/members/MemberCard.astro';
 import { readGithubContributors } from '@/integrations/github-contributors/github-contributors.server';
 import PublicLayout from '@/layouts/PublicLayout.astro';
+import { projectGithub } from '@/site.config';
 
 export const prerender = false;
 
@@ -124,7 +125,7 @@ const description = '查看 HeyBlog 当前成员、历史成员、历史致谢�
         <div class="pt-1">
           <a
             class={historyLinkClass}
-            href="https://github.com/heyblog/.github/blob/main/GOVERNANCE.md"
+            href={projectGithub.governance}
             rel="noreferrer"
             target="_blank"
           >

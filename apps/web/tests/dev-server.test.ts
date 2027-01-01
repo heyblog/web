@@ -11,7 +11,9 @@ import { dev } from 'astro';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 
+import { aboutConfig } from '../src/about.config.ts';
 import { parseSiteDirectorySearchParams } from '../src/application/site-directory/site-directory.shared.ts';
+import { siteConfig } from '../src/site.config.ts';
 
 import { profile } from './site-og.fixture.ts';
 
@@ -376,6 +378,10 @@ test('development keeps page scripts and QR images working after graph workers l
     await loadedToolbar.text();
 
     // When: public prerendered and SSR pages share the development runtime.
+    const blogLinks = (html: string) =>
+      Array.from(html.matchAll(/href="\/blog\/[^"]+"/gu), (match) => match[0]);
+    let listedBlogs: string[] = [];
+    let homeBlogs: string[] = [];
     for (const path of [
       '/terms',
       '/privacy',
@@ -411,12 +417,17 @@ test('development keeps page scripts and QR images working after graph workers l
         assert.match(html, /createProofVerifier/u);
         assert.match(html, /防重放/u);
       }
+      if (path === '/blog') listedBlogs = blogLinks(html);
       if (path === '/') {
+        homeBlogs = blogLinks(html);
         assert.match(html, /换一批/);
         assert.equal(html.match(/aria-label="AI 运营"/gu)?.length, 1);
         assert.match(html, /<a[^>]*href="\/site"[^>]*>\s*<span>查看全部博客<\/span>/);
       }
     }
+
+    assert.ok(listedBlogs.length > 0);
+    assert.deepEqual(homeBlogs, listedBlogs.slice(0, 3));
 
     // About 页面不应触发首页随机博客的查询和响应计数。
     const homeRequestsBeforeAbout = homeRequests;
@@ -431,6 +442,19 @@ test('development keeps page scripts and QR images working after graph workers l
     assert.ok(aboutHtml.includes('04 / 成员与治理'));
     assert.ok(aboutHtml.includes('06 / 支持与致谢'));
     assert.ok(aboutHtml.includes('07 / 联系我们'));
+    const article = aboutHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/u)?.[1];
+    assert.ok(article);
+    assert.match(article, /2026 年 8 月 12 日正式公告合并/u);
+    assert.match(article, /href="\/blog\/2026081201"[^>]*>\s*项目合并公告/u);
+    assert.match(article, /href="\/blog\/2026081202"[^>]*>\s*人员变更公告/u);
+    for (const { href } of [
+      ...siteConfig.footer.friendLinks,
+      ...aboutConfig.socialLinks,
+      ...aboutConfig.feedback,
+    ]) {
+      assert.ok(article.includes(`href="${href}"`), href);
+    }
+    for (const { value } of aboutConfig.communityChannels) assert.ok(article.includes(value));
 
     // SEO metadata and XML must be visible in the actual server-rendered response.
     const detail = await get(`/site/${profile.shortId}`);

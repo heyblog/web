@@ -4,6 +4,10 @@ export interface SiteLink {
   external?: boolean;
 }
 
+export interface FriendLink extends SiteLink {
+  icon: { src: `/${string}` } | { name: 'github' };
+}
+
 export interface SiteNavigationItem extends SiteLink {
   readonly sort: number;
   prefetch?: boolean;
@@ -19,7 +23,6 @@ export interface SiteConfig {
   locale: string;
   robots: string;
   themeStorageKey: string;
-  readonly projectMemberCount: number;
   openGraph: {
     type: 'website' | 'article';
     imagePath: string;
@@ -38,6 +41,6 @@ export interface SiteConfig {
     copyrightOwner: string;
     registration: SiteLink;
     statementLinks: readonly SiteLink[];
-    friendLinks: readonly SiteLink[];
+    friendLinks: readonly FriendLink[];
   };
 }

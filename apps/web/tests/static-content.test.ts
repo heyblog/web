@@ -44,17 +44,31 @@ const member = (input: Partial<MemberSummary> & Pick<MemberSummary, 'id'>): Memb
   };
 };
 
-test('sorts blogs by pin, explicit order, date, and id', () => {
+test('orders each pin group newest first even when only older posts have explicit sort values', () => {
+  const newest = new Date('2026-12-31T00:00:00Z');
   const items = sortBlogSummaries([
-    blog({ id: 'later', createTime: new Date('2026-02-01T00:00:00Z') }),
-    blog({ id: 'pinned-second', top: true, sort: 2 }),
-    blog({ id: 'pinned-first', top: true, sort: 1 }),
-    blog({ id: 'earlier', createTime: new Date('2026-01-01T00:00:00Z') }),
+    blog({ id: 'older', sort: 1 }),
+    blog({ id: 'newer', createTime: newest }),
+    blog({ id: 'pinned-old', top: true, sort: 1 }),
+    blog({ id: 'pinned-new', top: true, createTime: new Date('2026-08-12T00:00:00Z') }),
   ]);
 
   assert.deepEqual(
     items.map((item) => item.id),
-    ['pinned-first', 'pinned-second', 'later', 'earlier'],
+    ['pinned-new', 'pinned-old', 'newer', 'older'],
+  );
+});
+
+test('breaks equal publication times by explicit sort then numeric id, missing sort last', () => {
+  const items = sortBlogSummaries([
+    blog({ id: '1' }),
+    blog({ id: '10', sort: 2 }),
+    blog({ id: '2', sort: 2 }),
+    blog({ id: '3', sort: 1 }),
+  ]);
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ['3', '2', '10', '1'],
   );
 });
 

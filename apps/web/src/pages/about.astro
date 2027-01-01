@@ -1,10 +1,12 @@
 ---
+import { aboutConfig } from '@/about.config';
 import ProjectIntroduction from '@/components/about/ProjectIntroduction.astro';
 import PublicLayout from '@/layouts/PublicLayout.astro';
+import { sitePaths } from '@/site.config';
 
 export const prerender = true;
 ---
 
-<PublicLayout title="项目介绍" canonicalPath="/about">
+<PublicLayout title={aboutConfig.title} canonicalPath={sitePaths.about}>
   <ProjectIntroduction />
 </PublicLayout>

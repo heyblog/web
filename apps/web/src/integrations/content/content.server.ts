@@ -9,13 +9,18 @@ export function readContentEditors(references: MemberReference[]) {
   return getEntries(references);
 }
 
+export async function readBlogEntry(id: string) {
+  const entry = await getEntry('blogs', id);
+  if (!entry) throw new Error(`Missing blog entry: ${id}`);
+  return entry;
+}
+
 export function readBlogEntries() {
   return getCollection('blogs');
 }
 
-/** 读取通用单页，排除已由独立路由接管的项目介绍。 */
 export function readPageEntries() {
-  return getCollection('pages', (entry) => entry.id !== 'about');
+  return getCollection('pages');
 }
 
 export function readDocPageEntries() {

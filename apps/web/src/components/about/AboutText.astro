@@ -1,0 +1,26 @@
+---
+import type { AboutText } from '@/about.config';
+
+interface Props {
+  parts: AboutText;
+}
+
+const { parts } = Astro.props;
+const inlineLinkClass =
+  'font-medium text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) ease-standard hover:text-primary-hover';
+---
+
+{parts.map((part) =>
+  typeof part === 'string' ? (
+    part
+  ) : (
+    <a
+      class={inlineLinkClass}
+      href={part.href}
+      rel={part.external ? 'noreferrer' : undefined}
+      target={part.external ? '_blank' : undefined}
+    >
+      {part.label}
+    </a>
+  ),
+)}

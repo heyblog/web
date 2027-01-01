@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { aboutConfig } from '../src/about.config.ts';
 import { siteConfig } from '../src/site.config.ts';
 
 test('aligns the management sidebar CSS with its 80rem desktop controller', async () => {
@@ -70,4 +71,12 @@ test('random navigation opens editor mode without prefetching', () => {
   const random = siteConfig.navigation.primary.find((item) => item.label === '随机前往');
   assert.equal(random?.href, '/site/go?preview=true');
   assert.equal(random?.prefetch, false);
+});
+
+test('about uses public navigation destinations and available link icons', async () => {
+  assert.equal(aboutConfig.submit.href, siteConfig.navigation.submission.primary.href);
+  assert.ok(siteConfig.navigation.primary.some(({ href }) => href === aboutConfig.browse.href));
+  for (const { icon } of [...siteConfig.footer.friendLinks, ...aboutConfig.socialLinks]) {
+    if ('src' in icon) await access(new URL(`../public${icon.src}`, import.meta.url));
+  }
 });

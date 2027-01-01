@@ -1,9 +1,11 @@
 import {
   type MemberReference,
   readBlogEntries,
+  readBlogEntry,
   readContentEditors,
   readMemberEntries,
 } from '../../integrations/content/content.server.ts';
+import { sitePaths } from '../../site.config.ts';
 
 import type { BlogSummary, ContentEditorLink, MemberSummary } from './static-content.models.ts';
 import { sortBlogSummaries, sortMemberSummaries } from './static-content.models.ts';
@@ -16,8 +18,17 @@ export async function resolveContentEditors(
   return editors.map((editor) => ({
     id: editor.id,
     label: editor.data.nickname || editor.id,
-    href: `/members#${encodeURIComponent(editor.id)}`,
+    href: `${sitePaths.members}#${encodeURIComponent(editor.id)}`,
   }));
+}
+
+export async function readBlogLink(id: string) {
+  const entry = await readBlogEntry(id);
+  return {
+    label: entry.data.title,
+    href: `${sitePaths.blog}/${entry.id}`,
+    date: entry.data.create_time,
+  };
 }
 
 export async function readBlogSummaries(): Promise<BlogSummary[]> {
