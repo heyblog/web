@@ -31,10 +31,8 @@
   Root `go.mod` and `go.sum` are for repository tooling. Update lockfiles via their owners.
 - Use `.yaml` exclusively for repository YAML and references. Edit source inputs, then run
   the owning generator. Never hand-edit generated outputs.
-- Maintain project Skills only in `skills/` with relative links in `.agents/skills/`.
-  Preserve downloaded skills and `.claude/skills/` installation links. Only downloaded
-  third-party skills belong in `skills-lock.json`. Resolve activation and conflicts here
-  or in module instructions. Use the same source files when automatic discovery is unavailable.
+- Store each project skill directly in `.agents/skills/<name>/SKILL.md`.
+  Define when to use it in the owning module's instructions.
 - When a module's ownership, structure, tools, dependencies, environment, commands, deployment
   or verification change, review its nearest guidance and update affected rules with the change.
   Add module guidance for new owners under `apps/` or `packages/`. Keep personal workflow

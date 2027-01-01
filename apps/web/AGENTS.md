@@ -1,12 +1,14 @@
 # Web
 
-Paths are relative to `apps/web` except repository `skills/`, `packages/` and `scripts/`.
+Paths are relative to `apps/web` except repository `.agents/`, `packages/` and `scripts/`.
 
 ## Ownership and runtime
 
-- Astro owns routes, middleware, SSR, prerendering and island placement. Keep pages thin,
-  components presentational and hydration limited to browser interaction. Preserve stable
-  server fallbacks, public cache policy per route and `private, no-store` for personal data.
+- Astro owns routes, middleware, SSR, prerendering and island placement. Keep routes thin
+  and hydrate Svelte only for browser interaction. Preserve SSR fallbacks, request-local
+  state, per-route public caching and `private, no-store` for personal data.
+- Use runes for new Svelte components. Preserve existing component modes during focused fixes.
+  Keep server data loading in Astro or `.server.ts` modules.
 - Read the relevant layer's `AGENTS.md` for changes to that layer or its callers.
   `src/application` owns page flows, guards and view state. It may call `src/api` for HTTP
   and DTOs and `src/integrations` for external sources and build adapters. Neither imports
@@ -85,33 +87,18 @@ Paths are relative to `apps/web` except repository `skills/`, `packages/` and `s
   behavior, scroll-first touch handling, canvas state across fullscreen modes and recovery
   after native fullscreen failure. Release Workers and GPU resources. Never persist graph data.
 
-## Design and skills
+## UI
 
-- Use `skills/aria-design-system` for UI, styling, layout, accessibility and motion. Skip
-  it for logic-only, API and content-data work. Use `skills/astro-project` for Astro routes,
-  rendering, islands, content and integrations, and `skills/svelte-project` for Svelte
-  components, modules, reactivity, context and hydration.
-- Use `transitions-dev` to add or select motion and `transitions-polish` to tune it, in
-  that order when both apply. Generic styling alone triggers neither. Use
-  `animation-vocabulary` for naming effects. Explicit implementation requests authorize
-  scoped edits without another skill confirmation. Keep review, reveal and audit requests
-  read-only. Do not expand a targeted request into a repository-wide rewrite.
-- Aria governs tokens, accessibility and reduced motion. Adapt patterns to existing state
-  and Tailwind v4 utilities. Never copy `_root.css`, introduce parallel tokens, use `@apply`
-  or add snippet-only selectors. Preserve `prefers-reduced-motion`. Prefer canonical utilities
-  and custom-property shorthand. Use `Class` or `Classes` suffixes for reusable class strings.
-  ESLint owns class order, Prettier layout. Compose framework tooling over `packages/node/configs`.
-- Preserve global native-dialog scroll locking, stable card identity, on-demand mounting
-  and animation/resize cleanup. Avoid competing body overflow writes.
-- Use `brandkit` and `imagegen-frontend-web` only for explicit branding or design reference
-  requests. Use `playwright-cli` or another available browser tool only when requested or
-  lower-level checks cannot establish correctness. Never implicitly install dependencies.
+- Use `.agents/skills/aria-design-system/SKILL.md` for UI and UX changes or reviews,
+  including Tailwind styling, accessibility and motion. Skip it for work with no UI effect.
+- Keep native dialog scroll locking in `src/styles/base.css`. Preserve stable card identity,
+  on-demand mounting and cleanup of animations and resize observers.
+- End reusable class string names with `Class` or `Classes`. Extend `packages/node/configs`
+  for framework-specific tooling.
 
 ## Verification
 
-- Follow the root matrix. `:test` runs Node tests serially because dev tests share Astro
-  state. `:check` covers formatting, lint and Astro/TypeScript. `:verify` runs tests,
-  checks and build.
+- Keep `:test` serial because dev tests share Astro state. Never install tools implicitly.
 - Preserve markup, classes, events, hydration, content, assets and motion during structural
   changes. Check affected rendering, caching, forwarding and browser import boundaries.
-  Compare browser states where focused tests cannot establish equivalence.
+  Compare browser states when requested or when focused tests cannot establish equivalence.
