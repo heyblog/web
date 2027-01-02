@@ -29,6 +29,13 @@ export function createAnnouncementPlayback(
   }
   return {
     move,
+    removeCurrent() {
+      if (stopped || !count) return;
+      count--;
+      if (index >= count) index = 0;
+      change(index);
+      schedule();
+    },
     pause(reason: string, value: boolean) {
       if (value) paused.add(reason);
       else paused.delete(reason);

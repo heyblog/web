@@ -5,6 +5,7 @@ export type HomeAnnouncement = PublicAnnouncement;
 
 export interface HomeView {
   siteCount: number;
+  verifiedSiteCount: number;
   announcements: readonly HomeAnnouncement[];
   sites: HomeSiteCard[];
 }

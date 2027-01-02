@@ -369,16 +369,23 @@ func (q *Queries) CountDirectorySitesByStatus(ctx context.Context, arg CountDire
 }
 
 const countVisibleSites = `-- name: CountVisibleSites :one
-SELECT count(*)::bigint
-  FROM site_registry.sites
- WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(id) AND visibility = 'VISIBLE'
+SELECT count(*)::bigint AS site_count, count(o.site_id)::bigint AS verified_site_count
+  FROM site_registry.sites s
+  LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
+    AND o.address = s.scheme || '://' || s.normalized_host || s.base_path
+ WHERE s.blog_status = 'BLOG' AND NOT directory.is_redirected(s.id) AND s.visibility = 'VISIBLE'
 `
 
-func (q *Queries) CountVisibleSites(ctx context.Context) (int64, error) {
+type CountVisibleSitesRow struct {
+	SiteCount         int64
+	VerifiedSiteCount int64
+}
+
+func (q *Queries) CountVisibleSites(ctx context.Context) (CountVisibleSitesRow, error) {
 	row := q.db.QueryRow(ctx, countVisibleSites)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
+	var i CountVisibleSitesRow
+	err := row.Scan(&i.SiteCount, &i.VerifiedSiteCount)
+	return i, err
 }
 
 const createSite = `-- name: CreateSite :one

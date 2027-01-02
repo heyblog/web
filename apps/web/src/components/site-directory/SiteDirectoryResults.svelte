@@ -14,7 +14,10 @@
   let expandedSiteId = $state<string | null>(null);
 
   $effect(() => {
-    if (expandedSiteId && !view.items.some((site) => site.shortId === expandedSiteId)) {
+    if (
+      pending ||
+      (expandedSiteId && !view.items.some((site) => site.shortId === expandedSiteId))
+    ) {
       expandedSiteId = null;
     }
   });
@@ -22,13 +25,15 @@
 
 <div
   id="site-directory-results"
+  class="blog-row"
+  data-directory
   role="tabpanel"
   tabindex="0"
   aria-labelledby="directory-results-title"
   aria-busy={pending}
 >
-  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line py-4">
-    <h2 class="scroll-mt-24 text-xl/snug font-semibold" id="directory-results-title">
+  <div class="flex items-center justify-between gap-3 pt-4">
+    <h2 class="scroll-mt-36 text-sm text-fg-muted" id="directory-results-title">
       {view.pagination.totalItems.toLocaleString('zh-CN')} 个博客
     </h2>
     <p class="text-sm text-fg-muted">
@@ -37,14 +42,10 @@
   </div>
 
   {#if view.items.length > 0}
-    <div
-      class={[
-        'mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3',
-        pending && 'pointer-events-none opacity-60',
-      ]}
-    >
+    <div class={['mt-4 blog-grid', pending && 'pointer-events-none opacity-60']}>
       {#each view.items as site (site.shortId)}
         <BlogCard
+          {pending}
           {site}
           expanded={expandedSiteId === site.shortId}
           onExpand={() => (expandedSiteId = site.shortId)}
@@ -58,19 +59,13 @@
     <div
       class="mt-6 flex min-h-56 flex-col items-center justify-center rounded-md border border-dashed border-line-strong bg-surface px-6 text-center"
     >
-      <span
-        class="inline-flex size-12 items-center justify-center rounded-md bg-subtle font-mono text-sm font-semibold text-fg-muted"
-        aria-hidden="true"
-      >
-        HB
-      </span>
-      <h3 class="mt-4 text-sm font-semibold">没有匹配的博客</h3>
+      <h3 class="text-sm font-semibold">没有匹配的博客</h3>
       <p class="mt-2 text-sm text-fg-muted">调整关键词或筛选条件后再试。</p>
     </div>
   {/if}
 
   {#if view.pagination.totalPages > 1}
-    <nav class="mt-8 flex items-center justify-end gap-2" aria-label="博客列表分页">
+    <nav class="mt-8 flex items-center justify-center gap-2" aria-label="博客列表分页">
       <button
         class="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-sm font-medium text-fg-muted transition-[border-color,background-color,color,scale] duration-(--motion-fast) hover:border-primary hover:bg-tint hover:text-tint-fg active:scale-96 disabled:pointer-events-none disabled:opacity-40 sm:min-h-10"
         type="button"

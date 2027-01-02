@@ -31,10 +31,14 @@ func loadAnnouncements(ctx context.Context, queries AnnouncementQueries) ([]Anno
 	if err != nil {
 		return nil, internalError(err, "load active announcements")
 	}
+	return mapActiveAnnouncements(rows, content.KindMain)
+}
+
+func mapActiveAnnouncements(rows []dbgen.ContentAnnouncement, kind content.Kind) ([]Announcement, error) {
 	result := make([]Announcement, 0, len(rows))
 	for _, row := range rows {
-		if row.Kind != string(content.KindMain) || row.Status != string(content.StatusPublished) {
-			return nil, internalError(errors.New("invalid active main announcement"), "map active announcements")
+		if row.Kind != string(kind) || row.Status != string(content.StatusPublished) {
+			return nil, internalError(errors.New("invalid active announcement"), "map active announcements")
 		}
 		view, err := mapAnnouncement(row)
 		if err != nil {

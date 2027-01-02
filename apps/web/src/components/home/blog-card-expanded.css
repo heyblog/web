@@ -1,35 +1,42 @@
-dialog[data-blog-card-dialog] {
-  right: auto;
-  bottom: auto;
-  height: fit-content;
-  transform-origin: top left;
+[data-blog-card-dialog]:popover-open {
+  display: flex;
+  flex-direction: column;
 }
 
-dialog[data-blog-card-dialog]::backdrop {
+[data-blog-card-dialog][data-moving] [data-card-body] {
+  overflow: hidden;
+}
+
+[data-blog-card-dialog] [data-card-details] {
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+[data-blog-card-dialog] [data-card-strip] svg {
+  transition: rotate var(--motion-base) var(--ease-out);
+}
+
+[data-blog-card-dialog][data-closing] [data-card-details] {
   opacity: 0;
-  transition: opacity var(--motion-base) var(--ease-out);
 }
 
-dialog[data-blog-card-dialog][data-phase='measuring'] {
-  visibility: hidden;
-}
-
-dialog[data-blog-card-dialog][data-phase='opening']::backdrop,
-dialog[data-blog-card-dialog][data-phase='open']::backdrop {
-  opacity: 1;
-}
-
-dialog[data-blog-card-dialog][data-phase='closing']::backdrop {
-  opacity: 0;
+[data-blog-card-dialog][data-closing] [data-card-strip] svg {
+  rotate: 0deg;
   transition-duration: var(--motion-fast);
 }
 
-dialog[data-blog-card-dialog]:not([open]) {
-  display: none;
+@starting-style {
+  [data-blog-card-dialog]:popover-open [data-card-details] {
+    opacity: 0;
+  }
+
+  [data-blog-card-dialog]:popover-open [data-card-strip] svg {
+    rotate: 0deg;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  dialog[data-blog-card-dialog]::backdrop {
-    transition-duration: var(--motion-fast);
+  [data-blog-card-dialog] [data-card-details],
+  [data-blog-card-dialog] [data-card-strip] svg {
+    transition: none;
   }
 }

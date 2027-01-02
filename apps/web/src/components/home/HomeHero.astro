@@ -1,47 +1,75 @@
 ---
 import type { PublicAnnouncement } from '@/api/announcements/announcements.types';
+import AnnouncementCarousel from '@/components/announcements/AnnouncementCarousel.svelte';
 import { siteConfig } from '@/site.config';
-
-import HomeAnnouncements from './HomeAnnouncements.svelte';
 
 interface Props {
   siteCount: number | null;
+  verifiedSiteCount: number | null;
   announcements: readonly PublicAnnouncement[];
 }
-
-const { siteCount, announcements } = Astro.props;
-const hasAnnouncements = announcements.length > 0;
+const { siteCount, verifiedSiteCount, announcements } = Astro.props;
 ---
 
-<section
-  class:list={['border-b border-line pt-10 sm:pt-12', !hasAnnouncements && 'pb-10 sm:pb-12']}
-  aria-labelledby="home-title"
-  data-home-hero
+<div
+  class:list={[
+    'grid grid-cols-1 items-center gap-4 border-b border-line py-8 min-[37.5rem]:py-12 md:py-16',
+    announcements.length > 0 &&
+      'min-[52.5rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-[52.5rem]:gap-10 md:gap-16',
+  ]}
 >
-  <div class="mx-auto grid w-full max-w-300 gap-6 px-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 sm:px-6">
-    <h1 class="text-5xl/tight font-bold" id="home-title" aria-label={siteConfig.name}>
+  <div data-home-hero>
+    <h1
+      id="home-title"
+      aria-label={siteConfig.name}
+      class="text-4xl/tight font-bold tracking-tight text-brand min-[37.5rem]:text-5xl/tight md:text-6xl/tight"
+    >
       {Array.from(siteConfig.name).map((letter) =>
-        letter === 'H' || letter === 'B' ? <span class="text-tint-fg">{letter}</span> : letter,
+        letter === 'H' || letter === 'B' ? (
+          <span data-wordmark-letter={letter}>{letter}</span>
+        ) : (
+          letter
+        ),
       )}
     </h1>
-    <aside class="flex flex-wrap gap-x-8 gap-y-4" aria-label="站点概览">
-      <div class="flex flex-col gap-2 sm:items-center">
-        {siteCount === null ? (
-          <p class="text-sm text-fg-muted">数据暂不可用</p>
-        ) : (
-          <p class="text-4xl/tight font-bold text-tint-fg tabular-nums">
-            {siteCount.toLocaleString('zh-CN')}
-          </p>
-        )}
-        <p class="font-mono text-base font-medium text-fg-muted">已收录博客</p>
-      </div>
-    </aside>
+    {siteCount !== null && verifiedSiteCount !== null && (
+      <ul class="mt-2 grid w-fit grid-cols-[auto_auto_auto] gap-x-2 gap-y-1 text-sm text-fg-muted min-[37.5rem]:text-base">
+        {[
+          { label: '已收录', value: siteCount, unit: '个博客' },
+          { label: '已认证', value: verifiedSiteCount, unit: '个站点' },
+        ].map(({ label, value, unit }) => (
+          <li class="col-span-full grid grid-cols-subgrid items-baseline">
+            <span>{label}</span>
+            <strong class="text-right text-lg/6 font-semibold text-fg tabular-nums min-[37.5rem]:text-xl/7">
+              {value.toLocaleString('zh-CN')}
+            </strong>
+            <span>{unit}</span>
+          </li>
+        ))}
+      </ul>
+    )}
   </div>
-  {hasAnnouncements && (
-    <div class="mx-auto mt-8 w-full max-w-180 px-4 sm:mt-10 sm:px-6">
-      <div class="border-t border-dashed border-line/70 py-6">
-        <HomeAnnouncements client:load {announcements} />
-      </div>
-    </div>
-  )}
-</section>
+  {announcements.length > 0 && <AnnouncementCarousel client:load {announcements} />}
+</div>
+
+<style>
+  [data-wordmark-letter] {
+    position: relative;
+    isolation: isolate;
+    font-weight: 800;
+    -webkit-text-stroke: 0.016em currentColor;
+  }
+
+  [data-wordmark-letter]::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 58% -0.015em 18%;
+    background: var(--sem-wordmark-wash);
+    clip-path: polygon(0 14%, 62% 5%, 98% 0, 100% 87%, 74% 92%, 5% 100%);
+  }
+
+  [data-wordmark-letter='B']::before {
+    transform: scaleX(-1);
+  }
+</style>

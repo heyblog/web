@@ -1,34 +1,38 @@
 <script lang="ts">
-  import { IconArrowRight } from '@tabler/icons-svelte';
+  import { IconArrowRight, IconCalendarPlus } from '@tabler/icons-svelte';
 
-  import { type HomeSiteCard } from '@/api/sites/site-card.types';
+  import type { HomeSiteCard } from '@/api/sites/site-card.types';
   import { formatSiteJoinedAt, siteDetailPath } from '@/application/site-profile/site-card.shared';
 
+  import type { BlogCardPlannedFields } from './blog-card-layout.shared';
+  import BlogCardPlannedMetrics from './BlogCardPlannedMetrics.svelte';
   import BlogCardResourceLinks from './BlogCardResourceLinks.svelte';
 
-  type Props = {
-    readonly site: HomeSiteCard;
-    readonly expanded: boolean;
-  };
-
-  const detailActionClass =
-    'pointer-events-auto relative z-10 inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium whitespace-nowrap text-tint-fg outline-none transition-colors duration-(--motion-fast) hover:bg-tint focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:min-h-10';
-
-  let { site, expanded }: Props = $props();
+  let { site, plannedFields }: { site: HomeSiteCard; plannedFields?: BlogCardPlannedFields } =
+    $props();
 </script>
 
 <footer
-  class={[
-    'pointer-events-none relative z-10 mt-2 flex min-h-10 items-center gap-1 pt-1',
-    !expanded && 'border-t border-line',
-  ]}
+  class="flex shrink-0 items-center gap-x-2.5 border-t border-line text-xs whitespace-nowrap text-fg-muted"
 >
-  <time class="mr-auto truncate text-xs text-fg-muted" datetime={site.joinedAt}>
-    {formatSiteJoinedAt(site.joinedAt)}
+  <BlogCardPlannedMetrics {plannedFields} clickCount={site.metrics.clickCount} />
+  <time
+    class="inline-flex shrink-0 items-center gap-1.5 tabular-nums"
+    datetime={site.joinedAt}
+    title="加入时间"
+  >
+    <IconCalendarPlus size={15} stroke={1.8} aria-hidden="true" />
+    <span class="sr-only">加入时间</span>{formatSiteJoinedAt(site.joinedAt)}
   </time>
-  <BlogCardResourceLinks {site} />
-  <a class={detailActionClass} href={siteDetailPath(site)}>
-    详情
-    <IconArrowRight aria-hidden="true" size={15} stroke={1.8} />
-  </a>
+  <div class="relative z-10 -mr-3 ml-auto flex shrink-0 items-center">
+    <BlogCardResourceLinks {site} />
+    <a
+      class="pointer-events-auto inline-flex size-11 items-center justify-center rounded-md text-link transition-colors duration-(--motion-color) hover:bg-tint"
+      href={siteDetailPath(site)}
+      title="博客详情"
+      aria-label={`查看 ${site.name} 的详情`}
+    >
+      <IconArrowRight aria-hidden="true" size={18} stroke={1.8} />
+    </a>
+  </div>
 </footer>

@@ -80,13 +80,13 @@ func TestVersionPreservesLargeIntegersAndRejectsOverflow(t *testing.T) {
 }
 
 func TestDatabaseConflictDoesNotExposeDatabaseDetails(t *testing.T) {
-	// Given a PostgreSQL exclusion conflict with private diagnostics.
-	source := &pgconn.PgError{Code: "23P01", Message: "private row data"}
+	// Given a PostgreSQL lifecycle conflict with private diagnostics.
+	source := &pgconn.PgError{Code: "23514", ConstraintName: "announcements_status_transition_check", Message: "private row data"}
 	// When the persistence boundary maps it.
 	err := databaseError(source)
 	// Then the stable conflict contract exposes only a safe message.
 	var failure *apperror.Error
-	if !errors.As(err, &failure) || failure.Code() != "banner_window_conflict" || failure.Kind() != apperror.KindConflict {
+	if !errors.As(err, &failure) || failure.Code() != "announcement_state_conflict" || failure.Kind() != apperror.KindConflict {
 		t.Fatalf("mapped error = %v", err)
 	}
 }

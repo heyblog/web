@@ -24,10 +24,10 @@ func TestHomeLoadsFreshRandomCardsWithPublicResources(t *testing.T) {
 	sitemapRef := "/blog/sitemap.xml"
 	randomCalls := 0
 	queries := queryStub{
-		count: 8,
+		count: 8, verifiedCount: 3,
 		listRandom: func(_ context.Context, limit int32) ([]dbgen.ListRandomVisibleSitesRow, error) {
 			randomCalls++
-			if limit != homeSiteLimit {
+			if limit != 8 {
 				t.Fatalf("ListRandomVisibleSites() limit = %d", limit)
 			}
 			return []dbgen.ListRandomVisibleSitesRow{dbgen.ListRandomVisibleSitesRow(first), dbgen.ListRandomVisibleSitesRow(second)}, nil
@@ -55,7 +55,7 @@ func TestHomeLoadsFreshRandomCardsWithPublicResources(t *testing.T) {
 		t.Fatalf("Home() second error = %v", err)
 	}
 
-	if view.SiteCount != 8 || len(view.Sites) != 2 || len(view.Announcements) != 0 {
+	if view.SiteCount != 8 || view.VerifiedSiteCount != 3 || len(view.Sites) != 2 || len(view.Announcements) != 0 {
 		t.Fatalf("Home() = %#v", view)
 	}
 	if randomCalls != 2 {
@@ -431,10 +431,12 @@ func timestamp(value time.Time) pgtype.Timestamptz {
 }
 
 type queryStub struct {
+	recentBlogs              func(context.Context, int32) ([]dbgen.ListHomeRecentBlogsRow, error)
 	checks                   []dbgen.ListPublicSiteChecksRow
 	sitemapSites             func(context.Context, pgtype.UUID) ([]dbgen.ListSitemapSitesRow, error)
 	sitemapAnnouncements     func(context.Context, pgtype.UUID) ([]dbgen.ListSitemapAnnouncementsRow, error)
 	count                    int64
+	verifiedCount            int64
 	countErr                 error
 	directoryCounts          dbgen.CountDirectorySitesByStatusRow
 	countDirectory           func(context.Context, dbgen.CountDirectorySitesByStatusParams) (dbgen.CountDirectorySitesByStatusRow, error)
@@ -471,8 +473,8 @@ type queryStub struct {
 	technologiesErr          error
 }
 
-func (stub queryStub) CountVisibleSites(context.Context) (int64, error) {
-	return stub.count, stub.countErr
+func (stub queryStub) CountVisibleSites(context.Context) (dbgen.CountVisibleSitesRow, error) {
+	return dbgen.CountVisibleSitesRow{SiteCount: stub.count, VerifiedSiteCount: stub.verifiedCount}, stub.countErr
 }
 
 func (stub queryStub) CountDirectorySitesByStatus(
@@ -551,8 +553,8 @@ func (stub queryStub) ListActiveMainAnnouncements(context.Context) ([]dbgen.Cont
 	return []dbgen.ContentAnnouncement{stub.announcement}, stub.announcementErr
 }
 
-func (stub queryStub) GetActiveBannerAnnouncement(context.Context) (dbgen.ContentAnnouncement, error) {
-	return stub.announcement, stub.announcementErr
+func (stub queryStub) ListActiveBannerAnnouncements(context.Context) ([]dbgen.ContentAnnouncement, error) {
+	return stub.announcements, stub.announcementErr
 }
 func (stub queryStub) ListPublicAnnouncementArchive(context.Context, dbgen.ListPublicAnnouncementArchiveParams) ([]dbgen.ContentAnnouncement, error) {
 	return []dbgen.ContentAnnouncement{stub.announcement}, stub.announcementErr

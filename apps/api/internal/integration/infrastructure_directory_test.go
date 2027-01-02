@@ -328,10 +328,10 @@ func verifyPublicViewQueries(ctx context.Context, t *testing.T, connection *pgxp
 	if err != nil {
 		t.Fatalf("count visible sites after fixture: %v", err)
 	}
-	if countAfter != countBefore+1 {
-		t.Fatalf("visible site count = %d, want %d", countAfter, countBefore+1)
+	if countAfter.SiteCount != countBefore.SiteCount+1 {
+		t.Fatalf("visible site count = %d, want %d", countAfter.SiteCount, countBefore.SiteCount+1)
 	}
-	randomSites, err := queries.ListRandomVisibleSites(ctx, int32(countAfter)) // #nosec G115 -- isolated fixtures keep the test count small.
+	randomSites, err := queries.ListRandomVisibleSites(ctx, int32(countAfter.SiteCount)) // #nosec G115 -- isolated fixtures keep the test count small.
 	if err != nil {
 		t.Fatalf("list random visible sites: %v", err)
 	}

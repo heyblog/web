@@ -26,6 +26,7 @@ type Reader interface {
 	Graph(context.Context) (FriendGraph, error)
 	SiteGraphByIdentifier(context.Context, SiteIdentifier) (FriendGraph, error)
 	Home(context.Context) (Home, error)
+	HomeRecentBlogs(context.Context) (HomeRecentBlogs, error)
 	Directory(context.Context, DirectoryQuery) (DirectoryView, error)
 	DirectoryOptions(context.Context) (DirectoryOptions, error)
 	RandomSite(context.Context, RandomSiteQuery) (RandomSiteView, error)
@@ -63,10 +64,14 @@ type HomeSiteQueries interface {
 	ListRandomVisibleSites(context.Context, int32) ([]dbgen.ListRandomVisibleSitesRow, error)
 }
 
+type HomeRecentBlogsQueries interface {
+	ListHomeRecentBlogs(context.Context, int32) ([]dbgen.ListHomeRecentBlogsRow, error)
+}
+
 type HomeQueries interface {
 	HomeSiteQueries
 	AnnouncementQueries
-	CountVisibleSites(context.Context) (int64, error)
+	CountVisibleSites(context.Context) (dbgen.CountVisibleSitesRow, error)
 }
 
 type DirectoryQueries interface {
@@ -127,6 +132,7 @@ type Queries interface {
 	AnnouncementReadQueries
 	GraphQueries
 	HomeQueries
+	HomeRecentBlogsQueries
 	DirectoryQueries
 	DirectoryOptionsQueries
 	RandomQueries

@@ -28,7 +28,11 @@ const blogs = defineCollection({
   loader: markdownDirectory('blogs'),
   schema: z.object({
     title: z.string(),
-    description: z.string(),
+    description: z
+      .string()
+      .trim()
+      .nullish()
+      .transform((value) => value || undefined),
     create_time: z.date(),
     update_time: z.date().optional(),
     category: z.string(),

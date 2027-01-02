@@ -1,15 +1,21 @@
 ---
 import { loadHome } from '@/api/home/home.server';
+import { loadRecentBlogs } from '@/api/home/recent-blogs.server';
 import { selectHomeProjectBlogs } from '@/application/home/home-project-blogs.shared';
 import { readBlogSummaries } from '@/application/static-content/static-content.server';
 import HomeHero from '@/components/home/HomeHero.astro';
 import HomeProjectBlogs from '@/components/home/HomeProjectBlogs.astro';
+import HomeRecentBlogs from '@/components/home/HomeRecentBlogs.astro';
 import HomeSites from '@/components/home/HomeSites.svelte';
 import PublicLayout from '@/layouts/PublicLayout.astro';
 
 export const prerender = false;
 
-const [homeResult, blogs] = await Promise.all([loadHome(Astro.request), readBlogSummaries()]);
+const [homeResult, blogs, recentBlogs] = await Promise.all([
+  loadHome(Astro.request),
+  readBlogSummaries(),
+  loadRecentBlogs(Astro.request),
+]);
 const home = homeResult.kind === 'success' ? homeResult.data : null;
 const unavailable = home === null;
 const projectBlogs = selectHomeProjectBlogs(blogs);
@@ -21,10 +27,13 @@ if (unavailable) {
 }
 ---
 
-<PublicLayout>
-  <div class="mx-auto w-[min(calc(100%-2rem),80rem)] sm:w-[min(calc(100%-3rem),80rem)]">
-    <HomeHero siteCount={home?.siteCount ?? null} announcements={home?.announcements ?? []} />
-    <HomeSites client:load sites={home?.sites ?? []} {unavailable} />
-    <HomeProjectBlogs blogs={projectBlogs} />
-  </div>
+<PublicLayout discovery>
+  <HomeHero
+    siteCount={home?.siteCount ?? null}
+    verifiedSiteCount={home?.verifiedSiteCount ?? null}
+    announcements={home?.announcements ?? []}
+  />
+  <HomeSites client:load sites={home?.sites ?? []} {unavailable} />
+  <HomeProjectBlogs blogs={projectBlogs} />
+  <HomeRecentBlogs {recentBlogs} />
 </PublicLayout>

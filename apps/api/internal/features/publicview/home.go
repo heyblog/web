@@ -5,12 +5,13 @@ import (
 	"errors"
 )
 
-const homeSiteLimit int32 = 6
+const homeSiteLimit int32 = 8
 
 type Home struct {
-	SiteCount     int64          `json:"siteCount"`
-	Announcements []Announcement `json:"announcements"`
-	Sites         []SiteCardView `json:"sites"`
+	VerifiedSiteCount int64          `json:"verifiedSiteCount"`
+	SiteCount         int64          `json:"siteCount"`
+	Announcements     []Announcement `json:"announcements"`
+	Sites             []SiteCardView `json:"sites"`
 }
 
 type SiteCardView struct {
@@ -40,18 +41,18 @@ type HomeSiteFeed struct {
 }
 
 func (service *Service) Home(ctx context.Context) (Home, error) {
-	count, err := service.home.CountVisibleSites(ctx)
+	counts, err := service.home.CountVisibleSites(ctx)
 	if err != nil {
 		return Home{}, internalError(err, "count visible sites")
 	}
-	if count < 0 {
+	if counts.SiteCount < 0 || counts.VerifiedSiteCount < 0 || counts.VerifiedSiteCount > counts.SiteCount {
 		return Home{}, internalError(
 			errors.New("visible site count is out of range"),
 			"validate visible site count",
 		)
 	}
 
-	sites, err := loadRandomSites(ctx, service.home, count, service.metrics)
+	sites, err := loadRandomSites(ctx, service.home, counts.SiteCount, service.metrics)
 	if err != nil {
 		return Home{}, err
 	}
@@ -60,7 +61,7 @@ func (service *Service) Home(ctx context.Context) (Home, error) {
 		return Home{}, err
 	}
 	service.attachMetrics(ctx, sites)
-	return Home{SiteCount: count, Announcements: announcements, Sites: sites}, nil
+	return Home{SiteCount: counts.SiteCount, VerifiedSiteCount: counts.VerifiedSiteCount, Announcements: announcements, Sites: sites}, nil
 }
 
 func loadRandomSites(ctx context.Context, queries HomeSiteQueries, count int64, recorder MetricsRecorder) ([]HomeSiteCard, error) {

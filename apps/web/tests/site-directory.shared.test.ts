@@ -3,7 +3,11 @@ import test from 'node:test';
 
 import { buildSiteDirectorySearchParams } from '../src/api/sites/site-directory.params.ts';
 import { loadSiteDirectoryOptions } from '../src/api/sites/site-directory.server.ts';
-import { parseSiteDirectorySearchParams } from '../src/application/site-directory/site-directory.shared.ts';
+import {
+  clearDirectoryFilters,
+  parseSiteDirectorySearchParams,
+  toggleDirectoryFilter,
+} from '../src/application/site-directory/site-directory.shared.ts';
 
 test('requests newest joins first by default', () => {
   const query = parseSiteDirectorySearchParams(new URLSearchParams());
@@ -70,4 +74,24 @@ test('directory option outages and malformed classifications are not an empty fi
   ]) {
     assert.deepEqual(await load(response), { kind: 'unavailable' });
   }
+});
+
+test('directory filter drafts preserve navigation and the original selection', () => {
+  const query = parseSiteDirectorySearchParams(
+    new URLSearchParams('q=blog&tertiary=Astro&feed=with&sort=updated'),
+  );
+  const changed = toggleDirectoryFilter(
+    toggleDirectoryFilter(query, 'access', 'NONE', true),
+    'tertiary',
+    'astro',
+    false,
+  );
+  assert.deepEqual(changed.access, ['NONE']);
+  assert.deepEqual(changed.tertiary, []);
+  assert.deepEqual(query.tertiary, ['Astro']);
+  assert.deepEqual(query.access, []);
+  assert.deepEqual(
+    clearDirectoryFilters(changed),
+    parseSiteDirectorySearchParams(new URLSearchParams('q=blog&sort=updated')),
+  );
 });

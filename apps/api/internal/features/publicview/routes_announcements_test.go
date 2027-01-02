@@ -31,20 +31,20 @@ func TestAnnouncementPublicReadsReturnEmptyAndNotFoundNormally(t *testing.T) {
 				t.Fatal("public announcement response is cacheable")
 			}
 			if test.path == "/api/web/public/announcements/banner" {
-				var body announcementPublicBody
+				var body bannerBody
 				if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 					t.Fatal(err)
 				}
-				if body.Announcement != nil {
-					t.Fatal("empty banner is not null")
+				if body.Announcements == nil || len(body.Announcements) != 0 {
+					t.Fatal("expected an empty banner list")
 				}
 			}
 		})
 	}
 }
 
-func (stub publicViewReaderStub) Banner(context.Context) (*Announcement, error) {
-	return nil, nil
+func (stub publicViewReaderStub) Banners(context.Context) ([]Announcement, error) {
+	return []Announcement{}, nil
 }
 func (stub publicViewReaderStub) AnnouncementArchive(context.Context, int32, int32) (AnnouncementArchive, error) {
 	return AnnouncementArchive{Announcements: []Announcement{}, Page: 1, PageSize: 20}, nil

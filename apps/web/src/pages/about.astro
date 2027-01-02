@@ -7,6 +7,11 @@ import { sitePaths } from '@/site.config';
 export const prerender = true;
 ---
 
-<PublicLayout title={aboutConfig.title} canonicalPath={sitePaths.about}>
+<PublicLayout
+  discovery
+  description={aboutConfig.description}
+  title={aboutConfig.title}
+  canonicalPath={sitePaths.about}
+>
   <ProjectIntroduction />
 </PublicLayout>

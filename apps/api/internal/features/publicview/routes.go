@@ -82,6 +82,20 @@ func RegisterRoutes(api huma.API, webToken string, reader Reader) {
 	})
 
 	httpapi.RegisterWeb(api, register(huma.Operation{
+		OperationID: "get-home-recent-blogs",
+		Method:      http.MethodGet,
+		Path:        "/api/web/public/home/recent-blogs",
+		Summary:     "List recently approved public blogs",
+		Errors:      []int{http.StatusUnauthorized, http.StatusInternalServerError, http.StatusServiceUnavailable},
+	}), func(ctx context.Context, _ *publicViewInput) (*publicViewOutput[HomeRecentBlogs], error) {
+		recentBlogs, err := reader.HomeRecentBlogs(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &publicViewOutput[HomeRecentBlogs]{CacheControl: "no-store", Body: recentBlogs}, nil
+	})
+
+	httpapi.RegisterWeb(api, register(huma.Operation{
 		OperationID:        "list-sites",
 		Method:             http.MethodGet,
 		Path:               "/api/web/public/sites",

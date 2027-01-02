@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onDestroy, tick } from 'svelte';
+
   import type { HomeSiteCard } from '@/api/sites/site-card.types';
 
   import type { BlogCardPlannedFields } from './blog-card-layout.shared';
@@ -9,78 +11,97 @@
   type Props = {
     readonly site: HomeSiteCard;
     readonly expanded: boolean;
+    readonly pending: boolean;
     readonly onExpand: () => void;
     readonly onClose: () => void;
     readonly plannedFields?: BlogCardPlannedFields;
   };
 
-  let { site, expanded, onExpand, onClose, plannedFields }: Props = $props();
-  let cardElement = $state<HTMLElement | null>(null);
-  let openerElement = $state<HTMLButtonElement | null>(null);
+  let { site, expanded, pending, onExpand, onClose, plannedFields }: Props = $props();
+  let card = $state<HTMLElement>();
+  let opener: HTMLButtonElement;
+  let trigger = $state<'hover' | 'click' | 'keyboard'>('hover');
+  let timer: number | undefined;
   const dialogId = $derived(`expanded-card-dialog-${site.shortId}`);
-  const titleId = $derived(`compact-card-title-${site.shortId}`);
-  const descriptionId = $derived(`compact-card-description-${site.shortId}`);
+
+  function cancelHover() {
+    if (timer === undefined) return;
+    window.removeEventListener('scroll', cancelHover);
+    clearTimeout(timer);
+    timer = undefined;
+  }
+  onDestroy(cancelHover);
+
+  function scheduleHover(event: PointerEvent) {
+    if (timer !== undefined || pending || event.pointerType !== 'mouse' || event.buttons) return;
+    window.addEventListener('scroll', cancelHover, { once: true });
+    timer = window.setTimeout(() => {
+      cancelHover();
+      if (
+        pending ||
+        expanded ||
+        !opener.matches(':hover') ||
+        card?.querySelector(':focus-visible') ||
+        document.querySelector('[data-blog-card-dialog], dialog:modal')
+      )
+        return;
+      trigger = 'hover';
+      onExpand();
+    }, 600);
+  }
+
+  function open(event: MouseEvent) {
+    cancelHover();
+    if (pending) return;
+    trigger = event.detail === 0 ? 'keyboard' : 'click';
+    onExpand();
+  }
+
+  async function close(restoreFocus: boolean) {
+    onClose();
+    if (restoreFocus) {
+      await tick();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    }
+  }
 </script>
 
-<div class="contents">
-  <article
-    bind:this={cardElement}
-    class={[
-      'group/card relative isolate w-full max-w-full min-w-0 overflow-hidden rounded-md border border-line bg-surface shadow-2xs transition-[transform,border-color] duration-(--motion-base) ease-standard motion-reduce:transform-none motion-reduce:transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-px [@media(hover:hover)_and_(pointer:fine)]:hover:border-line-strong [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-xs',
-      site.directoryStatus === 'abnormal' ? 'h-72' : 'h-64',
-    ]}
-    data-blog-card
-    data-site-id={site.shortId}
-    data-site-impression={site.shortId}
+<article
+  bind:this={card}
+  class="relative isolate h-48 w-full min-w-0 rounded-md border border-line bg-surface transition-colors duration-(--motion-color) focus-within:border-link hover:border-link"
+  data-blog-card
+  data-site-id={site.shortId}
+  data-site-impression={site.shortId}
+>
+  <button
+    bind:this={opener}
+    class={['group/state absolute inset-0 cursor-pointer rounded-md', expanded && 'invisible']}
+    type="button"
+    aria-label={`展开 ${site.name} 的博客卡片`}
+    aria-expanded={expanded}
+    aria-haspopup="dialog"
+    aria-controls={expanded ? dialogId : undefined}
+    onpointermove={scheduleHover}
+    onpointerleave={cancelHover}
+    onpointerdown={cancelHover}
+    onkeydown={cancelHover}
+    onclick={open}
   >
-    <button
-      bind:this={openerElement}
-      class={[
-        'group/state absolute inset-0 z-0 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset',
-        expanded && 'invisible',
-      ]}
-      type="button"
-      aria-label={`展开 ${site.name} 的博客卡片`}
-      aria-expanded={expanded}
-      aria-haspopup="dialog"
-      aria-controls={dialogId}
-      onclick={onExpand}
-    >
-      <span
-        class="absolute inset-x-0 bottom-0 flex h-11 items-center justify-center overflow-hidden border-t border-line text-fg-muted sm:h-10"
-        aria-hidden="true"
-      >
-        <BlogCardStateStrip expanded={false} />
-      </span>
-    </button>
-
-    <div
-      class={[
-        'pointer-events-none relative z-10 h-[calc(100%-2.75rem)] overflow-hidden px-6 pt-6 sm:h-[calc(100%-2.5rem)]',
-        expanded && 'invisible',
-      ]}
-    >
-      <BlogCardContent
-        {site}
-        expanded={false}
-        truncated={true}
-        expandedShell={false}
-        {titleId}
-        {descriptionId}
-        {plannedFields}
-      />
-    </div>
-  </article>
-
-  {#if expanded}
-    <BlogCardExpanded
+    <BlogCardStateStrip />
+  </button>
+  <div
+    class={['pointer-events-none relative flex h-full flex-col pb-3.5', expanded && 'invisible']}
+  >
+    <BlogCardContent
       {site}
-      open={expanded}
-      {onClose}
+      expanded={false}
       {plannedFields}
-      sourceElement={cardElement}
-      {openerElement}
-      {dialogId}
+      titleId={`compact-card-title-${site.shortId}`}
+      descriptionId={`compact-card-description-${site.shortId}`}
     />
-  {/if}
-</div>
+  </div>
+</article>
+
+{#if expanded && card}
+  <BlogCardExpanded {site} {trigger} {plannedFields} source={card} {dialogId} onClose={close} />
+{/if}

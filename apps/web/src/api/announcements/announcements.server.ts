@@ -55,16 +55,16 @@ export async function loadPublicAnnouncement(
     : { kind: 'unavailable' };
 }
 
-export async function loadAnnouncementBanner(request: Request): Promise<PublicAnnouncement | null> {
+export async function loadAnnouncementBanners(request: Request): Promise<PublicAnnouncement[]> {
   const result = await fetchApiJson<unknown>('/api/web/public/announcements/banner', {
     request,
     signal: request.signal,
   });
-  return result.kind === 'success' &&
-    isRecord(result.data) &&
-    isPublicAnnouncement(result.data.announcement)
-    ? result.data.announcement
-    : null;
+  if (result.kind !== 'success' || !isRecord(result.data)) return [];
+  const { announcements } = result.data;
+  return Array.isArray(announcements) && announcements.every(isPublicAnnouncement)
+    ? announcements
+    : [];
 }
 
 export async function loadManagedAnnouncements(request: Request, query: string) {

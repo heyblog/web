@@ -19,7 +19,7 @@
   <BlogCardHint
     label={feedLabel}
     accessibleLabel={`${site.name} ${feedLabel}`}
-    className="size-11 shrink-0 items-center justify-center text-fg-muted sm:size-10"
+    className="size-7 shrink-0 items-center justify-center text-fg-muted"
   >
     <IconRss aria-hidden="true" size={16} stroke={1.8} />
   </BlogCardHint>
@@ -28,7 +28,7 @@
   <BlogCardHint
     label="站点地图"
     accessibleLabel={`${site.name} 站点地图`}
-    className="size-11 shrink-0 items-center justify-center text-fg-muted sm:size-10"
+    className="size-7 shrink-0 items-center justify-center text-fg-muted"
   >
     <IconSitemap aria-hidden="true" size={16} stroke={1.8} />
   </BlogCardHint>

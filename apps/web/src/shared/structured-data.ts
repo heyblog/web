@@ -47,7 +47,7 @@ export function breadcrumbStructuredData(items: readonly Breadcrumb[]): Structur
 
 export interface ArticleMetadata {
   readonly title: string;
-  readonly description: string;
+  readonly description?: string;
   readonly path: string;
   readonly publishedTime?: string | Date;
   readonly modifiedTime?: string | Date;

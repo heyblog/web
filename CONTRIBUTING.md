@@ -173,9 +173,11 @@ mise run //apps/api:test:integration
 
 | 目录 | 用途 | 必填字段 |
 | --- | --- | --- |
-| [contents/blogs](./contents/blogs/) | 项目博客 | `title`、`description`、`create_time`、`editors`、`category` |
+| [contents/blogs](./contents/blogs/) | 项目博客 | `title`、`create_time`、`editors`、`category` |
 | [contents/docs](./contents/docs/) | 项目文档 | `title`、`description`、`create_time`、`editors` |
 | [contents/pages](./contents/pages/) | 独立页面 | `title` |
+
+项目博客可选填 `description`。省略或留空时，首页、列表和文章页都不显示摘要。
 
 保留文档首页 `contents/docs/index.md`。`editors` 中填写成员表里对应的 GitHub 用户名，大小写与成员 ID 一致。未跟踪的正文也会出现在本地预览中，提交前请确认新增文件已纳入 Git。
 

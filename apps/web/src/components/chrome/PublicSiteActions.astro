@@ -29,7 +29,7 @@ const actionIcons: Readonly<Record<string, typeof IconEdit>> = {
   '/site/submissions/query': IconSearch,
 };
 const segmentClass =
-  'min-w-11 items-center gap-1.5 rounded-sm text-sm font-medium whitespace-nowrap transition-[color,scale] duration-(--motion-fast) ease-out hover:text-tint-fg active:scale-96 focus-visible:scale-100 focus-visible:text-tint-fg motion-reduce:transform-none sm:min-w-10';
+  'min-w-11 items-center gap-1.5 rounded-sm text-sm font-medium whitespace-nowrap transition-[color,scale] duration-(--motion-fast) ease-out hover:text-link active:scale-96 focus-visible:scale-100 focus-visible:text-link motion-reduce:transform-none sm:min-w-10';
 const primarySegmentClass = `${segmentClass} inline-flex min-h-11 justify-end pr-1 sm:min-h-10 sm:pl-3`;
 const menuSegmentClass = `${segmentClass} flex min-h-16 justify-start pl-1 sm:pr-3`;
 const panelClass =
@@ -40,10 +40,7 @@ const itemClass =
 
 <div class="flex min-h-16 items-center">
   <a
-    class:list={[
-      primarySegmentClass,
-      activeHref === primary.href ? 'text-tint-fg' : 'text-fg-muted',
-    ]}
+    class:list={[primarySegmentClass, activeHref === primary.href ? 'text-link' : 'text-fg-muted']}
     href={primary.href}
     aria-label={primary.label}
     title={primary.label}
@@ -56,8 +53,8 @@ const itemClass =
     <summary
       class:list={[
         menuSegmentClass,
-        'cursor-pointer list-none group-data-[details-state=open]:text-tint-fg [&::-webkit-details-marker]:hidden',
-        menuActive ? 'text-tint-fg' : 'text-fg-muted',
+        'cursor-pointer list-none group-data-[details-state=open]:text-link [&::-webkit-details-marker]:hidden',
+        menuActive ? 'text-link' : 'text-fg-muted',
       ]}
       data-public-menu-trigger
       aria-label={`更多${menuLabel}`}
@@ -91,7 +88,7 @@ const itemClass =
           return (
             <li class="relative z-10">
               <a
-                class:list={[itemClass, itemActive ? 'text-tint-fg' : 'text-fg-muted']}
+                class:list={[itemClass, itemActive ? 'text-link' : 'text-fg-muted']}
                 href={item.href}
                 aria-current={normalizedPath === item.href ? 'page' : undefined}
                 role="menuitem"

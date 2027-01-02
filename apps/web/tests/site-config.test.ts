@@ -17,12 +17,14 @@ test('uses the theme desktop breakpoint for workspace navigation', async () => {
   assert.equal(source.match(/\(\s*(?:min-width\s*:|width\s*>=)\s*([\d.]+rem)\s*\)/u)?.[1], desktop);
 });
 
-test('exposes public destinations without listing home or documentation', () => {
+test('keeps secondary destinations out of the primary navigation', () => {
   const destinations = new Set(siteConfig.navigation.primary.map(({ href }) => href));
-  for (const href of ['/site', '/graph', '/blog', '/announcements', '/members']) {
+  for (const href of ['/site', '/graph', '/blog']) {
     assert.ok(destinations.has(href), href);
   }
-  assert.ok(!destinations.has('/docs') && !destinations.has('/'));
+  for (const href of ['/docs', '/', '/announcements', '/members']) {
+    assert.ok(!destinations.has(href), href);
+  }
 });
 
 test('links the project introduction from public navigation and footer', () => {

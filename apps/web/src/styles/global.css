@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './theme.css';
 @import './base.css' layer(base);
+@import './discovery.css';
 
 :focus-visible {
   outline: 2px solid var(--sem-focus);

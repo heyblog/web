@@ -1,0 +1,117 @@
+/* Opt in per public layout while the rest of the site uses the original scale. */
+.discovery-frame {
+  container: frame / inline-size;
+}
+
+@utility discovery-row {
+  --gutter: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  width: min(88rem, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+  min-width: 0;
+}
+
+@media (width >= 37.5rem) {
+  .discovery-row {
+    --gutter: max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+}
+
+/* Equal outer tracks keep the centre in place even with a single tool. */
+@container frame (width >= 116rem) {
+  [data-rail-grid] {
+    --rail-width: clamp(11rem, 50cqi - 47rem, 16rem);
+    display: grid;
+    grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--rail-width);
+    column-gap: 1.5rem;
+    margin-inline: calc(-1 * var(--rail-width) - 1.5rem);
+  }
+
+  [data-rail-grid] > * {
+    grid-area: 1 / 2;
+    min-width: 0;
+  }
+
+  [data-rail-grid] > [data-rail] {
+    position: sticky;
+    top: 5rem;
+    align-self: start;
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  [data-rail-grid] > [data-rail='left'] {
+    grid-column: 1;
+  }
+
+  [data-rail-grid] > [data-rail='right'] {
+    grid-column: 3;
+  }
+}
+
+/* Each column needs 20rem plus a 1rem gap. Cap the tracks instead of
+   stretching cards when a filter panel opens or the last row is short. */
+@utility blog-collection {
+  container: collection / inline-size;
+}
+
+@utility blog-row {
+  width: min(100%, 22rem);
+  margin-inline: auto;
+}
+
+@utility blog-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem);
+  justify-content: center;
+  gap: 1rem;
+}
+
+@container collection (width >= 41rem) {
+  .blog-row {
+    width: min(100%, 45rem);
+  }
+
+  .blog-grid {
+    grid-template-columns: repeat(2, minmax(0, 22rem));
+  }
+}
+
+@container collection (width >= 62rem) {
+  .blog-row {
+    width: min(100%, 68rem);
+  }
+
+  .blog-grid {
+    grid-template-columns: repeat(3, minmax(0, 22rem));
+  }
+}
+
+@container collection (width >= 83rem) {
+  .blog-row[data-directory] {
+    width: min(100%, 91rem);
+  }
+
+  .blog-grid {
+    grid-template-columns: repeat(4, minmax(0, 22rem));
+  }
+}
+
+/* Two home rows. Count only cards, since an open popover is a grid sibling. */
+@container collection (width < 41rem) {
+  [data-home-grid] > :nth-child(n + 3 of [data-blog-card]) {
+    display: none;
+  }
+}
+
+@container collection (width < 62rem) {
+  [data-home-grid] > :nth-child(n + 5 of [data-blog-card]) {
+    display: none;
+  }
+}
+
+@container collection (width < 83rem) {
+  [data-home-grid] > :nth-child(n + 7 of [data-blog-card]) {
+    display: none;
+  }
+}

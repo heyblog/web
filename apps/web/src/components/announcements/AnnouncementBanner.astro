@@ -1,10 +1,16 @@
 ---
-import { loadAnnouncementBanner } from '@/api/announcements/announcements.server';
+import { loadAnnouncementBanners } from '@/api/announcements/announcements.server';
 
-import AnnouncementBannerContent from './AnnouncementBannerContent.svelte';
+import AnnouncementCarousel from './AnnouncementCarousel.svelte';
 
-const announcement = await loadAnnouncementBanner(Astro.request);
+interface Props {
+  discovery: boolean;
+}
+const { discovery } = Astro.props;
+const announcements = await loadAnnouncementBanners(Astro.request);
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 
-{announcement ? <AnnouncementBannerContent client:load {announcement} /> : null}
+{announcements.length > 0 && (
+  <AnnouncementCarousel client:load banner {discovery} {announcements} />
+)}

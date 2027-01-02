@@ -60,10 +60,19 @@ export function parseHomeView(value: unknown): HomeView | null {
     typeof value.siteCount === 'number' &&
     Number.isSafeInteger(value.siteCount) &&
     value.siteCount >= 0 &&
+    typeof value.verifiedSiteCount === 'number' &&
+    Number.isSafeInteger(value.verifiedSiteCount) &&
+    value.verifiedSiteCount >= 0 &&
+    value.verifiedSiteCount <= value.siteCount &&
     Array.isArray(value.announcements) &&
     value.announcements.every(isPublicAnnouncement) &&
     Array.isArray(value.sites) &&
     value.sites.every(isSite)
-    ? { siteCount: value.siteCount, announcements: value.announcements, sites: value.sites }
+    ? {
+        siteCount: value.siteCount,
+        verifiedSiteCount: value.verifiedSiteCount,
+        announcements: value.announcements,
+        sites: value.sites,
+      }
     : null;
 }

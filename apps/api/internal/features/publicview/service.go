@@ -14,6 +14,7 @@ type Service struct {
 	graphSnapshot   atomic.Pointer[cachedGraph]
 	graph           GraphQueries
 	home            HomeQueries
+	recentBlogs     HomeRecentBlogsQueries
 	directory       DirectoryQueries
 	options         DirectoryOptionsQueries
 	random          RandomQueries
@@ -28,7 +29,7 @@ type Service struct {
 
 func New(queries Queries, metrics MetricsRecorder) *Service {
 	return &Service{
-		graph: queries, home: queries, directory: queries, options: queries, random: queries,
+		graph: queries, home: queries, recentBlogs: queries, directory: queries, options: queries, random: queries,
 		lookup: queries, profile: queries, icons: queries, checks: queries,
 		announcements: queries, sitemap: queries, metrics: metrics,
 	}

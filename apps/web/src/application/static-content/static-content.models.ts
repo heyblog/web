@@ -13,7 +13,7 @@ export interface ContentEditorLink {
 export interface BlogSummary {
   id: string;
   title: string;
-  description: string;
+  description?: string;
   createTime: Date;
   category: string;
   editors: ContentEditorLink[];

@@ -1,31 +1,12 @@
 <script lang="ts">
-  import { IconChevronDown, IconChevronUp } from '@tabler/icons-svelte';
-
-  type Props = {
-    readonly expanded: boolean;
-  };
-
-  let { expanded }: Props = $props();
+  import { IconChevronDown } from '@tabler/icons-svelte';
+  let { expanded = false }: { expanded?: boolean } = $props();
 </script>
 
 <span
-  class="relative flex size-full items-center justify-center overflow-hidden text-fg-muted"
+  data-card-strip
   aria-hidden="true"
+  class="pointer-events-none absolute inset-x-0 bottom-0 flex h-3.5 items-center justify-center rounded-b-md bg-subtle/40 text-fg-muted transition-colors duration-(--motion-color) group-hover/state:bg-subtle group-hover/state:text-link group-focus-visible/state:text-link"
 >
-  <span
-    class="absolute inset-0 origin-bottom scale-y-0 bg-linear-to-t from-tint to-transparent transition-transform duration-(--motion-base) ease-standard group-hover/card:scale-y-100 group-hover/state:scale-y-100 group-focus-visible/state:scale-y-100 motion-reduce:transition-none"
-  ></span>
-  {#if expanded}
-    <IconChevronUp
-      class="relative z-10 transition-colors duration-(--motion-fast) ease-standard group-hover/card:text-tint-fg group-hover/state:text-tint-fg group-focus-visible/state:text-tint-fg"
-      size={17}
-      stroke={1.8}
-    />
-  {:else}
-    <IconChevronDown
-      class="relative z-10 transition-colors duration-(--motion-fast) ease-standard group-hover/card:text-tint-fg group-hover/state:text-tint-fg group-focus-visible/state:text-tint-fg"
-      size={17}
-      stroke={1.8}
-    />
-  {/if}
+  <IconChevronDown class={expanded ? 'rotate-180' : ''} size={12} stroke={1.8} />
 </span>

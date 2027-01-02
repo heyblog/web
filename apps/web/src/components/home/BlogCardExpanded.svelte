@@ -1,271 +1,143 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
-  import { prefersReducedMotion } from 'svelte/motion';
+  import { onMount } from 'svelte';
 
   import type { HomeSiteCard } from '@/api/sites/site-card.types';
 
-  import {
-    applyDialogLayout,
-    captureSourceRect,
-    findFocusableElements,
-    readMotionDuration,
-    sourceTransform,
-  } from './blog-card-dialog.browser';
-  import type { BlogCardPlannedFields, BlogCardSourceRect } from './blog-card-layout.shared';
+  import { animateCard, positionCard } from './blog-card-dialog.browser';
+  import type { BlogCardPlannedFields } from './blog-card-layout.shared';
   import BlogCardContent from './BlogCardContent.svelte';
   import BlogCardStateStrip from './BlogCardStateStrip.svelte';
 
   import './blog-card-expanded.css';
 
-  type DialogPhase = 'closed' | 'measuring' | 'opening' | 'open' | 'closing';
-
   type Props = {
     readonly site: HomeSiteCard;
-    readonly open: boolean;
-    readonly onClose: () => void;
-    readonly sourceElement: HTMLElement | null;
-    readonly openerElement: HTMLButtonElement | null;
+    readonly source: HTMLElement;
+    readonly trigger: 'hover' | 'click' | 'keyboard';
     readonly dialogId: string;
+    readonly onClose: (restoreFocus: boolean) => void;
     readonly plannedFields?: BlogCardPlannedFields;
   };
-
-  let { site, open, onClose, sourceElement, openerElement, dialogId, plannedFields }: Props =
-    $props();
-  let dialog: HTMLDialogElement;
-  let phase = $state<DialogPhase>('closed');
-  let contentExpanded = $state(false);
-  let contentTruncated = $state(true);
-  let activeAnimation: Animation | null = null;
-  let dialogResizeObserver: ResizeObserver | null = null;
-  let sequence = 0;
-  let frame: number | undefined;
-  let resizeFrame: number | undefined;
-  let disposed = false;
-
-  onDestroy(() => {
-    disposed = true;
-    sequence += 1;
-    if (frame !== undefined) cancelAnimationFrame(frame);
-    if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
-    dialogResizeObserver?.disconnect();
-    stopActiveAnimation();
-    if (dialog?.open) dialog.close();
-  });
-  let sourceRect: BlogCardSourceRect | null = null;
+  let { site, source, trigger, dialogId, onClose, plannedFields }: Props = $props();
+  let panel: HTMLDivElement;
   const titleId = $derived(`expanded-card-title-${site.shortId}`);
   const descriptionId = $derived(`expanded-card-description-${site.shortId}`);
 
-  function stopActiveAnimation() {
-    if (!activeAnimation) return;
-    activeAnimation.onfinish = null;
-    activeAnimation.oncancel = null;
-    activeAnimation.cancel();
-    activeAnimation = null;
-  }
+  let requestClose: (restoreFocus: boolean, automatic?: boolean) => void;
 
-  function observeDialogSize() {
-    dialogResizeObserver?.disconnect();
-    dialogResizeObserver = new ResizeObserver(handleResize);
-    dialogResizeObserver.observe(dialog);
-  }
-
-  async function showDialog() {
-    const currentSequence = ++sequence;
-    sourceRect = captureSourceRect(sourceElement);
-    if (!sourceRect) return;
-
-    stopActiveAnimation();
-    phase = 'measuring';
-    contentExpanded = true;
-    contentTruncated = false;
-    dialog.showModal();
-    observeDialogSize();
-    await tick();
-    if (currentSequence !== sequence || !open || !dialog.open || !sourceRect) return;
-
-    applyDialogLayout(dialog, sourceRect);
-    contentExpanded = false;
-    contentTruncated = true;
-    await tick();
-    if (currentSequence !== sequence || !open || !dialog.open || !sourceRect) return;
-
-    phase = 'opening';
-    frame = requestAnimationFrame(() => {
-      if (currentSequence !== sequence || !open || !dialog.open || !sourceRect) return;
-      dialog.focus({ preventScroll: true });
-      contentExpanded = true;
-      contentTruncated = false;
-      if (prefersReducedMotion.current) {
-        phase = 'open';
+  onMount(() => {
+    const element = panel;
+    const motion = animateCard(element, source);
+    let closing = false;
+    let automaticClose = false;
+    let pinned = trigger !== 'hover';
+    let timer: number | undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const cancelClose = () => clearTimeout(timer);
+    requestClose = (restoreFocus, automatic = false) => {
+      cancelClose();
+      if (closing) return;
+      closing = true;
+      automaticClose = automatic;
+      motion.move(() => onClose(restoreFocus));
+    };
+    const enter = () => {
+      cancelClose();
+      if (closing && automaticClose) {
+        closing = false;
+        motion.move();
+      }
+    };
+    const pin = () => {
+      enter();
+      pinned = true;
+    };
+    function leave() {
+      cancelClose();
+      if (!pinned && !closing) timer = window.setTimeout(() => requestClose(false, true), 150);
+    }
+    function layout() {
+      if (!source.getClientRects().length) {
+        onClose(false);
         return;
       }
-
-      dialog.style.willChange = 'transform, opacity';
-      const animation = dialog.animate(
-        [
-          { transform: sourceTransform(dialog, sourceRect), opacity: 0.92 },
-          { transform: 'translate(0, 0) scale(1)', opacity: 1 },
-        ],
-        {
-          duration: readMotionDuration(dialog, '--motion-base', 250),
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          fill: 'both',
-        },
-      );
-      activeAnimation = animation;
-      animation.onfinish = () => {
-        if (activeAnimation !== animation) return;
-        animation.cancel();
-        activeAnimation = null;
-        dialog.style.removeProperty('will-change');
-        phase = 'open';
-      };
-    });
-  }
-
-  function finishClose() {
-    stopActiveAnimation();
-    if (dialog.open) dialog.close();
-  }
-
-  function requestClose() {
-    if (!dialog.open || phase === 'closing') return;
-    sequence += 1;
-    if (frame !== undefined) cancelAnimationFrame(frame);
-    const currentStyle = getComputedStyle(dialog);
-    const transform = currentStyle.transform;
-    const opacity = currentStyle.opacity;
-    stopActiveAnimation();
-    phase = 'closing';
-    contentExpanded = false;
-    contentTruncated = false;
-    if (prefersReducedMotion.current || !sourceRect) {
-      finishClose();
-      return;
+      if (closing) return;
+      motion.stop();
+      positionCard(panel, source, true);
     }
 
-    dialog.style.willChange = 'transform, opacity';
-    const animation = dialog.animate(
-      [
-        { transform, opacity },
-        { transform: sourceTransform(dialog, sourceRect), opacity: 0 },
-      ],
-      {
-        duration: readMotionDuration(dialog, '--motion-fast', 150),
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        fill: 'both',
+    element.showPopover();
+    positionCard(panel, source);
+    motion.move();
+    // The initial observation follows the initial positioning above.
+    let initialized = false;
+    const observer = new ResizeObserver(() => {
+      if (initialized) layout();
+      initialized = true;
+    });
+    observer.observe(source);
+    if (source.parentElement) observer.observe(source.parentElement);
+    window.addEventListener('resize', layout, { signal });
+    panel.addEventListener('pointerenter', enter, { signal });
+    panel.addEventListener('pointerleave', leave, { signal });
+    panel.addEventListener('focusin', pin, { signal });
+    panel.addEventListener(
+      'click',
+      (event) => {
+        if (event.target instanceof Element && !event.target.closest('a,button,[role="img"]'))
+          pin();
       },
+      { signal },
     );
-    activeAnimation = animation;
-    animation.onfinish = finishClose;
-  }
-
-  function handleDialogClick(event: MouseEvent) {
-    if (event.target !== dialog) return;
-    const bounds = dialog.getBoundingClientRect();
-    const outside =
-      event.clientX < bounds.left ||
-      event.clientX > bounds.right ||
-      event.clientY < bounds.top ||
-      event.clientY > bounds.bottom;
-    if (outside) requestClose();
-  }
-
-  function handleCancel(event: Event) {
-    event.preventDefault();
-    requestClose();
-  }
-
-  function handleDocumentKeydown(event: KeyboardEvent) {
-    if (event.key !== 'Tab' || !dialog.open) return;
-    const focusable = findFocusableElements(dialog);
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    const activeElement = document.activeElement;
-    const activeIndex =
-      activeElement instanceof HTMLElement ? focusable.indexOf(activeElement) : -1;
-    const wrapsBackward = event.shiftKey && activeIndex === 0;
-    const wrapsForward = !event.shiftKey && activeIndex === focusable.length - 1;
-    if (activeIndex !== -1 && !wrapsBackward && !wrapsForward) return;
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
-  }
-
-  function handleResize() {
-    if (resizeFrame !== undefined) return;
-    resizeFrame = requestAnimationFrame(() => {
-      resizeFrame = undefined;
-      if (disposed || !dialog.open || phase === 'measuring' || phase === 'closing') return;
-      sourceRect = captureSourceRect(sourceElement);
-      if (sourceRect) applyDialogLayout(dialog, sourceRect);
-    });
-  }
-
-  function handleClosed() {
-    if (disposed) return;
-    dialogResizeObserver?.disconnect();
-    dialogResizeObserver = null;
-    if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
-    resizeFrame = undefined;
-    phase = 'closed';
-    contentExpanded = false;
-    contentTruncated = true;
-    dialog.style.removeProperty('will-change');
-    const opener = openerElement;
-    onClose();
-    void tick().then(() => {
-      if (opener?.isConnected && !document.querySelector('dialog:modal')) {
-        opener.focus({ preventScroll: true });
-      }
-    });
-  }
-
-  $effect(() => {
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      void showDialog();
-    } else if (!open && dialog.open) {
-      requestClose();
-    }
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!event.composedPath().includes(panel)) requestClose(false);
+      },
+      { capture: true, signal },
+    );
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault();
+          requestClose(panel.contains(document.activeElement));
+        }
+      },
+      { signal },
+    );
+    if (trigger === 'keyboard') panel.focus({ preventScroll: true });
+    return () => {
+      controller.abort();
+      cancelClose();
+      observer.disconnect();
+      motion.stop();
+      if (element.matches(':popover-open')) element.hidePopover();
+    };
   });
 </script>
 
-<svelte:window onresize={handleResize} />
-<svelte:document onkeydown={handleDocumentKeydown} />
-
-<dialog
-  data-site-impression={site.shortId}
-  bind:this={dialog}
+<div
+  bind:this={panel}
+  popover="manual"
+  role="dialog"
   tabindex="-1"
   id={dialogId}
   data-blog-card-dialog
-  class="fixed m-0 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-md border border-line-strong bg-surface p-0 text-fg shadow-md outline-none backdrop:bg-overlay"
-  class:[--card-content-duration:var(--motion-fast)]={phase === 'closing'}
-  data-phase={phase}
   aria-labelledby={titleId}
-  aria-describedby={descriptionId}
-  onclick={handleDialogClick}
-  oncancel={handleCancel}
-  onclose={handleClosed}
+  aria-describedby={site.summary.trim() ? descriptionId : undefined}
+  class="absolute inset-auto m-0 overflow-clip rounded-md border border-link bg-surface p-0 text-fg shadow-md"
 >
-  <div class="px-6 pt-6 pb-2">
-    <BlogCardContent
-      {site}
-      expanded={contentExpanded}
-      truncated={contentTruncated}
-      expandedShell={true}
-      {titleId}
-      {descriptionId}
-      {plannedFields}
-    />
+  <div class="relative flex min-h-0 flex-1 flex-col pb-3.5">
+    <BlogCardContent {site} expanded {plannedFields} {titleId} {descriptionId} />
+    <button
+      type="button"
+      class="group/state absolute inset-x-0 bottom-0 h-3.5 cursor-pointer rounded-b-md before:absolute before:bottom-0 before:left-1/2 before:size-11 before:-translate-x-1/2"
+      aria-label={`收起 ${site.name} 的博客卡片`}
+      onclick={() => requestClose(panel.contains(document.activeElement))}
+    >
+      <BlogCardStateStrip expanded />
+    </button>
   </div>
-  <button
-    class="group/state flex h-11 w-full items-center justify-center border-t border-line outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset sm:h-10"
-    type="button"
-    aria-label={`收起 ${site.name} 的博客卡片`}
-    onclick={requestClose}
-  >
-    <BlogCardStateStrip expanded={true} />
-  </button>
-</dialog>
+</div>

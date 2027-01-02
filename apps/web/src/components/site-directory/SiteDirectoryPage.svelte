@@ -5,8 +5,6 @@
   import { refreshSiteDirectory } from '@/api/sites/site-directory.browser';
   import { buildSiteDirectorySearchParams } from '@/api/sites/site-directory.params';
   import type {
-    SiteDirectoryAccess,
-    SiteDirectoryFeed,
     SiteDirectoryFilterName,
     SiteDirectoryOptions,
     SiteDirectoryOrder,
@@ -15,7 +13,11 @@
     SiteDirectoryStatus,
     SiteDirectoryView,
   } from '@/api/sites/site-directory.types';
-  import { parseSiteDirectorySearchParams } from '@/application/site-directory/site-directory.shared';
+  import {
+    clearDirectoryFilters,
+    parseSiteDirectorySearchParams,
+    toggleDirectoryFilter,
+  } from '@/application/site-directory/site-directory.shared';
 
   import SiteDirectoryFilterShell from './SiteDirectoryFilterShell.svelte';
   import SiteDirectoryHero from './SiteDirectoryHero.svelte';
@@ -109,52 +111,6 @@
     if (nextSearch !== query.q) updateQuery({ q: nextSearch }, 'search');
   }
 
-  function toggleValues(
-    values: readonly string[],
-    value: string,
-    selected: boolean,
-  ): readonly string[] {
-    const remaining = values.filter((item) => item.toLowerCase() !== value.toLowerCase());
-    return selected ? [...remaining, value] : remaining;
-  }
-
-  function handleFilterToggle(
-    name: SiteDirectoryFilterName,
-    value: string,
-    selected: boolean,
-  ): void {
-    switch (name) {
-      case 'tertiary':
-        updateQuery(
-          {
-            tertiary: toggleValues(query.tertiary, value, selected),
-          },
-          'filter',
-        );
-        break;
-      case 'warning':
-        updateQuery({ warning: toggleValues(query.warning, value, selected) }, 'filter');
-        break;
-      case 'technology':
-        updateQuery({ technology: toggleValues(query.technology, value, selected) }, 'filter');
-        break;
-      case 'access':
-        updateQuery({ access: toggleAccess(query.access, value, selected) }, 'filter');
-        break;
-    }
-  }
-
-  function toggleAccess(
-    values: readonly SiteDirectoryAccess[],
-    value: string,
-    selected: boolean,
-  ): readonly SiteDirectoryAccess[] {
-    return toggleValues(values, value, selected).filter(
-      (item): item is SiteDirectoryAccess =>
-        item === 'ALL' || item === 'CN' || item === 'NONE' || item === 'GL',
-    );
-  }
-
   function removeFilter(
     name: SiteDirectoryFilterName | 'classification' | 'feed',
     value: string,
@@ -167,22 +123,11 @@
       updateQuery(value === 'level1' ? { level1: '', level2: '' } : { level2: '' }, 'filter');
       return;
     }
-    handleFilterToggle(name, value, false);
+    updateQuery(toggleDirectoryFilter(query, name, value, false), 'filter');
   }
 
   function clearFilters(): void {
-    updateQuery(
-      {
-        level1: '',
-        level2: '',
-        tertiary: [],
-        warning: [],
-        technology: [],
-        access: [],
-        feed: 'any',
-      },
-      'filter',
-    );
+    updateQuery(clearDirectoryFilters(query), 'filter');
   }
 
   function handlePopState(): void {
@@ -204,11 +149,13 @@
 />
 
 <div
-  class="mx-auto grid w-[min(calc(100%-2rem),80rem)] gap-6 py-6 sm:w-[min(calc(100%-3rem),80rem)] lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-8 lg:py-10"
+  data-rail-grid
+  class="grid min-w-0 grid-cols-1 items-start gap-x-8 pb-12 md:grid-cols-[15rem_minmax(0,1fr)]"
 >
   {#if !options}
     <div
-      class="rounded-md border border-l-3 border-line border-l-danger bg-danger-bg p-4 text-sm text-danger-fg"
+      data-rail="left"
+      class="rounded-md border border-l-3 border-line border-l-danger bg-danger-bg p-4 text-sm text-danger-fg md:row-span-2"
       role="alert"
     >
       <p>分类和筛选选项暂时无法加载。</p>
@@ -222,35 +169,22 @@
       </a>
     </div>
   {:else}
-    <SiteDirectoryFilterShell
-      {options}
-      {query}
-      onToggle={handleFilterToggle}
-      onClassificationChange={(level1: string, level2: string) =>
-        updateQuery(
-          {
-            level1,
-            level2,
-          },
-          'filter',
-        )}
-      onFeedChange={(feed: SiteDirectoryFeed) => updateQuery({ feed }, 'filter')}
-    />
+    <SiteDirectoryFilterShell {options} {query} onApply={(next) => updateQuery(next, 'filter')} />
   {/if}
-  <div class="min-w-0">
+  <SiteDirectorySelectedFilters
+    options={options ?? { classifications: [], tertiaryTags: [], warnings: [], technologies: [] }}
+    {query}
+    onRemove={removeFilter}
+    onClear={clearFilters}
+  />
+
+  <div class="min-w-0 blog-collection">
     <SiteDirectoryToolbar
       {view}
       onStatusChange={(status: SiteDirectoryStatus) => updateQuery({ status }, 'status')}
       onSortChange={(sort: SiteDirectorySort) => updateQuery({ sort }, 'sort')}
       onOrderChange={(order: SiteDirectoryOrder) => updateQuery({ order }, 'sort')}
     />
-    <SiteDirectorySelectedFilters
-      options={options ?? { classifications: [], tertiaryTags: [], warnings: [], technologies: [] }}
-      {query}
-      onRemove={removeFilter}
-      onClear={clearFilters}
-    />
-
     {#if failed}
       <div
         class="my-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-l-3 border-line border-l-danger bg-danger-bg p-4 text-sm text-danger-fg"

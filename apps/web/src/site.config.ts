@@ -58,8 +58,6 @@ export const siteConfig: SiteConfig = {
       },
       { ...blogLink, match: 'prefix', sort: 20 },
       { label: '关于', href: sitePaths.about, match: 'exact', sort: 22 },
-      { label: '公告', href: sitePaths.announcements, match: 'prefix', sort: 25 },
-      { label: '成员', href: sitePaths.members, match: 'prefix', sort: 30 },
     ],
     submission: {
       primary: {

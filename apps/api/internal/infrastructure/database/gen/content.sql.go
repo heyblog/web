@@ -195,46 +195,6 @@ func (q *Queries) DeleteDraftAnnouncement(ctx context.Context, arg DeleteDraftAn
 	return result.RowsAffected(), nil
 }
 
-const getActiveBannerAnnouncement = `-- name: GetActiveBannerAnnouncement :one
-SELECT id, kind, title, body_markdown, status, priority, action_type, action_label, action_path, action_external_url, starts_at, ends_at, published_at, archived_at, created_by, updated_by, published_by, archived_by, row_version, created_at, updated_at
-  FROM content.announcements
- WHERE kind = 'BANNER'
-   AND status = 'PUBLISHED'
-   AND starts_at <= clock_timestamp()
-   AND (ends_at IS NULL OR ends_at > clock_timestamp())
- ORDER BY starts_at DESC, id DESC
- LIMIT 1
-`
-
-func (q *Queries) GetActiveBannerAnnouncement(ctx context.Context) (ContentAnnouncement, error) {
-	row := q.db.QueryRow(ctx, getActiveBannerAnnouncement)
-	var i ContentAnnouncement
-	err := row.Scan(
-		&i.ID,
-		&i.Kind,
-		&i.Title,
-		&i.BodyMarkdown,
-		&i.Status,
-		&i.Priority,
-		&i.ActionType,
-		&i.ActionLabel,
-		&i.ActionPath,
-		&i.ActionExternalUrl,
-		&i.StartsAt,
-		&i.EndsAt,
-		&i.PublishedAt,
-		&i.ArchivedAt,
-		&i.CreatedBy,
-		&i.UpdatedBy,
-		&i.PublishedBy,
-		&i.ArchivedBy,
-		&i.RowVersion,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getAnnouncementByID = `-- name: GetAnnouncementByID :one
 SELECT id, kind, title, body_markdown, status, priority, action_type, action_label, action_path, action_external_url, starts_at, ends_at, published_at, archived_at, created_by, updated_by, published_by, archived_by, row_version, created_at, updated_at FROM content.announcements WHERE id = $1
 `
@@ -341,6 +301,58 @@ func (q *Queries) GetPublicAnnouncementByID(ctx context.Context, id pgtype.UUID)
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listActiveBannerAnnouncements = `-- name: ListActiveBannerAnnouncements :many
+SELECT id, kind, title, body_markdown, status, priority, action_type, action_label, action_path, action_external_url, starts_at, ends_at, published_at, archived_at, created_by, updated_by, published_by, archived_by, row_version, created_at, updated_at
+  FROM content.announcements
+ WHERE kind = 'BANNER'
+   AND status = 'PUBLISHED'
+   AND starts_at <= clock_timestamp()
+   AND (ends_at IS NULL OR ends_at > clock_timestamp())
+ ORDER BY starts_at DESC, id DESC
+`
+
+func (q *Queries) ListActiveBannerAnnouncements(ctx context.Context) ([]ContentAnnouncement, error) {
+	rows, err := q.db.Query(ctx, listActiveBannerAnnouncements)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ContentAnnouncement{}
+	for rows.Next() {
+		var i ContentAnnouncement
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Title,
+			&i.BodyMarkdown,
+			&i.Status,
+			&i.Priority,
+			&i.ActionType,
+			&i.ActionLabel,
+			&i.ActionPath,
+			&i.ActionExternalUrl,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.PublishedAt,
+			&i.ArchivedAt,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.PublishedBy,
+			&i.ArchivedBy,
+			&i.RowVersion,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listActiveMainAnnouncements = `-- name: ListActiveMainAnnouncements :many

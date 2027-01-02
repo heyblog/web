@@ -46,8 +46,6 @@ func databaseError(err error) error {
 	var failure *pgconn.PgError
 	if errors.As(err, &failure) {
 		switch failure.Code {
-		case "23P01":
-			return conflict("banner_window_conflict", "another banner overlaps this publication window")
 		case "23514":
 			switch failure.ConstraintName {
 			case "announcements_status_transition_check", "announcements_public_identity_check", "announcements_delete_draft_only_check":

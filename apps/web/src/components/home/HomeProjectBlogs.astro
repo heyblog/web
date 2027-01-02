@@ -1,33 +1,61 @@
 ---
 import { IconArrowRight } from '@tabler/icons-svelte';
 
-import type { BlogSummary } from '@/application/static-content/static-content.models';
-import BlogList from '@/components/blog/BlogList.astro';
+import {
+  type BlogSummary,
+  formatContentDate,
+} from '@/application/static-content/static-content.models';
 
 interface Props {
   blogs: BlogSummary[];
 }
-
 const { blogs } = Astro.props;
 ---
 
-<section class="border-t border-line py-12 sm:py-16" aria-labelledby="project-blog-title">
-  <div class="mx-auto w-full max-w-300 px-4 sm:px-6">
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <p class="font-mono text-xs font-medium text-tint-fg">项目动态</p>
-        <h2 class="mt-2 text-2xl/tight font-semibold" id="project-blog-title">
-          最近发布
-        </h2>
-      </div>
+{blogs.length > 0 && (
+  <section class="border-t border-line pt-5 pb-10" aria-labelledby="project-blog-title">
+    <div class="flex items-center justify-between gap-4">
+      <h2 class="text-xl font-semibold" id="project-blog-title">
+        项目动态
+      </h2>
       <a
-        class="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-tint-fg hover:underline sm:min-h-10"
+        class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline"
         href="/blog"
       >
-        <span>查看全部</span>
-        <IconArrowRight aria-hidden="true" size={16} stroke={1.75} />
+        查看全部
+        <IconArrowRight size={16} aria-hidden="true" />
       </a>
     </div>
-    <BlogList {blogs} compact headingLevel={3} />
-  </div>
-</section>
+    <ol class="mt-2 divide-y divide-line">
+      {blogs.map((blog) => (
+        <li>
+          <a
+            class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 hover:text-link focus-visible:text-link min-[37.5rem]:grid-cols-[6rem_minmax(0,1fr)_auto] min-[37.5rem]:gap-x-6 md:grid-cols-[6rem_minmax(0,1fr)_10rem_auto]"
+            href={`/blog/${blog.id}`}
+          >
+            <span class="max-w-full justify-self-start truncate rounded-sm bg-tint px-2 py-1 text-xs font-medium text-tint-fg">
+              {blog.category}
+            </span>
+            <span class="col-span-full row-start-2 min-w-0 wrap-anywhere min-[37.5rem]:col-span-1 min-[37.5rem]:row-start-auto">
+              <span class="block text-base/6 font-medium">{blog.title}</span>
+              {blog.description && (
+                <span class="mt-1 line-clamp-2 text-sm/5 text-fg-muted min-[37.5rem]:line-clamp-1">
+                  {blog.description}
+                </span>
+              )}
+            </span>
+            <span class="hidden truncate text-sm text-fg-muted md:block">
+              {blog.editors.map((editor) => editor.label).join('、')}
+            </span>
+            <time
+              class="min-w-24 text-right text-xs text-fg-muted tabular-nums"
+              datetime={blog.createTime.toISOString()}
+            >
+              {formatContentDate(blog.createTime)}
+            </time>
+          </a>
+        </li>
+      ))}
+    </ol>
+  </section>
+)}

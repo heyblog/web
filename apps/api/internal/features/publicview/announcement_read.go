@@ -7,12 +7,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"heyblog-api/internal/domain/content"
 	dbgen "heyblog-api/internal/infrastructure/database/gen"
 	"heyblog-api/internal/platform/apperror"
 )
 
 type AnnouncementReader interface {
-	Banner(context.Context) (*Announcement, error)
+	Banners(context.Context) ([]Announcement, error)
 	AnnouncementArchive(context.Context, int32, int32) (AnnouncementArchive, error)
 	AnnouncementByID(context.Context, string) (*Announcement, error)
 }
@@ -25,21 +26,18 @@ type AnnouncementArchive struct {
 }
 
 type AnnouncementReadQueries interface {
-	GetActiveBannerAnnouncement(context.Context) (dbgen.ContentAnnouncement, error)
+	ListActiveBannerAnnouncements(context.Context) ([]dbgen.ContentAnnouncement, error)
 	ListPublicAnnouncementArchive(context.Context, dbgen.ListPublicAnnouncementArchiveParams) ([]dbgen.ContentAnnouncement, error)
 	CountPublicAnnouncementArchive(context.Context) (int64, error)
 	GetPublicAnnouncementByID(context.Context, pgtype.UUID) (dbgen.ContentAnnouncement, error)
 }
 
-func (service *Service) Banner(ctx context.Context) (*Announcement, error) {
-	row, err := service.announcements.GetActiveBannerAnnouncement(ctx)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
+func (service *Service) Banners(ctx context.Context) ([]Announcement, error) {
+	rows, err := service.announcements.ListActiveBannerAnnouncements(ctx)
 	if err != nil {
-		return nil, internalError(err, "load banner")
+		return nil, internalError(err, "load banners")
 	}
-	return mapAnnouncement(row)
+	return mapActiveAnnouncements(rows, content.KindBanner)
 }
 
 func (service *Service) AnnouncementArchive(ctx context.Context, page, pageSize int32) (AnnouncementArchive, error) {

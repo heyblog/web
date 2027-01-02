@@ -16,7 +16,7 @@ const formatTimestamp = (value: string) => (value ? formatter.format(new Date(va
 
 <div class="max-w-full">
   <button
-    class="group inline-flex min-h-11 max-w-full cursor-pointer items-center rounded-sm bg-transparent p-0 text-fg-muted transition-colors duration-(--motion-color) ease-standard hover:text-tint-fg sm:min-h-10"
+    class="group inline-flex min-h-11 max-w-full cursor-pointer items-center rounded-sm bg-transparent p-0 text-fg-muted transition-colors duration-(--motion-color) ease-standard hover:text-link sm:min-h-10"
     id={triggerId}
     type="button"
     aria-controls={popoverId}
@@ -77,7 +77,7 @@ const formatTimestamp = (value: string) => (value ? formatter.format(new Date(va
           <dd class="m-0 min-w-0 text-right font-mono text-xs break-all">
             {buildInfo.pullRequest.url ? (
               <a
-                class="inline-flex min-h-11 items-center gap-1 text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) hover:text-primary-hover sm:min-h-10"
+                class="inline-flex min-h-11 items-center gap-1 text-link underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) hover:text-link-hover sm:min-h-10"
                 href={buildInfo.pullRequest.url}
                 rel="noreferrer"
                 target="_blank"
@@ -100,7 +100,7 @@ const formatTimestamp = (value: string) => (value ? formatter.format(new Date(va
         <dd class="m-0 min-w-0 text-right font-mono text-xs break-all">
           {buildInfo.commitUrl ? (
             <a
-              class="inline-flex items-center gap-1 text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) hover:text-primary-hover"
+              class="inline-flex items-center gap-1 text-link underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) hover:text-link-hover"
               href={buildInfo.commitUrl}
               rel="noreferrer"
               target="_blank"

@@ -34,12 +34,13 @@ if (unavailable) {
 ---
 
 <PublicLayout
+  discovery
   title="博客列表"
   description="浏览 HeyBlog 收录的公开独立博客。"
   canonicalPath="/site"
 >
   {unavailable || outOfRange ? (
-    <section class="mx-auto flex min-h-96 w-[min(calc(100%-2rem),80rem)] flex-col items-center justify-center py-16 text-center sm:w-[min(calc(100%-3rem),80rem)]">
+    <section class="flex min-h-96 flex-col items-center justify-center py-16 text-center">
       <span class="inline-flex size-12 items-center justify-center rounded-md bg-subtle font-mono text-sm font-semibold text-fg-muted">
         HB
       </span>

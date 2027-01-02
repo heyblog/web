@@ -136,9 +136,11 @@ SELECT cascade.id, cascade.taxonomy_key, cascade.sort_order,
  WHERE cascade.id = $1 AND cascade.scope = 'SITE' AND cascade.merged_into_id IS NULL;
 
 -- name: CountVisibleSites :one
-SELECT count(*)::bigint
-  FROM site_registry.sites
- WHERE blog_status = 'BLOG' AND NOT directory.is_redirected(id) AND visibility = 'VISIBLE';
+SELECT count(*)::bigint AS site_count, count(o.site_id)::bigint AS verified_site_count
+  FROM site_registry.sites s
+  LEFT JOIN site_relations.site_ownerships o ON o.site_id = s.id
+    AND o.address = s.scheme || '://' || s.normalized_host || s.base_path
+ WHERE s.blog_status = 'BLOG' AND NOT directory.is_redirected(s.id) AND s.visibility = 'VISIBLE';
 
 -- name: CountDirectorySitesByStatus :one
 SELECT count(*) FILTER (WHERE site.visibility = 'VISIBLE')::bigint AS normal_count,

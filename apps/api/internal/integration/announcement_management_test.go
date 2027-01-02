@@ -125,7 +125,7 @@ func verifyAnnouncementManagement(ctx context.Context, t *testing.T, pool *pgxpo
 	requireStatus(request(http.MethodPut, path, string(body)), http.StatusConflict)
 	requireStatus(request(http.MethodGet, "/api/web/public/announcements/"+draft.ID, ""), http.StatusOK)
 
-	// Then concurrent banner publication permits exactly one overlapping interval.
+	// Then concurrent banner publication permits overlapping intervals.
 	drafts := make([]announcement.ManagedAnnouncement, 2)
 	for index := range drafts {
 		response = request(http.MethodPost, "/api/web/management/announcements", `{"kind":"BANNER","title":"Concurrent banner","bodyMarkdown":null,"priority":0,"actionType":"NONE","actionLabel":null,"actionPath":null,"actionExternalUrl":null,"startsAt":null,"endsAt":null}`)
@@ -136,29 +136,24 @@ func verifyAnnouncementManagement(ctx context.Context, t *testing.T, pool *pgxpo
 	results := make([]*httptest.ResponseRecorder, 2)
 	for index, draft := range drafts {
 		group.Go(func() {
-			results[index] = request(http.MethodPost, "/api/web/management/announcements/"+draft.ID+"/publish", `{"rowVersion":"`+draft.RowVersion+`","startsAt":"2050-01-01T00:00:00Z","endsAt":"2050-01-02T00:00:00Z"}`)
+			results[index] = request(http.MethodPost, "/api/web/management/announcements/"+draft.ID+"/publish", `{"rowVersion":"`+draft.RowVersion+`","startsAt":null,"endsAt":null}`)
 		})
 	}
 	group.Wait()
-	successes, conflicts := 0, 0
-	for index, result := range results {
-		switch result.Code {
-		case http.StatusOK:
-			successes++
-			view := decode(result)
-			requireStatus(request(http.MethodPost, "/api/web/management/announcements/"+drafts[index].ID+"/archive", versionBody(view.RowVersion)), http.StatusOK)
-			requireStatus(request(http.MethodGet, "/api/web/public/announcements/"+view.ID, ""), http.StatusNotFound)
-		case http.StatusConflict:
-			conflicts++
-			if !strings.Contains(result.Body.String(), `"banner_window_conflict"`) {
-				t.Fatalf("unexpected banner conflict = %s", result.Body.String())
-			}
-			requireStatus(request(http.MethodDelete, "/api/web/management/announcements/"+drafts[index].ID, versionBody(drafts[index].RowVersion)), http.StatusNoContent)
-		default:
-			t.Fatalf("concurrent banner status = %d body=%s", result.Code, result.Body.String())
-		}
+	for _, result := range results {
+		requireStatus(result, http.StatusOK)
 	}
-	if successes != 1 || conflicts != 1 {
-		t.Fatalf("banner results = %d successful, %d conflicts", successes, conflicts)
+	response = request(http.MethodGet, "/api/web/public/announcements/banner", "")
+	requireStatus(response, http.StatusOK)
+	var banners struct {
+		Announcements []publicview.Announcement `json:"announcements"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &banners); err != nil || len(banners.Announcements) != 2 {
+		t.Fatalf("expected two concurrent banners, got %s", response.Body.String())
+	}
+	for _, result := range results {
+		view := decode(result)
+		requireStatus(request(http.MethodPost, "/api/web/management/announcements/"+view.ID+"/archive", versionBody(view.RowVersion)), http.StatusOK)
+		requireStatus(request(http.MethodGet, "/api/web/public/announcements/"+view.ID, ""), http.StatusNotFound)
 	}
 }

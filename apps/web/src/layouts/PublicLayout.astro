@@ -7,6 +7,7 @@ import type { StructuredData } from '@/shared/structured-data';
 import BaseLayout from './BaseLayout.astro';
 
 interface Props {
+  discovery?: boolean;
   structuredData?: readonly StructuredData[];
   title?: string;
   siteName?: string;
@@ -27,6 +28,7 @@ interface Props {
 }
 
 const {
+  discovery = false,
   enableAnalytics = true,
   showFooter = true,
   showAnnouncementBanner = true,
@@ -34,13 +36,17 @@ const {
 } = Astro.props;
 ---
 
-<BaseLayout {...metadata} {enableAnalytics} bodyClass="flex min-h-dvh flex-col">
-  <PublicHeader currentPath={Astro.url.pathname} />
-  {showAnnouncementBanner ? <AnnouncementBanner server:defer /> : null}
-  <main class="flex w-full flex-1 flex-col">
+<BaseLayout
+  {...metadata}
+  {enableAnalytics}
+  bodyClass={discovery ? 'discovery-frame flex min-h-dvh flex-col' : 'flex min-h-dvh flex-col'}
+>
+  <PublicHeader {discovery} currentPath={Astro.url.pathname} />
+  {showAnnouncementBanner ? <AnnouncementBanner server:defer {discovery} /> : null}
+  <main class:list={['flex flex-1 flex-col', discovery ? 'discovery-row' : 'w-full']}>
     <slot />
   </main>
-  {showFooter ? <SiteFooter /> : null}
+  {showFooter ? <SiteFooter {discovery} /> : null}
 </BaseLayout>
 
 <script>

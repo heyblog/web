@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { IconFileText } from '@tabler/icons-svelte';
-
-  import SiteClickCount from '@/components/site-profile/SiteClickCount.svelte';
+  import { IconFileText, IconPointer } from '@tabler/icons-svelte';
 
   import type { BlogCardPlannedFields, BlogCardUpdateTone } from './blog-card-layout.shared';
 
@@ -24,8 +22,13 @@
   );
 </script>
 
-<div class="mt-2 flex h-5 items-center gap-3 overflow-hidden text-xs text-fg-muted">
-  <SiteClickCount count={clickCount} />
+<div class="flex min-w-0 items-center gap-3 overflow-hidden text-xs text-fg-muted">
+  <span class="inline-flex min-w-0 items-center gap-1.5 tabular-nums" title="点击次数">
+    <IconPointer class="shrink-0" aria-hidden="true" size={15} stroke={1.8} />
+    <span class="truncate">
+      <span class="sr-only">点击次数</span>{numberFormat.format(clickCount)}
+    </span>
+  </span>
   {#if visible}
     {#if plannedFields?.articleCount !== undefined}
       <span

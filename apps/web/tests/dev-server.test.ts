@@ -137,12 +137,22 @@ test('development keeps page scripts and QR images working after graph workers l
           nextAfter: null,
         }),
       );
+    } else if (request.url === '/api/web/public/home/recent-blogs') {
+      const approvedAt = '2026-12-31T16:30:00Z';
+      response.end(
+        JSON.stringify({
+          recentBlogs: [
+            { shortId: profile.shortId, name: '新收录的博客', host: profile.host, approvedAt },
+          ],
+        }),
+      );
     } else if (request.url === '/api/web/public/home') {
       homeRequests++;
       const card = { ...profile, defaultFeed: null, sitemapUrl: null };
       response.end(
         JSON.stringify({
           siteCount: 2,
+          verifiedSiteCount: 1,
           announcements: [],
           sites: [card, { ...card, shortId: 'Human0001', isAiOperated: false }],
         }),
@@ -421,6 +431,9 @@ test('development keeps page scripts and QR images working after graph workers l
       if (path === '/') {
         homeBlogs = blogLinks(html);
         assert.match(html, /换一批/);
+        assert.match(html, /新收录的博客/);
+        assert.match(html, /已认证/);
+        assert.match(html, /2027\/01\/01\s*<\/time>/);
         assert.equal(html.match(/aria-label="AI 运营"/gu)?.length, 1);
         assert.match(html, /<a[^>]*href="\/site"[^>]*>\s*<span>查看全部博客<\/span>/);
       }

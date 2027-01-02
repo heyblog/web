@@ -109,15 +109,14 @@ SELECT *
  ORDER BY priority DESC, starts_at DESC, id DESC
  LIMIT 1;
 
--- name: GetActiveBannerAnnouncement :one
+-- name: ListActiveBannerAnnouncements :many
 SELECT *
   FROM content.announcements
  WHERE kind = 'BANNER'
    AND status = 'PUBLISHED'
    AND starts_at <= clock_timestamp()
    AND (ends_at IS NULL OR ends_at > clock_timestamp())
- ORDER BY starts_at DESC, id DESC
- LIMIT 1;
+ ORDER BY starts_at DESC, id DESC;
 
 -- name: ListPublicAnnouncementArchive :many
 SELECT *

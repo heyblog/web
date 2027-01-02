@@ -116,6 +116,26 @@ test('playback cycles all cards and respects independent pauses and disposal', (
   assert.equal(scheduled, old);
 });
 
+test('closing a banner selects its successor, wraps at the end and retains pause', () => {
+  const indices: number[] = [];
+  const playback = createAnnouncementPlayback(4, (index) => indices.push(index), {
+    set() {
+      throw new Error('paused or single banners must not start a timer');
+    },
+    clear() {},
+  });
+  playback.pause('user', true);
+  playback.move(1);
+  playback.removeCurrent();
+  playback.move(1);
+  playback.removeCurrent();
+  playback.removeCurrent();
+  playback.pause('user', false);
+  playback.removeCurrent();
+  assert.deepEqual(indices, [1, 1, 2, 0, 0, 0]);
+  playback.dispose();
+});
+
 test('editing content preserves database timestamp precision when displayed time is unchanged', () => {
   const previous = {
     ...fields,

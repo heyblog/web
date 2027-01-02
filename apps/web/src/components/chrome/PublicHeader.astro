@@ -2,6 +2,7 @@
 import { endpoints } from '@/shared/origins.server';
 import {
   activeNavigationHref,
+  discoveryNavigationRanks,
   navigationPath,
   navigationRankClasses,
   sortNavigation,
@@ -14,26 +15,36 @@ import PublicSiteActions from './PublicSiteActions.astro';
 import ThemeToggle from './ThemeToggle.astro';
 
 interface Props {
+  discovery?: boolean;
   currentPath: string;
 }
-const { currentPath } = Astro.props;
+const { currentPath, discovery } = Astro.props;
 const { isAuth, web } = endpoints(Astro.url);
 const isHome = currentPath === '/';
 const primary = sortNavigation(siteConfig.navigation.primary);
 const submission = siteConfig.navigation.submission.primary;
 const submissionItems = sortNavigation(siteConfig.navigation.submission.menu);
 const activeHref = activeNavigationHref([...primary, submission, ...submissionItems], currentPath);
+const ranks = discovery ? discoveryNavigationRanks : navigationRankClasses;
 const navigationLinkClass =
-  "relative min-h-16 items-center justify-center px-3 text-sm font-medium whitespace-nowrap transition-colors duration-(--motion-color) hover:text-fg after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:scale-x-50 after:bg-primary after:opacity-0 after:transition-[opacity,scale] after:duration-(--motion-base) after:ease-standard after:content-[''] after:motion-reduce:transition-none";
+  "relative min-h-16 items-center justify-center px-3 text-sm font-medium whitespace-nowrap transition-colors duration-(--motion-color) hover:text-link after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:scale-x-50 after:bg-link after:opacity-0 after:transition-[opacity,scale] after:duration-(--motion-base) after:ease-standard after:content-[''] after:motion-reduce:transition-none";
 ---
 
 <header
   class="sticky top-0 z-30 border-b border-line bg-canvas/88 backdrop-blur-md"
+  data-discovery={discovery}
   data-page-header
   data-public-header
   data-home={isHome ? 'true' : 'false'}
 >
-  <div class="mx-auto flex min-h-16 w-full max-w-332 items-center gap-0 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] xs:gap-2 sm:gap-3 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
+  <div
+    class:list={[
+      'flex min-h-16 items-center gap-0 xs:gap-2 sm:gap-3',
+      discovery
+        ? 'discovery-row'
+        : 'mx-auto w-full max-w-332 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]',
+    ]}
+  >
     <a
       class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm text-sm font-semibold xs:text-base sm:min-h-10 sm:min-w-10"
       href={isAuth ? web + '/' : '/'}
@@ -60,9 +71,9 @@ const navigationLinkClass =
         <a
           class:list={[
             navigationLinkClass,
-            navigationRankClasses[index]?.direct ?? 'hidden',
+            ranks[index]?.direct ?? 'hidden',
             activeHref === item.href
-              ? 'text-fg after:scale-x-100 after:opacity-100'
+              ? 'text-link after:scale-x-100 after:opacity-100'
               : 'text-fg-muted',
           ]}
           href={item.href}
@@ -74,7 +85,7 @@ const navigationLinkClass =
           {item.label}
         </a>
       ))}
-      <PublicNavigationMenu items={primary} {activeHref} {currentPath} />
+      <PublicNavigationMenu {ranks} items={primary} {activeHref} {currentPath} />
     </nav>
     <div
       class="order-1 ml-auto flex min-h-16 shrink-0 items-center sm:order-0 sm:gap-1"

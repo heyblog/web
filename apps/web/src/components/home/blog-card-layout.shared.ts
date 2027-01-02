@@ -1,6 +1,6 @@
 import type { HomeSiteCard } from '../../api/sites/site-card.types.ts';
 
-export type BlogCardTagTone = 'warning' | 'primary' | 'secondary';
+export type BlogCardTagTone = 'classification' | 'warning' | 'secondary';
 
 export type BlogCardUpdateTone = 'emerald' | 'amber' | 'blue' | 'stone';
 
@@ -44,6 +44,7 @@ export type BlogCardViewport = {
 export type AnchoredDialogMeasurements = {
   readonly source: BlogCardSourceRect;
   readonly dialogHeight: number;
+  readonly reflow?: boolean;
   readonly viewport: BlogCardViewport;
 };
 
@@ -59,41 +60,49 @@ const VIEWPORT_INSET = 16;
 export function resolveAnchoredDialogLayout({
   source,
   dialogHeight,
+  reflow = false,
   viewport,
 }: AnchoredDialogMeasurements): AnchoredDialogLayout {
   const maxWidth = Math.max(0, viewport.width - VIEWPORT_INSET * 2);
   const maxHeight = Math.max(0, viewport.height - VIEWPORT_INSET * 2);
   const width = Math.min(source.width, maxWidth);
   const height = Math.min(dialogHeight, maxHeight);
+  const top = Math.min(
+    Math.max(VIEWPORT_INSET, source.top),
+    viewport.height - VIEWPORT_INSET - height,
+  );
+  // When a column change moves the source offscreen, keep its grid slot
+  // covered instead of leaving a blank card and floating over another row.
+  const anchoredTop = Math.min(source.top, Math.max(top, source.top + source.height - height));
 
   return {
     left: Math.min(Math.max(VIEWPORT_INSET, source.left), viewport.width - VIEWPORT_INSET - width),
-    top: Math.min(Math.max(VIEWPORT_INSET, source.top), viewport.height - VIEWPORT_INSET - height),
+    top: reflow ? anchoredTop : top,
     width,
     maxHeight,
   };
+}
+
+export function blogCardClassification(classification: HomeSiteCard['classification']): string {
+  return classification
+    ? `${classification.level1.name} - ${classification.level2.name}`
+    : '未分类';
 }
 
 export function createBlogCardTags(
   site: Pick<HomeSiteCard, 'classification' | 'tertiaryTags' | 'warnings'>,
 ): BlogCardTag[] {
   return [
+    {
+      key: 'classification',
+      label: blogCardClassification(site.classification),
+      tone: site.classification ? 'classification' : 'secondary',
+    },
     ...site.warnings.map((warning) => ({
       key: `warning:${warning.name}`,
       label: warning.name,
       tone: 'warning' as const,
     })),
-    site.classification
-      ? {
-          key: `classification:${site.classification.level1.name}:${site.classification.level2.name}`,
-          label: `${site.classification.level1.name} - ${site.classification.level2.name}`,
-          tone: 'primary' as const,
-        }
-      : {
-          key: 'primary:uncategorized',
-          label: '未分类',
-          tone: 'secondary' as const,
-        },
     ...site.tertiaryTags.map((topic) => ({
       key: `tertiary:${topic.name}`,
       label: topic.name,

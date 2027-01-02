@@ -1,6 +1,7 @@
 import type {
   SiteDirectoryAccess,
   SiteDirectoryFeed,
+  SiteDirectoryFilterName,
   SiteDirectoryOrder,
   SiteDirectoryQuery,
   SiteDirectoryStatus,
@@ -64,4 +65,30 @@ function uniqueNames(values: readonly string[]): readonly string[] {
       return true;
     })
     .slice(0, 20);
+}
+
+export function toggleDirectoryFilter(
+  query: SiteDirectoryQuery,
+  name: SiteDirectoryFilterName,
+  value: string,
+  selected: boolean,
+): SiteDirectoryQuery {
+  const remaining = query[name].filter((item) => item.toLowerCase() !== value.toLowerCase());
+  const values = selected ? [...remaining, value] : remaining;
+  return name === 'access'
+    ? { ...query, access: values.filter(isDirectoryAccess) }
+    : { ...query, [name]: values };
+}
+
+export function clearDirectoryFilters(query: SiteDirectoryQuery): SiteDirectoryQuery {
+  return {
+    ...query,
+    level1: '',
+    level2: '',
+    tertiary: [],
+    warning: [],
+    technology: [],
+    access: [],
+    feed: 'any',
+  };
 }

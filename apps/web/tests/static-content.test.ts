@@ -19,7 +19,6 @@ const blog = (input: Partial<BlogSummary> & Pick<BlogSummary, 'id'>): BlogSummar
   return {
     id,
     title: id,
-    description: '',
     createTime: new Date('2026-01-01T00:00:00Z'),
     category: '公告',
     editors: [],

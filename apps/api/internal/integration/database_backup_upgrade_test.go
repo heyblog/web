@@ -53,7 +53,7 @@ func TestDatabaseBackupSchemaElevenUpgradeAndRestore(t *testing.T) {
 		t.Helper()
 		var valid bool
 		require.NoError(t, f.admin.QueryRow(ctx, `SELECT
-    (SELECT max(version_id)=48 FROM migration.goose_db_version)
+    (SELECT max(version_id)=50 FROM migration.goose_db_version)
     AND EXISTS(SELECT FROM identity.api_clients WHERE name='sole' AND disabled_at IS NOT NULL)
     AND EXISTS(SELECT FROM identity.api_clients c JOIN identity.api_client_scopes s ON c.id=s.client_id WHERE c.name='mixed' AND c.disabled_at IS NULL AND s.scope='example.call')
     AND NOT EXISTS(SELECT FROM pg_views WHERE schemaname='directory')

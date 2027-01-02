@@ -47,22 +47,11 @@ export function createAnnouncementEditor(
 
   function failure(cause: unknown) {
     if (!(cause instanceof AnnouncementTransportError)) throw cause;
-    conflict = cause.status === 409 && cause.code !== 'banner_window_conflict';
+    conflict = cause.status === 409;
     if (cause.status === 401) error = '登录已失效，请重新登录。';
     else if (cause.status === 403) error = '当前账号没有公告管理权限。';
     else if (cause.status === 404) error = '公告已不存在，请返回列表。';
-    else if (cause.code === 'banner_window_conflict') {
-      error = '横幅发布时间段与其他公告重叠，请调整时间。';
-      attempted = true;
-      timeErrors = {
-        errors: {
-          startsAt: '此时间段与其他横幅公告重叠，请调整开始或结束时间。',
-          endsAt: '同一时刻只能有一条横幅公告，请调整时间段。',
-        },
-        startsAt: draft.startsAt,
-        endsAt: draft.endsAt,
-      };
-    } else if (cause.status === 409) error = '公告版本或状态已变化，请重新加载后再操作。';
+    else if (cause.status === 409) error = '公告版本或状态已变化，请重新加载后再操作。';
     else if (cause.status === 422 || cause.status === 400)
       error = '公告内容或时间设置无效，请检查后重试。';
     else error = '操作未完成，请重试。';

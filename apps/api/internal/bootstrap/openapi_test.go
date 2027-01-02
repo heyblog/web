@@ -83,7 +83,7 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 		"/api/web/management/announcements/{id}/publish", "/api/web/management/announcements/{id}/archive", "/api/web/management/announcements/{id}/revisions",
 		"/api/web/public/sites/graph", "/api/web/public/sites/id/{identifier}/graph",
 		"/api/web/public/sites/id/{identifier}/checks",
-		"/api/web/public/ping", "/health/live", "/health/ready", "/api/web/public/home", "/api/web/public/sites", "/api/web/public/sites/options", "/api/web/public/sites/random",
+		"/api/web/public/ping", "/health/live", "/health/ready", "/api/web/public/home", "/api/web/public/home/recent-blogs", "/api/web/public/sites", "/api/web/public/sites/options", "/api/web/public/sites/random",
 		"/api/external/v1/example",
 		"/api/web/public/sites/id/{identifier}", "/api/web/public/sites/id/{identifier}/icon", "/api/web/public/sites/id/{identifier}/metadata", "/api/web/public/sites/custom/{customId}",
 		"/api/web/auth/register", "/api/web/auth/login", "/api/web/auth/me", "/api/web/auth/refresh", "/api/web/auth/logout",
@@ -300,8 +300,8 @@ func TestApplicationOpenAPIIncludesEveryTypedBusinessRoute(t *testing.T) {
 			operationIDs[operation.OperationID] = method + " " + path
 		}
 	}
-	if operationCount != 253 {
-		t.Fatalf("documented operation count = %d, want 253", operationCount)
+	if operationCount != 254 {
+		t.Fatalf("documented operation count = %d, want 254", operationCount)
 	}
 
 }

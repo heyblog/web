@@ -10,6 +10,7 @@ import {
   siteDetailPath,
 } from '../src/application/site-profile/site-card.shared.ts';
 import {
+  blogCardClassification,
   createBlogCardTags,
   resolveAnchoredDialogLayout,
   resolveVisibleTagCount,
@@ -27,12 +28,12 @@ test('blog card expansion does not emit inline styles blocked by the CSP', async
 });
 
 test('formats joined dates without depending on the server timezone', () => {
-  assert.equal(formatSiteJoinedAt('2025-01-02T23:30:00-08:00'), '2025年1月加入');
+  assert.equal(formatSiteJoinedAt('2025-01-02T23:30:00-08:00'), '2025/01');
   assert.equal(formatSiteJoinedAt('invalid'), '已加入目录');
 });
 
 test('formats site information update dates independently from joined dates', () => {
-  assert.equal(formatSiteUpdatedAt('2025-02-03T23:30:00-08:00'), '2025年2月4日更新');
+  assert.equal(formatSiteUpdatedAt('2025-02-03T23:30:00-08:00'), '2025/02/04');
   assert.equal(formatSiteUpdatedAt('invalid'), '信息更新时间未知');
 });
 
@@ -43,7 +44,7 @@ test('always uses the short ID for internal site detail routes', () => {
 test('refreshes home data through the same-origin web endpoint', async () => {
   let requestURL: string | URL | Request | undefined;
   let requestInit: RequestInit | undefined;
-  const expected = { siteCount: 0, announcements: [], sites: [] };
+  const expected = { siteCount: 0, verifiedSiteCount: 0, announcements: [], sites: [] };
 
   const result = await refreshHome(undefined, async (input, init) => {
     requestURL = input;
@@ -65,45 +66,55 @@ test('rejects failed home refresh responses without exposing their body', async 
 });
 
 test('home rejects the retired single-announcement shape and unsafe carousel actions', () => {
-  assert.equal(parseHomeView({ siteCount: 0, announcement: null, sites: [] }), null);
-  assert.equal(parseHomeView({ siteCount: 0, announcements: [{}], sites: [] }), null);
-  assert.deepEqual(parseHomeView({ siteCount: 0, announcements: [], sites: [] }), {
-    siteCount: 0,
-    announcements: [],
-    sites: [],
-  });
-});
-
-test('orders blog card tags by warning, classification, and tertiary tags', () => {
-  const tags = createBlogCardTags({
-    warnings: [{ name: '访问较慢', description: '部分网络访问较慢。' }],
-    classification: {
-      level1: { name: '技术' },
-      level2: { name: '写作' },
-    },
-    tertiaryTags: [{ name: '开源' }],
-  });
-
+  assert.equal(
+    parseHomeView({ siteCount: 0, verifiedSiteCount: 0, announcement: null, sites: [] }),
+    null,
+  );
+  assert.equal(
+    parseHomeView({ siteCount: 0, verifiedSiteCount: 0, announcements: [{}], sites: [] }),
+    null,
+  );
   assert.deepEqual(
-    tags.map((tag) => [tag.label, tag.tone]),
-    [
-      ['访问较慢', 'warning'],
-      ['技术 - 写作', 'primary'],
-      ['开源', 'secondary'],
-    ],
+    parseHomeView({ siteCount: 0, verifiedSiteCount: 0, announcements: [], sites: [] }),
+    {
+      siteCount: 0,
+      verifiedSiteCount: 0,
+      announcements: [],
+      sites: [],
+    },
   );
 });
 
-test('uses the uncategorized tag after warnings when classification is absent', () => {
-  const tags = createBlogCardTags({
-    warnings: [{ name: '仅英文', description: '' }],
-    classification: null,
-    tertiaryTags: [{ name: '随笔' }],
-  });
-
+test('keeps the classification fallback in the tag row', () => {
+  assert.equal(
+    blogCardClassification({
+      level1: { name: '技术' },
+      level2: { name: '写作' },
+    }),
+    '技术 - 写作',
+  );
+  assert.equal(blogCardClassification(null), '未分类');
   assert.deepEqual(
-    tags.map((tag) => tag.label),
-    ['仅英文', '未分类', '随笔'],
+    createBlogCardTags({ classification: null, warnings: [], tertiaryTags: [] }).map(
+      (tag) => tag.label,
+    ),
+    ['未分类'],
+  );
+});
+
+test('gives warnings priority over tertiary tags', () => {
+  const tags = createBlogCardTags({
+    classification: { level1: { name: '技术' }, level2: { name: '写作' } },
+    warnings: [{ name: '访问较慢', description: '部分网络访问较慢。' }],
+    tertiaryTags: [{ name: '开源' }],
+  });
+  assert.deepEqual(
+    tags.map((tag) => [tag.label, tag.tone]),
+    [
+      ['技术 - 写作', 'classification'],
+      ['访问较慢', 'warning'],
+      ['开源', 'secondary'],
+    ],
   );
 });
 
@@ -198,9 +209,24 @@ test('clamps an expanded card to the viewport inset when its source is near an e
   });
 });
 
+test('keeps the expanded card over its grid slot after a column change moves it offscreen', () => {
+  for (const top of [-180, 950]) {
+    const source = { left: 32, top, width: 332, height: 190 };
+    const layout = resolveAnchoredDialogLayout({
+      source,
+      dialogHeight: 410,
+      viewport: { width: 1024, height: 700 },
+      reflow: true,
+    });
+    assert.ok(layout.top <= source.top);
+    assert.ok(layout.top + 410 >= source.top + source.height);
+  }
+});
+
 test('home refresh only accepts boolean AI operation flags', () => {
   const view = (isAiOperated: unknown) => ({
     siteCount: 1,
+    verifiedSiteCount: 1,
     announcements: [],
     sites: [{ ...profile, defaultFeed: null, sitemapUrl: null, isAiOperated }],
   });
@@ -211,7 +237,7 @@ test('home refresh only accepts boolean AI operation flags', () => {
 
 test('home refresh rejects missing, negative, and unsafe metric counts', () => {
   const card = { ...profile, defaultFeed: null, sitemapUrl: null };
-  const view = { siteCount: 1, announcements: [], sites: [card] };
+  const view = { siteCount: 1, verifiedSiteCount: 1, announcements: [], sites: [card] };
   assert.ok(parseHomeView(view));
   for (const metrics of [
     undefined,
@@ -220,4 +246,12 @@ test('home refresh rejects missing, negative, and unsafe metric counts', () => {
   ]) {
     assert.equal(parseHomeView({ ...view, sites: [{ ...card, metrics }] }), null);
   }
+});
+
+test('verified sites must be a nonnegative integer subset of visible sites', () => {
+  for (const verifiedSiteCount of [undefined, -1, 1.2, 3])
+    assert.equal(
+      parseHomeView({ siteCount: 2, verifiedSiteCount, announcements: [], sites: [] }),
+      null,
+    );
 });

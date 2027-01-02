@@ -47,9 +47,34 @@ export function activeNavigationHref(
 
 // Keep the visible prefix and overflow suffix in the same sort order.
 export const navigationRankClasses = [
-  { direct: 'hidden sm:inline-flex', overflow: 'sm:hidden' },
-  { direct: 'hidden md:inline-flex', overflow: 'md:hidden' },
+  {
+    direct: 'hidden sm:inline-flex',
+    overflow: 'sm:hidden',
+    inactive: 'sm:text-fg-muted sm:after:opacity-0',
+  },
+  {
+    direct: 'hidden md:inline-flex',
+    overflow: 'md:hidden',
+    inactive: 'md:text-fg-muted md:after:opacity-0',
+  },
   { direct: 'hidden lg:inline-flex', overflow: 'lg:hidden' },
   { direct: 'hidden lg:inline-flex', overflow: 'lg:hidden' },
   { direct: 'hidden lg:inline-flex', overflow: 'lg:hidden' },
 ] as const;
+
+export const discoveryNavigationRanks = [
+  {
+    direct: 'hidden min-[37.5rem]:inline-flex',
+    overflow: 'min-[37.5rem]:hidden',
+    inactive: 'min-[37.5rem]:text-fg-muted min-[37.5rem]:after:opacity-0',
+  },
+  {
+    direct: 'hidden min-[52.5rem]:inline-flex',
+    overflow: 'min-[52.5rem]:hidden',
+    inactive: 'min-[52.5rem]:text-fg-muted min-[52.5rem]:after:opacity-0',
+  },
+  ...Array.from({ length: 3 }, () => ({
+    direct: 'hidden min-[64rem]:inline-flex',
+    overflow: 'min-[64rem]:hidden',
+  })),
+];

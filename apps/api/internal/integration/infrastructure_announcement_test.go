@@ -102,8 +102,12 @@ func verifyAnnouncementConstraints(
 			kind, title, status, starts_at, ends_at, published_at,
 			created_by, updated_by, published_by
 		) VALUES ('BANNER', 'Overlapping banner', 'PUBLISHED', $1, $2, $3, $4, $4, $4)
-	`, now, now.Add(30*time.Minute), now.Add(-time.Hour), actorID); err == nil {
-		t.Fatal("overlapping published banner unexpectedly succeeded")
+	`, now, now.Add(30*time.Minute), now.Add(-time.Hour), actorID); err != nil {
+		t.Fatalf("publish overlapping banner: %v", err)
+	}
+	banners, err := dbgen.New(connection).ListActiveBannerAnnouncements(ctx)
+	if err != nil || len(banners) != 2 || banners[0].Title != "Overlapping banner" || banners[1].Title != "Current banner" {
+		t.Fatalf("expected active banners newest first, got %v, %v", banners, err)
 	}
 
 	adjacentBannerID, adjacentBannerVersion := insertAnnouncement(
@@ -263,14 +267,10 @@ func verifyAnnouncementConstraints(
 			results <- insertErr
 		}(title)
 	}
-	concurrentSuccesses := 0
 	for range 2 {
-		if insertErr := <-results; insertErr == nil {
-			concurrentSuccesses++
+		if insertErr := <-results; insertErr != nil {
+			t.Errorf("concurrent banner: %v", insertErr)
 		}
-	}
-	if concurrentSuccesses != 1 {
-		t.Fatalf("concurrent banner successes = %d, want 1", concurrentSuccesses)
 	}
 }
 
@@ -426,12 +426,12 @@ func verifyAnnouncementQueries(ctx context.Context, t *testing.T, connection *pg
 	if err != nil {
 		t.Fatalf("publish banner: %v", err)
 	}
-	activeBanner, err := queries.GetActiveBannerAnnouncement(ctx)
+	banners, err := queries.ListActiveBannerAnnouncements(ctx)
 	if err != nil {
 		t.Fatalf("get active banner: %v", err)
 	}
-	if activeBanner.ID != banner.ID {
-		t.Fatalf("active banner ID = %v, want %v", activeBanner.ID, banner.ID)
+	if len(banners) != 1 || banners[0].ID != banner.ID {
+		t.Fatalf("active banners = %v, want %v", banners, banner.ID)
 	}
 	if _, err := queries.ArchiveAnnouncement(ctx, dbgen.ArchiveAnnouncementParams{
 		ID:                 banner.ID,

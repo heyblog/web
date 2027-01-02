@@ -33,13 +33,13 @@
   async function handleRefresh() {
     if (refreshStatus === 'loading') return;
 
+    expandedSiteId = null;
     refreshStatus = 'loading';
     statusMessage = '';
 
     refreshController = new AbortController();
     try {
       const home = await refreshHome(refreshController.signal);
-      expandedSiteId = null;
       sites = home.sites;
       unavailable = false;
       refreshStatus = 'idle';
@@ -55,18 +55,16 @@
 </script>
 
 <section
-  class="scroll-mt-24 py-12 sm:py-16"
+  class="scroll-mt-24 pt-4 pb-8 blog-collection min-[52.5rem]:pb-10"
   id="discover"
   aria-labelledby="discover-title"
   aria-busy={refreshStatus === 'loading'}
 >
-  <div
-    class="mx-auto flex w-full max-w-300 flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
-  >
-    <h2 class="text-2xl/tight font-semibold" id="discover-title">今天，从这些博客开始</h2>
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+    <h2 class="text-lg font-semibold xs:text-xl" id="discover-title">发现博客</h2>
+    <div class="flex flex-wrap items-center justify-between gap-2 xs:gap-3">
       <button
-        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-fg-muted transition-[background-color,color,scale] duration-(--motion-fast) ease-standard hover:bg-subtle hover:text-fg active:scale-96 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-colors sm:min-h-10"
+        class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md text-sm font-medium text-fg-muted transition-[background-color,color,scale] duration-(--motion-fast) ease-standard hover:bg-subtle hover:text-fg active:scale-96 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-colors xs:px-3 sm:min-h-10"
         type="button"
         aria-controls="home-site-results"
         aria-busy={refreshStatus === 'loading'}
@@ -85,7 +83,7 @@
         {refreshLabel}
       </button>
       <a
-        class="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-tint-fg hover:underline sm:min-h-10"
+        class="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-link hover:underline sm:min-h-10"
         href="/site"
       >
         <span>查看全部博客</span>
@@ -114,9 +112,10 @@
         <h3 class="mt-4 text-sm font-semibold">暂无可展示的博客资料</h3>
       </div>
     {:else}
-      <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+      <div class="mt-3 blog-grid" data-home-grid>
         {#each sites as site (site.shortId)}
           <BlogCard
+            pending={refreshStatus === 'loading'}
             {site}
             expanded={expandedSiteId === site.shortId}
             onExpand={() => (expandedSiteId = site.shortId)}

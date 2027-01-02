@@ -45,29 +45,37 @@ const icons = {
   mail: IconMail,
 };
 
-const containerClass = 'mx-auto w-full max-w-288 px-4 sm:px-6';
+const chapters = [
+  { id: 'about-features-heading', title: '核心功能' },
+  { id: 'about-section-02', title: '发展历程' },
+  { id: 'about-section-03', title: '发现与收录' },
+  { id: 'about-section-04', title: '成员与治理' },
+  { id: 'about-section-05', title: '开源与规划' },
+  { id: 'about-section-06', title: '支持与致谢' },
+  { id: 'about-contact-heading', title: '联系我们' },
+] as const;
 const linkClass =
-  'inline-flex items-center gap-1 text-sm font-medium text-tint-fg underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) ease-standard hover:text-primary-hover';
+  'inline-flex items-center gap-1 text-sm font-medium text-link underline decoration-line-strong underline-offset-4 transition-colors duration-(--motion-color) ease-standard hover:text-link-hover';
 const primaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg transition-colors duration-(--motion-color) ease-standard hover:bg-primary-hover active:bg-primary-active';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg transition-colors duration-(--motion-color) ease-standard hover:bg-primary-hover active:bg-primary-active';
 const secondaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-2.5 text-sm font-medium text-fg transition-colors duration-(--motion-color) ease-standard hover:bg-subtle';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-2.5 text-sm font-medium text-fg transition-colors duration-(--motion-color) ease-standard hover:bg-subtle';
 ---
 
-<article class="flex flex-col">
-  <header class="border-b border-line py-12 sm:py-16 lg:py-20">
-    <div class={containerClass}>
+<div data-rail-grid>
+  <article class="flex min-w-0 flex-col wrap-anywhere [&_h2]:scroll-mt-32">
+    <header class="border-b border-line py-12 min-[37.5rem]:py-16 lg:py-20">
       <div class="max-w-3xl">
         <div class="inline-flex items-center gap-2.5">
           <img class="size-7 rounded-sm" src="/favicon.svg" alt="" width="28" height="28" />
           <span class="font-mono text-sm font-medium text-tint-fg">关于 {siteConfig.name}</span>
         </div>
 
-        <h1 class="mt-5 text-3xl/tight font-bold tracking-tight text-fg sm:text-5xl/tight">
+        <h1 class="mt-5 text-3xl/tight font-bold tracking-tight text-fg min-[37.5rem]:text-5xl/tight">
           {about.heading}
         </h1>
 
-        <p class="mt-5 text-base/7 text-fg-muted sm:text-lg/8">{about.description}</p>
+        <p class="mt-5 text-base/7 text-fg-muted min-[37.5rem]:text-lg/8">{about.description}</p>
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
           <a class={primaryButtonClass} href={about.browse.href}>
@@ -79,24 +87,25 @@ const secondaryButtonClass =
           </a>
         </div>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <section class="border-b border-line py-12 sm:py-16" aria-labelledby="about-features-heading">
-    <div class={containerClass}>
+    <section
+      class="border-b border-line py-12 min-[37.5rem]:py-16"
+      aria-labelledby="about-features-heading"
+    >
       <div class="max-w-2xl">
         <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
           01 / 核心功能
         </p>
         <h2
           id="about-features-heading"
-          class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+          class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg min-[37.5rem]:text-3xl/snug"
         >
           {siteConfig.name} 围绕什么开展维护
         </h2>
       </div>
 
-      <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+      <ul class="mt-8 grid gap-4 min-[37.5rem]:grid-cols-2 lg:gap-6">
         {about.features.map(({ title, description, icon }) => {
           const Icon = icons[icon];
           return (
@@ -110,39 +119,37 @@ const secondaryButtonClass =
           );
         })}
       </ul>
-    </div>
-  </section>
+    </section>
 
-  <div class="divide-y divide-line border-b border-line">
-    <section class="py-12 sm:py-16" aria-labelledby="about-section-02">
-      <div class={containerClass}>
+    <div class="divide-y divide-line border-b border-line">
+      <section class="py-12 min-[37.5rem]:py-16" aria-labelledby="about-section-02">
         <div>
           <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
             02 / 发展历程
           </p>
           <h2
             id="about-section-02"
-            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg min-[37.5rem]:text-3xl/snug"
           >
             从灵感到合并，持续演进的博客网络
           </h2>
-          <p class="mt-2.5 text-sm/7 text-fg-muted sm:text-base/7">
+          <p class="mt-2.5 text-sm/7 text-fg-muted min-[37.5rem]:text-base/7">
             <AboutText parts={about.timeline.introduction(merger, personnel)} />
           </p>
         </div>
 
         <div class="mt-8" role="region" aria-label={`${siteConfig.name} 发展时间线`}>
-          <div class="grid gap-6 md:grid-cols-2 md:gap-0">
+          <div class="grid gap-6 min-[52.5rem]:grid-cols-2 min-[52.5rem]:gap-0">
             {about.timeline.origins.map(({ label, events }) => (
-              <div class="flex flex-col md:justify-end md:px-4">
-                <p class="mb-3 font-mono text-xs font-medium text-fg-muted md:text-center">
+              <div class="flex flex-col min-[52.5rem]:justify-end min-[52.5rem]:px-4">
+                <p class="mb-3 font-mono text-xs font-medium text-fg-muted min-[52.5rem]:text-center">
                   {label}
                 </p>
-                <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-1.75 before:w-px before:bg-line md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+                <ol class="relative space-y-3 pl-7 before:absolute before:top-3 before:bottom-0 before:left-1.75 before:w-px before:bg-line min-[52.5rem]:pl-0 min-[52.5rem]:before:left-1/2 min-[52.5rem]:before:-translate-x-1/2">
                   {events.map(({ date, title, detail }) => (
                     <li class="group relative">
                       <span
-                        class="absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 border-line-strong bg-surface transition-colors duration-(--motion-color) ease-standard group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary motion-reduce:transition-none md:hidden"
+                        class="absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 border-line-strong bg-surface transition-colors duration-(--motion-color) ease-standard group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary motion-reduce:transition-none min-[52.5rem]:hidden"
                         aria-hidden="true"
                       />
                       <div
@@ -152,11 +159,11 @@ const secondaryButtonClass =
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <time
                             datetime={date}
-                            class="inline-flex shrink-0 rounded-sm bg-subtle px-2 py-0.5 font-mono text-xs font-medium text-fg-muted"
+                            class="inline-flex shrink-0 rounded-sm bg-subtle px-2 py-0.5 font-mono text-xs font-medium text-brand"
                           >
                             {date}
                           </time>
-                          <h3 class="text-sm/snug font-semibold text-fg sm:text-base/snug">
+                          <h3 class="text-sm/snug font-semibold text-fg min-[37.5rem]:text-base/snug">
                             {title}
                           </h3>
                         </div>
@@ -175,7 +182,7 @@ const secondaryButtonClass =
 
           <div class="flex items-center justify-center text-line-strong" aria-hidden="true">
             <svg
-              class="hidden h-12 w-full md:block"
+              class="hidden h-12 w-full min-[52.5rem]:block"
               viewBox="0 0 400 48"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
@@ -189,15 +196,15 @@ const secondaryButtonClass =
                 vector-effect="non-scaling-stroke"
               />
             </svg>
-            <span class="py-2 font-mono text-xs text-fg-muted md:hidden">↓ 合并</span>
+            <span class="py-2 font-mono text-xs text-fg-muted min-[52.5rem]:hidden">↓ 合并</span>
           </div>
 
-          <ol class="relative space-y-3 pl-7 before:absolute before:inset-y-0 before:left-1.75 before:w-px before:bg-line md:mx-auto md:max-w-xl md:pl-0 md:before:left-1/2 md:before:-translate-x-1/2">
+          <ol class="relative space-y-3 pl-7 before:absolute before:inset-y-0 before:left-1.75 before:w-px before:bg-line min-[52.5rem]:mx-auto min-[52.5rem]:max-w-xl min-[52.5rem]:pl-0 min-[52.5rem]:before:left-1/2 min-[52.5rem]:before:-translate-x-1/2">
             {about.timeline.merged.map(({ date, title, detail, highlight }) => (
               <li class="group relative">
                 <span
                   class:list={[
-                    'absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 transition-colors duration-(--motion-color) ease-standard motion-reduce:transition-none md:hidden',
+                    'absolute top-4.5 -left-7 flex size-3.5 items-center justify-center rounded-full border-2 transition-colors duration-(--motion-color) ease-standard motion-reduce:transition-none min-[52.5rem]:hidden',
                     highlight
                       ? 'border-primary bg-primary'
                       : 'border-line-strong bg-surface group-focus-within:border-primary group-focus-within:bg-primary group-hover:border-primary group-hover:bg-primary',
@@ -218,12 +225,14 @@ const secondaryButtonClass =
                       datetime={date}
                       class:list={[
                         'inline-flex shrink-0 rounded-sm px-2 py-0.5 font-mono text-xs font-medium',
-                        highlight ? 'bg-primary text-primary-fg' : 'bg-subtle text-fg-muted',
+                        highlight ? 'bg-primary text-primary-fg' : 'bg-subtle text-brand',
                       ]}
                     >
                       {date}
                     </time>
-                    <h3 class="text-sm/snug font-semibold text-fg sm:text-base/snug">{title}</h3>
+                    <h3 class="text-sm/snug font-semibold text-fg min-[37.5rem]:text-base/snug">
+                      {title}
+                    </h3>
                   </div>
                   <div class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--motion-color) ease-standard group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 group-hover:grid-rows-[1fr] group-hover:opacity-100 motion-reduce:transition-none">
                     <div class="overflow-hidden">
@@ -235,9 +244,9 @@ const secondaryButtonClass =
             ))}
           </ol>
 
-          <div class="relative pt-8 pl-7 md:mx-auto md:flex md:max-w-xl md:flex-col md:items-center md:pl-0">
+          <div class="relative pt-8 pl-7 min-[52.5rem]:mx-auto min-[52.5rem]:flex min-[52.5rem]:max-w-xl min-[52.5rem]:flex-col min-[52.5rem]:items-center min-[52.5rem]:pl-0">
             <span
-              class="absolute top-0 left-1.75 h-8 w-px border-l border-dashed border-line-strong md:left-1/2 md:-translate-x-1/2"
+              class="absolute top-0 left-1.75 h-8 w-px border-l border-dashed border-line-strong min-[52.5rem]:left-1/2 min-[52.5rem]:-translate-x-1/2"
               aria-hidden="true"
             />
             <span class="inline-flex items-center gap-2 font-mono text-xs text-fg-muted">
@@ -246,26 +255,24 @@ const secondaryButtonClass =
             </span>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="py-12 sm:py-16" aria-labelledby="about-section-03">
-      <div class={containerClass}>
+      <section class="py-12 min-[37.5rem]:py-16" aria-labelledby="about-section-03">
         <div class="max-w-2xl">
           <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
             03 / 发现与收录
           </p>
           <h2
             id="about-section-03"
-            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg min-[37.5rem]:text-3xl/snug"
           >
             公开、透明的资料来源
           </h2>
         </div>
 
-        <div class="mt-6 max-w-3xl space-y-4 text-sm/7 text-fg-muted sm:text-base/7">
+        <div class="mt-6 max-w-3xl space-y-4 text-sm/7 text-fg-muted min-[37.5rem]:text-base/7">
           <p>博客资料主要来自以下渠道，爬虫仅访问无需登录即可获取的公开页面：</p>
-          <ul class="list-disc space-y-2 pl-5">
+          <ul class="list-disc space-y-2 pl-5 marker:text-brand">
             {about.sources.map((parts) => (
               <li>
                 <AboutText {parts} />
@@ -276,18 +283,16 @@ const secondaryButtonClass =
             <AboutText parts={about.policies} />
           </p>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="py-12 sm:py-16" aria-labelledby="about-section-04">
-      <div class={containerClass}>
+      <section class="py-12 min-[37.5rem]:py-16" aria-labelledby="about-section-04">
         <div class="max-w-3xl">
           <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
             04 / 成员与治理
           </p>
           <h2
             id="about-section-04"
-            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg min-[37.5rem]:text-3xl/snug"
           >
             项目组成员与社区贡献者
           </h2>
@@ -305,7 +310,7 @@ const secondaryButtonClass =
             <span class="font-mono text-xs text-fg-muted">{currentMembers.length} 人</span>
           </div>
 
-          <ul class="mt-4 grid gap-4 sm:grid-cols-2">
+          <ul class="mt-4 grid gap-4 min-[37.5rem]:grid-cols-2">
             {currentMembers.map((member) => {
               const initial =
                 Array.from(member.displayName.trim())[0]?.toLocaleUpperCase('zh-CN') || '?';
@@ -366,7 +371,7 @@ const secondaryButtonClass =
                   <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3">
                     {showHomepage && (
                       <a
-                        class="inline-flex items-center gap-1 text-xs font-medium text-tint-fg transition-colors duration-(--motion-color) ease-standard hover:text-fg"
+                        class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-link transition-colors duration-(--motion-color) ease-standard hover:text-fg"
                         href={member.homepageUrl}
                         rel="noreferrer"
                         target="_blank"
@@ -376,7 +381,7 @@ const secondaryButtonClass =
                       </a>
                     )}
                     <a
-                      class="inline-flex items-center gap-1 text-xs font-medium text-tint-fg transition-colors duration-(--motion-color) ease-standard hover:text-fg"
+                      class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-link transition-colors duration-(--motion-color) ease-standard hover:text-fg"
                       href={member.githubUrl}
                       rel="noreferrer"
                       target="_blank"
@@ -409,7 +414,7 @@ const secondaryButtonClass =
                         href={`${sitePaths.members}#${encodeURIComponent(member.id)}`}
                       >
                         <span
-                          class="relative inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-subtle text-xs font-semibold text-fg-muted"
+                          class="relative inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-tint text-xs font-semibold text-tint-fg"
                           aria-hidden="true"
                         >
                           {initial}
@@ -434,27 +439,25 @@ const secondaryButtonClass =
             </div>
           )}
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="py-12 sm:py-16" aria-labelledby="about-section-05">
-      <div class={containerClass}>
+      <section class="py-12 min-[37.5rem]:py-16" aria-labelledby="about-section-05">
         <div>
           <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
             05 / 开源与规划
           </p>
           <h2
             id="about-section-05"
-            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg min-[37.5rem]:text-3xl/snug"
           >
             开放协作与持续演进
           </h2>
-          <p class="mt-2.5 text-sm/7 text-fg-muted sm:text-base/7">
+          <p class="mt-2.5 text-sm/7 text-fg-muted min-[37.5rem]:text-base/7">
             <AboutText parts={about.contribution} />
           </p>
         </div>
 
-        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+        <div class="mt-8 grid gap-4 min-[37.5rem]:grid-cols-2 lg:gap-6">
           <div class="flex flex-col justify-between rounded-md border border-line bg-surface p-6">
             <div>
               <div class="inline-flex size-9 items-center justify-center rounded-sm bg-tint text-tint-fg">
@@ -479,24 +482,22 @@ const secondaryButtonClass =
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="py-12 sm:py-16" aria-labelledby="about-section-06">
-      <div class={containerClass}>
+      <section class="py-12 min-[37.5rem]:py-16" aria-labelledby="about-section-06">
         <div class="max-w-2xl">
           <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
             06 / 支持与致谢
           </p>
           <h2
             id="about-section-06"
-            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+            class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg min-[37.5rem]:text-3xl/snug"
           >
             致谢
           </h2>
         </div>
 
-        <ul class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ul class="mt-8 grid gap-3 min-[37.5rem]:grid-cols-2 md:grid-cols-4">
           {siteConfig.footer.friendLinks.map(({ label, href, icon }) => {
             const Icon = 'name' in icon ? icons[icon.name] : undefined;
             return (
@@ -546,19 +547,17 @@ const secondaryButtonClass =
             );
           })}
         </ul>
-      </div>
-    </section>
-  </div>
+      </section>
+    </div>
 
-  <section class="py-12 sm:py-16" aria-labelledby="about-contact-heading">
-    <div class={containerClass}>
+    <section class="py-12 min-[37.5rem]:py-16" aria-labelledby="about-contact-heading">
       <div class="max-w-2xl">
         <p class="font-mono text-xs font-medium tracking-wider text-tint-fg uppercase">
           07 / 联系我们
         </p>
         <h2
           id="about-contact-heading"
-          class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg sm:text-3xl/snug"
+          class="mt-2 text-2xl/snug font-semibold tracking-tight text-fg min-[37.5rem]:text-3xl/snug"
         >
           与我们取得联系
         </h2>
@@ -567,11 +566,11 @@ const secondaryButtonClass =
         </p>
       </div>
 
-      <dl class="mt-8 grid gap-4 sm:grid-cols-2 lg:gap-6">
+      <dl class="mt-8 grid gap-4 min-[37.5rem]:grid-cols-2 lg:gap-6">
         {about.communityChannels.map(({ name, value, note, icon }) => {
           const Icon = icons[icon];
           return (
-            <div class="flex flex-col justify-between gap-4 rounded-md border border-line bg-surface p-6 sm:flex-row sm:items-center">
+            <div class="flex flex-col justify-between gap-4 rounded-md border border-line bg-surface p-6 min-[52.5rem]:flex-row min-[52.5rem]:items-center">
               <div class="flex items-center gap-3.5">
                 <div class="inline-flex size-10 shrink-0 items-center justify-center rounded-sm bg-tint text-tint-fg">
                   <Icon size={20} stroke={1.8} aria-hidden="true" />
@@ -589,7 +588,7 @@ const secondaryButtonClass =
         })}
       </dl>
 
-      <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <ul class="mt-4 grid gap-3 min-[37.5rem]:grid-cols-2 md:grid-cols-4">
         {about.socialLinks.map(({ name, description, href, icon }) => {
           const Icon = 'name' in icon ? icons[icon.name] : undefined;
           return (
@@ -640,7 +639,7 @@ const secondaryButtonClass =
 
       <div class="mt-10 border-t border-line pt-8">
         <h3 class="text-sm/snug font-semibold text-fg-muted">问题反馈与事项办理</h3>
-        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <div class="mt-4 grid gap-4 min-[37.5rem]:grid-cols-2">
           {about.feedback.map(({ icon, title, description, label, href }) => {
             const Icon = icons[icon];
             return (
@@ -663,9 +662,23 @@ const secondaryButtonClass =
           })}
         </div>
       </div>
-    </div>
-  </section>
-</article>
+    </section>
+  </article>
+  <nav data-rail="right" aria-label="关于页目录" class="hidden pt-12 @min-[116rem]/frame:block">
+    <ul class="border-l border-line">
+      {chapters.map(({ id, title }) => (
+        <li>
+          <a
+            href={`#${id}`}
+            class="flex min-h-11 items-center px-3 text-sm text-fg-muted hover:text-link"
+          >
+            {title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+</div>
 
 <script>
   document.querySelectorAll<HTMLImageElement>('[data-about-member-avatar]').forEach((avatar) => {

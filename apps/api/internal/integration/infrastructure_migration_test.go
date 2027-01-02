@@ -39,6 +39,15 @@ func verifyMigrationRollback(
 	if err != nil {
 		t.Fatalf("create Goose rollback provider: %v", err)
 	}
+	// Overlapping published banners cannot be represented by the previous schema.
+	if _, err := provider.DownTo(ctx, 49); err == nil || !strings.Contains(err.Error(), "Archive overlapping published banners") {
+		t.Fatalf("overlapping banner downgrade must refuse: %v", err)
+	}
+	if _, err := migrationDB.ExecContext(ctx, `UPDATE content.announcements
+		SET status='ARCHIVED', archived_at=clock_timestamp(), archived_by=published_by, updated_by=published_by
+		WHERE kind='BANNER' AND status='PUBLISHED'`); err != nil {
+		t.Fatalf("archive test banners: %v", err)
+	}
 	if _, err := provider.DownTo(ctx, 0); err == nil || !strings.Contains(err.Error(), "restore the previous database backup") {
 		t.Fatalf("destructive downgrade must refuse: %v", err)
 	}

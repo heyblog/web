@@ -163,7 +163,10 @@ function setupHeader(header: HTMLElement): void {
     },
     { signal },
   );
-  ['30rem', '48rem', '64rem', '80rem'].forEach((width) => {
+  const widths = header.hasAttribute('data-discovery')
+    ? ['30rem', '37.5rem', '48rem', '52.5rem', '64rem', '80rem']
+    : ['30rem', '48rem', '64rem', '80rem'];
+  widths.forEach((width) => {
     window.matchMedia(`(min-width: ${width})`).addEventListener(
       'change',
       () => {

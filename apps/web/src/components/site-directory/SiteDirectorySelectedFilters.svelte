@@ -107,15 +107,15 @@
 </script>
 
 {#if selected.length > 0}
-  <section class="border-b border-line py-4" aria-labelledby="selected-filters-title">
+  <section data-rail="right" class="min-w-0 pb-3" aria-labelledby="selected-filters-title">
     <div class="mb-2 flex items-center justify-between gap-3">
-      <h2 class="text-xs font-medium text-fg-muted" id="selected-filters-title">已选筛选</h2>
+      <h2 class="text-xs font-medium text-fg-muted" id="selected-filters-title">已选条件</h2>
       <button
         class="min-h-11 rounded-md px-2 text-xs font-medium text-fg-muted hover:bg-subtle hover:text-fg sm:min-h-10"
         type="button"
         onclick={onClear}
       >
-        清空筛选
+        清空
       </button>
     </div>
     <div class="flex flex-wrap gap-2">

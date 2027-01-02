@@ -40,14 +40,14 @@
 </script>
 
 <div class="border-b border-line">
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+  <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
     <div class="flex min-h-11 items-end gap-5 sm:min-h-10" role="tablist" aria-label="站点状态">
       {#each statuses as status (status)}
         {@const active = view.query.status === status}
         <button
           class={[
             'relative min-h-11 px-1 text-sm font-medium transition-colors duration-(--motion-fast) sm:min-h-10',
-            active ? 'text-fg' : 'text-fg-muted hover:text-fg',
+            active ? 'text-link' : 'text-fg-muted hover:text-link',
           ]}
           type="button"
           role="tab"
@@ -62,16 +62,16 @@
             {view.statusCounts[status].toLocaleString('zh-CN')}
           </span>
           {#if active}
-            <span class="absolute inset-x-0 bottom-0 h-0.5 bg-primary" aria-hidden="true"></span>
+            <span class="absolute inset-x-0 bottom-0 h-0.5 bg-link" aria-hidden="true"></span>
           {/if}
         </button>
       {/each}
     </div>
 
-    <div class="flex flex-wrap items-center gap-2 pb-3 sm:pb-2">
+    <div class="flex flex-wrap items-center gap-2 pb-2">
       <label class="sr-only" for="directory-sort">排序方式</label>
       <select
-        class="min-h-11 max-w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-base font-medium transition-colors duration-(--motion-fast) focus:border-focus sm:min-h-10 sm:text-sm"
+        class="min-h-11 max-w-full min-w-0 rounded-sm border border-line bg-surface px-2 text-base font-medium transition-colors duration-(--motion-fast) focus:border-focus sm:min-h-10 sm:text-sm"
         id="directory-sort"
         value={view.query.sort}
         onchange={(event) => onSortChange(parseSort(event.currentTarget.value))}
@@ -81,7 +81,7 @@
       </select>
       <label class="sr-only" for="directory-order">排序方向</label>
       <select
-        class="min-h-11 max-w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-base font-medium transition-colors duration-(--motion-fast) focus:border-focus sm:min-h-10 sm:text-sm"
+        class="min-h-11 max-w-full min-w-0 rounded-sm border border-line bg-surface px-2 text-base font-medium transition-colors duration-(--motion-fast) focus:border-focus sm:min-h-10 sm:text-sm"
         id="directory-order"
         value={view.query.order}
         onchange={(event) => onOrderChange(parseOrder(event.currentTarget.value))}
